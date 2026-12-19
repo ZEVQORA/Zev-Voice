@@ -1,6 +1,6 @@
 # ZEV Voice download metadata
 
-Apply only migrations/20261219134039_create_app_releases.sql to the dedicated ZEV Voice project. It creates an empty table. No Android or iOS artifact has been published by this migration.
+Apply only migrations/20261219134224_create_app_releases.sql to the dedicated ZEV Voice project. It creates an empty table. No Android or iOS artifact has been published by this migration.
 
 Use the project URL and publishable key only. For each platform (android or ios), query the latest visible row. With a Supabase JS client:
 
