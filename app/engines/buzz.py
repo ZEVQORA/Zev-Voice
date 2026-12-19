@@ -1,11 +1,8 @@
 """BuzzASR (https://huggingface.co/BuzzASR/mongolian) recognizer adapter.
 
-STATUS: NOT YET VERIFIED. This adapter has not been run against the real
-model in this repository. Only its "not ready" paths are covered by tests.
-
 Rules:
 - Loads only from a local directory (ZEV_ASR_MODEL_PATH); never downloads.
-- Uses the model's own processor through the transformers ASR pipeline.
+- Uses the model's own processor and local generation configuration.
 - Does not force a language/task: the model's defaults are used.
 - If anything is missing, the recognizer reports not-ready and /readyz is 503.
   There is no silent fallback to fixture output.
@@ -31,7 +28,7 @@ class BuzzAsrRecognizer:
     def __init__(self, model_path: str | None, device: str = "cpu") -> None:
         self._model_path = model_path
         self._device = device
-        self._pipe: Any = None
+        self._components: Any = None
         self._state = "not_started"
         self._detail = "model not loaded yet"
         self._lock = threading.Lock()
@@ -55,16 +52,20 @@ class BuzzAsrRecognizer:
             return
         self._set("loading", "loading model")
         try:
-            from transformers import pipeline  # type: ignore[import-not-found]
+            import torch
+            from scipy.signal import resample_poly
+            from transformers import GenerationConfig, WhisperForConditionalGeneration, WhisperProcessor
         except Exception:
-            self._set("failed", "transformers/torch not installed (see requirements-asr.txt)")
+            self._set("failed", "transformers/torch/scipy not installed (see requirements-asr.txt)")
             return
         try:
-            self._pipe = pipeline(
-                "automatic-speech-recognition",
-                model=self._model_path,
-                device=self._device,
-            )
+            path = self._model_path
+            processor = WhisperProcessor.from_pretrained(path, local_files_only=True)
+            config = GenerationConfig.from_pretrained(path, local_files_only=True)
+            model = WhisperForConditionalGeneration.from_pretrained(
+                path, local_files_only=True, dtype=torch.float16, use_safetensors=True,
+            ).to(self._device).eval()
+            self._components = processor, config, model, resample_poly
         except Exception as exc:  # report type only
             log.error("asr_load_failed type=%s", type(exc).__name__)
             self._set("failed", f"model load failed ({type(exc).__name__})")
@@ -72,11 +73,24 @@ class BuzzAsrRecognizer:
         self._set("ready", f"loaded from local path on {self._device}")
 
     def transcribe(self, clip: AudioClip) -> str:
-        if self._pipe is None:
+        if not self.status().ready or self._components is None:
             raise RuntimeError("ASR model is not loaded")
         import numpy as np  # type: ignore[import-not-found]
 
+        import torch
+
+        processor, config, model, resample = self._components
         mono = np.asarray(clip.mono_samples(), dtype=np.float32) / 32768.0
-        result = self._pipe({"raw": mono, "sampling_rate": clip.sample_rate})
-        text = result.get("text", "") if isinstance(result, dict) else ""
-        return str(text).strip()
+        rate = processor.feature_extractor.sampling_rate
+        if clip.sample_rate != rate:
+            mono = resample(mono, rate, clip.sample_rate)
+        with torch.inference_mode():
+            features = processor(
+                mono, sampling_rate=rate, return_tensors="pt", return_attention_mask=True,
+            )
+            tokens = model.generate(
+                features.input_features.to(device=model.device, dtype=model.dtype),
+                attention_mask=features.attention_mask.to(model.device),
+                generation_config=config,
+            )
+            return processor.batch_decode(tokens, skip_special_tokens=True)[0].strip()

@@ -1,8 +1,7 @@
-# NOT VERIFIED YET. Optional dependencies for the real BuzzASR engine.
-# Deliberately left unpinned until the model has actually been run once;
-# pin the exact versions that worked and move them into a lock at that point.
-# Not installed in the default Docker image.
+# Tested on Linux x86-64, Python 3.12, torch 2.16.0+cpu.
+# Install the appropriate PyTorch wheel before this file.
 -r requirements.lock
-numpy
-torch
-transformers
+numpy==2.5.5
+scipy==1.16.3
+torch==2.16.0
+transformers==4.57.6
