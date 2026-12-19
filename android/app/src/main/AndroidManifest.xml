@@ -1,9 +1,14 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <application android:label="ZEV Voice QA" android:icon="@drawable/zev_mark" android:theme="@android:style/Theme.Material.Light.NoActionBar" android:allowBackup="false">
+    <!-- Microphone is opened only after the user taps «Ярих»; INTERNET is only for the ZEV ASR API. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO"/>
+    <uses-permission android:name="android.permission.INTERNET"/>
+    <application android:label="${appLabel}" android:icon="@drawable/zev_mark" android:theme="@android:style/Theme.Material.Light.NoActionBar"
+        android:allowBackup="false" android:networkSecurityConfig="@xml/network_security_config">
+        <meta-data android:name="ZEV_API_BASE_URL" android:value="${zevApiBaseUrl}"/>
         <activity android:name="com.zevqora.zevvoice.SetupActivity" android:exported="true" android:windowSoftInputMode="adjustResize">
             <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
         </activity>
-        <service android:name="com.zevqora.zevvoice.ZevKeyboard" android:label="ZEV Voice QA" android:permission="android.permission.BIND_INPUT_METHOD" android:exported="true">
+        <service android:name="com.zevqora.zevvoice.ZevKeyboard" android:label="${appLabel}" android:permission="android.permission.BIND_INPUT_METHOD" android:exported="true">
             <intent-filter><action android:name="android.view.InputMethod"/></intent-filter>
             <meta-data android:name="android.view.im" android:resource="@xml/input_method"/>
         </service>

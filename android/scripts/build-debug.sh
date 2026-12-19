@@ -5,7 +5,7 @@ cd "$(dirname "$0")/.."
 : "${ANDROID_JAR:?Set path to Android 35 android.jar}"
 : "${ANDROID_BUILD_TOOLS:?Set path to Android build-tools 35 directory}"
 : "${ZEV_DEBUG_KEYSTORE:?Set a test keystore with androiddebugkey and the standard Android debug password}"
-output="${1:-$PWD/ZEV-Voice-Android-0.3-qa.apk}"
+output="${1:-$PWD/ZEV-Voice-Android-0.4-qa.apk}"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 bt="$ANDROID_BUILD_TOOLS"
@@ -18,8 +18,10 @@ java "$work/Compile.java" -Xlint:-options -source 17 -target 17 -encoding UTF-8 
 (cd "$work/classes" && zip -qr "$work/classes.jar" .)
 "$bt/d8" --min-api 26 --lib "$ANDROID_JAR" --output "$work/dex" "$work/classes.jar"
 "$bt/aapt2" compile --dir app/src/main/res -o "$work/resources.zip"
-sed 's/<manifest /<manifest package="com.zevqora.zevvoice" /' app/src/main/AndroidManifest.xml > "$work/AndroidManifest.xml"
-"$bt/aapt2" link -I "$ANDROID_JAR" --manifest "$work/AndroidManifest.xml" --min-sdk-version 26 --target-sdk-version 35 --rename-manifest-package com.zevqora.zevvoice.qa --version-code 3 --version-name 0.3-qa --debug-mode -o "$work/unsigned.apk" "$work/resources.zip"
+api="${ZEV_API_BASE_URL:-http://10.0.2.2:8000}"
+sed -e 's/<manifest /<manifest package="com.zevqora.zevvoice" /' -e 's/\${appLabel}/ZEV Voice QA/g' \
+    -e "s|\\\${zevApiBaseUrl}|$api|g" app/src/main/AndroidManifest.xml > "$work/AndroidManifest.xml"
+"$bt/aapt2" link -I "$ANDROID_JAR" --manifest "$work/AndroidManifest.xml" --min-sdk-version 26 --target-sdk-version 35 --rename-manifest-package com.zevqora.zevvoice.qa --version-code 4 --version-name 0.4-qa --debug-mode -o "$work/unsigned.apk" "$work/resources.zip"
 (cd "$work/dex" && zip -q "$work/unsigned.apk" classes.dex)
 "$bt/zipalign" -p -f 4 "$work/unsigned.apk" "$work/aligned.apk"
 "$bt/apksigner" sign --ks "$ZEV_DEBUG_KEYSTORE" --ks-pass pass:android --key-pass pass:android --v4-signing-enabled false --out "$output" "$work/aligned.apk"

@@ -1,5 +1,23 @@
-# Android QA · 2026-12-19
+# Android QA
 
+## 0.4-dev · 2026-12-19 · Windows 11, JBR 21.0.10
+
+- JVM: DraftFlowTest **32/32**. Өмнөх тестийг өөрчлөөгүй, бүгд тэнцсэн. ApiTest **19/19**.
+- Статик: **8/8**. Шалгасан зүйлс:
+  - зөвхөн RECORD_AUDIO ба INTERNET зөвшөөрөл;
+  - cleartext зөвхөн 10.0.2.2/127.0.0.1/localhost руу;
+  - auto-send, лог, аудио файл байхгүй;
+  - mock зөвхөн debug build-д;
+  - гар зөвшөөрөл асуухгүй;
+  - contrast: цайвар 6.14, бараан 7.85.
+- Compile: `app/src/main/java`-ийн 10 файл Android 15 framework (`org.robolectric:android-all:15-robolectric-14663667`, SHA-1 шалгасан) дээр `javac --release 17` алдаагүй.
+- **Хийгээгүй:**
+  - APK build: Android SDK суугаагүй, лиценз зөвшөөрөх шаардлагатай.
+  - Emulator болон бодит утас.
+  - Микрофон бичлэг.
+  - Бодит ASR сервер рүү холболт.
+
+## 0.3-qa · 2026-12-19
 ## Орчин
 
 - Debian 13 x86_64, OpenJDK 21.0.13.1, Android SDK 35, Build Tools 35.0.0. Linux SDK fallback ашигласан. Gradle wrapper, Android Studio, Windows checkout харагдаагүй.

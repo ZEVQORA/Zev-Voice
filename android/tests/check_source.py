@@ -1,17 +1,30 @@
-"""Static checks of the offline QA build inputs. Does not launch Android."""
+"""Static checks of the Android build inputs. Does not launch Android."""
 from pathlib import Path
 import re, xml.etree.ElementTree as ET
 source = Path(__file__).resolve().parents[1] / 'app/src/main'
+A = '{http://schemas.android.com/apk/res/android}'
 manifest = ET.parse(source/'AndroidManifest.xml')
-assert not any(node.tag.startswith('uses-permission') for node in manifest.getroot())
-print('PASS no uses-permission in source')
+perms = {n.get(A+'name') for n in manifest.getroot() if n.tag.startswith('uses-permission')}
+assert perms == {'android.permission.RECORD_AUDIO', 'android.permission.INTERNET'}, perms
+print('PASS only RECORD_AUDIO and INTERNET permissions')
+net = ET.parse(source/'res/xml/network_security_config.xml').getroot()
+assert net.find('base-config').get('cleartextTrafficPermitted') == 'false'
+assert {d.text for d in net.iter('domain')} == {'10.0.2.2', '127.0.0.1', 'localhost'}
+print('PASS cleartext only to emulator host / loopback')
 folder = source/'java/com/zevqora/zevvoice'
-keyboard = (folder/'ZevKeyboard.java').read_text()
+keyboard = (folder/'ZevKeyboard.java').read_text(encoding='utf-8')
 for key,alphabet in [('MN','абвгдеёжзийклмноөпрстуүфхцчшщъыьэюя'),('EN','abcdefghijklmnopqrstuvwxyz')]:
     layout = ''.join(re.findall(r'"([^"]+)"', re.search(key+r' = \{(.*?)\}', keyboard).group(1)))
     assert sorted(layout) == sorted(alphabet)
     print('PASS',key,len(layout),'letters, exactly once')
-ui = (folder/'ZevUi.java').read_text()
+code = ''.join(p.read_text(encoding='utf-8') for p in folder.glob('*.java'))
+for banned in ('performEditorAction', 'sendKeyEvent', 'sendDefaultEditorAction', 'android.util.Log', 'FileOutputStream', 'openFileOutput', 'getExternal'):
+    assert banned not in code, banned
+print('PASS no auto-send, no logging, no audio files')
+assert re.search(r'private void startDemo\(\) \{\s*if \(!debuggable', keyboard) and keyboard.count('provider.process(') == 1
+assert 'requestPermissions' not in keyboard
+print('PASS mock only in debuggable QA build; keyboard never requests permission')
+ui = (folder/'ZevUi.java').read_text(encoding='utf-8')
 def luminance(rgb):
     channels = [int(rgb[n:n+2],16)/255 for n in (0,2,4)]
     return sum(w*(v/12.92 if v<=.04045 else ((v+.055)/1.055)**2.4)

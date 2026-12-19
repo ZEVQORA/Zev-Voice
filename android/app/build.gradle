@@ -1,4 +1,10 @@
 plugins { id 'com.android.application' }
+
+// ZEV_API_BASE_URL: release must be HTTPS (-PzevApiBaseUrl=https://...). Empty = app shows "not configured".
+def releaseApi = (project.findProperty('zevApiBaseUrl') ?: '').toString()
+if (releaseApi && !releaseApi.startsWith('https://')) throw new GradleException('zevApiBaseUrl must start with https://')
+def debugApi = (project.findProperty('zevApiBaseUrlDebug') ?: 'http://10.0.2.2:8000').toString()
+
 android {
     namespace 'com.zevqora.zevvoice'
     compileSdk 35
@@ -6,9 +12,15 @@ android {
         applicationId 'com.zevqora.zevvoice'
         minSdk 26
         targetSdk 35
-        versionCode 3
-        versionName '0.3-qa'
+        versionCode 4
+        versionName '0.4-dev'
+        manifestPlaceholders = [zevApiBaseUrl: releaseApi, appLabel: 'ZEV Voice']
     }
-    buildTypes { debug { applicationIdSuffix '.qa' } }
+    buildTypes {
+        debug {
+            applicationIdSuffix '.qa'
+            manifestPlaceholders = [zevApiBaseUrl: debugApi, appLabel: 'ZEV Voice QA']
+        }
+    }
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
 }

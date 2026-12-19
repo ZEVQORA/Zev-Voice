@@ -9,5 +9,9 @@ class Compile {
     public static void main(String[] args) { System.exit(ToolProvider.getSystemJavaCompiler().run(null,null,null,args)); }
 }
 JAVA
-java "$work/Compile.java" -encoding UTF-8 -Xlint:-options -source 17 -target 17 -d "$work" app/src/main/java/com/zevqora/zevvoice/DraftFlow.java app/src/main/java/com/zevqora/zevvoice/MockProvider.java tests/DraftFlowTest.java
+src=app/src/main/java/com/zevqora/zevvoice
+java "$work/Compile.java" -encoding UTF-8 -Xlint:-options -source 17 -target 17 -d "$work" \
+    $src/DraftFlow.java $src/MockProvider.java $src/AsrClient.java $src/Json.java $src/Wav.java \
+    tests/DraftFlowTest.java tests/ApiTest.java
 java -cp "$work" com.zevqora.zevvoice.DraftFlowTest
+java -cp "$work" com.zevqora.zevvoice.ApiTest

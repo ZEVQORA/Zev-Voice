@@ -2,9 +2,9 @@ package com.zevqora.zevvoice;
 
 /** Main-thread state. A new binding invalidates even a reused connection. */
 final class DraftFlow {
-    enum State { IDLE, RECORDING_DEMO, PROCESSING_DEMO, READY, ERROR }
+    enum State { IDLE, RECORDING, PROCESSING, READY, ERROR }
     State state = State.IDLE;
-    String draft = "", original = "", error = "", warning = "";
+    String draft = "", original = "", error = "", warning = "", errorCode = "";
     private long active;
     private Object connection;
     private boolean inserting;
@@ -14,20 +14,42 @@ final class DraftFlow {
     void cancel() {
         active++;
         state = State.IDLE;
-        draft = original = error = warning = "";
+        draft = original = error = warning = errorCode = "";
     }
     boolean start(Object target) {
         if (!matches(target) || state != State.IDLE || inserting) return false;
         active++;
-        state = State.RECORDING_DEMO;
+        state = State.RECORDING;
         return true;
     }
     long process() {
-        if (state != State.RECORDING_DEMO) return -1;
-        state = State.PROCESSING_DEMO;
+        if (state != State.RECORDING) return -1;
+        state = State.PROCESSING;
         return active;
     }
-    boolean current(long id) { return connection != null && id == active && state == State.PROCESSING_DEMO; }
+    /** Resend the same audio after a transient error; a new id makes any late answer stale. */
+    long retry(Object target) {
+        if (state != State.ERROR || !matches(target) || !retryable(errorCode)) return -1;
+        active++;
+        error = warning = errorCode = "";
+        state = State.PROCESSING;
+        return active;
+    }
+    static boolean retryable(String code) {
+        switch (code == null ? "" : code) {
+            case "no_network": case "timeout": case "busy": case "engine_not_ready": case "not_ready":
+            case "engine_error": case "rate_limited": return true;
+            default: return false;
+        }
+    }
+    /** Local failure before any request (no permission, microphone busy, server not configured). */
+    boolean refuse(Object target, String code) {
+        if (!matches(target) || inserting || (state != State.IDLE && state != State.RECORDING)) return false;
+        active++;
+        state = State.PROCESSING;
+        return fail(active, code);
+    }
+    boolean current(long id) { return connection != null && id == active && state == State.PROCESSING; }
     private static boolean blank(String text) {
         return text == null || text.codePoints().allMatch(c -> Character.isWhitespace(c) || Character.isSpaceChar(c));
     }
@@ -47,7 +69,8 @@ final class DraftFlow {
     }
     boolean fail(long id, String code) {
         if (!current(id)) return false;
-        switch (code == null ? "" : code) {
+        errorCode = code == null ? "" : code;
+        switch (errorCode) {
             case "permission_denied": error = "Микрофоны зөвшөөрөл алга"; break;
             case "no_network": error = "Сүлжээний холболт алга"; break;
             case "no_speech_recognized": case "audio_empty": case "empty_result": error = "Бичвэр олдсонгүй"; break;
@@ -57,6 +80,11 @@ final class DraftFlow {
             case "audio_too_long": error = "Бичлэг 30 секундээс урт байна"; break;
             case "audio_too_large": error = "Бичлэг хэт том байна"; break;
             case "unsupported_audio_format": error = "Аудионы формат тохирохгүй байна"; break;
+            case "microphone_unavailable": error = "Микрофон ашиглах боломжгүй байна"; break;
+            case "not_configured": error = "Серверийн хаяг тохируулаагүй"; break;
+            case "insecure_url": error = "Зөвхөн HTTPS сервер зөвшөөрнө"; break;
+            case "unauthorized": error = "Нэвтрэх шаардлагатай"; break;
+            case "rate_limited": error = "Хэт олон хүсэлт. Түр хүлээнэ үү"; break;
             default: error = "Бичвэр бэлтгэж чадсангүй";
         }
         state = State.ERROR;

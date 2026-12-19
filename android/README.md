@@ -1,10 +1,41 @@
-# ZEV Voice Android 0.3-qa
+# ZEV Voice Android 0.4-dev
 
-Java InputMethodService, Android 8.0+ (API 26), compile/target 35. Эх сурвалж нь 0.2-dev ZIP.
-Энэ багц зөвхөн android/ хавтас агуулна. GitHub дээрх backend салбарын түүхийг агуулаагүй.
-Тусдаа checkout руу нэгтгэхээс өмнө тухайн салбарын android/ зам болон хадгалаагүй өөрчлөлтүүдийг шалга.
+Java InputMethodService, Android 8.0+ (API 26), compile/target 35.
 
-## Утасны нэг туршилт
+## 0.4-dev: бодит урсгал (backend-тэй integration хүлээгдэж байна)
+
+**Урсгал:** «● Ярих» → бичих (жинхэнэ дууны түвшин, 0:00 / 0:30) → «Дуусгах» → «Бичвэр болгож байна…» → засах → «Оруулах».
+- Хөрвүүлэх үед хуурамч progress харуулахгүй.
+- Алдаа гарвал «Дахин илгээх» нь RAM дахь ижил бичлэгийг дахин илгээнэ: сүлжээ, 503, 504 үед.
+- Цуцлах, талбар солих, гар нуух, дэлгэц унтрах үед бичлэг, хүсэлт, preview бүгд устна. Хуучин хариу өөр талбарт орохгүй.
+- Нууц үг, incognito, тоо/утасны талбарт дуу унтарна.
+- Зөвхөн `commitText` хийнэ, enter/send дарахгүй. Чат руу автоматаар илгээхгүй.
+- MN/EN шивэлт офлайн. EN гар нь орчуулга биш.
+
+**Зөвшөөрөл:**
+- `RECORD_AUDIO`, `INTERNET` хоёр л зөвшөөрөл ашиглана.
+- Гар өөрөө зөвшөөрөл асуухгүй. «Зөвшөөрөл өгөх» дарахад тохиргооны апп нээгдэнэ, тэнд «Микрофон зөвшөөрөх» дарсны дараа системийн цонх гарна.
+- Дуу зөвхөн RAM-д байна; файл, лог бичихгүй.
+
+**API (`docs/api-contract.md`, backend `release/backend-v1`):**
+- `POST {ZEV_API_BASE_URL}/v1/transcribe`, multipart талбарууд: `audio` = 16 kHz mono PCM16 WAV, `output_language=mn`, `style=raw`.
+- `final_text` байвал түүнийг, байхгүй бол `raw_text`-ийг ашиглана.
+- Connect timeout 10 сек, read timeout 30 сек. Серверийн 20 сек-ийн хязгаар хэвээр.
+
+**`ZEV_API_BASE_URL`-ийн утга:**
+- debug: `http://10.0.2.2:8000` (emulator → host). Бодит утсан дээр `adb reverse tcp:8000 tcp:8000` хийгээд `-PzevApiBaseUrlDebug=http://127.0.0.1:8000` өгнө.
+- release: `-PzevApiBaseUrl=https://...`. HTTPS биш бол build алдаа өгнө, код ч мөн татгалзана. Хоосон үлдээвэл апп «Серверийн хаяг тохируулаагүй» гэж харуулна.
+
+**Mock:** зөвхөн debug (QA) build-ийн «Жишээ» товч. Release-д mock товч байхгүй, `mode=mock` хариуг ч хүлээж авахгүй.
+
+**Хүлээгдэж буй:**
+- Бодит утас эсвэл emulator-оос бодит ASR backend руу хийх integration.
+- Release-ийн HTTPS URL.
+- Нэвтрэлт (backend-д хараахан байхгүй).
+
+## 0.3-qa (өмнөх, mock-only)
+
+### Утасны нэг туршилт
 
 0.2-dev хэвээр үлдэнэ. QA нь өөр ID, өөр туршилтын гарын үсэгтэй.
 Өөрийн туршилтын Android дээр л суулгана. Хувийн өгөгдөл болон жинхэнэ нууц үг бүү ашигла.
@@ -14,7 +45,7 @@ Java InputMethodService, Android 8.0+ (API 26), compile/target 35. Эх сурв
 3. Зөвхөн туршилтын дэлгэцийг 20–30 секунд бич. «Жишээ бичвэр, микрофон холбоогүй» гэсэн шошгыг харуул. Хэвийн горимд Жишээ бичвэр → Дуусгах → !-г арилгаад цэг тавь. A хоосон байх ёстой. «Оруулах» дээр хоёр товшиход A-д «Сайн уу, 15:30-д уулзъя.» нэг удаа орж, B хоосон үлдэнэ.
 4. A дээр дахин эхэлж «Дуусгах» дараад хоёр секундийн дотор B рүү шилж. Хариу хүлээгээд B хоосон, A хэвээр, урьдчилж харах хэсэг арилсан эсэхийг шалга. Туршилтын дараа өмнөх гараа буцааж сонго.
 
-## Төлөвүүд
+### Төлөвүүд
 
 Хэвийн товчоор туршилтын нөхцөлүүдийг ээлжлэн сонгоно. Дараа нь жишээ эхлүүлнэ.
 Хоосон, эхээр (найруулга боломжгүй), хугацаа, завгүй, бэлэн бус, зөвшөөрөл, сүлжээ гэсэн нөхцөлийг локал жишээгээр үзүүлнэ. Жинхэнэ permission dialog байхгүй.
@@ -22,9 +53,27 @@ Java InputMethodService, Android 8.0+ (API 26), compile/target 35. Эх сурв
 Гарын хэл сонголт орчуулга хийхгүй. APK микрофон, интернетийн зөвшөөрөлгүй.
 Нууц үг, дугаар, хувийн сургалт хориглосон талбарт гарын энгийн товчлуурууд л ажиллана.
 
-## Build болон тест
+### Build болон тест
 
 - Android Studio дээр android/ нээ. AGP 8.9.2, Gradle 8.11.1, Java 17+. Wrapper байхгүй. Gradle суусан бол `gradle :app:assembleDebug`. Debug application ID нь com.zevqora.zevvoice.qa. Өөрийн debug keystore-оор хийсэн build энэ QA APK-тай ижил signer-тэй гэж бүү тооц.
 - Linux SDK fallback нь ANDROID_JAR (platforms/android-35/android.jar), ANDROID_BUILD_TOOLS (build-tools/35.0.0), ZEV_DEBUG_KEYSTORE (тусдаа Android debug keystore) шаарддаг. `sh scripts/build-debug.sh` дараа нь `apksigner verify --verbose --print-certs` болон `aapt dump badging` ашиглан APK-г нягтал. Түлхүүр хавсаргаагүй.
 - `sh tests/run.sh` JVM төлөвийн тест. `python3 tests/mock_http.py` нь зөвхөн 127.0.0.1:8000 дээр mock бэлэн үед ажиллана. Нэг секундийн синтетик 440 Hz, 16 kHz, mono PCM16 RIFF/WAV-ийг RAM-д үүсгэнэ. Энэ нь APK-аас сервер рүү холбогдохгүй.
 - design/preview.html нь 0.2-ын статик загвар. Шинэ хувилбарын дүрсийг эмуляторын бичлэгээс үзнэ.
+
+## Тест (Windows, 0.4-dev)
+
+```powershell
+cd android
+$env:PATH="C:\Program Files\Android\Android Studio\jbr\bin;$env:PATH"
+& "C:\Program Files\Git\bin\sh.exe" tests/run.sh     # DraftFlowTest 32 + ApiTest 19
+python -X utf8 tests/check_source.py                       # статик 8
+```
+
+ApiTest нь жинхэнэ `AsrClient`-ийг loopback stub руу ажиллуулж шалгадаг. Шалгах зүйлс:
+- multipart-ийн хэлбэр, WAV header;
+- `final_text`/`raw_text` fallback;
+- mock хариуг хүлээж авахгүй байх;
+- 4 гол төлөв: хоосон, зөвшөөрөлгүй, сүлжээгүй, 503/504;
+- 413/415/422 болон дахин оролдох үед хуучин хариу орохгүй байх.
+
+Бодит ASR болон микрофоныг энэ тест шалгахгүй.
