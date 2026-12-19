@@ -1,0 +1,176 @@
+"""FastAPI application: /healthz, /readyz, /v1/transcribe."""
+
+from __future__ import annotations
+
+import logging
+import re
+import threading
+import time
+import uuid
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse
+
+from . import __version__, errors
+from .audio import decode_audio
+from .config import Settings
+from .engines import build_engines
+from .engines.base import Recognizer, TextStage
+from .errors import ApiError, install_error_handlers
+from .multipart_form import read_form
+from .service import MOCK_SCENARIOS, OUTPUT_LANGUAGES, STYLES, TranscriptionService
+
+log = logging.getLogger("zev.http")
+
+_REQUEST_ID_RE = re.compile(r"^[A-Za-z0-9._-]{8,64}$")
+
+
+class RequestContextMiddleware:
+    """Assigns a request id and logs one metadata-only line per request.
+
+    Never logs bodies, query strings, audio or text.
+    """
+
+    def __init__(self, app) -> None:
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            return await self.app(scope, receive, send)
+
+        incoming = None
+        for name, value in scope.get("headers", []):
+            if name == b"x-request-id":
+                incoming = value.decode("latin-1")
+                break
+        rid = incoming if incoming and _REQUEST_ID_RE.match(incoming) else uuid.uuid4().hex
+        scope.setdefault("state", {})["request_id"] = rid
+
+        started = time.perf_counter()
+        status_holder = {"status": 500}
+
+        async def send_wrapper(message):
+            if message["type"] == "http.response.start":
+                status_holder["status"] = message["status"]
+                headers = [(k, v) for k, v in message.get("headers", []) if k.lower() != b"x-request-id"]
+                headers.append((b"x-request-id", rid.encode("latin-1")))
+                message["headers"] = headers
+            await send(message)
+
+        try:
+            await self.app(scope, receive, send_wrapper)
+        finally:
+            log.info(
+                "request request_id=%s method=%s path=%s status=%d duration_ms=%d",
+                rid, scope.get("method"), scope.get("path"), status_holder["status"],
+                int((time.perf_counter() - started) * 1000),
+            )
+
+
+def create_app(
+    settings: Settings | None = None,
+    *,
+    recognizer: Recognizer | None = None,
+    polisher: TextStage | None = None,
+    translator: TextStage | None = None,
+) -> FastAPI:
+    settings = settings or Settings.from_env()
+    if recognizer is None or polisher is None or translator is None:
+        r, p, t = build_engines(settings)
+        recognizer = recognizer or r
+        polisher = polisher or p
+        translator = translator or t
+
+    service = TranscriptionService(settings, recognizer, polisher, translator)
+
+    @asynccontextmanager
+    async def lifespan(_app: FastAPI):
+        loader = getattr(recognizer, "load", None)
+        if callable(loader):
+            threading.Thread(target=loader, name="asr-loader", daemon=True).start()
+        log.info("startup env=%s mode=%s host=%s port=%d", settings.env, service.mode,
+                 settings.host, settings.port)
+        yield
+
+    docs = settings.is_development
+    app = FastAPI(
+        title="ZEV Voice backend",
+        version=__version__,
+        lifespan=lifespan,
+        docs_url="/docs" if docs else None,
+        redoc_url=None,
+        openapi_url="/openapi.json" if docs else None,
+    )
+    app.state.settings = settings
+    app.state.service = service
+    install_error_handlers(app)
+    app.add_middleware(RequestContextMiddleware)
+
+    @app.get("/healthz")
+    async def healthz() -> dict:
+        return {"status": "ok", "version": __version__}
+
+    @app.get("/readyz")
+    async def readyz(request: Request) -> JSONResponse:
+        ready, components = service.readiness()
+        body = {
+            "request_id": errors.request_id_of(request),
+            "status": "ready" if ready else "not_ready",
+            "mode": service.mode,
+            "components": components,
+        }
+        return JSONResponse(body, status_code=200 if ready else 503)
+
+    @app.post("/v1/transcribe")
+    async def transcribe(request: Request) -> dict:
+        started = time.perf_counter()
+        form = await read_form(
+            request,
+            file_fields={"audio"},
+            text_fields={"output_language", "style", "mock_scenario"},
+            max_file_bytes=settings.max_upload_bytes,
+        )
+        output_language = form.fields.get("output_language", "mn").strip().lower()
+        style = form.fields.get("style", "raw").strip().lower()
+        scenario = form.fields.get("mock_scenario", "ok").strip().lower()
+
+        if output_language not in OUTPUT_LANGUAGES:
+            raise ApiError(422, errors.INVALID_REQUEST, f"output_language must be one of {list(OUTPUT_LANGUAGES)}")
+        if style not in STYLES:
+            raise ApiError(422, errors.INVALID_REQUEST, f"style must be one of {list(STYLES)}")
+        if "mock_scenario" in form.fields and service.mode != "mock":
+            raise ApiError(400, errors.INVALID_REQUEST, "mock_scenario is only accepted in mock mode")
+        if scenario not in MOCK_SCENARIOS:
+            raise ApiError(422, errors.INVALID_REQUEST, f"mock_scenario must be one of {list(MOCK_SCENARIOS)}")
+
+        audio_bytes = form.files.get("audio")
+        if audio_bytes is None:
+            raise ApiError(400, errors.AUDIO_MISSING, "Form field 'audio' (file) is required")
+
+        try:
+            clip = decode_audio(audio_bytes, max_bytes=settings.max_upload_bytes,
+                                max_seconds=settings.max_audio_seconds)
+        finally:
+            del audio_bytes
+            form.files.clear()
+
+        result = await service.transcribe(clip, output_language=output_language,
+                                          style=style, scenario=scenario)
+        return {
+            "request_id": errors.request_id_of(request),
+            "raw_text": result.raw_text,
+            "final_text": result.final_text,
+            "output_language": output_language,
+            "style": style,
+            "mode": service.mode,
+            "warnings": result.warnings,
+            "audio": {
+                "duration_seconds": clip.duration_seconds,
+                "sample_rate": clip.sample_rate,
+                "channels": clip.channels,
+            },
+            "processing_ms": int((time.perf_counter() - started) * 1000),
+        }
+
+    return app

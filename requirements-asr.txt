@@ -1,0 +1,8 @@
+# NOT VERIFIED YET. Optional dependencies for the real BuzzASR engine.
+# Deliberately left unpinned until the model has actually been run once;
+# pin the exact versions that worked and move them into a lock at that point.
+# Not installed in the default Docker image.
+-r requirements.lock
+numpy
+torch
+transformers

@@ -1,0 +1,46 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+*.egg-info/
+
+# Secrets / local config
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+credentials*.json
+
+# Audio, models, caches — never commit
+*.wav
+*.mp3
+*.m4a
+*.aac
+*.webm
+*.ogg
+*.flac
+models/
+cache/
+data/
+*.safetensors
+*.bin
+*.pt
+*.onnx
+*.ckpt
+
+# Notebooks credentials / outputs
+.ipynb_checkpoints/
+kaggle.json
+
+# Logs
+*.log
+logs/
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
