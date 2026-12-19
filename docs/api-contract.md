@@ -62,6 +62,7 @@ Frontend-д нэг тохиргоо оруул, жишээ нь `ZEV_API_BASE_UR
 
 - `POST /v1/transcribe` нь `Authorization: Bearer <access_token>` шаардана. Токен нь Supabase Auth-оор нэвтэрсэн хэрэглэгчийн `session.access_token` (`role=authenticated`).
 - **anon key, service_role key-г токен болгож бүү явуул**: 403 `forbidden`. Тэдгээрийг апп, docs, Git-д оруулахгүй.
+- Хаалттай бета: Supabase **anonymous sign-in** хэрэглэгч (`is_anonymous=true`) 403 `forbidden` авна. Зөвхөн имэйл/OAuth-аар нэвтэрсэн энгийн хэрэглэгч ASR ашиглана.
 - Сервер токеныг ZEV Voice төслийн (`xsarltgiczkdiwxrakyc`) нийтийн JWKS (ES256)-ээр шалгана: гарын үсэг, `exp`, `iss`, `aud=authenticated`, `sub`. Нууц түлхүүр серверт хэрэггүй.
 - Токены хугацаа дуусвал 401 ирнэ: Supabase SDK-гаар refresh хийгээд **нэг удаа** дахин явуул.
 - `/healthz`, `/readyz` токенгүй.
@@ -169,7 +170,7 @@ Warning code-ууд: `no_speech_recognized`, `polish_unavailable`, `polish_faile
 | HTTP | `error.code` | Хэзээ | UI | Дахин оролдох |
 |---|---|---|---|---|
 | 401 | `unauthorized` | токен байхгүй, эвдэрсэн, хугацаа дууссан, буруу төслийнх. `WWW-Authenticate: Bearer` | нэвтрэх / refresh | refresh-ийн дараа 1 удаа |
-| 403 | `forbidden` | токен хэрэглэгчийнх биш (`anon`, `service_role`) | client bug | үгүй |
+| 403 | `forbidden` | токен хэрэглэгчийнх биш (`anon`, `service_role`) эсвэл anonymous sign-in хэрэглэгч | «Бүртгэлээр нэвтэрнэ үү» | нэвтэрсний дараа |
 | 429 | `rate_limited` | минутад 20 / 10 сек-д 5 (хэрэглэгч тус бүр); IP тус бүр 3 дахин. `Retry-After` header | «Түр хүлээнэ үү» | `Retry-After`-ийн дараа |
 | 503 | `auth_unavailable` | сервер Supabase JWKS-д хүрч чадсангүй (хэзээ ч токенгүй нэвтрүүлэхгүй) | «Түр бэлэн биш» | хэдэн секундийн дараа |
 | 400 | `audio_missing` | `audio` талбар байхгүй | «Дахин бичнэ үү» | — |
@@ -196,5 +197,5 @@ Warning code-ууд: `no_speech_recognized`, `polish_unavailable`, `polish_faile
 
 1. Android ямар форматаар бичих вэ: PCM16 16 kHz WAV шууд уу, эсвэл AAC бичээд серверт decoder нэмэх үү.
 2. Хурд: энэ laptop CPU дээр 20 сек-д багтахгүй байна. GPU дээр хэмжээгүй (CUDA PyTorch суулгаж чадаагүй).
-3. Нэвтрэлт: энэ branch-д код бэлэн, бодит Supabase хэрэглэгчийн токеноор туршаагүй. Нэргүй (anonymous sign-in, `is_anonymous=true`) хэрэглэгчийг зөвшөөрөх эсэхийг шийдээгүй (одоо зөвшөөрнө).
-4. Давтамжийн хязгаар нэг процессын санах ойд. Олон worker/replica үед хуваалцсан store эсвэл proxy-гийн хязгаар хэрэгтэй.
+3. Нэвтрэлт: энэ branch-д код бэлэн, бодит Supabase хэрэглэгчийн токеноор туршаагүй. Anonymous sign-in хэрэглэгч анхдагчаар хаалттай (`ZEV_ALLOW_ANONYMOUS_USERS=false`).
+4. Давтамжийн хязгаар нэг процессын санах ойд байгаа тул **зөвхөн нэг uvicorn worker-т зөв**. Олон worker/replica дээр worker бүр тусдаа тоолох тул хязгаар үржигдэнэ — хангалтгүй. Олон worker болохоос өмнө proxy-гийн эсвэл хуваалцсан store-ын хязгаар хэрэгтэй.

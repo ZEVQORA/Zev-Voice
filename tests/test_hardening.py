@@ -177,3 +177,39 @@ def test_openapi_marks_transcribe_as_bearer_only():
     assert spec["paths"]["/v1/transcribe"]["post"]["security"] == [{"bearerAuth": []}]
     assert "security" not in spec["paths"]["/healthz"]["get"]
     assert {"401", "403", "429"} <= set(spec["paths"]["/v1/transcribe"]["post"]["responses"])
+
+
+# ---------- closed beta: anonymous sign-in users ----------
+
+def test_regular_signed_in_user_is_accepted():
+    rec = FakeRecognizer("сайн уу")
+    with TestClient(_app(rec)) as c:
+        for tok in (token(is_anonymous=False), token()):  # explicit false, and claim absent
+            r = c.post("/v1/transcribe", files=_files(), headers=_hdr(tok))
+            assert r.status_code == 200 and r.json()["mode"] == "asr"
+    assert rec.calls == 2
+
+
+@pytest.mark.parametrize("value", [True, "true", 1, "yes"])
+def test_anonymous_user_refused_by_default(value):
+    rec = FakeRecognizer("x")
+    with TestClient(_app(rec)) as c:
+        body = _err(c.post("/v1/transcribe", files=_files(), headers=_hdr(token(is_anonymous=value))),
+                    403, "forbidden")
+    assert "anonymous" in body["error"]["message"].lower()
+    assert rec.calls == 0
+
+
+def test_anonymous_allowed_only_when_explicitly_enabled():
+    with TestClient(_app(allow_anonymous_users=True)) as c:
+        assert c.post("/v1/transcribe", files=_files(), headers=_hdr(token(is_anonymous=True))).status_code == 200
+        # A malformed claim is still refused even when anonymous users are allowed.
+        _err(c.post("/v1/transcribe", files=_files(), headers=_hdr(token(is_anonymous="true"))), 403, "forbidden")
+
+
+def test_allow_anonymous_config():
+    base = {"ZEV_ENV": "development", "ZEV_ENGINE": "mock"}
+    assert Settings.from_env(base).allow_anonymous_users is False
+    assert Settings.from_env({**base, "ZEV_ALLOW_ANONYMOUS_USERS": "true"}).allow_anonymous_users is True
+    with pytest.raises(ConfigError):
+        Settings.from_env({**base, "ZEV_ALLOW_ANONYMOUS_USERS": "maybe"})

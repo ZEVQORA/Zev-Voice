@@ -93,7 +93,8 @@ def create_app(
     if auth is None:
         if settings.auth_mode == "supabase":
             auth = SupabaseAuth(settings.supabase_url, settings.supabase_jwt_secret,
-                                settings.supabase_jwt_audience)
+                                settings.supabase_jwt_audience,
+                                allow_anonymous=settings.allow_anonymous_users)
         elif settings.is_development:
             auth = NoAuth()
         else:

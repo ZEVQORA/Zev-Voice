@@ -42,13 +42,14 @@ class SupabaseAuth:
     enabled = True
 
     def __init__(self, supabase_url: str | None, jwt_secret: str | None, audience: str,
-                 leeway_seconds: float = 30.0) -> None:
+                 leeway_seconds: float = 30.0, allow_anonymous: bool = False) -> None:
         import jwt  # PyJWT[crypto]
 
         self._jwt = jwt
         self._secret = jwt_secret
         self._audience = audience
         self._leeway = leeway_seconds
+        self._allow_anonymous = allow_anonymous
         self._issuer = supabase_url.rstrip("/") + "/auth/v1" if supabase_url else None
         self._jwks = (
             jwt.PyJWKClient(self._issuer + "/.well-known/jwks.json", cache_keys=True,
@@ -102,4 +103,9 @@ class SupabaseAuth:
         # Only signed-in end users. anon / service_role / missing role are refused.
         if claims.get("role") != "authenticated":
             raise ApiError(403, errors.FORBIDDEN, "Token role not allowed")
+        # Supabase anonymous sign-ins are role=authenticated with is_anonymous=true.
+        # Closed beta: refused unless ZEV_ALLOW_ANONYMOUS_USERS=true. Any non-boolean value is refused.
+        anonymous = claims.get("is_anonymous", False)
+        if anonymous is not False and not (anonymous is True and self._allow_anonymous):
+            raise ApiError(403, errors.FORBIDDEN, "Anonymous users are not allowed")
         return Principal(subject_hash=hashlib.sha256(sub.encode()).hexdigest()[:16])

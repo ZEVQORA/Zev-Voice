@@ -70,6 +70,18 @@ def _get_float(env: Mapping[str, str], key: str, default: float, *, minimum: flo
     return value
 
 
+def _get_bool(env: Mapping[str, str], key: str, default: bool) -> bool:
+    raw = env.get(key)
+    if raw is None or raw.strip() == "":
+        return default
+    value = raw.strip().lower()
+    if value in ("1", "true", "yes"):
+        return True
+    if value in ("0", "false", "no"):
+        return False
+    raise ConfigError(f"{key} must be true or false, got {raw!r}")
+
+
 def _choice(env: Mapping[str, str], key: str, allowed: tuple[str, ...], default: str) -> str:
     value = env.get(key, "").strip().lower() or default
     if value not in allowed:
@@ -96,6 +108,8 @@ class Settings:
     supabase_url: str | None = None
     supabase_jwt_secret: str | None = field(default=None, repr=False)
     supabase_jwt_audience: str = "authenticated"
+    # Closed beta: Supabase anonymous sign-in users (is_anonymous=true) are refused by default.
+    allow_anonymous_users: bool = False
     # Rate limits for POST /v1/transcribe (per authenticated user; per IP is 3x).
     rate_limit_per_minute: int = 20
     rate_limit_burst_10s: int = 5
@@ -186,6 +200,7 @@ class Settings:
             supabase_url=supabase_url,
             supabase_jwt_secret=jwt_secret,
             supabase_jwt_audience=opt("ZEV_SUPABASE_JWT_AUDIENCE") or "authenticated",
+            allow_anonymous_users=_get_bool(env, "ZEV_ALLOW_ANONYMOUS_USERS", False),
             rate_limit_per_minute=_get_int(env, "ZEV_RATE_LIMIT_PER_MINUTE", 20),
             rate_limit_burst_10s=_get_int(env, "ZEV_RATE_LIMIT_BURST_10S", 5),
             tls_mode=tls_mode,
