@@ -12,7 +12,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
-from . import __version__, errors
+from . import __version__, errors, openapi_spec
 from .audio import decode_audio
 from .config import Settings
 from .engines import build_engines
@@ -111,7 +111,7 @@ def create_app(
     async def healthz() -> dict:
         return {"status": "ok", "version": __version__}
 
-    @app.get("/readyz")
+    @app.get("/readyz", responses=openapi_spec.READY_RESPONSES)
     async def readyz(request: Request) -> JSONResponse:
         ready, components = service.readiness()
         body = {
@@ -122,7 +122,9 @@ def create_app(
         }
         return JSONResponse(body, status_code=200 if ready else 503)
 
-    @app.post("/v1/transcribe")
+    @app.post("/v1/transcribe", summary="Audio (WAV PCM16) to text",
+              openapi_extra={"requestBody": openapi_spec.TRANSCRIBE_REQUEST},
+              responses=openapi_spec.TRANSCRIBE_RESPONSES)
     async def transcribe(request: Request) -> dict:
         started = time.perf_counter()
         form = await read_form(

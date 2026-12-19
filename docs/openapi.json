@@ -1,0 +1,562 @@
+{
+  "info": {
+    "title": "ZEV Voice backend",
+    "version": "0.1.0"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/healthz": {
+      "get": {
+        "operationId": "healthz_healthz_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Healthz Healthz Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Healthz"
+      }
+    },
+    "/readyz": {
+      "get": {
+        "operationId": "readyz_readyz_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Recognizer ready"
+          },
+          "503": {
+            "description": "Recognizer not ready; same body shape with status=not_ready"
+          }
+        },
+        "summary": "Readyz"
+      }
+    },
+    "/v1/transcribe": {
+      "post": {
+        "operationId": "transcribe_v1_transcribe_post",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "audio": {
+                    "description": "RIFF/WAVE, 16-bit PCM, mono or stereo, 8-48 kHz; <= ZEV_MAX_UPLOAD_BYTES (8 MiB) and <= ZEV_MAX_AUDIO_SECONDS (30 s). Client MIME type is ignored; bytes are decoded.",
+                    "format": "binary",
+                    "type": "string"
+                  },
+                  "mock_scenario": {
+                    "default": "ok",
+                    "description": "Development mock mode only; 400 in asr mode.",
+                    "enum": [
+                      "ok",
+                      "empty_result",
+                      "stage_unavailable",
+                      "timeout",
+                      "busy",
+                      "not_ready"
+                    ],
+                    "type": "string"
+                  },
+                  "output_language": {
+                    "default": "mn",
+                    "enum": [
+                      "mn",
+                      "en"
+                    ],
+                    "type": "string"
+                  },
+                  "style": {
+                    "default": "raw",
+                    "enum": [
+                      "raw",
+                      "natural"
+                    ],
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "audio"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "properties": {
+                    "audio": {
+                      "properties": {
+                        "channels": {
+                          "type": "integer"
+                        },
+                        "duration_seconds": {
+                          "type": "number"
+                        },
+                        "sample_rate": {
+                          "type": "integer"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "final_text": {
+                      "description": "Ready-to-insert text, or null when a requested stage is unavailable or nothing was recognized. On null, show raw_text.",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "mode": {
+                      "description": "mock = fixed development fixture, NOT recognized from the audio.",
+                      "enum": [
+                        "mock",
+                        "asr"
+                      ],
+                      "type": "string"
+                    },
+                    "output_language": {
+                      "enum": [
+                        "mn",
+                        "en"
+                      ],
+                      "type": "string"
+                    },
+                    "processing_ms": {
+                      "type": "integer"
+                    },
+                    "raw_text": {
+                      "description": "Recognized text; empty string if nothing was recognized.",
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "style": {
+                      "enum": [
+                        "raw",
+                        "natural"
+                      ],
+                      "type": "string"
+                    },
+                    "warnings": {
+                      "items": {
+                        "properties": {
+                          "code": {
+                            "enum": [
+                              "mock_output",
+                              "no_speech_recognized",
+                              "polish_unavailable",
+                              "polish_failed",
+                              "polish_empty",
+                              "translation_unavailable",
+                              "translation_failed",
+                              "translation_empty"
+                            ],
+                            "type": "string"
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "code",
+                          "message"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "request_id",
+                    "raw_text",
+                    "final_text",
+                    "output_language",
+                    "style",
+                    "mode",
+                    "warnings",
+                    "audio",
+                    "processing_ms"
+                  ],
+                  "title": "Response Transcribe V1 Transcribe Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Transcription (check mode and warnings)"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error": {
+                      "properties": {
+                        "code": {
+                          "enum": [
+                            "invalid_request",
+                            "audio_missing",
+                            "audio_empty",
+                            "audio_too_large",
+                            "audio_too_long",
+                            "unsupported_audio_format",
+                            "engine_not_ready",
+                            "engine_error",
+                            "busy",
+                            "timeout",
+                            "not_found",
+                            "method_not_allowed",
+                            "internal_error"
+                          ],
+                          "type": "string"
+                        },
+                        "message": {
+                          "description": "Developer-facing English text. Do not show to users; switch on code.",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "request_id",
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "audio_missing / invalid_request (unknown, duplicate or malformed fields; mock_scenario outside mock)"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error": {
+                      "properties": {
+                        "code": {
+                          "enum": [
+                            "invalid_request",
+                            "audio_missing",
+                            "audio_empty",
+                            "audio_too_large",
+                            "audio_too_long",
+                            "unsupported_audio_format",
+                            "engine_not_ready",
+                            "engine_error",
+                            "busy",
+                            "timeout",
+                            "not_found",
+                            "method_not_allowed",
+                            "internal_error"
+                          ],
+                          "type": "string"
+                        },
+                        "message": {
+                          "description": "Developer-facing English text. Do not show to users; switch on code.",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "request_id",
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "audio_too_large"
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error": {
+                      "properties": {
+                        "code": {
+                          "enum": [
+                            "invalid_request",
+                            "audio_missing",
+                            "audio_empty",
+                            "audio_too_large",
+                            "audio_too_long",
+                            "unsupported_audio_format",
+                            "engine_not_ready",
+                            "engine_error",
+                            "busy",
+                            "timeout",
+                            "not_found",
+                            "method_not_allowed",
+                            "internal_error"
+                          ],
+                          "type": "string"
+                        },
+                        "message": {
+                          "description": "Developer-facing English text. Do not show to users; switch on code.",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "request_id",
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "unsupported_audio_format, or invalid_request when Content-Type is not multipart/form-data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error": {
+                      "properties": {
+                        "code": {
+                          "enum": [
+                            "invalid_request",
+                            "audio_missing",
+                            "audio_empty",
+                            "audio_too_large",
+                            "audio_too_long",
+                            "unsupported_audio_format",
+                            "engine_not_ready",
+                            "engine_error",
+                            "busy",
+                            "timeout",
+                            "not_found",
+                            "method_not_allowed",
+                            "internal_error"
+                          ],
+                          "type": "string"
+                        },
+                        "message": {
+                          "description": "Developer-facing English text. Do not show to users; switch on code.",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "request_id",
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "audio_empty / audio_too_long / invalid_request (bad enum value)"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error": {
+                      "properties": {
+                        "code": {
+                          "enum": [
+                            "invalid_request",
+                            "audio_missing",
+                            "audio_empty",
+                            "audio_too_large",
+                            "audio_too_long",
+                            "unsupported_audio_format",
+                            "engine_not_ready",
+                            "engine_error",
+                            "busy",
+                            "timeout",
+                            "not_found",
+                            "method_not_allowed",
+                            "internal_error"
+                          ],
+                          "type": "string"
+                        },
+                        "message": {
+                          "description": "Developer-facing English text. Do not show to users; switch on code.",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "request_id",
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "engine_error / internal_error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error": {
+                      "properties": {
+                        "code": {
+                          "enum": [
+                            "invalid_request",
+                            "audio_missing",
+                            "audio_empty",
+                            "audio_too_large",
+                            "audio_too_long",
+                            "unsupported_audio_format",
+                            "engine_not_ready",
+                            "engine_error",
+                            "busy",
+                            "timeout",
+                            "not_found",
+                            "method_not_allowed",
+                            "internal_error"
+                          ],
+                          "type": "string"
+                        },
+                        "message": {
+                          "description": "Developer-facing English text. Do not show to users; switch on code.",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "request_id",
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "engine_not_ready / busy (with Retry-After)"
+          },
+          "504": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error": {
+                      "properties": {
+                        "code": {
+                          "enum": [
+                            "invalid_request",
+                            "audio_missing",
+                            "audio_empty",
+                            "audio_too_large",
+                            "audio_too_long",
+                            "unsupported_audio_format",
+                            "engine_not_ready",
+                            "engine_error",
+                            "busy",
+                            "timeout",
+                            "not_found",
+                            "method_not_allowed",
+                            "internal_error"
+                          ],
+                          "type": "string"
+                        },
+                        "message": {
+                          "description": "Developer-facing English text. Do not show to users; switch on code.",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "request_id",
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "timeout (ZEV_REQUEST_TIMEOUT_SECONDS, default 20 s)"
+          }
+        },
+        "summary": "Audio (WAV PCM16) to text"
+      }
+    }
+  }
+}

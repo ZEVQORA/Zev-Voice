@@ -1,0 +1,109 @@
+"""OpenAPI fragments for routes that parse their own body.
+
+/v1/transcribe reads multipart itself (to keep audio in memory), so FastAPI
+cannot infer its schema. These fragments describe exactly what the code
+accepts and returns; tests/test_openapi.py keeps docs/openapi.json in sync.
+"""
+
+from __future__ import annotations
+
+from . import errors
+from .service import MOCK_SCENARIOS, OUTPUT_LANGUAGES, STYLES
+
+ERROR_CODES = [
+    errors.INVALID_REQUEST, errors.AUDIO_MISSING, errors.AUDIO_EMPTY, errors.AUDIO_TOO_LARGE,
+    errors.AUDIO_TOO_LONG, errors.UNSUPPORTED_AUDIO_FORMAT, errors.ENGINE_NOT_READY,
+    errors.ENGINE_ERROR, errors.BUSY, errors.TIMEOUT, errors.NOT_FOUND,
+    errors.METHOD_NOT_ALLOWED, errors.INTERNAL_ERROR,
+]
+
+WARNING_CODES = [
+    "mock_output", "no_speech_recognized",
+    "polish_unavailable", "polish_failed", "polish_empty",
+    "translation_unavailable", "translation_failed", "translation_empty",
+]
+
+ERROR_ENVELOPE = {
+    "type": "object",
+    "required": ["request_id", "error"],
+    "properties": {
+        "request_id": {"type": "string"},
+        "error": {
+            "type": "object",
+            "required": ["code", "message"],
+            "properties": {
+                "code": {"type": "string", "enum": ERROR_CODES},
+                "message": {"type": "string", "description": "Developer-facing English text. Do not show to users; switch on code."},
+            },
+        },
+    },
+}
+
+TRANSCRIBE_REQUEST = {
+    "required": True,
+    "content": {
+        "multipart/form-data": {
+            "schema": {
+                "type": "object",
+                "required": ["audio"],
+                "additionalProperties": False,
+                "properties": {
+                    "audio": {"type": "string", "format": "binary",
+                              "description": "RIFF/WAVE, 16-bit PCM, mono or stereo, 8-48 kHz; "
+                                             "<= ZEV_MAX_UPLOAD_BYTES (8 MiB) and <= ZEV_MAX_AUDIO_SECONDS (30 s). "
+                                             "Client MIME type is ignored; bytes are decoded."},
+                    "output_language": {"type": "string", "enum": list(OUTPUT_LANGUAGES), "default": "mn"},
+                    "style": {"type": "string", "enum": list(STYLES), "default": "raw"},
+                    "mock_scenario": {"type": "string", "enum": list(MOCK_SCENARIOS), "default": "ok",
+                                      "description": "Development mock mode only; 400 in asr mode."},
+                },
+            }
+        }
+    },
+}
+
+TRANSCRIBE_OK = {
+    "type": "object",
+    "required": ["request_id", "raw_text", "final_text", "output_language", "style", "mode",
+                 "warnings", "audio", "processing_ms"],
+    "properties": {
+        "request_id": {"type": "string"},
+        "raw_text": {"type": "string", "description": "Recognized text; empty string if nothing was recognized."},
+        "final_text": {"type": ["string", "null"],
+                       "description": "Ready-to-insert text, or null when a requested stage is unavailable "
+                                      "or nothing was recognized. On null, show raw_text."},
+        "output_language": {"type": "string", "enum": list(OUTPUT_LANGUAGES)},
+        "style": {"type": "string", "enum": list(STYLES)},
+        "mode": {"type": "string", "enum": ["mock", "asr"],
+                 "description": "mock = fixed development fixture, NOT recognized from the audio."},
+        "warnings": {"type": "array", "items": {
+            "type": "object", "required": ["code", "message"],
+            "properties": {"code": {"type": "string", "enum": WARNING_CODES}, "message": {"type": "string"}}}},
+        "audio": {"type": "object", "properties": {
+            "duration_seconds": {"type": "number"}, "sample_rate": {"type": "integer"},
+            "channels": {"type": "integer"}}},
+        "processing_ms": {"type": "integer"},
+    },
+}
+
+
+def _err(desc: str) -> dict:
+    return {"description": desc, "content": {"application/json": {"schema": ERROR_ENVELOPE}}}
+
+
+TRANSCRIBE_RESPONSES = {
+    "200": {"description": "Transcription (check mode and warnings)",
+            "content": {"application/json": {"schema": TRANSCRIBE_OK}}},
+    "400": _err("audio_missing / invalid_request (unknown, duplicate or malformed fields; mock_scenario outside mock)"),
+    "413": _err("audio_too_large"),
+    "415": _err("unsupported_audio_format, or invalid_request when Content-Type is not multipart/form-data"),
+    "422": _err("audio_empty / audio_too_long / invalid_request (bad enum value)"),
+    "500": _err("engine_error / internal_error"),
+    "503": _err("engine_not_ready / busy (with Retry-After)"),
+    "504": _err("timeout (ZEV_REQUEST_TIMEOUT_SECONDS, default 20 s)"),
+}
+
+READY_RESPONSES = {
+    "200": {"description": "Recognizer ready"},
+    "503": {"description": "Recognizer not ready; same body shape with status=not_ready"},
+}
