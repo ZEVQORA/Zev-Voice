@@ -13,7 +13,7 @@ def build_engines(settings: Settings) -> tuple[Recognizer, TextStage, TextStage]
             raise RuntimeError("mock engine requested outside development")
         return MockRecognizer(), MockPolisher(), MockTranslator()
 
-    recognizer = BuzzAsrRecognizer(settings.asr_model_path, settings.asr_device)
+    recognizer = BuzzAsrRecognizer(settings.asr_model_path, settings.asr_device, settings.asr_dtype)
     polisher = UnavailableStage("polish", "natural-style polishing is not built yet")
     translator = UnavailableStage("translate", "mn->en translation is not built yet")
     return recognizer, polisher, translator

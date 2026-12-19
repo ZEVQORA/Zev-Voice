@@ -9,15 +9,39 @@ Safety rules enforced here (not left to callers):
 from __future__ import annotations
 
 import os
-from dataclasses import dataclass
+import re
+from dataclasses import dataclass, field
 from typing import Mapping
 
 ENVIRONMENTS = ("development", "production")
 ENGINES = ("mock", "asr")
+AUTH_MODES = ("none", "supabase")
+TLS_MODES = ("off", "direct", "proxy")
 
 
 class ConfigError(ValueError):
     """Raised when the environment describes an unsafe or invalid setup."""
+
+
+_HTTPS_ORIGIN = re.compile(r"^https://[a-z0-9.-]+(:[0-9]{1,5})?$")
+_LOCAL_ORIGIN = re.compile(r"^http://(localhost|127\.0\.0\.1)(:[0-9]{1,5})?$")
+
+
+def _cors_origins(raw: str | None, development: bool) -> tuple[str, ...]:
+    """Explicit browser origins only. Empty = no CORS headers at all (native apps need none)."""
+    if not raw or not raw.strip():
+        return ()
+    out = []
+    for item in raw.split(","):
+        origin = item.strip().lower().rstrip("/")
+        if not origin:
+            continue
+        if _HTTPS_ORIGIN.match(origin) or (development and _LOCAL_ORIGIN.match(origin)):
+            out.append(origin)
+        else:
+            raise ConfigError("ZEV_CORS_ORIGINS entries must be exact https:// origins "
+                              f"(no '*', path or http outside development), got {item.strip()!r}")
+    return tuple(dict.fromkeys(out))
 
 
 def _get_int(env: Mapping[str, str], key: str, default: int, *, minimum: int = 1) -> int:
@@ -46,6 +70,13 @@ def _get_float(env: Mapping[str, str], key: str, default: float, *, minimum: flo
     return value
 
 
+def _choice(env: Mapping[str, str], key: str, allowed: tuple[str, ...], default: str) -> str:
+    value = env.get(key, "").strip().lower() or default
+    if value not in allowed:
+        raise ConfigError(f"{key} must be one of {allowed}, got {value!r}")
+    return value
+
+
 @dataclass(frozen=True)
 class Settings:
     env: str = "production"
@@ -58,7 +89,24 @@ class Settings:
     max_concurrency: int = 2
     asr_model_path: str | None = None
     asr_device: str = "cpu"
+    asr_dtype: str = "float16"  # benchmark default; float32 for CPUs without fast FP16
     log_level: str = "info"
+    # Auth: "none" (development only) or "supabase".
+    auth_mode: str = "none"
+    supabase_url: str | None = None
+    supabase_jwt_secret: str | None = field(default=None, repr=False)
+    supabase_jwt_audience: str = "authenticated"
+    # Rate limits for POST /v1/transcribe (per authenticated user; per IP is 3x).
+    rate_limit_per_minute: int = 20
+    rate_limit_burst_10s: int = 5
+    # TLS: "direct" (uvicorn serves HTTPS), "proxy" (TLS ends at a trusted
+    # reverse proxy on the same host/network), "off" (development only).
+    tls_mode: str = "off"
+    tls_cert_file: str | None = None
+    tls_key_file: str | None = field(default=None, repr=False)
+    forwarded_allow_ips: str = "127.0.0.1"
+    # Browser origins allowed by CORS; empty tuple disables CORS entirely.
+    cors_origins: tuple[str, ...] = ()
 
     @property
     def is_mock(self) -> bool:
@@ -88,6 +136,39 @@ class Settings:
 
         model_path = env.get("ZEV_ASR_MODEL_PATH", "").strip() or None
 
+        def opt(key: str) -> str | None:
+            return env.get(key, "").strip() or None
+
+        default_auth = "none" if app_env == "development" else "supabase"
+        auth_mode = (env.get("ZEV_AUTH_MODE", "").strip().lower() or default_auth)
+        if auth_mode not in AUTH_MODES:
+            raise ConfigError(f"ZEV_AUTH_MODE must be one of {AUTH_MODES}, got {auth_mode!r}")
+        if auth_mode == "none" and app_env != "development":
+            raise ConfigError("ZEV_AUTH_MODE=none is only allowed with ZEV_ENV=development")
+        supabase_url = opt("ZEV_SUPABASE_URL")
+        jwt_secret = opt("ZEV_SUPABASE_JWT_SECRET")
+        if auth_mode == "supabase":
+            if not supabase_url and not jwt_secret:
+                raise ConfigError("ZEV_AUTH_MODE=supabase needs ZEV_SUPABASE_URL (JWKS) "
+                                  "and/or ZEV_SUPABASE_JWT_SECRET (legacy HS256)")
+            if supabase_url and not supabase_url.startswith("https://"):
+                raise ConfigError("ZEV_SUPABASE_URL must start with https://")
+            if jwt_secret and len(jwt_secret) < 32:
+                raise ConfigError("ZEV_SUPABASE_JWT_SECRET is too short")
+
+        default_tls = "off" if app_env == "development" else "direct"
+        tls_mode = env.get("ZEV_TLS_MODE", "").strip().lower() or default_tls
+        if tls_mode not in TLS_MODES:
+            raise ConfigError(f"ZEV_TLS_MODE must be one of {TLS_MODES}, got {tls_mode!r}")
+        if tls_mode == "off" and app_env != "development":
+            raise ConfigError("ZEV_TLS_MODE=off is only allowed with ZEV_ENV=development; "
+                              "use direct (cert+key) or proxy (TLS-terminating reverse proxy)")
+        cert, key = opt("ZEV_TLS_CERT_FILE"), opt("ZEV_TLS_KEY_FILE")
+        if tls_mode == "direct":
+            for name, path in (("ZEV_TLS_CERT_FILE", cert), ("ZEV_TLS_KEY_FILE", key)):
+                if not path or not os.path.isfile(path):
+                    raise ConfigError(f"ZEV_TLS_MODE=direct needs {name} pointing to an existing file")
+
         return cls(
             env=app_env,
             engine=engine,
@@ -99,5 +180,17 @@ class Settings:
             max_concurrency=_get_int(env, "ZEV_MAX_CONCURRENCY", 2),
             asr_model_path=model_path,
             asr_device=env.get("ZEV_ASR_DEVICE", "cpu").strip() or "cpu",
+            asr_dtype=_choice(env, "ZEV_ASR_DTYPE", ("float16", "float32"), "float16"),
             log_level=env.get("ZEV_LOG_LEVEL", "info").strip().lower() or "info",
+            auth_mode=auth_mode,
+            supabase_url=supabase_url,
+            supabase_jwt_secret=jwt_secret,
+            supabase_jwt_audience=opt("ZEV_SUPABASE_JWT_AUDIENCE") or "authenticated",
+            rate_limit_per_minute=_get_int(env, "ZEV_RATE_LIMIT_PER_MINUTE", 20),
+            rate_limit_burst_10s=_get_int(env, "ZEV_RATE_LIMIT_BURST_10S", 5),
+            tls_mode=tls_mode,
+            tls_cert_file=cert,
+            tls_key_file=key,
+            forwarded_allow_ips=opt("ZEV_FORWARDED_ALLOW_IPS") or "127.0.0.1",
+            cors_origins=_cors_origins(env.get("ZEV_CORS_ORIGINS"), app_env == "development"),
         )

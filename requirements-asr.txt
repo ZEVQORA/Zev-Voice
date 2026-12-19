@@ -1,6 +1,10 @@
-# Tested on Linux x86-64, Python 3.12, torch 2.16.0+cpu.
-# Install the appropriate PyTorch wheel before this file.
--r requirements.lock
+# BuzzASR engine dependencies. Install the full lock instead:
+#   pip install -r requirements-asr.lock
+# PyTorch: Linux CPU -> --extra-index-url https://download.pytorch.org/whl/cpu ;
+#          CUDA builds come from the matching download.pytorch.org/whl/cuXXX index.
+# Verified: Linux x86-64 CPU (Codex, Xeon 8573C). Windows CPU runs but is too slow
+# in FP16 for the 20 s timeout on an i9-13900HX (see docs/asr-runtime.md).
+-r requirements.txt
 numpy==2.5.5
 scipy==1.16.3
 torch==2.16.0

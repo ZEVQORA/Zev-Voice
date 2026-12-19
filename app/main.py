@@ -10,11 +10,15 @@ import uuid
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
+from fastapi.middleware.cors import CORSMiddleware
+from starlette.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse
 
 from . import __version__, errors, openapi_spec
 from .audio import decode_audio
+from .auth import NoAuth, SupabaseAuth
 from .config import Settings
+from .ratelimit import RateLimiter
 from .engines import build_engines
 from .engines.base import Recognizer, TextStage
 from .errors import ApiError, install_error_handlers
@@ -32,8 +36,15 @@ class RequestContextMiddleware:
     Never logs bodies, query strings, audio or text.
     """
 
-    def __init__(self, app) -> None:
+    def __init__(self, app, hsts: bool = False) -> None:
         self.app = app
+        self.extra_headers = [
+            (b"cache-control", b"no-store"),
+            (b"x-content-type-options", b"nosniff"),
+            (b"referrer-policy", b"no-referrer"),
+        ]
+        if hsts:
+            self.extra_headers.append((b"strict-transport-security", b"max-age=31536000"))
 
     async def __call__(self, scope, receive, send):
         if scope["type"] != "http":
@@ -53,8 +64,10 @@ class RequestContextMiddleware:
         async def send_wrapper(message):
             if message["type"] == "http.response.start":
                 status_holder["status"] = message["status"]
-                headers = [(k, v) for k, v in message.get("headers", []) if k.lower() != b"x-request-id"]
+                drop = {b"x-request-id"} | {k for k, _ in self.extra_headers}
+                headers = [(k, v) for k, v in message.get("headers", []) if k.lower() not in drop]
                 headers.append((b"x-request-id", rid.encode("latin-1")))
+                headers.extend(self.extra_headers)
                 message["headers"] = headers
             await send(message)
 
@@ -74,8 +87,19 @@ def create_app(
     recognizer: Recognizer | None = None,
     polisher: TextStage | None = None,
     translator: TextStage | None = None,
+    auth=None,
 ) -> FastAPI:
     settings = settings or Settings.from_env()
+    if auth is None:
+        if settings.auth_mode == "supabase":
+            auth = SupabaseAuth(settings.supabase_url, settings.supabase_jwt_secret,
+                                settings.supabase_jwt_audience)
+        elif settings.is_development:
+            auth = NoAuth()
+        else:
+            raise RuntimeError("auth disabled outside development")
+    user_limiter = RateLimiter(settings.rate_limit_per_minute, settings.rate_limit_burst_10s)
+    ip_limiter = RateLimiter(settings.rate_limit_per_minute * 3, settings.rate_limit_burst_10s * 3)
     if recognizer is None or polisher is None or translator is None:
         r, p, t = build_engines(settings)
         recognizer = recognizer or r
@@ -105,7 +129,20 @@ def create_app(
     app.state.settings = settings
     app.state.service = service
     install_error_handlers(app)
-    app.add_middleware(RequestContextMiddleware)
+    app.add_middleware(RequestContextMiddleware, hsts=settings.tls_mode != "off")
+    if settings.cors_origins:
+        # Outermost, so preflight and error responses carry CORS headers for allowed origins only.
+        app.add_middleware(
+            CORSMiddleware,
+            allow_origins=list(settings.cors_origins),
+            allow_methods=["GET", "POST", "OPTIONS"],
+            allow_headers=["Authorization", "Content-Type", "X-Request-ID"],
+            expose_headers=["X-Request-ID", "Retry-After"],
+            allow_credentials=False,
+            max_age=600,
+        )
+    if getattr(auth, "enabled", False):
+        openapi_spec.install_bearer_security(app)
 
     @app.get("/healthz")
     async def healthz() -> dict:
@@ -118,6 +155,7 @@ def create_app(
             "request_id": errors.request_id_of(request),
             "status": "ready" if ready else "not_ready",
             "mode": service.mode,
+            "auth": settings.auth_mode,
             "components": components,
         }
         return JSONResponse(body, status_code=200 if ready else 503)
@@ -127,6 +165,12 @@ def create_app(
               responses=openapi_spec.TRANSCRIBE_RESPONSES)
     async def transcribe(request: Request) -> dict:
         started = time.perf_counter()
+        # Cheap checks before reading up to 8 MiB of body.
+        client_ip = request.client.host if request.client else "unknown"
+        ip_limiter.check("ip:" + client_ip)
+        # JWKS refresh is blocking network I/O: keep it off the event loop.
+        principal = await run_in_threadpool(auth.verify, request.headers.get("authorization"))
+        user_limiter.check(("sub:" + principal.subject_hash) if principal else ("ip:" + client_ip))
         form = await read_form(
             request,
             file_fields={"audio"},
