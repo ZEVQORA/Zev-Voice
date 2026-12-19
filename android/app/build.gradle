@@ -1,0 +1,14 @@
+plugins { id 'com.android.application' }
+android {
+    namespace 'com.zevqora.zevvoice'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'com.zevqora.zevvoice'
+        minSdk 26
+        targetSdk 35
+        versionCode 3
+        versionName '0.3-qa'
+    }
+    buildTypes { debug { applicationIdSuffix '.qa' } }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+}
