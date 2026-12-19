@@ -1,0 +1,22 @@
+{
+  "engine": "base",
+  "device": "cpu",
+  "threads": 4,
+  "processor_config_s": null,
+  "total_load_s": 0.7775903449992256,
+  "metrics": {
+    "clips": 12,
+    "char_errors": 1575,
+    "chars": 1437,
+    "word_errors": 353,
+    "words": 233,
+    "reviewed": 0,
+    "critical_errors": 0,
+    "no_output": 1,
+    "cer": 1.0960334029227556,
+    "wer": 1.5150214592274678,
+    "critical_rate": null
+  },
+  "failures": 0,
+  "median_s": 9.590077930000007
+}

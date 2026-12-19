@@ -2,9 +2,14 @@
 
 Яриаг текст болгох backend: FastAPI/Python. Windows дээр локал ажиллана, Linux сервер дээр контейнерээр асааж болно.
 
-**Одоогийн төлөв (2026-12-19):** HTTP гэрээ, хязгаар, алдаа, нууцлал mock горимоор ажиллаж, тестлэгдсэн. Бодит ASR (BuzzASR) adapter бичигдсэн боловч **загвартай ажиллуулж шалгаагүй**. Найруулга, mn→en орчуулга хараахан байхгүй. Docker image **build хийж шалгаагүй**.
+**Одоогийн төлөв (2026-12-19):**
+- HTTP гэрээ, хязгаар, алдаа, нууцлал unit тестээр шалгагдсан.
+- Бодит ASR (BuzzASR, `0ff627f`) Linux Xeon CPU дээр бодит HTTP-аар 200 буцаасан. Windows laptop CPU дээр 504 гарсан. GPU дээр шалгаагүй.
+- Найруулга, mn→en орчуулга хараахан байхгүй.
+- Docker image **build хийж шалгаагүй**.
 
-API гэрээ: [docs/api-contract.md](docs/api-contract.md)
+**Frontend (Хүслэн):** [docs/api-contract.md](docs/api-contract.md) · OpenAPI: [docs/openapi.json](docs/openapi.json)
+**AI benchmark:** [benchmark/README.md](benchmark/README.md)
 
 ## Windows дээр асаах (PowerShell)
 

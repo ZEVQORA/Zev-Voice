@@ -1,64 +1,86 @@
-# ZEV Voice backend — API гэрээ v0.2 (Хүслэнд)
+# ZEV Voice Backend V1 — API гэрээ (Хүслэнд)
 
-**Код:** `work/asr-training-smoke` (суурь `feat/zev-asr-training` @ `d641bc5`, backend нь `fix/buzzasr-http` @ `0ff627f`).
-**Машинаар уншигдах схем:** [docs/openapi.json](openapi.json) — бодит кодоос export хийсэн. `tests/test_openapi.py` код ба файл зөрвөл унана.
+**Код:** локал branch `work/asr-training-smoke`. Суурь нь `feat/zev-asr-training` @ `d641bc5`, түүнд backend ASR засвар `0ff627f` орсон.
+**Машинаар уншигдах схем:** [docs/openapi.json](openapi.json). Энэ файлыг бодит кодоос `python scripts/export_openapi.py`-аар үүсгэдэг. Код ба файл зөрвөл `tests/test_openapi.py` унана.
+**Маршрут:** `/healthz`, `/readyz`, `POST /v1/transcribe`. V1-д эдгээр өөрчлөгдөхгүй.
 
-## 0. Одоо юу ажилладаг вэ
+## 0. Юу ажилладаг, юу ажилладаггүй
 
 | Хэсэг | Төлөв |
 |---|---|
-| `/healthz`, `/readyz`, `/v1/transcribe` маршрут, алдааны envelope, хязгаар | Ажиллана, тестлэгдсэн (unit + бодит HTTP) |
-| **Танилт (BuzzASR, `mode=asr`)** | Codex: Linux Xeon CPU дээр 3 бодит HTTP хүсэлт 200, 13.1–17.7 сек. **Энэ Windows laptop CPU (i9-13900HX) дээр 7 сек клип 20 сек-д багтахгүй → 504 `timeout`.** CUDA энд хараахан суугаагүй. |
-| **Найруулга** (`style=natural`) | **Ажиллахгүй.** asr горимд `final_text=null` + `polish_unavailable` |
-| **Орчуулга** (`output_language=en`) | **Ажиллахгүй.** asr горимд `final_text=null` + `translation_unavailable` |
-| Mock (`mode=mock`) | Зөвхөн `ZEV_ENV=development ZEV_ENGINE=mock`. Текст нь тогтмол `[MOCK] …` fixture, аудиог сонсдоггүй. |
-| Auth, HTTPS | Энэ branch-д **байхгүй** (зөвхөн loopback). Тусдаа ажил. |
+| Маршрут, JSON хэлбэр, алдааны envelope, хязгаар | Код бэлэн, unit тестээр шалгагдсан |
+| Танилт (BuzzASR, `mode=asr`) | Linux Xeon CPU дээр 3 бодит HTTP хүсэлт 200 буцаасан, 13.1–17.7 сек (Codex, `0ff627f`). Энэ Windows laptop-ийн CPU дээр 504 `timeout` гарсан. GPU дээр шалгаагүй. |
+| Текст найруулга (`style=natural`) | **Ажиллахгүй.** `final_text=null`, warning нь `polish_unavailable` |
+| Орчуулга (`output_language=en`) | **Ажиллахгүй.** `final_text=null`, warning нь `translation_unavailable` |
+| Нэвтрэлт (Supabase токен), HTTPS, давтамжийн хязгаар | Энэ branch-д **байхгүй**. Сервер зөвхөн `127.0.0.1` дээр ажиллана. |
 
-## 1. Base URL
+## 1. Ажиллуулах — нэг команд
 
-Frontend-д нэг тохиргоо: `ZEV_API_BASE_URL` (нэрийг Хүслэн өөрөө сонгоно). Hardcode бүү хий.
+PowerShell-ээр repo-ийн үндсэн хавтаст ажиллуулна. Хоёр зүйл урьдчилан бэлэн байх ёстой:
+- `.venv`, `pip install -r requirements-asr.txt`-аар суулгасан;
+- BuzzASR загварын локал хавтас (revision `185f1bf1f562ad4b1bdbfc71811fb165a9235416`).
 
-| Орчин | Base URL | Төлөв |
+```powershell
+$env:ZEV_ENV='production'; $env:ZEV_ENGINE='asr'; $env:ZEV_ASR_MODEL_PATH='C:\path\to\BuzzASR__mongolian'; $env:ZEV_ASR_DEVICE='cpu'; $env:HF_HUB_OFFLINE='1'; $env:OMP_NUM_THREADS='4'; .\.venv\Scripts\python.exe -m app
+```
+
+Сервер `http://127.0.0.1:8000` дээр асна. Загвар ачаалагдтал `/readyz` 503 буцаана; энэ laptop дээр ойролцоогоор 12 сек болдог. Сервер интернэтээс загвар татахгүй.
+
+Mock горимыг зөвхөн unit тестэд ашиглана. Энэ гэрээн дэх жишээ бүр бодит ASR-аас авсан.
+
+## 2. Base URL
+
+Frontend-д нэг тохиргоо оруул, жишээ нь `ZEV_API_BASE_URL`. Хаягийг кодонд бүү бич.
+
+| Орчин | Base URL | Шалгасан эсэх |
 |---|---|---|
-| Нэг компьютер дээр (browser/desktop тест) | `http://127.0.0.1:8000` | шалгасан |
-| Android emulator → host | `http://10.0.2.2:8000` | **туршаагүй** |
-| Бодит Android утас | LAN хаяг — тусдаа тохирно | **туршаагүй**, public tunnel хийхгүй |
+| Нэг компьютер дээр | `http://127.0.0.1:8000` | шалгасан |
+| Android emulator → host | `http://10.0.2.2:8000` | шалгаагүй |
+| Бодит утас | LAN хаяг | шалгаагүй. Сүлжээ нээх тул Баярбаясгалантай тохирно. |
 
-Сервер анхдагчаар зөвхөн `127.0.0.1` дээр сонсоно. Утаснаас холбохын тулд `ZEV_HOST`-ийг өөрчлөх нь сүлжээ нээх үйлдэл тул Баярбаясгалантай тохирно.
-
-## 2. Endpoint-ууд
+## 3. Endpoint-ууд
 
 | Method | Path | Хариу |
 |---|---|---|
-| GET | `/healthz` | 200 `{"status":"ok","version":"0.1.0"}` — процесс амьд |
-| GET | `/readyz` | 200 бэлэн / 503 бэлэн биш (загвар ачаалж байна эсвэл байхгүй) |
-| POST | `/v1/transcribe` | multipart → JSON |
+| GET | `/healthz` | 200 `{"status":"ok","version":"0.1.0"}`. Процесс амьд гэсэн үг, загвар бэлэн гэсэн үг биш. |
+| GET | `/readyz` | 200 бол бэлэн, 503 бол бэлэн биш |
+| POST | `/v1/transcribe` | multipart хүсэлт, JSON хариу |
 
-Хариу бүр `X-Request-ID` header-тэй. Client өөрийн `X-Request-ID` (8–64 тэмдэгт, `A-Z a-z 0-9 . _ -`) явуулбал буцааж өгнө. Алдаа мэдээлэхдээ энэ ID-г хэрэглэ.
+Хариу бүр `X-Request-ID` header-тэй ирнэ. Client өөрөө `X-Request-ID` явуулж болно: 8–64 тэмдэгт, зөвхөн `A-Z a-z 0-9 . _ -`. Тэгвэл сервер яг тэр утгыг буцаана.
 
-`/readyz` жишээ (asr, бэлэн):
+`/readyz` бэлэн үеийн бодит хариу:
 ```json
-{"request_id":"86d34be3…","status":"ready","mode":"asr",
+{"request_id":"b35c4e38239640f284f3b37b2679985e","status":"ready","mode":"asr",
  "components":{"asr":{"ready":true,"detail":"loaded from local path on cpu"},
                "polish":{"ready":false,"detail":"natural-style polishing is not built yet"},
                "translate":{"ready":false,"detail":"mn->en translation is not built yet"}}}
 ```
-UI санал: апп нээгдэхэд `/readyz` асуу; 503 бол «Түр бэлэн биш» төлөв, бичих товчийг идэвхгүй болго.
+Апп нээгдэхэд `/readyz`-ийг асуу. 503 ирвэл «Түр бэлэн биш» гэж харуулаад бичих товчийг идэвхгүй болго.
 
-## 3. POST /v1/transcribe — хүсэлт
+## 4. POST /v1/transcribe — хүсэлт
 
-`Content-Type: multipart/form-data`. Өөр талбар явуулбал 400.
+`Content-Type: multipart/form-data`. Жагсаалтад байхгүй талбар явуулбал 400 буцна.
 
 | Талбар | Заавал | Утга | Анхдагч |
 |---|---|---|---|
-| `audio` | тийм | файл (доорх формат) | — |
+| `audio` | тийм | WAV файл | — |
 | `output_language` | үгүй | `mn` \| `en` | `mn` |
 | `style` | үгүй | `raw` \| `natural` | `raw` |
-| `mock_scenario` | үгүй | **зөвхөн mock горимд**: `ok` `empty_result` `stage_unavailable` `timeout` `busy` `not_ready` | `ok` |
+| `mock_scenario` | үгүй | зөвхөн unit тестэд. Production-д явуулбал 400. | — |
 
-**Аудио формат (одоогийн):** RIFF/WAVE **16-bit PCM**, mono эсвэл stereo, 8–48 kHz (сервер mono 16 kHz болгоно). **Санал: 16 kHz mono PCM16.** Float WAV, M4A/AAC/WebM/MP3 → 415. MIME-д найдахгүй, байтыг шалгана.
-**Хязгаар:** ≤ 8 MiB, ≤ 30 секунд, ≥ 0.1 секунд, бүрэн чимээгүй биш. Сервер дээрх боловсруулалт ≤ 20 секунд. Зэрэг ≤ 2 хүсэлт.
-**Client timeout:** серверийн 20 сек + сүлжээ → **≥ 30 секунд** тавь.
+**Аудио формат:**
+- RIFF/WAVE, **16-bit PCM**.
+- mono эсвэл stereo, 8–48 kHz. Сервер дотроо mono 16 kHz болгоно.
+- **Санал болгох формат: 16 kHz mono PCM16.**
+- Float WAV, M4A, AAC, WebM, MP3 бол 415 буцна. Сервер MIME төрөлд итгэхгүй, файлын байтыг өөрөө шалгана.
+
+**Хязгаар:**
+- Хэмжээ ≤ 8 MiB.
+- Урт 0.1–30 сек, бүхэлдээ чимээгүй биш байна.
+- Сервер нэг хүсэлтийг ≤ 20 сек боловсруулна.
+- Нэг зэрэг ≤ 2 хүсэлт.
+
+**Client timeout:** 20 сек дээр сүлжээний хугацааг нэмээд **≥ 30 сек** тавь.
 
 ```bash
 curl -X POST http://127.0.0.1:8000/v1/transcribe \
@@ -87,94 +109,75 @@ Content-Type: audio/wav
 --zev--
 ```
 
-Float/өөр WAV-ийг туршилтын үед хувиргах: `python scripts/to_pcm16_wav.py in.wav out.wav` (numpy+scipy шаардана).
+Туршилтад өөр WAV-ийг PCM16 болгох команд: `python scripts/to_pcm16_wav.py in.wav out.wav`. numpy, scipy шаардана.
 
-## 4. Амжилттай хариу (200)
+## 5. Амжилттай хариу (200) — бодит ASR
+
+Доорх хариуг Codex Linux Xeon 8573C CPU дээр `0ff627f` кодоор, бодит HTTP-аар авсан. Клип нь нийтийн FLEURS mn_mn test `10004504842788937788` (6.84 сек, CC BY 4.0). Энэ Windows машин дээр давтаж хэмжээгүй.
 
 ```json
 {
-  "request_id": "a99a93ab…",
-  "raw_text": "пирамидууд дээр дүрслэлийг харуулах бөгөөд …",
-  "final_text": "пирамидууд дээр дүрслэлийг харуулах бөгөөд …",
+  "request_id": "a99a93abced648e0befe8b16819c610f",
+  "raw_text": "пирамидууд дээр дүрслэлийг харуулах бөгөөд янз бүрийн пирамидуудыг гэрэлтүүлсэн байдаг",
+  "final_text": "пирамидууд дээр дүрслэлийг харуулах бөгөөд янз бүрийн пирамидуудыг гэрэлтүүлсэн байдаг",
   "output_language": "mn",
   "style": "raw",
   "mode": "asr",
   "warnings": [],
   "audio": {"duration_seconds": 6.84, "sample_rate": 16000, "channels": 1},
-  "processing_ms": 14940
+  "processing_ms": 14941
 }
 ```
-(Codex-ийн Linux HTTP хэмжилтээс; текст товчилсон.)
+BuzzASR жижиг үсгээр, цэг таслалгүй текст буцаадаг.
 
-### raw_text fallback — UI дүрэм
-1. `final_text` нь `null` биш → түүнийг оруулах санал болго.
-2. `final_text == null` ба `raw_text != ""` → **`raw_text`-ийг харуул**, `warnings[].code`-оор шалтгааныг тайлбарла («Найруулга хараахан байхгүй» г.м.).
-3. `raw_text == ""` (`no_speech_recognized`) → «Юу ч танигдсангүй, дахин бичнэ үү».
-4. `mode == "mock"` → тест өгөгдөл гэдгийг UI-д тод тэмдэглэ (production-д гарахгүй).
+### `raw_text` / `final_text` / `warnings` — UI дүрэм
+1. `final_text` нь `null` биш бол түүнийг оруулахаар санал болго.
+2. `final_text == null`, `raw_text != ""` бол **`raw_text`-ийг харуул**. Шалтгааныг `warnings[].code`-оор тайлбарла, жишээ нь «Найруулга хараахан байхгүй».
+3. `raw_text == ""` бол warning нь `no_speech_recognized`. «Юу ч танигдсангүй, дахин бичнэ үү» гэж харуул. Энэ нь HTTP 200 бөгөөд алдаа биш.
+4. `mode` нь `"asr"` биш бол текстийг хэрэглэгчид бүү харуул. Production-д ийм хариу гарахгүй.
 
-| `final_text` | Нөхцөл |
+| `final_text` | Хэзээ |
 |---|---|
-| `= raw_text` | `style=raw` ба `output_language=mn` |
+| `raw_text`-тэй ижил | `style=raw` ба `output_language=mn` |
 | `null` + `polish_unavailable` | `style=natural` (одоо үргэлж) |
 | `null` + `translation_unavailable` | `output_language=en` (одоо үргэлж) |
 | `null` + `no_speech_recognized` | танигдсан текст хоосон |
 
-Warning code-ууд: `mock_output`, `no_speech_recognized`, `polish_unavailable`, `polish_failed`, `polish_empty`, `translation_unavailable`, `translation_failed`, `translation_empty`. `message` нь англи, хөгжүүлэгчид. **UI текстийг `code`-оор сонго.**
+Warning code-ууд: `no_speech_recognized`, `polish_unavailable`, `polish_failed`, `polish_empty`, `translation_unavailable`, `translation_failed`, `translation_empty`, `mock_output`.
 
-## 5. Алдаа (нэг envelope)
+`message` талбар нь хөгжүүлэгчид зориулсан англи текст. **UI-д харуулах текстийг `code`-оор сонго.**
 
+## 6. Алдаа
+
+Бүх алдаа нэг envelope-оор ирнэ:
 ```json
 {"request_id":"adba85ab…","error":{"code":"timeout","message":"Processing timed out"}}
 ```
 
-| HTTP | `error.code` | Хэзээ | UI төлөв | Дахин оролдох уу |
+| HTTP | `error.code` | Хэзээ | UI | Дахин оролдох |
 |---|---|---|---|---|
-| 400 | `audio_missing` | `audio` байхгүй | Дахин бичүүл | — |
-| 400 | `invalid_request` | үл мэдэх/давхар талбар, эвдэрсэн multipart, asr горимд `mock_scenario` | client bug | үгүй |
-| 413 | `audio_too_large` | > 8 MiB | «Бичлэг хэт том» | үгүй |
+| 400 | `audio_missing` | `audio` талбар байхгүй | «Дахин бичнэ үү» | — |
+| 400 | `invalid_request` | үл мэдэх эсвэл давхар талбар, эвдэрсэн multipart, production-д `mock_scenario` | client bug | үгүй |
+| 413 | `audio_too_large` | 8 MiB-ээс том | «Бичлэг хэт том» | үгүй |
 | 415 | `unsupported_audio_format` | PCM16 WAV биш | client формат | үгүй |
-| 415 | `invalid_request` | multipart биш | client bug | үгүй |
-| 422 | `audio_empty` | хоосон, < 0.1 сек, чимээгүй | «Юу ч сонсогдсонгүй» | дахин бичүүл |
-| 422 | `audio_too_long` | > 30 сек | «Бичлэг хэт урт» | үгүй |
-| 422 | `invalid_request` | буруу enum | client bug | үгүй |
-| 500 | `engine_error` | танилт унасан | «Алдаа гарлаа» | 1 удаа |
-| 500 | `internal_error` | бусад | «Алдаа гарлаа» | 1 удаа |
-| 503 | `engine_not_ready` | загвар бэлэн биш | «Түр бэлэн биш» | `/readyz` 200 болтол |
-| 503 | `busy` | зэрэг хязгаар дүүрсэн, `Retry-After: 1` | «Хүлээж байна…» | `Retry-After`-ийн дараа |
-| 504 | `timeout` | > 20 сек | «Хугацаа хэтэрлээ» | богино бичлэгээр |
-| 404/405 | `not_found` / `method_not_allowed` | буруу зам/метод | client bug | үгүй |
+| 415 | `invalid_request` | хүсэлт multipart биш | client bug | үгүй |
+| 422 | `audio_empty` | хоосон, 0.1 сек-ээс богино, эсвэл бүхэлдээ чимээгүй | «Юу ч сонсогдсонгүй» | дахин бичүүл |
+| 422 | `audio_too_long` | 30 сек-ээс урт | «Бичлэг хэт урт» | үгүй |
+| 422 | `invalid_request` | буруу enum утга | client bug | үгүй |
+| 500 | `engine_error` / `internal_error` | танилт эсвэл сервер унасан | «Алдаа гарлаа» | 1 удаа |
+| 503 | `engine_not_ready` | загвар бэлэн биш | «Түр бэлэн биш» | `/readyz` 200 болсны дараа |
+| 503 | `busy` | 2 зэрэг хүсэлт дүүрсэн. `Retry-After: 1` header ирнэ. | «Хүлээж байна…» | `Retry-After`-ийн дараа |
+| 504 | `timeout` | 20 сек-д багтаагүй | «Хугацаа хэтэрлээ» | богино бичлэгээр |
+| 404 / 405 | `not_found` / `method_not_allowed` | буруу зам эсвэл метод | client bug | үгүй |
 
-«Бичиж буй», «боловсруулж буй», «микрофоны зөвшөөрөлгүй», «идэвхтэй талбар солигдсон → цуцлах» төлвүүд client талд. Сервер тэдгээрийг буцаахгүй.
-
-## 6. Ажиллуулах (backend)
-
-PowerShell, repo-ийн үндсэн хавтаст:
-
-```powershell
-python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r requirements-dev.txt
-```
-
-**Frontend хөгжүүлэлтэд (загваргүй, хурдан, mock):**
-```powershell
-$env:ZEV_ENV='development'; $env:ZEV_ENGINE='mock'; .\.venv\Scripts\python.exe -m app
-```
-→ `http://127.0.0.1:8000`, `http://127.0.0.1:8000/docs`. Төлвүүдийг `mock_scenario`-оор дууд.
-
-**Бодит танилт (production + asr):**
-```powershell
-.\.venv\Scripts\python.exe -m pip install -r requirements-asr.txt
-$env:ZEV_ENV='production'; $env:ZEV_ENGINE='asr'; $env:ZEV_ASR_MODEL_PATH='<BuzzASR локал хавтас>'; $env:ZEV_ASR_DEVICE='cpu'; $env:HF_HUB_OFFLINE='1'; $env:OMP_NUM_THREADS='4'; .\.venv\Scripts\python.exe -m app
-```
-`/readyz` 200 болтол хүлээ (энэ laptop дээр ~12 сек). Анхаар: энэ laptop CPU дээр хүсэлт 504 болж байна.
+«Бичиж байна», «микрофоны зөвшөөрөлгүй», «цуцлах» зэрэг төлвийг client өөрөө удирдана. Сервер эдгээрийг буцаахгүй.
 
 ## 7. Нууцлал
 
-Аудио, `raw_text`, `final_text` лог/DB/диск рүү бичигдэхгүй (multipart санах ойд). Лог-д зөвхөн `request_id`, method, path, status, хугацаа.
+Аудио, `raw_text`, `final_text`-ийг лог, DB, диск рүү бичихгүй; multipart зөвхөн санах ойд байна. Лог-д зөвхөн `request_id`, method, path, status, хугацаа бичигдэнэ.
 
-## 8. Шийдээгүй
+## 8. Шийдээгүй асуудал
 
-1. Android бичлэгийн формат: PCM16 16 kHz WAV шууд уу, эсвэл AAC → серверт decoder нэмэх үү.
-2. GPU/хурдан сервергүй бол хүсэлт 20 сек-ээс давна — хугацаа, дэд бүтцийн шийдвэр.
-3. `style=natural`-ийн утга, товчлолын хэрэглэгчийн тохиргоо.
-4. Auth (Supabase токен), HTTPS, давтамжийн хязгаар — тусдаа branch-д хийгдэж байгаа, энэ гэрээнд хараахан ороогүй.
+1. Android ямар форматаар бичих вэ: PCM16 16 kHz WAV шууд уу, эсвэл AAC бичээд серверт decoder нэмэх үү.
+2. Хурд: энэ laptop CPU дээр 20 сек-д багтахгүй байна. GPU дээр хэмжээгүй (CUDA PyTorch суулгаж чадаагүй).
+3. Нэвтрэлт, HTTPS, давтамжийн хязгаар тусдаа ажил бөгөөд V1 гэрээнд ороогүй. Орох үед `Authorization: Bearer` header болон 401/403/429 хариу нэмэгдэнэ.

@@ -1,0 +1,7 @@
+# A rerun writes texts (reference + prediction), logs and fresh JSON here. Keep them local.
+/*.csv
+/*.log
+/buzz.json
+/base.json
+/.venv/
+/public-inputs/
