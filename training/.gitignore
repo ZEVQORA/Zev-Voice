@@ -1,0 +1,10 @@
+*
+!/.gitignore
+!/README.md
+!/requirements.txt
+!/model.json
+!/benchmark.py
+!/data.py
+!/experiment.py
+!/fetch.py
+!/test_data.py
