@@ -1,4 +1,4 @@
-"""FastAPI application: /healthz, /readyz, /v1/transcribe."""
+"""FastAPI application: /healthz, /readyz, /v1/transcribe, /v1/text."""
 
 from __future__ import annotations
 
@@ -8,26 +8,39 @@ import threading
 import time
 import uuid
 from contextlib import asynccontextmanager
+from typing import Literal
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from starlette.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse
+from pydantic import BaseModel, ConfigDict, Field
+from starlette.background import BackgroundTask
 
-from . import __version__, errors, openapi_spec
+from . import __version__, errors, openapi_spec, telemetry
 from .audio import decode_audio
 from .auth import NoAuth, SupabaseAuth
 from .config import Settings
-from .ratelimit import RateLimiter
-from .engines import build_engines
+from .engines import build_engines, build_latin_stage
 from .engines.base import Recognizer, TextStage
 from .errors import ApiError, install_error_handlers
 from .multipart_form import read_form
-from .service import MOCK_SCENARIOS, OUTPUT_LANGUAGES, STYLES, TranscriptionService
+from .quota import SupabaseQuota
+from .ratelimit import RateLimiter
+from .service import MOCK_SCENARIOS, OUTPUT_LANGUAGES, STYLES, TEXT_TASKS, TranscriptionService
 
 log = logging.getLogger("zev.http")
 
 _REQUEST_ID_RE = re.compile(r"^[A-Za-z0-9._-]{8,64}$")
+
+
+MAX_TEXT_CHARS = 2000
+
+
+class TextRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    text: str = Field(min_length=1, max_length=MAX_TEXT_CHARS)
+    task: Literal[TEXT_TASKS]
 
 
 class RequestContextMiddleware:
@@ -87,7 +100,9 @@ def create_app(
     recognizer: Recognizer | None = None,
     polisher: TextStage | None = None,
     translator: TextStage | None = None,
+    latin: TextStage | None = None,
     auth=None,
+    quota=None,
 ) -> FastAPI:
     settings = settings or Settings.from_env()
     if auth is None:
@@ -107,7 +122,30 @@ def create_app(
         polisher = polisher or p
         translator = translator or t
 
-    service = TranscriptionService(settings, recognizer, polisher, translator)
+    service = TranscriptionService(settings, recognizer, polisher, translator, latin or build_latin_stage(settings))
+    if quota is None and settings.quota_mode == "supabase":
+        quota = SupabaseQuota(settings.supabase_url, settings.supabase_publishable_key)
+    zevqora = telemetry.Zevqora(settings.zevqora_url, settings.zevqora_token) if settings.zevqora_token else None
+
+    async def admit(request: Request) -> str | None:
+        """Rate limits and sign-in. Returns the Authorization header for the quota check."""
+        client_ip = request.client.host if request.client else "unknown"
+        ip_limiter.check("ip:" + client_ip)
+        authorization = request.headers.get("authorization")
+        # JWKS refresh is blocking network I/O: keep it off the event loop.
+        principal = await run_in_threadpool(auth.verify, authorization)
+        user_limiter.check(("sub:" + principal.subject_hash) if principal else ("ip:" + client_ip))
+        return authorization
+
+    async def spend(authorization: str | None, seconds: float) -> None:
+        """Counted after the input is known to be valid and before the paid call."""
+        if quota is not None:
+            await run_in_threadpool(quota.consume, authorization, seconds)
+
+    def reply(request: Request, body: dict, calls: list[dict]) -> JSONResponse:
+        rid = errors.request_id_of(request)
+        after = BackgroundTask(zevqora.send, calls, rid) if zevqora and calls else None
+        return JSONResponse({"request_id": rid, **body}, background=after)
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI):
@@ -164,14 +202,10 @@ def create_app(
     @app.post("/v1/transcribe", summary="Audio (WAV PCM16) to text",
               openapi_extra={"requestBody": openapi_spec.TRANSCRIBE_REQUEST},
               responses=openapi_spec.TRANSCRIBE_RESPONSES)
-    async def transcribe(request: Request) -> dict:
+    async def transcribe(request: Request) -> JSONResponse:
         started = time.perf_counter()
         # Cheap checks before reading up to 8 MiB of body.
-        client_ip = request.client.host if request.client else "unknown"
-        ip_limiter.check("ip:" + client_ip)
-        # JWKS refresh is blocking network I/O: keep it off the event loop.
-        principal = await run_in_threadpool(auth.verify, request.headers.get("authorization"))
-        user_limiter.check(("sub:" + principal.subject_hash) if principal else ("ip:" + client_ip))
+        authorization = await admit(request)
         form = await read_form(
             request,
             file_fields={"audio"},
@@ -202,10 +236,11 @@ def create_app(
             del audio_bytes
             form.files.clear()
 
+        await spend(authorization, clip.duration_seconds)
+        calls = telemetry.begin()
         result = await service.transcribe(clip, output_language=output_language,
                                           style=style, scenario=scenario)
-        return {
-            "request_id": errors.request_id_of(request),
+        return reply(request, {
             "raw_text": result.raw_text,
             "final_text": result.final_text,
             "output_language": output_language,
@@ -218,6 +253,22 @@ def create_app(
                 "channels": clip.channels,
             },
             "processing_ms": int((time.perf_counter() - started) * 1000),
-        }
+        }, calls)
+
+    @app.post("/v1/text", summary="Tidy, translate or convert a text the user chose",
+              responses=openapi_spec.TEXT_RESPONSES)
+    async def text(request: Request, body: TextRequest) -> JSONResponse:
+        started = time.perf_counter()
+        authorization = await admit(request)
+        source = body.text.strip()
+        if not source:
+            raise ApiError(422, errors.INVALID_REQUEST, "text must not be blank")
+        await spend(authorization, 0)
+        calls = telemetry.begin()
+        result = await service.rewrite(source, body.task)
+        return reply(request, {
+            "raw_text": source, "final_text": result.final_text, "task": body.task,
+            "warnings": result.warnings, "processing_ms": int((time.perf_counter() - started) * 1000),
+        }, calls)
 
     return app

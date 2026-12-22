@@ -1,0 +1,14 @@
+android
+benchmark
+docs
+ios
+scripts
+shared
+site
+supabase
+tests
+tools
+training
+requirements-asr.*
+requirements-dev.txt
+requirements.lock

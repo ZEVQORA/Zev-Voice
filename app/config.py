@@ -112,6 +112,9 @@ class Settings:
     gemini_model: str = "gemini-transcribe-1"
     gemini_languages: tuple[str, ...] = ()
     gemini_vocabulary: tuple[str, ...] = ()
+    # Tidy, translate, Latin to Cyrillic. Google shuts this model down on 2027-05-07; move to gemini-3.5-flash-lite
+    # before then (slower and worse at Mongolian when compared on 2026-12-22, docs/gemini-provider.md).
+    gemini_text_model: str = "gemini-3.1-flash-lite"
     # Auth: "none" (development only) or "supabase".
     auth_mode: str = "none"
     supabase_url: str | None = None
@@ -122,6 +125,12 @@ class Settings:
     # Rate limits for POST /v1/transcribe (per authenticated user; per IP is 3x).
     rate_limit_per_minute: int = 20
     rate_limit_burst_10s: int = 5
+    # Daily per-user and total limits in the database. Needed whenever more than one process serves users.
+    quota_mode: str = "off"  # off | supabase
+    supabase_publishable_key: str | None = None
+    # ZEVQORA model-call metadata; off without a token.
+    zevqora_url: str = "https://zevqora.vercel.app/api/telemetry/ingest"
+    zevqora_token: str | None = field(default=None, repr=False)
     # TLS: "direct" (uvicorn serves HTTPS), "proxy" (TLS ends at a trusted
     # reverse proxy on the same host/network), "off" (development only).
     tls_mode: str = "off"
@@ -186,6 +195,18 @@ class Settings:
             if jwt_secret and len(jwt_secret) < 32:
                 raise ConfigError("ZEV_SUPABASE_JWT_SECRET is too short")
 
+        quota_mode = _choice(env, "ZEV_QUOTA_MODE", ("off", "supabase"), "off")
+        publishable = opt("ZEV_SUPABASE_PUBLISHABLE_KEY")
+        if quota_mode == "supabase" and not (auth_mode == "supabase" and supabase_url and publishable):
+            raise ConfigError("ZEV_QUOTA_MODE=supabase needs ZEV_AUTH_MODE=supabase, ZEV_SUPABASE_URL "
+                              "and ZEV_SUPABASE_PUBLISHABLE_KEY")
+        if publishable and not publishable.startswith("sb_publishable_"):
+            raise ConfigError("ZEV_SUPABASE_PUBLISHABLE_KEY must be a publishable key (sb_publishable_...), "
+                              "never a secret or service_role key")
+        zevqora_url = opt("ZEV_ZEVQORA_URL") or cls.zevqora_url
+        if not zevqora_url.startswith("https://"):
+            raise ConfigError("ZEV_ZEVQORA_URL must start with https://")
+
         default_tls = "off" if app_env == "development" else "direct"
         tls_mode = env.get("ZEV_TLS_MODE", "").strip().lower() or default_tls
         if tls_mode not in TLS_MODES:
@@ -216,6 +237,11 @@ class Settings:
             gemini_model=env.get("ZEV_GEMINI_MODEL", "").strip() or "gemini-transcribe-1",
             gemini_languages=_get_list(env, "ZEV_GEMINI_LANGUAGES"),
             gemini_vocabulary=_get_list(env, "ZEV_GEMINI_VOCABULARY"),
+            gemini_text_model=opt("ZEV_GEMINI_TEXT_MODEL") or cls.gemini_text_model,
+            quota_mode=quota_mode,
+            supabase_publishable_key=publishable,
+            zevqora_url=zevqora_url,
+            zevqora_token=opt("ZEV_ZEVQORA_TOKEN"),
             auth_mode=auth_mode,
             supabase_url=supabase_url,
             supabase_jwt_secret=jwt_secret,

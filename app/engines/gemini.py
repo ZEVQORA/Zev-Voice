@@ -15,14 +15,15 @@ from __future__ import annotations
 import base64
 import io
 import logging
+import time
 import wave
 
 import httpx
 
-from .. import errors
+from .. import errors, telemetry
 from ..audio import AudioClip
 from ..errors import ApiError
-from .base import ComponentStatus
+from .base import FOREIGN_LETTER, ComponentStatus
 
 log = logging.getLogger("zev.asr")
 
@@ -78,20 +79,39 @@ class GeminiRecognizer:
         return ComponentStatus(True, f"{self.name} configured (remote, checked on first request)")
 
     def transcribe(self, clip: AudioClip) -> str:
+        """About 4% of FLEURS clips came back with a Thai, Arabic or similar letter inside a Mongolian word.
+        Naming the language on a second try repaired 3 of 5 of them (2026-12-22), so it is tried only then."""
+        text = self._request(clip, self._config)
+        if FOREIGN_LETTER.search(text) and self._config["languageCodes"] != ["mn-MN"]:
+            try:
+                second = self._request(clip, self._config | {"languageCodes": ["mn-MN"]})
+            except (ApiError, RuntimeError, ValueError):
+                return text
+            if second and not FOREIGN_LETTER.search(second):
+                return second
+        return text
+
+    def _request(self, clip: AudioClip, config: dict) -> str:
         if not self._api_key:
             raise RuntimeError("Gemini API key is not configured")
         payload = {
             "contents": [{"parts": [{"inlineData": {
                 "mimeType": "audio/wav", "data": base64.b64encode(_wav(clip)).decode("ascii")}}]}],
-            "generationConfig": {"audioTranscriptionConfig": self._config},
+            "generationConfig": {"audioTranscriptionConfig": config},
         }
+        started, status = time.perf_counter(), "error"
         try:
             response = self._http.post(self._path, json=payload)
+            status = "ok" if response.status_code == 200 else "error"
         except httpx.TimeoutException:
+            status = "timeout"
             raise ApiError(504, errors.TIMEOUT, "Speech provider timed out") from None
         except httpx.HTTPError as exc:
             log.error("gemini_unreachable type=%s", type(exc).__name__)
             raise ApiError(503, errors.ENGINE_NOT_READY, "Speech provider is unreachable") from None
+        finally:
+            telemetry.record(self.name, status, (time.perf_counter() - started) * 1000,
+                             audio_seconds=clip.duration_seconds)
 
         if response.status_code == 429:
             log.warning("gemini_rate_limited")
