@@ -1,0 +1,42 @@
+{
+  "kind": "live",
+  "model": "gemini-transcribe-live-1",
+  "mode": "VERBATIM",
+  "languages": "auto",
+  "vocabulary": 0,
+  "measured_at": "2026-12-22T11:46:49Z",
+  "accuracy": {
+    "clips": 100,
+    "char_errors": 682,
+    "chars": 11302,
+    "word_errors": 345,
+    "words": 1909,
+    "reviewed": 0,
+    "critical_errors": 0,
+    "no_output": 0,
+    "cer": 0.06034330207043001,
+    "wer": 0.18072289156626506,
+    "critical_rate": null
+  },
+  "failures": 0,
+  "seconds": {
+    "final_s": {
+      "median": 0.144,
+      "max": 0.653,
+      "p95": 0.469,
+      "n": 100
+    },
+    "first_interim_s": {
+      "median": 2.416,
+      "max": 4.104,
+      "p95": 3.139,
+      "n": 100
+    },
+    "connect_s": {
+      "median": 0.254,
+      "max": 0.533,
+      "p95": 0.344,
+      "n": 100
+    }
+  }
+}

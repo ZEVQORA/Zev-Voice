@@ -28,6 +28,7 @@ import statistics
 import sys
 import tarfile
 import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -179,6 +180,7 @@ def main() -> None:
     p.add_argument("--languages", nargs="*", default=[], help="e.g. mn-MN; empty = automatic")
     p.add_argument("--vocabulary", nargs="*", default=[])
     p.add_argument("--pause", type=float, default=2.2, help="seconds between requests (free tier: 30 per minute)")
+    p.add_argument("--workers", type=int, default=1, help="parallel sessions; for live only (free tier: 5)")
     p.add_argument("--url", default="http://127.0.0.1:8000")
     p.add_argument("--out", type=Path, default=HERE / "gemini-results")
     args = p.parse_args()
@@ -190,8 +192,8 @@ def main() -> None:
     label = "-".join([args.kind, args.mode.lower(), "+".join(args.languages) or "auto", str(args.clips)])
     args.out.mkdir(exist_ok=True)
 
-    rows = []
-    for name, reference, wav in load_clips(args.root, args.clips):
+    def measure(clip) -> dict:
+        name, reference, wav = clip
         row = {"engine": label, "id": name, "attempted": "1", "reference": reference, "prediction": "", "error": ""}
         try:
             result = run(wav)
@@ -199,11 +201,16 @@ def main() -> None:
             row.update(result)
         except Exception as exc:  # counted as a failure with empty output, never hidden
             row["error"] = f"{type(exc).__name__}: {exc}"[:200]
-        rows.append(row)
         print(name, f"{row.get('final_s', 0):.2f}s", row["error"] or row["prediction"], flush=True)
-        if row["error"] and len(rows) == 1:
-            sys.exit("First request failed; stopping. No result was written.")
         time.sleep(args.pause)
+        return row
+
+    clips = load_clips(args.root, args.clips)
+    rows = [measure(clips[0])]
+    if rows[0]["error"]:
+        sys.exit("First request failed; stopping. No result was written.")
+    with ThreadPoolExecutor(args.workers) as pool:
+        rows += pool.map(measure, clips[1:])
 
     fields = list(dict.fromkeys(k for r in rows for k in r))
     with (args.out / f"{label}.csv").open("w", encoding="utf-8", newline="") as f:
