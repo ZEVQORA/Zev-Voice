@@ -1,6 +1,6 @@
 # Zev Voice iOS
 
-Гар болон үндсэн апп. [xtool](https://github.com/xtool-org/xtool)-оор MacBook-гүйгээр build хийнэ. iOS 17+. TestFlight руу илгээх: [docs/testflight.md](../docs/testflight.md).
+Гар болон үндсэн апп. [xtool](https://github.com/xtool-org/xtool)-оор MacBook-гүйгээр build хийнэ. iOS 17+. Үнэгүй турших хамгийн хялбар зам: [docs/iphone-free.md](../docs/iphone-free.md). TestFlight: [docs/testflight.md](../docs/testflight.md).
 
 ## iPhone дээр суулгах (Windows)
 
