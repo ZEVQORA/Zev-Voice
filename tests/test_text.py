@@ -1,5 +1,6 @@
 """Text steps, stray letters, quota and ZEVQORA metadata. The stub replies are fixed: no quality claim."""
 
+import time
 import json
 
 import httpx
@@ -187,3 +188,48 @@ def test_vercel_entrypoint(monkeypatch):
              for _ in range(16)]
     assert codes[-1] == 429
     assert c.post("/v1/text", json={"text": "а", "task": "natural"}, headers={"x-vercel-forwarded-for": "8.8.8.8"}).status_code == 401
+
+
+@pytest.mark.parametrize("auth,quota", [("none", "supabase"), ("supabase", "off")])
+def test_vercel_never_starts_open_even_in_development(monkeypatch, auth, quota):
+    import importlib
+    import sys
+    for k, v in (BASE | {"ZEV_GEMINI_API_KEY": KEY, "ZEV_ENV": "development", "ZEV_GEMINI_TIER": "free",
+                         "ZEV_SUPABASE_PUBLISHABLE_KEY": "sb_publishable_x",
+                         "ZEV_AUTH_MODE": auth, "ZEV_QUOTA_MODE": quota}).items():
+        monkeypatch.setenv(k, v)
+    sys.modules.pop("index", None)
+    with pytest.raises(ConfigError):
+        importlib.import_module("index")
+
+
+@pytest.mark.parametrize("first", ["slow", "503"])
+def test_a_slow_or_failed_first_answer_is_raced_by_a_second(first):
+    calls = []
+
+    def handler(request):
+        calls.append(1)
+        if len(calls) == 1:
+            if first == "503":
+                return httpx.Response(503)
+            time.sleep(1)
+        return httpx.Response(200, json=said("Маргааш уулзъя.")[1])
+
+    stage = GeminiTextStage("natural", KEY, model="m", hedge_seconds=0.05)
+    stage._http = httpx.Client(base_url="http://x", timeout=4, transport=httpx.MockTransport(handler))
+    started = time.perf_counter()
+    assert stage.apply("маргааш уулзъя") == "Маргааш уулзъя."
+    assert len(calls) == 2 and time.perf_counter() - started < 0.8
+
+
+def test_no_second_request_when_the_first_is_quick():
+    calls = []
+
+    def handler(request):
+        calls.append(1)
+        return httpx.Response(200, json=said("Маргааш уулзъя.")[1])
+
+    stage = GeminiTextStage("natural", KEY, model="m")
+    stage._http = httpx.Client(base_url="http://x", timeout=4, transport=httpx.MockTransport(handler))
+    stage.apply("маргааш уулзъя")
+    assert len(calls) == 1

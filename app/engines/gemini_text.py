@@ -10,6 +10,7 @@ import logging
 import re
 import time
 from collections import Counter
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 
 import httpx
 
@@ -87,15 +88,39 @@ def check(task: str, before: str, after: str) -> str | None:
 
 class GeminiTextStage:
     def __init__(self, task: str, api_key: str | None, *, model: str, timeout_seconds: float = 4.0,
-                 base_url: str = BASE_URL) -> None:
+                 hedge_seconds: float = 1.2, base_url: str = BASE_URL) -> None:
         self.name, self.task, self._api_key, self.model = f"{model}:{task}", task, api_key, model
         self._http = httpx.Client(base_url=base_url, timeout=timeout_seconds,
                                   headers={"x-goog-api-key": api_key} if api_key else {})
+        self._hedge, self._pool = hedge_seconds, ThreadPoolExecutor(max_workers=8, thread_name_prefix="text")
 
     def status(self) -> ComponentStatus:
         if not self._api_key:
             return ComponentStatus(False, "ZEV_GEMINI_API_KEY is not set")
         return ComponentStatus(True, f"{self.model} configured (remote, checked on first request)")
+
+    def _post(self, payload: dict) -> httpx.Response:
+        """Usually 0.3-0.9 s, but a few answers hang or return 503. A second identical request then
+        starts, and the first good answer wins. It costs about $0.0001 and only on slow calls."""
+        def send() -> httpx.Response:
+            return self._http.post(f"/v1beta/models/{self.model}:generateContent", json=payload)
+
+        started = time.perf_counter()
+        first = self._pool.submit(send)
+        done, _ = wait([first], timeout=self._hedge)
+        if done and not first.exception() and first.result().status_code < 500:
+            return first.result()
+        pending = {self._pool.submit(send)} | (set() if done else {first})
+        last = first
+        while pending:
+            left = float(self._http.timeout.read or 4) - (time.perf_counter() - started)
+            done, pending = wait(pending, timeout=max(0.0, left), return_when=FIRST_COMPLETED)
+            if not done:
+                raise httpx.ReadTimeout("no answer in time")
+            for last in done:
+                if not last.exception() and last.result().status_code < 500:
+                    return last.result()
+        return last.result()
 
     def apply(self, text: str) -> str:
         payload = {
@@ -106,7 +131,7 @@ class GeminiTextStage:
         }
         started, status, usage = time.perf_counter(), "error", None
         try:
-            response = self._http.post(f"/v1beta/models/{self.model}:generateContent", json=payload)
+            response = self._post(payload)
             if response.status_code == 429:
                 raise ApiError(503, errors.BUSY, "Text provider limit reached, retry later", {"Retry-After": "30"})
             if response.status_code != 200:
