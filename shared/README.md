@@ -1,0 +1,19 @@
+# Shared keyboard data
+
+Used by both the Android and the iOS keyboard. Both read these files on the phone; nothing is sent anywhere.
+
+| File | What |
+|---|---|
+| `lexicon.tsv` | Word and word-pair frequencies, Mongolian and English. Built by `tools/lexicon/build.py` |
+| `chat.tsv` | Hand-written chat spellings, such as `bn` and `bnu` |
+| `translit.tsv` | Golden cases that the Java and the Swift code must both pass |
+| `sfx/` | Key and voice sounds, made from scratch by `tools/make_sfx.py` |
+| `fonts/` | Onest, the site's font, cut to our letters by `tools/make_fonts.py`. SIL OFL 1.1, licence next to the files |
+
+## Attribution
+
+`lexicon.tsv` contains word counts derived from
+[FineWeb-2](https://huggingface.co/datasets/HuggingFaceFW/fineweb-2) (`khk_Cyrl`) and
+[FineWeb](https://huggingface.co/datasets/HuggingFaceFW/fineweb) (English) by Hugging Face, made available under the
+[Open Data Commons Attribution License 1.0](https://opendatacommons.org/licenses/by/1-0/).
+It holds counts only, no sentences. Both apps name the source in their settings screen.

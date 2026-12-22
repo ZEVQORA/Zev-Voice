@@ -25,9 +25,10 @@ class BuzzAsrRecognizer:
     name = "buzzasr-mongolian"
     mode = "asr"
 
-    def __init__(self, model_path: str | None, device: str = "cpu") -> None:
+    def __init__(self, model_path: str | None, device: str = "cpu", dtype: str = "float16") -> None:
         self._model_path = model_path
         self._device = device
+        self._dtype = dtype
         self._components: Any = None
         self._state = "not_started"
         self._detail = "model not loaded yet"
@@ -58,19 +59,23 @@ class BuzzAsrRecognizer:
         except Exception:
             self._set("failed", "transformers/torch/scipy not installed (see requirements-asr.txt)")
             return
+        if self._device.startswith("cuda") and not torch.cuda.is_available():
+            # Never fall back to CPU silently when a GPU was requested.
+            self._set("failed", "ZEV_ASR_DEVICE requests CUDA but torch.cuda is not available")
+            return
         try:
             path = self._model_path
             processor = WhisperProcessor.from_pretrained(path, local_files_only=True)
             config = GenerationConfig.from_pretrained(path, local_files_only=True)
             model = WhisperForConditionalGeneration.from_pretrained(
-                path, local_files_only=True, dtype=torch.float16, use_safetensors=True,
+                path, local_files_only=True, dtype=getattr(torch, self._dtype), use_safetensors=True,
             ).to(self._device).eval()
             self._components = processor, config, model, resample_poly
         except Exception as exc:  # report type only
             log.error("asr_load_failed type=%s", type(exc).__name__)
             self._set("failed", f"model load failed ({type(exc).__name__})")
             return
-        self._set("ready", f"loaded from local path on {self._device}")
+        self._set("ready", f"loaded from local path on {self._device} ({self._dtype})")
 
     def transcribe(self, clip: AudioClip) -> str:
         if not self.status().ready or self._components is None:

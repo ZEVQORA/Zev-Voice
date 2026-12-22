@@ -13,10 +13,15 @@ assert {d.text for d in net.iter('domain')} == {'10.0.2.2', '127.0.0.1', 'localh
 print('PASS cleartext only to emulator host / loopback')
 folder = source/'java/com/zevqora/zevvoice'
 keyboard = (folder/'ZevKeyboard.java').read_text(encoding='utf-8')
+keys = (folder/'Keys.java').read_text(encoding='utf-8')
+held = re.findall(r'"(\S) ([^"]+)"', re.search(r'LONG = \{(.*?)\};', keys, re.S).group(1))
 for key,alphabet in [('MN','абвгдеёжзийклмноөпрстуүфхцчшщъыьэюя'),('EN','abcdefghijklmnopqrstuvwxyz')]:
-    layout = ''.join(re.findall(r'"([^"]+)"', re.search(key+r' = \{(.*?)\}', keyboard).group(1)))
-    assert sorted(layout) == sorted(alphabet)
-    print('PASS',key,len(layout),'letters, exactly once')
+    layout = ''.join(re.findall(r'"([^"]+)"', re.search(r'\b'+key+r' = \{(.*?)\}', keys).group(1)))
+    assert len(set(layout)) == len(layout)
+    missing = set(alphabet)-set(layout)
+    # A rare letter may live under a long press instead of its own key.
+    assert missing <= {c for k,v in held if k in layout for c in v.split()}, missing
+    print('PASS',key,len(layout),'keys; by long press:',''.join(missing) or '-')
 code = ''.join(p.read_text(encoding='utf-8') for p in folder.glob('*.java'))
 for banned in ('performEditorAction', 'sendKeyEvent', 'sendDefaultEditorAction', 'android.util.Log', 'FileOutputStream', 'openFileOutput', 'getExternal'):
     assert banned not in code, banned
@@ -34,7 +39,8 @@ pairs = dict((name,[luminance(dark),luminance(light)]) for name,dark,light in
 for index,scheme in enumerate(('dark','light')):
     ratios = []
     for a,b in [('fg','bg'),('fg','panel'),('fg','key'),('fg','control'),('muted','bg'),
-                ('muted','panel'),('accent','bg'),('accent','panel'),('onAccent','accent')]:
+                ('muted','panel'),('accent','bg'),('accent','panel'),('onAccent','accent'),
+                ('link','bg'),('link','panel'),('fg','soft'),('muted','soft')]:
         low,high = sorted((pairs[a][index],pairs[b][index]))
         ratios.append((high+.05)/(low+.05))
     assert min(ratios)>=4.5

@@ -8,19 +8,21 @@ accepts and returns; tests/test_openapi.py keeps docs/openapi.json in sync.
 from __future__ import annotations
 
 from . import errors
-from .service import MOCK_SCENARIOS, OUTPUT_LANGUAGES, STYLES
+from .service import MOCK_SCENARIOS, OUTPUT_LANGUAGES, STYLES, TEXT_TASKS
 
 ERROR_CODES = [
     errors.INVALID_REQUEST, errors.AUDIO_MISSING, errors.AUDIO_EMPTY, errors.AUDIO_TOO_LARGE,
     errors.AUDIO_TOO_LONG, errors.UNSUPPORTED_AUDIO_FORMAT, errors.ENGINE_NOT_READY,
     errors.ENGINE_ERROR, errors.BUSY, errors.TIMEOUT, errors.NOT_FOUND,
     errors.METHOD_NOT_ALLOWED, errors.INTERNAL_ERROR,
+    errors.UNAUTHORIZED, errors.FORBIDDEN, errors.RATE_LIMITED, errors.QUOTA_EXCEEDED, errors.AUTH_UNAVAILABLE,
 ]
 
 WARNING_CODES = [
-    "mock_output", "no_speech_recognized",
+    "mock_output", "no_speech_recognized", "unexpected_script",
     "polish_unavailable", "polish_failed", "polish_empty",
     "translation_unavailable", "translation_failed", "translation_empty",
+    "cyrillic_unavailable", "cyrillic_failed", "cyrillic_empty",
 ]
 
 ERROR_ENVELOPE = {
@@ -94,16 +96,51 @@ def _err(desc: str) -> dict:
 TRANSCRIBE_RESPONSES = {
     "200": {"description": "Transcription (check mode and warnings)",
             "content": {"application/json": {"schema": TRANSCRIBE_OK}}},
+    "401": _err("unauthorized: missing, malformed, expired or wrongly signed Firebase ID token "
+                "(WWW-Authenticate: Bearer). Only when auth is enabled."),
+    "403": _err("forbidden: email not confirmed, or an anonymous account"),
+    "429": _err("rate_limited (Retry-After seconds): per user and per client IP; quota_exceeded: daily limit"),
     "400": _err("audio_missing / invalid_request (unknown, duplicate or malformed fields; mock_scenario outside mock)"),
     "413": _err("audio_too_large"),
     "415": _err("unsupported_audio_format, or invalid_request when Content-Type is not multipart/form-data"),
     "422": _err("audio_empty / audio_too_long / invalid_request (bad enum value)"),
     "500": _err("engine_error / internal_error"),
-    "503": _err("engine_not_ready / busy (with Retry-After)"),
+    "503": _err("engine_not_ready / busy (with Retry-After) / auth_unavailable (signing keys unreachable; never fails open)"),
     "504": _err("timeout (ZEV_REQUEST_TIMEOUT_SECONDS, default 20 s)"),
+}
+
+TEXT_RESPONSES = {
+    "200": {"description": "final_text is null when the step is unavailable or its answer changed the meaning; "
+                           "keep raw_text then",
+            "content": {"application/json": {"schema": {
+                "type": "object", "required": ["request_id", "raw_text", "final_text", "task", "warnings", "processing_ms"],
+                "properties": {k: TRANSCRIBE_OK["properties"][k]
+                               for k in ("request_id", "raw_text", "final_text", "warnings", "processing_ms")}
+                | {"task": {"type": "string", "enum": list(TEXT_TASKS)}}}}}},
+    **{k: TRANSCRIBE_RESPONSES[k] for k in ("401", "403", "429", "503")},
+    "422": _err("invalid_request: blank or too long text, unknown task or field"),
 }
 
 READY_RESPONSES = {
     "200": {"description": "Recognizer ready"},
     "503": {"description": "Recognizer not ready; same body shape with status=not_ready"},
 }
+
+
+def install_bearer_security(app) -> None:
+    """Describe the sign-in bearer requirement on /v1/transcribe (health/readiness stay public)."""
+    from fastapi.openapi.utils import get_openapi
+
+    def custom():
+        if app.openapi_schema:
+            return app.openapi_schema
+        schema = get_openapi(title=app.title, version=app.version, routes=app.routes)
+        schema.setdefault("components", {})["securitySchemes"] = {
+            "bearerAuth": {"type": "http", "scheme": "bearer", "bearerFormat": "JWT",
+                           "description": "Firebase Authentication ID token of a user with a confirmed email."}}
+        for path in ("/v1/transcribe", "/v1/text"):
+            schema["paths"][path]["post"]["security"] = [{"bearerAuth": []}]
+        app.openapi_schema = schema
+        return schema
+
+    app.openapi = custom

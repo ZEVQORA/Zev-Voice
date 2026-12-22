@@ -12,15 +12,52 @@ import android.widget.TextView;
 final class ZevUi {
     final Context c;
     final boolean dark;
-    final int bg, panel, fg, muted, line, key, control, accent, onAccent, soft;
+    final int bg, panel, fg, muted, line, key, control, accent, onAccent, soft, link;
+    /** The voice key and level bars. Too light for text on white; use link for that. */
+    static final int BLUE=0xff179bfc;
+    /** The site's two curves: OUT settles softly, VOICE overshoots a little and springs back. */
+    static final android.view.animation.Interpolator OUT=new android.view.animation.PathInterpolator(.16f,1f,.3f,1f), VOICE=new android.view.animation.PathInterpolator(.2f,1.25f,.35f,1f);
+    private static Typeface[] onest;
+    /** The site's font. */
+    final Typeface regular, medium, bold;
     ZevUi(Context c) {
         this.c=c;
+        if(onest==null) onest=new Typeface[]{face(c,"Regular"),face(c,"Medium"),face(c,"Bold")};
+        regular=onest[0]; medium=onest[1]; bold=onest[2];
         dark=(c.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)==Configuration.UI_MODE_NIGHT_YES;
-        bg=dark?0xff121419:0xfff4f5f8; panel=dark?0xff1d2027:Color.WHITE;
-        fg=dark?0xfff4f5f8:0xff161820; muted=dark?0xffaeb4c2:0xff555c6d;
-        line=dark?0xff383c47:0xffdce0e9; key=dark?0xff2c303a:Color.WHITE;
-        control=dark?0xff363b47:0xffe3e6ee; soft=dark?0xff282447:0xffebe9ff;
-        accent=dark?0xffbdb5ff:0xff4e3cdb; onAccent=dark?0xff17122c:Color.WHITE;
+        // Colours of the Zev Voice site (site/app/globals.css): navy, sky, ice.
+        bg=dark?0xff031636:0xffd3e2f6; panel=dark?0xff0a2550:Color.WHITE;
+        fg=dark?0xfff2f7ff:0xff022259; muted=dark?0xffa9c3e8:0xff33507f;
+        line=dark?0xff1d3f75:0xffbdd2ee; key=dark?0xff17386b:Color.WHITE;
+        control=dark?0xff0d2a59:0xffb9cde9; soft=dark?0xff0f3266:0xffe8f1fe;
+        accent=dark?0xff76c8fc:0xff022259; onAccent=dark?0xff022259:Color.WHITE;
+        link=dark?0xff76c8fc:0xff0759c4;
+    }
+    private static Typeface face(Context c,String name) {
+        try { return Typeface.createFromAsset(c.getAssets(),"fonts/Onest-"+name+".ttf"); }
+        catch(RuntimeException e) { return Typeface.create("Regular".equals(name)?"sans-serif":"sans-serif-medium",Typeface.NORMAL); }
+    }
+    /** False when the person turned animations off on the phone. Then everything is simply there. */
+    static boolean motion() { return android.animation.ValueAnimator.areAnimatorsEnabled(); }
+    /** How far an animation is, 0 to 1 (VOICE passes 1 for a moment). */
+    static float at(long since,long now,long ms,android.view.animation.Interpolator curve) {
+        float f=(now-since)/(float)ms; return f>=1?1:curve.getInterpolation(Math.max(0,f));
+    }
+    /** Gives under the finger and springs back. */
+    void springy(android.view.View v) {
+        if(!motion()) { v.setStateListAnimator(null); return; }
+        android.animation.StateListAnimator s=new android.animation.StateListAnimator();
+        s.addState(new int[]{android.R.attr.state_pressed},scale(v,.955f,110,OUT)); s.addState(new int[]{},scale(v,1f,420,VOICE)); v.setStateListAnimator(s);
+    }
+    private static android.animation.Animator scale(android.view.View v,float to,long ms,android.view.animation.Interpolator curve) {
+        android.animation.ObjectAnimator a=android.animation.ObjectAnimator.ofPropertyValuesHolder(v,
+                android.animation.PropertyValuesHolder.ofFloat("scaleX",to),android.animation.PropertyValuesHolder.ofFloat("scaleY",to));
+        a.setDuration(ms); a.setInterpolator(curve); return a;
+    }
+    /** Rises into place, as sections do on the site. */
+    static void rise(android.view.View v,float from,long delay) {
+        if(!motion()) return;
+        v.setAlpha(0); v.setTranslationY(from); v.animate().alpha(1).translationY(0).setStartDelay(delay).setDuration(620).setInterpolator(OUT);
     }
     int dp(float amount) { return Math.round(amount*c.getResources().getDisplayMetrics().density); }
     GradientDrawable shape(int color, int radius, boolean outline) {
@@ -29,10 +66,10 @@ final class ZevUi {
     }
     android.graphics.drawable.Drawable touch(int color, int radius, boolean outline) {
         if (!android.animation.ValueAnimator.areAnimatorsEnabled()) return shape(color,radius,outline);
-        return new RippleDrawable(ColorStateList.valueOf(dark?0x24ffffff:0x1a141549),shape(color,radius,outline),null);
+        return new RippleDrawable(ColorStateList.valueOf(dark?0x24ffffff:0x1a022259),shape(color,radius,outline),null);
     }
     TextView text(String value,int size,int color,boolean bold) {
         TextView t=new TextView(c); t.setText(value); t.setTextSize(size); t.setTextColor(color);
-        if(bold)t.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL)); return t;
+        t.setTypeface(bold?medium:regular); t.setLetterSpacing(-.012f); return t;
     }
 }

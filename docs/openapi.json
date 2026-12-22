@@ -1,4 +1,42 @@
 {
+  "components": {
+    "schemas": {
+      "TextRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "task": {
+            "enum": [
+              "natural",
+              "translate",
+              "cyrillic"
+            ],
+            "title": "Task",
+            "type": "string"
+          },
+          "text": {
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text",
+          "task"
+        ],
+        "title": "TextRequest",
+        "type": "object"
+      }
+    },
+    "securitySchemes": {
+      "bearerAuth": {
+        "bearerFormat": "JWT",
+        "description": "Firebase Authentication ID token of a user with a confirmed email.",
+        "scheme": "bearer",
+        "type": "http"
+      }
+    }
+  },
   "info": {
     "title": "ZEV Voice backend",
     "version": "0.1.0"
@@ -42,6 +80,381 @@
           }
         },
         "summary": "Readyz"
+      }
+    },
+    "/v1/text": {
+      "post": {
+        "operationId": "text_v1_text_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TextRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "final_text": {
+                      "description": "Ready-to-insert text, or null when a requested stage is unavailable or nothing was recognized. On null, show raw_text.",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "processing_ms": {
+                      "type": "integer"
+                    },
+                    "raw_text": {
+                      "description": "Recognized text; empty string if nothing was recognized.",
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "task": {
+                      "enum": [
+                        "natural",
+                        "translate",
+                        "cyrillic"
+                      ],
+                      "type": "string"
+                    },
+                    "warnings": {
+                      "items": {
+                        "properties": {
+                          "code": {
+                            "enum": [
+                              "mock_output",
+                              "no_speech_recognized",
+                              "unexpected_script",
+                              "polish_unavailable",
+                              "polish_failed",
+                              "polish_empty",
+                              "translation_unavailable",
+                              "translation_failed",
+                              "translation_empty",
+                              "cyrillic_unavailable",
+                              "cyrillic_failed",
+                              "cyrillic_empty"
+                            ],
+                            "type": "string"
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "code",
+                          "message"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "request_id",
+                    "raw_text",
+                    "final_text",
+                    "task",
+                    "warnings",
+                    "processing_ms"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "final_text is null when the step is unavailable or its answer changed the meaning; keep raw_text then"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error": {
+                      "properties": {
+                        "code": {
+                          "enum": [
+                            "invalid_request",
+                            "audio_missing",
+                            "audio_empty",
+                            "audio_too_large",
+                            "audio_too_long",
+                            "unsupported_audio_format",
+                            "engine_not_ready",
+                            "engine_error",
+                            "busy",
+                            "timeout",
+                            "not_found",
+                            "method_not_allowed",
+                            "internal_error",
+                            "unauthorized",
+                            "forbidden",
+                            "rate_limited",
+                            "quota_exceeded",
+                            "auth_unavailable"
+                          ],
+                          "type": "string"
+                        },
+                        "message": {
+                          "description": "Developer-facing English text. Do not show to users; switch on code.",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "request_id",
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "unauthorized: missing, malformed, expired or wrongly signed Firebase ID token (WWW-Authenticate: Bearer). Only when auth is enabled."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error": {
+                      "properties": {
+                        "code": {
+                          "enum": [
+                            "invalid_request",
+                            "audio_missing",
+                            "audio_empty",
+                            "audio_too_large",
+                            "audio_too_long",
+                            "unsupported_audio_format",
+                            "engine_not_ready",
+                            "engine_error",
+                            "busy",
+                            "timeout",
+                            "not_found",
+                            "method_not_allowed",
+                            "internal_error",
+                            "unauthorized",
+                            "forbidden",
+                            "rate_limited",
+                            "quota_exceeded",
+                            "auth_unavailable"
+                          ],
+                          "type": "string"
+                        },
+                        "message": {
+                          "description": "Developer-facing English text. Do not show to users; switch on code.",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "request_id",
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "forbidden: email not confirmed, or an anonymous account"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error": {
+                      "properties": {
+                        "code": {
+                          "enum": [
+                            "invalid_request",
+                            "audio_missing",
+                            "audio_empty",
+                            "audio_too_large",
+                            "audio_too_long",
+                            "unsupported_audio_format",
+                            "engine_not_ready",
+                            "engine_error",
+                            "busy",
+                            "timeout",
+                            "not_found",
+                            "method_not_allowed",
+                            "internal_error",
+                            "unauthorized",
+                            "forbidden",
+                            "rate_limited",
+                            "quota_exceeded",
+                            "auth_unavailable"
+                          ],
+                          "type": "string"
+                        },
+                        "message": {
+                          "description": "Developer-facing English text. Do not show to users; switch on code.",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "request_id",
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "invalid_request: blank or too long text, unknown task or field"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error": {
+                      "properties": {
+                        "code": {
+                          "enum": [
+                            "invalid_request",
+                            "audio_missing",
+                            "audio_empty",
+                            "audio_too_large",
+                            "audio_too_long",
+                            "unsupported_audio_format",
+                            "engine_not_ready",
+                            "engine_error",
+                            "busy",
+                            "timeout",
+                            "not_found",
+                            "method_not_allowed",
+                            "internal_error",
+                            "unauthorized",
+                            "forbidden",
+                            "rate_limited",
+                            "quota_exceeded",
+                            "auth_unavailable"
+                          ],
+                          "type": "string"
+                        },
+                        "message": {
+                          "description": "Developer-facing English text. Do not show to users; switch on code.",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "request_id",
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "rate_limited (Retry-After seconds): per user and per client IP; quota_exceeded: daily limit"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error": {
+                      "properties": {
+                        "code": {
+                          "enum": [
+                            "invalid_request",
+                            "audio_missing",
+                            "audio_empty",
+                            "audio_too_large",
+                            "audio_too_long",
+                            "unsupported_audio_format",
+                            "engine_not_ready",
+                            "engine_error",
+                            "busy",
+                            "timeout",
+                            "not_found",
+                            "method_not_allowed",
+                            "internal_error",
+                            "unauthorized",
+                            "forbidden",
+                            "rate_limited",
+                            "quota_exceeded",
+                            "auth_unavailable"
+                          ],
+                          "type": "string"
+                        },
+                        "message": {
+                          "description": "Developer-facing English text. Do not show to users; switch on code.",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "request_id",
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "engine_not_ready / busy (with Retry-After) / auth_unavailable (signing keys unreachable; never fails open)"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Tidy, translate or convert a text the user chose"
       }
     },
     "/v1/transcribe": {
@@ -102,7 +515,6 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
                   "properties": {
                     "audio": {
                       "properties": {
@@ -164,12 +576,16 @@
                             "enum": [
                               "mock_output",
                               "no_speech_recognized",
+                              "unexpected_script",
                               "polish_unavailable",
                               "polish_failed",
                               "polish_empty",
                               "translation_unavailable",
                               "translation_failed",
-                              "translation_empty"
+                              "translation_empty",
+                              "cyrillic_unavailable",
+                              "cyrillic_failed",
+                              "cyrillic_empty"
                             ],
                             "type": "string"
                           },
@@ -197,7 +613,6 @@
                     "audio",
                     "processing_ms"
                   ],
-                  "title": "Response Transcribe V1 Transcribe Post",
                   "type": "object"
                 }
               }
@@ -225,7 +640,12 @@
                             "timeout",
                             "not_found",
                             "method_not_allowed",
-                            "internal_error"
+                            "internal_error",
+                            "unauthorized",
+                            "forbidden",
+                            "rate_limited",
+                            "quota_exceeded",
+                            "auth_unavailable"
                           ],
                           "type": "string"
                         },
@@ -254,6 +674,116 @@
             },
             "description": "audio_missing / invalid_request (unknown, duplicate or malformed fields; mock_scenario outside mock)"
           },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error": {
+                      "properties": {
+                        "code": {
+                          "enum": [
+                            "invalid_request",
+                            "audio_missing",
+                            "audio_empty",
+                            "audio_too_large",
+                            "audio_too_long",
+                            "unsupported_audio_format",
+                            "engine_not_ready",
+                            "engine_error",
+                            "busy",
+                            "timeout",
+                            "not_found",
+                            "method_not_allowed",
+                            "internal_error",
+                            "unauthorized",
+                            "forbidden",
+                            "rate_limited",
+                            "quota_exceeded",
+                            "auth_unavailable"
+                          ],
+                          "type": "string"
+                        },
+                        "message": {
+                          "description": "Developer-facing English text. Do not show to users; switch on code.",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "request_id",
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "unauthorized: missing, malformed, expired or wrongly signed Firebase ID token (WWW-Authenticate: Bearer). Only when auth is enabled."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error": {
+                      "properties": {
+                        "code": {
+                          "enum": [
+                            "invalid_request",
+                            "audio_missing",
+                            "audio_empty",
+                            "audio_too_large",
+                            "audio_too_long",
+                            "unsupported_audio_format",
+                            "engine_not_ready",
+                            "engine_error",
+                            "busy",
+                            "timeout",
+                            "not_found",
+                            "method_not_allowed",
+                            "internal_error",
+                            "unauthorized",
+                            "forbidden",
+                            "rate_limited",
+                            "quota_exceeded",
+                            "auth_unavailable"
+                          ],
+                          "type": "string"
+                        },
+                        "message": {
+                          "description": "Developer-facing English text. Do not show to users; switch on code.",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "request_id",
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "forbidden: email not confirmed, or an anonymous account"
+          },
           "413": {
             "content": {
               "application/json": {
@@ -275,7 +805,12 @@
                             "timeout",
                             "not_found",
                             "method_not_allowed",
-                            "internal_error"
+                            "internal_error",
+                            "unauthorized",
+                            "forbidden",
+                            "rate_limited",
+                            "quota_exceeded",
+                            "auth_unavailable"
                           ],
                           "type": "string"
                         },
@@ -325,7 +860,12 @@
                             "timeout",
                             "not_found",
                             "method_not_allowed",
-                            "internal_error"
+                            "internal_error",
+                            "unauthorized",
+                            "forbidden",
+                            "rate_limited",
+                            "quota_exceeded",
+                            "auth_unavailable"
                           ],
                           "type": "string"
                         },
@@ -375,7 +915,12 @@
                             "timeout",
                             "not_found",
                             "method_not_allowed",
-                            "internal_error"
+                            "internal_error",
+                            "unauthorized",
+                            "forbidden",
+                            "rate_limited",
+                            "quota_exceeded",
+                            "auth_unavailable"
                           ],
                           "type": "string"
                         },
@@ -404,6 +949,61 @@
             },
             "description": "audio_empty / audio_too_long / invalid_request (bad enum value)"
           },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error": {
+                      "properties": {
+                        "code": {
+                          "enum": [
+                            "invalid_request",
+                            "audio_missing",
+                            "audio_empty",
+                            "audio_too_large",
+                            "audio_too_long",
+                            "unsupported_audio_format",
+                            "engine_not_ready",
+                            "engine_error",
+                            "busy",
+                            "timeout",
+                            "not_found",
+                            "method_not_allowed",
+                            "internal_error",
+                            "unauthorized",
+                            "forbidden",
+                            "rate_limited",
+                            "quota_exceeded",
+                            "auth_unavailable"
+                          ],
+                          "type": "string"
+                        },
+                        "message": {
+                          "description": "Developer-facing English text. Do not show to users; switch on code.",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "request_id",
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "rate_limited (Retry-After seconds): per user and per client IP; quota_exceeded: daily limit"
+          },
           "500": {
             "content": {
               "application/json": {
@@ -425,7 +1025,12 @@
                             "timeout",
                             "not_found",
                             "method_not_allowed",
-                            "internal_error"
+                            "internal_error",
+                            "unauthorized",
+                            "forbidden",
+                            "rate_limited",
+                            "quota_exceeded",
+                            "auth_unavailable"
                           ],
                           "type": "string"
                         },
@@ -475,7 +1080,12 @@
                             "timeout",
                             "not_found",
                             "method_not_allowed",
-                            "internal_error"
+                            "internal_error",
+                            "unauthorized",
+                            "forbidden",
+                            "rate_limited",
+                            "quota_exceeded",
+                            "auth_unavailable"
                           ],
                           "type": "string"
                         },
@@ -502,7 +1112,7 @@
                 }
               }
             },
-            "description": "engine_not_ready / busy (with Retry-After)"
+            "description": "engine_not_ready / busy (with Retry-After) / auth_unavailable (signing keys unreachable; never fails open)"
           },
           "504": {
             "content": {
@@ -525,7 +1135,12 @@
                             "timeout",
                             "not_found",
                             "method_not_allowed",
-                            "internal_error"
+                            "internal_error",
+                            "unauthorized",
+                            "forbidden",
+                            "rate_limited",
+                            "quota_exceeded",
+                            "auth_unavailable"
                           ],
                           "type": "string"
                         },
@@ -555,6 +1170,11 @@
             "description": "timeout (ZEV_REQUEST_TIMEOUT_SECONDS, default 20 s)"
           }
         },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
         "summary": "Audio (WAV PCM16) to text"
       }
     }

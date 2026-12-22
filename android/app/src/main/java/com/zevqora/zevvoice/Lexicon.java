@@ -1,0 +1,148 @@
+package com.zevqora.zevvoice;
+
+import java.io.BufferedReader;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+
+/** Offline word knowledge: frequencies, word pairs, English words and chat abbreviations. Immutable after load. */
+final class Lexicon {
+    static final class Word {
+        final String text; final double score; final boolean english;
+        Word(String text, double score, boolean english) { this.text = text; this.score = score; this.english = english; }
+    }
+    /** 10*ln(1e8): turns a pair score minus a word score back into the same scale. */
+    private static final double SCALE = 184;
+    static double COST = 2.8, ENGLISH = 10, CONTEXT = 26;
+
+    private final Map<String, Integer> mn = new HashMap<>(120_000), en = new HashMap<>(26_000), pairs = new HashMap<>(90_000);
+    private final Map<String, String> chat = new HashMap<>();
+    private final Map<String, String[]> byKey = new HashMap<>();
+    private final Map<String, String[]> after = new HashMap<>();
+    private String[] mnSorted = {}, enSorted = {};
+
+    static Lexicon load(InputStream words, InputStream chatWords) throws IOException {
+        Lexicon x = new Lexicon();
+        Map<String, List<String>> keys = new HashMap<>(), next = new HashMap<>();
+        try (BufferedReader r = new BufferedReader(new InputStreamReader(words, StandardCharsets.UTF_8), 1 << 16)) {
+            for (String line; (line = r.readLine()) != null; ) {
+                int a = line.indexOf('\t'), z = line.lastIndexOf('\t');
+                String w = line.substring(a + 1, z); int score = Integer.parseInt(line.substring(z + 1));
+                switch (line.charAt(0)) {
+                    case 'm': x.mn.put(w, score); push(keys, Translit.keyOfCyrillic(w), w); break;
+                    case 'e': x.en.put(w, score); break;
+                    default: x.pairs.put(w, score); int t = w.indexOf('\t'); push(next, w.substring(0, t), w.substring(t + 1));
+                }
+            }
+        }
+        for (Map.Entry<String, List<String>> e : keys.entrySet()) x.byKey.put(e.getKey(), e.getValue().toArray(new String[0]));
+        for (Map.Entry<String, List<String>> e : next.entrySet()) x.after.put(e.getKey(), e.getValue().toArray(new String[0]));
+        x.mnSorted = x.mn.keySet().toArray(new String[0]); Arrays.sort(x.mnSorted);
+        x.enSorted = x.en.keySet().toArray(new String[0]); Arrays.sort(x.enSorted);
+        try (BufferedReader r = new BufferedReader(new InputStreamReader(chatWords, StandardCharsets.UTF_8))) {
+            for (String line; (line = r.readLine()) != null; ) {
+                String[] p = line.split("\t");
+                if (p.length == 2 && !line.startsWith("#")) for (String s : p[1].split(" ")) x.chat.put(s, p[0]);
+            }
+        }
+        return x;
+    }
+    private static void push(Map<String, List<String>> to, String k, String v) {
+        List<String> l = to.get(k); if (l == null) to.put(k, l = new ArrayList<>()); l.add(v);
+    }
+
+    private double language(String word, String previous) {
+        Integer own = mn.get(word); double s = own == null ? 40 : own;
+        if (previous != null) {
+            Integer pair = pairs.get(previous + "\t" + word), before = mn.get(previous);
+            if (pair != null && before != null) s = Math.max(s, pair - before + SCALE - 12);
+        }
+        return s;
+    }
+
+    /** Best readings of a word typed in Latin letters, most likely first. `previous` is the Cyrillic word before it. */
+    List<Word> read(String typed, String previous, boolean englishBefore, Style style, int max) {
+        String s = typed.toLowerCase(Locale.ROOT).replace("'", "");
+        Map<String, Double> found = new LinkedHashMap<>();
+        if (!Translit.latinWord(s)) return Collections.emptyList();
+        String known = chat.get(s);
+        if ("=".equals(known)) return Collections.singletonList(new Word(typed, 200, true));
+        if (known != null) found.put(known, language(known, previous) + 25);
+        collect(found, s, 0, previous, style);
+        // "medku", "bolkgui", "irehgu": spoken forms of -хгүй
+        String no = s.replaceFirst("(?:k|h|q|kh)?(?:gui|gu|gv|gvi|guu|gue|guee|gvv|ugui)$|(?<=[a-z]{2})[kq]u+$", "hgui");
+        if (!no.equals(s) && s.length() > 3) collect(found, no, 6, previous, style);
+        if (known == null && found.isEmpty() && s.length() > 1) found.put(Translit.byRule(s), 0d);
+        List<Word> out = new ArrayList<>();
+        for (Map.Entry<String, Double> e : found.entrySet())
+            out.add(new Word(e.getKey(), e.getValue() + (style == null ? 0 : style.chosen(s, e.getKey())), false));
+        Integer e = en.get(typed.toLowerCase(Locale.ROOT));
+        if (e != null) out.add(new Word(typed, e - ENGLISH + (englishBefore ? CONTEXT : previous != null ? -CONTEXT : 0), true));
+        Collections.sort(out, (a, b) -> Double.compare(b.score, a.score));
+        return out.size() > max ? new ArrayList<>(out.subList(0, max)) : out;
+    }
+    private void collect(Map<String, Double> found, String s, double extra, String previous, Style style) {
+        double limit = 14 + 7 * s.length();
+        for (String key : Translit.keysOfLatin(s)) {
+            String[] bucket = byKey.get(key);
+            if (bucket != null) for (String w : bucket) {
+                if (w.length() > 2 * s.length() + 3) continue;
+                double c = Translit.cost(s, w, style, limit);
+                if (c > limit) continue;
+                double total = language(w, previous) - COST * (c + extra);
+                Double had = found.get(w);
+                if (had == null || had < total) found.put(w, total);
+            }
+        }
+    }
+
+    /** Whole text, word by word with context. English words, numbers and symbols stay as typed. */
+    String toCyrillic(String text, Style style) {
+        StringBuilder out = new StringBuilder(); String previous = null; boolean english = false;
+        for (int i = 0; i < text.length(); ) {
+            int j = i;
+            while (j < text.length() && (Character.isLetter(text.charAt(j)) || text.charAt(j) == '\'')) j++;
+            if (j == i) { if (".!?\n".indexOf(text.charAt(i)) >= 0) { previous = null; english = false; } out.append(text.charAt(i++)); continue; }
+            String w = text.substring(i, j); i = j;
+            List<Word> r = read(w, previous, english, style, 1);
+            if (r.isEmpty() || r.get(0).english) { out.append(w); english = !r.isEmpty(); if (Translit.hasCyrillic(w)) previous = w.toLowerCase(Locale.ROOT); continue; }
+            String c = r.get(0).text;
+            out.append(caseLike(w, c)); previous = c.substring(c.lastIndexOf(' ') + 1); english = false;
+        }
+        return out.toString();
+    }
+    static String caseLike(String typed, String word) {
+        if (typed.isEmpty() || word.isEmpty() || !Character.isUpperCase(typed.charAt(0))) return word;
+        if (typed.length() > 1 && typed.equals(typed.toUpperCase(Locale.ROOT))) return word.toUpperCase(Locale.ROOT);
+        return Character.toUpperCase(word.charAt(0)) + word.substring(1);
+    }
+
+    /** Completions of a word typed in its own script (Cyrillic, or English on the EN layout). */
+    List<String> complete(String prefix, String previous, int max) {
+        String p = prefix.toLowerCase(Locale.ROOT); boolean cyr = Translit.hasCyrillic(p);
+        String[] all = cyr ? mnSorted : enSorted; Map<String, Integer> score = cyr ? mn : en;
+        int at = Arrays.binarySearch(all, p); if (at < 0) at = -at - 1;
+        List<Word> hits = new ArrayList<>();
+        for (int i = at; i < all.length && all[i].startsWith(p); i++)
+            hits.add(new Word(all[i], (cyr ? language(all[i], previous) : score.get(all[i])) - 2.5 * (all[i].length() - p.length()), !cyr));
+        Collections.sort(hits, (a, b) -> Double.compare(b.score, a.score));
+        List<String> out = new ArrayList<>();
+        for (Word w : hits) if (out.size() < max && !w.text.equals(p)) out.add(caseLike(prefix, w.text));
+        return out;
+    }
+    List<String> next(String previous, int max) {
+        String[] n = previous == null ? null : after.get(previous.toLowerCase(Locale.ROOT));
+        return n == null ? Collections.<String>emptyList() : Arrays.asList(n).subList(0, Math.min(max, n.length));
+    }
+    boolean isEnglish(String w) { return en.containsKey(w.toLowerCase(Locale.ROOT)); }
+    boolean isMongolian(String w) { return mn.containsKey(w.toLowerCase(Locale.ROOT)); }
+}

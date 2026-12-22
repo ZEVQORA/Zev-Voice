@@ -7,10 +7,14 @@ measured and replaced on its own.
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from typing import Protocol
 
 from ..audio import AudioClip
+
+# Letters that belong to neither Mongolian Cyrillic nor Latin.
+FOREIGN_LETTER = re.compile(r"[^\W\d_A-Za-zÀ-ɏА-Яа-яЁёӨөҮү]")
 
 
 @dataclass(frozen=True)

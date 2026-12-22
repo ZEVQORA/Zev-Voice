@@ -15,13 +15,14 @@ from dataclasses import dataclass, field
 from . import errors
 from .audio import AudioClip
 from .config import Settings
-from .engines.base import Recognizer, TextStage
+from .engines.base import FOREIGN_LETTER, Recognizer, TextStage, UnavailableStage
 from .errors import ApiError
 
 log = logging.getLogger("zev.service")
 
 OUTPUT_LANGUAGES = ("mn", "en")
 STYLES = ("raw", "natural")
+TEXT_TASKS = ("natural", "translate", "cyrillic")
 MOCK_SCENARIOS = ("ok", "empty_result", "stage_unavailable", "timeout", "busy", "not_ready")
 
 
@@ -38,11 +39,13 @@ class TranscriptionResult:
 
 class TranscriptionService:
     def __init__(self, settings: Settings, recognizer: Recognizer,
-                 polisher: TextStage, translator: TextStage) -> None:
+                 polisher: TextStage, translator: TextStage,
+                 latin: TextStage | None = None) -> None:
         self.settings = settings
         self.recognizer = recognizer
         self.polisher = polisher
         self.translator = translator
+        self.latin = latin or UnavailableStage("cyrillic", "not configured")
         self._in_flight = 0
 
     @property
@@ -54,6 +57,7 @@ class TranscriptionService:
             "asr": self.recognizer.status().as_dict(),
             "polish": self.polisher.status().as_dict(),
             "translate": self.translator.status().as_dict(),
+            "cyrillic": self.latin.status().as_dict(),
         }
         return components["asr"]["ready"], components
 
@@ -71,6 +75,9 @@ class TranscriptionService:
         if not raw:
             warnings.append(warning("no_speech_recognized", "The recognizer returned no text."))
             return TranscriptionResult(raw_text="", final_text=None, warnings=warnings)
+
+        if FOREIGN_LETTER.search(raw):
+            warnings.append(warning("unexpected_script", "Some letters are not Mongolian or Latin; check the text."))
 
         text: str | None = raw
         if style == "natural":
@@ -113,13 +120,24 @@ class TranscriptionService:
         if not self.recognizer.status().ready:
             raise ApiError(503, errors.ENGINE_NOT_READY, "Recognizer is not ready")
 
+        return await self._run(self._run_sync, clip, output_language, style, scenario)
+
+    async def rewrite(self, text: str, task: str) -> TranscriptionResult:
+        """One text step the user asked for. The original always comes back as raw_text."""
+        stage = {"natural": self.polisher, "translate": self.translator, "cyrillic": self.latin}[task]
+        label = {"natural": "polish", "translate": "translation", "cyrillic": "cyrillic"}[task]
+
+        def run() -> TranscriptionResult:
+            warnings: list[dict] = []
+            return TranscriptionResult(text, self._apply(stage, text, label, warnings, force_off=False), warnings)
+
+        return await self._run(run)
+
+    async def _run(self, fn, *args) -> TranscriptionResult:
         if self._in_flight >= self.settings.max_concurrency:
             raise ApiError(503, errors.BUSY, "Server is busy, retry shortly", {"Retry-After": "1"})
-
         self._in_flight += 1
-        task = asyncio.ensure_future(
-            asyncio.to_thread(self._run_sync, clip, output_language, style, scenario)
-        )
+        task = asyncio.ensure_future(asyncio.to_thread(fn, *args))
 
         def _release(fut: asyncio.Future) -> None:
             # Runs on the event loop when the worker thread really ends.

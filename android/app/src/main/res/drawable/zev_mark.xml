@@ -1,6 +1,13 @@
-<vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="48dp" android:height="48dp" android:viewportWidth="48" android:viewportHeight="48">
-    <path android:fillColor="#4E3CDB" android:pathData="M14,0H34Q48,0 48,14V34Q48,48 34,48H14Q0,48 0,34V14Q0,0 14,0Z"/>
-    <path android:strokeColor="#FFFFFF" android:strokeWidth="2.7" android:strokeLineCap="round"
-        android:strokeLineJoin="round" android:pathData="M10,24H15L18,17L22,30L26,14L30,31L34,24H38"/>
+<!-- Same mark as site/app/icon.svg. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="48dp" android:height="48dp" android:viewportWidth="64" android:viewportHeight="64">
+    <path android:pathData="M15,0H49A15,15 0 0 1 64,15V49A15,15 0 0 1 49,64H15A15,15 0 0 1 0,49V15A15,15 0 0 1 15,0Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="linear" android:startX="32" android:startY="0" android:endX="32" android:endY="64"
+                android:startColor="#5BB9FB" android:endColor="#0A84F0"/>
+        </aapt:attr>
+    </path>
+    <group android:translateX="16.2" android:translateY="13.5" android:scaleX="0.15" android:scaleY="0.15">
+        <path android:fillColor="#FFFFFF" android:pathData="M0 110.2C0 93.69 13.39 80.3 29.9 80.3C46.41 80.3 59.8 93.69 59.8 110.2L59.8 157.4C59.8 173.91 46.41 187.3 29.9 187.3C13.39 187.3 0 173.91 0 157.4ZM74.5 31.63C74.5 14.16 88.66 0 106.13 0C123.59 0 137.75 14.16 137.75 31.63L137.75 158C137.75 210 90 247 41 245.3C35 245.2 33 238 39.5 234C60 222 74.5 200 74.5 178ZM152 90.4C152 74.16 165.16 61 181.4 61C197.64 61 210.8 74.16 210.8 90.4L210.8 157.9C210.8 174.14 197.64 187.3 181.4 187.3C165.16 187.3 152 174.14 152 157.9Z"/>
+    </group>
 </vector>

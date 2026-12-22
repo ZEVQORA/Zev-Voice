@@ -1,0 +1,49 @@
+rules_version = '2';
+
+// Everything that is not listed here is closed.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Download links for the site. Written in the console only.
+    match /app_releases/{platform} {
+      allow get: if resource.data.state == 'published' && resource.data.published_at <= request.time;
+    }
+
+    // Daily voice limits. Counts only: no audio, no text. The API adds to both counters in one commit,
+    // as the signed-in user, so it needs no service account. A user can only use up their own share.
+    function userLimit() { return {'requests': 300, 'ms': 1800000}; }
+    // Spending ceiling for everybody: 600 minutes a day, about $1.9 of gemini-transcribe-1.
+    function totalLimit() { return {'requests': 20000, 'ms': 36000000}; }
+
+    function today() { return string(int(math.floor((request.time.toMillis() + 28800000) / 86400000))); } // UTC+8
+    function member() {
+      return request.auth != null && request.auth.token.email_verified == true
+        && request.auth.token.firebase.sign_in_provider != 'anonymous';
+    }
+    function userDoc() { return /databases/$(database)/documents/voice_usage/$(request.auth.uid)/days/$(today()); }
+    function totalDoc() { return /databases/$(database)/documents/voice_totals/$(today()); }
+    function before(path) { return exists(path) ? get(path).data : {'requests': 0, 'ms': 0}; }
+
+    // One more request and 0-120 s more speech, whole numbers, inside the limit.
+    function oneMore(old, now, limit) {
+      return now.keys().hasOnly(['requests', 'ms']) && now.requests is int && now.ms is int
+        && now.requests == old.requests + 1 && now.requests <= limit.requests
+        && now.ms >= old.ms && now.ms <= old.ms + 120000 && now.ms <= limit.ms;
+    }
+    // Neither counter moves without the other.
+    function together() {
+      return getAfter(userDoc()).data.requests == before(userDoc()).requests + 1
+        && getAfter(totalDoc()).data.requests == before(totalDoc()).requests + 1
+        && getAfter(userDoc()).data.ms - before(userDoc()).ms == getAfter(totalDoc()).data.ms - before(totalDoc()).ms;
+    }
+
+    match /voice_usage/{uid}/days/{day} {
+      allow get: if request.auth != null && request.auth.uid == uid;
+      allow create, update: if member() && request.auth.uid == uid && day == today()
+        && oneMore(before(userDoc()), request.resource.data, userLimit()) && together();
+    }
+    match /voice_totals/{day} {
+      allow create, update: if member() && day == today()
+        && oneMore(before(totalDoc()), request.resource.data, totalLimit()) && together();
+    }
+  }
+}

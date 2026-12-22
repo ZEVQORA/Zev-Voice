@@ -30,3 +30,7 @@ logs
 *.ckpt
 kaggle.json
 site
+*.pem
+*.key
+*.crt
+tls

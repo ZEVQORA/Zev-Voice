@@ -3,7 +3,14 @@ plugins { id 'com.android.application' }
 // ZEV_API_BASE_URL: release must be HTTPS (-PzevApiBaseUrl=https://...). Empty = app shows "not configured".
 def releaseApi = (project.findProperty('zevApiBaseUrl') ?: '').toString()
 if (releaseApi && !releaseApi.startsWith('https://')) throw new GradleException('zevApiBaseUrl must start with https://')
-def debugApi = (project.findProperty('zevApiBaseUrlDebug') ?: 'http://10.0.2.2:8000').toString()
+def debugApi = project.hasProperty('zevApiBaseUrlDebug') ? project.property('zevApiBaseUrlDebug').toString() : 'http://10.0.2.2:8000'
+
+// Sign-in for voice: the Firebase "Web API key". Public by design, and never the Gemini key.
+def firebaseKey = (project.findProperty('zevFirebaseKey') ?: '').toString()
+if (firebaseKey && !firebaseKey.startsWith('AIza')) throw new GradleException('zevFirebaseKey must be the Firebase Web API key (AIza...)')
+gradle.taskGraph.whenReady { graph ->
+    if (releaseApi && !firebaseKey && graph.allTasks.any { it.name.endsWith('Release') }) throw new GradleException('A release with a server needs zevFirebaseKey')
+}
 
 android {
     namespace 'com.zevqora.zevvoice'
@@ -12,15 +19,24 @@ android {
         applicationId 'com.zevqora.zevvoice'
         minSdk 26
         targetSdk 35
-        versionCode 4
-        versionName '0.4-dev'
-        manifestPlaceholders = [zevApiBaseUrl: releaseApi, appLabel: 'ZEV Voice']
+        versionCode 6
+        versionName '0.6-dev'
+        manifestPlaceholders = [zevFirebaseKey: firebaseKey, zevApiBaseUrl: releaseApi, appLabel: 'Zev Voice']
     }
     buildTypes {
         debug {
             applicationIdSuffix '.qa'
-            manifestPlaceholders = [zevApiBaseUrl: debugApi, appLabel: 'ZEV Voice QA']
+            manifestPlaceholders = [zevFirebaseKey: firebaseKey, zevApiBaseUrl: debugApi, appLabel: 'Zev Voice QA']
         }
     }
+    // Word list and chat spellings, shared with the iOS keyboard.
+    sourceSets.main.assets.srcDirs += '../../shared'
+    // Host-side rendering tests only; nothing from here reaches the APK.
+    testOptions.unitTests.includeAndroidResources = true
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+}
+
+dependencies {
+    testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.robolectric:robolectric:4.14.1'
 }

@@ -4,7 +4,7 @@ package com.zevqora.zevvoice;
 final class DraftFlow {
     enum State { IDLE, RECORDING, PROCESSING, READY, ERROR }
     State state = State.IDLE;
-    String draft = "", original = "", error = "", warning = "", errorCode = "";
+    String draft = "", original = "", styled = "", error = "", warning = "", errorCode = "";
     private long active;
     private Object connection;
     private boolean inserting;
@@ -14,7 +14,7 @@ final class DraftFlow {
     void cancel() {
         active++;
         state = State.IDLE;
-        draft = original = error = warning = errorCode = "";
+        draft = original = styled = error = warning = errorCode = "";
     }
     boolean start(Object target) {
         if (!matches(target) || state != State.IDLE || inserting) return false;
@@ -62,7 +62,8 @@ final class DraftFlow {
         if (blank(raw) && blank(cleaned)) return fail(id, code == null || "mock_output".equals(code) ? "empty_result" : code);
         original = blank(raw) ? cleaned : raw;
         draft = blank(cleaned) ? original : cleaned;
-        if (blank(cleaned)) warning = code != null && code.startsWith("translation_")
+        if ("unexpected_script".equals(code)) { warning = "Танигдаагүй үсэг байна. Шалгана уу"; draft = original; }
+        else if (blank(cleaned)) warning = code != null && code.startsWith("translation_")
                 ? "Орчуулга боломжгүй. Эх бичвэр" : "Найруулга боломжгүй. Эх бичвэр";
         state = State.READY;
         return true;
@@ -85,6 +86,7 @@ final class DraftFlow {
             case "insecure_url": error = "Зөвхөн HTTPS сервер зөвшөөрнө"; break;
             case "unauthorized": error = "Нэвтрэх шаардлагатай"; break;
             case "rate_limited": error = "Хэт олон хүсэлт. Түр хүлээнэ үү"; break;
+            case "quota_exceeded": error = "Өнөөдрийн хязгаар дууслаа"; break;
             default: error = "Бичвэр бэлтгэж чадсангүй";
         }
         state = State.ERROR;
@@ -92,6 +94,11 @@ final class DraftFlow {
     }
     void append(String text) { if (state == State.READY) draft += text; }
     void restore() { if (state == State.READY) draft = original; }
+    /** Show the recognized text in the user's Latin spelling; the Cyrillic stays one tap away. */
+    void style(String latin) { if (state == State.READY && !blank(latin) && !latin.equals(draft)) { styled = draft; draft = latin; } }
+    void swap() { if (state == State.READY && !styled.isEmpty()) { String t = draft; draft = styled; styled = t; } }
+    /** A tidied or translated version the user asked for; original keeps what was recognized. */
+    void replace(String text) { if (state == State.READY && !blank(text)) { draft = text; styled = ""; warning = ""; } }
     void erase() {
         if (state == State.READY && !draft.isEmpty())
             draft = draft.substring(0, draft.offsetByCodePoints(draft.length(), -1));

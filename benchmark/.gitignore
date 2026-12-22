@@ -5,3 +5,4 @@
 /base.json
 /.venv/
 /public-inputs/
+/gemini-results/*.csv

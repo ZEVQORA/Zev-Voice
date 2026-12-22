@@ -12,13 +12,16 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
+from app.auth import SupabaseAuth  # noqa: E402
 from app.config import Settings  # noqa: E402
 from app.main import create_app  # noqa: E402
 
 
 def build() -> dict:
     # Schema does not depend on engine mode; development is used only to enable /openapi.json.
-    return create_app(Settings(env="development", engine="mock")).openapi()
+    # Auth is the production contract: a placeholder project URL, no network at build time.
+    auth = SupabaseAuth("https://example.supabase.co", None, "authenticated")
+    return create_app(Settings(env="development", engine="mock"), auth=auth).openapi()
 
 
 def render() -> str:

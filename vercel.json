@@ -1,0 +1,11 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": "fastapi",
+  "regions": ["dub1"],
+  "functions": {
+    "index.py": {
+      "maxDuration": 30,
+      "excludeFiles": "{android,benchmark,docs,firebase,ios,scripts,shared,site,supabase,tests,tools,training}/**"
+    }
+  }
+}

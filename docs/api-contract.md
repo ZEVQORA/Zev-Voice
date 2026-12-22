@@ -1,32 +1,28 @@
 # ZEV Voice Backend V1 — API гэрээ (Хүслэнд)
 
-**Код:** локал branch `work/asr-training-smoke`. Суурь нь `feat/zev-asr-training` @ `d641bc5`, түүнд backend ASR засвар `0ff627f` орсон.
+**Одоогийн анхдагч:** Vercel дээр `ZEV_ENGINE=gemini`. Байршуулах заавар: [deploy.md](deploy.md).
+**Нэвтрэлт:** `/v1/transcribe`, `/v1/text` хоёул **Bearer токен шаардана**. Зөвхөн localhost дээрх хөгжүүлэлтэд токенгүй ажиллана.
 **Машинаар уншигдах схем:** [docs/openapi.json](openapi.json). Энэ файлыг бодит кодоос `python scripts/export_openapi.py`-аар үүсгэдэг. Код ба файл зөрвөл `tests/test_openapi.py` унана.
-**Маршрут:** `/healthz`, `/readyz`, `POST /v1/transcribe`. V1-д эдгээр өөрчлөгдөхгүй.
+**Маршрут:** `/healthz`, `/readyz`, `POST /v1/transcribe`, `POST /v1/text`.
 
 ## 0. Юу ажилладаг, юу ажилладаггүй
 
 | Хэсэг | Төлөв |
 |---|---|
 | Маршрут, JSON хэлбэр, алдааны envelope, хязгаар | Код бэлэн, unit тестээр шалгагдсан |
-| Танилт (BuzzASR, `mode=asr`) | Linux Xeon CPU дээр 3 бодит HTTP хүсэлт 200 буцаасан, 13.1–17.7 сек (Codex, `0ff627f`). Энэ Windows laptop-ийн CPU дээр 504 `timeout` гарсан. GPU дээр шалгаагүй. |
-| Текст найруулга (`style=natural`) | **Ажиллахгүй.** `final_text=null`, warning нь `polish_unavailable` |
-| Орчуулга (`output_language=en`) | **Ажиллахгүй.** `final_text=null`, warning нь `translation_unavailable` |
-| Нэвтрэлт (Supabase токен), HTTPS, давтамжийн хязгаар | Энэ branch-д **байхгүй**. Сервер зөвхөн `127.0.0.1` дээр ажиллана. |
+| Танилт (`gemini-transcribe-1`, `mode=asr`) | Бодит API-аар шалгасан. Android клиент → backend → Gemini: 3 клип 0.7–1.1 сек (АНУ-ын серверээс, 2026-12-22) |
+| Текст найруулга (`style=natural`), орчуулга (`output_language=en`) | Бодит API-аар шалгасан. Тоо, үгүйсгэл, утга өөрчлөгдвөл татгалзаж `final_text=null` буцаана |
+| Латин → кирилл (`/v1/text`, `task=cyrillic`) | Ажиллана. Гар өөрөө үүнийг офлайн хийдэг тул зөвхөн нөөц |
+| Нэвтрэлт, өдрийн хязгаар, давтамжийн хязгаар, CORS | Код, тест бэлэн, Google-ийн Firebase emulator дээр ажилласан. **Жинхэнэ Firebase төсөл дээр шалгаагүй** |
+| BuzzASR (`ZEV_ENGINE=asr`) | Нөөц хувилбар. CPU дээр 13–18 сек |
 
 ## 1. Ажиллуулах — нэг команд
 
-PowerShell-ээр repo-ийн үндсэн хавтаст ажиллуулна. Хоёр зүйл урьдчилан бэлэн байх ёстой:
-- `.venv`, `pip install -r requirements-asr.txt`-аар суулгасан;
-- BuzzASR загварын локал хавтас (revision `185f1bf1f562ad4b1bdbfc71811fb165a9235416`).
-
 ```powershell
-$env:ZEV_ENV='production'; $env:ZEV_ENGINE='asr'; $env:ZEV_ASR_MODEL_PATH='C:\path\to\BuzzASR__mongolian'; $env:ZEV_ASR_DEVICE='cpu'; $env:HF_HUB_OFFLINE='1'; $env:OMP_NUM_THREADS='4'; .\.venv\Scripts\python.exe -m app
+$env:ZEV_ENV='development'; $env:ZEV_ENGINE='gemini'; $env:ZEV_GEMINI_API_KEY='…'; .\.venv\Scripts\python.exe -m app
 ```
 
-Сервер `http://127.0.0.1:8000` дээр асна. Загвар ачаалагдтал `/readyz` 503 буцаана; энэ laptop дээр ойролцоогоор 12 сек болдог. Сервер интернэтээс загвар татахгүй.
-
-Mock горимыг зөвхөн unit тестэд ашиглана. Энэ гэрээн дэх жишээ бүр бодит ASR-аас авсан.
+Сервер `http://127.0.0.1:8000` дээр асна. Key-г зөвхөн орчны хувьсагчаар өг. BuzzASR ажиллуулах заавар README-д бий.
 
 ## 2. Base URL
 
@@ -45,17 +41,29 @@ Frontend-д нэг тохиргоо оруул, жишээ нь `ZEV_API_BASE_UR
 | GET | `/healthz` | 200 `{"status":"ok","version":"0.1.0"}`. Процесс амьд гэсэн үг, загвар бэлэн гэсэн үг биш. |
 | GET | `/readyz` | 200 бол бэлэн, 503 бол бэлэн биш |
 | POST | `/v1/transcribe` | multipart хүсэлт, JSON хариу |
+| POST | `/v1/text` | JSON хүсэлт, JSON хариу. §5a |
 
 Хариу бүр `X-Request-ID` header-тэй ирнэ. Client өөрөө `X-Request-ID` явуулж болно: 8–64 тэмдэгт, зөвхөн `A-Z a-z 0-9 . _ -`. Тэгвэл сервер яг тэр утгыг буцаана.
 
-`/readyz` бэлэн үеийн бодит хариу:
+`/readyz` бэлэн үеийн бодит хариу (товчилсон):
 ```json
-{"request_id":"b35c4e38239640f284f3b37b2679985e","status":"ready","mode":"asr",
- "components":{"asr":{"ready":true,"detail":"loaded from local path on cpu"},
-               "polish":{"ready":false,"detail":"natural-style polishing is not built yet"},
-               "translate":{"ready":false,"detail":"mn->en translation is not built yet"}}}
+{"request_id":"3820f311…","status":"ready","mode":"asr","auth":"none",
+ "components":{"asr":{"ready":true,"detail":"gemini-transcribe-1 configured (remote, checked on first request)"},
+               "polish":{"ready":true,"detail":"…"},"translate":{"ready":true,"detail":"…"},"cyrillic":{"ready":true,"detail":"…"}}}
 ```
+Gemini үед `ready` нь «тохируулсан» гэсэн үг. Key хүчинтэй эсэхийг эхний хүсэлт дээр мэднэ.
 Апп нээгдэхэд `/readyz`-ийг асуу. 503 ирвэл «Түр бэлэн биш» гэж харуулаад бичих товчийг идэвхгүй болго.
+
+## 3a. Нэвтрэлт
+
+- `POST /v1/transcribe`, `POST /v1/text` нь `Authorization: Bearer <idToken>` шаардана. Токен нь Firebase Authentication-аар нэвтэрсэн хэрэглэгчийн ID token.
+- Имэйлээ баталгаажуулаагүй болон anonymous хэрэглэгч 403 `forbidden` авна.
+- Сервер токеныг Google-ийн нийтийн түлхүүрээр (RS256) шалгана: гарын үсэг, `exp`, `iss=https://securetoken.google.com/<төсөл>`, `aud=<төсөл>`, `sub`. Service account серверт хэрэггүй.
+- Токен 1 цаг хүчинтэй. 401 ирвэл `securetoken.googleapis.com/v1/token`-оор шинэчлээд **нэг удаа** дахин явуул.
+- `/healthz`, `/readyz` токенгүй.
+- Хөгжүүлэлтэд (localhost) токенгүй ажиллуулах: `ZEV_ENV=development` (auth болон TLS унтарна, зөвхөн `127.0.0.1`).
+- Production сервер HTTPS-ээр ажиллана (`ZEV_TLS_MODE=direct` cert/key, эсвэл TLS-ийг reverse proxy дээр дуусгах `proxy`). Release client зөвхөн `https://` base URL ашиглана.
+- CORS: анхдагчаар унтраалттай (Android/iOS native-д хэрэггүй). Browser-оос дуудах бол `ZEV_CORS_ORIGINS`-д яг `https://` origin-уудыг жагсаана; `*` хориотой.
 
 ## 4. POST /v1/transcribe — хүсэлт
 
@@ -128,24 +136,49 @@ Content-Type: audio/wav
   "processing_ms": 14941
 }
 ```
-BuzzASR жижиг үсгээр, цэг таслалгүй текст буцаадаг.
+BuzzASR жижиг үсгээр, цэг таслалгүй текст буцаадаг. Gemini том үсэг, цэг таслалтай буцаана.
 
 ### `raw_text` / `final_text` / `warnings` — UI дүрэм
 1. `final_text` нь `null` биш бол түүнийг оруулахаар санал болго.
-2. `final_text == null`, `raw_text != ""` бол **`raw_text`-ийг харуул**. Шалтгааныг `warnings[].code`-оор тайлбарла, жишээ нь «Найруулга хараахан байхгүй».
+2. `final_text == null`, `raw_text != ""` бол **`raw_text`-ийг харуул**. Шалтгааныг `warnings[].code`-оор тайлбарла, жишээ нь «Найруулж чадсангүй, эх бичвэр».
 3. `raw_text == ""` бол warning нь `no_speech_recognized`. «Юу ч танигдсангүй, дахин бичнэ үү» гэж харуул. Энэ нь HTTP 200 бөгөөд алдаа биш.
 4. `mode` нь `"asr"` биш бол текстийг хэрэглэгчид бүү харуул. Production-д ийм хариу гарахгүй.
 
 | `final_text` | Хэзээ |
 |---|---|
 | `raw_text`-тэй ижил | `style=raw` ба `output_language=mn` |
-| `null` + `polish_unavailable` | `style=natural` (одоо үргэлж) |
-| `null` + `translation_unavailable` | `output_language=en` (одоо үргэлж) |
+| `null` + `polish_failed` | найруулга амжилтгүй, эсвэл утга өөрчилсөн тул татгалзсан |
+| `null` + `polish_unavailable` | найруулгын загвар тохируулаагүй (BuzzASR горим) |
+| `null` + `translation_failed` / `translation_unavailable` | `output_language=en` үед ижил утгаар |
 | `null` + `no_speech_recognized` | танигдсан текст хоосон |
 
-Warning code-ууд: `no_speech_recognized`, `polish_unavailable`, `polish_failed`, `polish_empty`, `translation_unavailable`, `translation_failed`, `translation_empty`, `mock_output`.
+Warning code-ууд: `no_speech_recognized`, `polish_unavailable`, `polish_failed`, `polish_empty`, `translation_unavailable`, `translation_failed`, `translation_empty`, `unexpected_script`, `mock_output`.
+
+`unexpected_script`: дахин оролдсон ч текстэд өөр бичгийн үсэг үлдсэн. «Сайн шалгаарай» гэж анхааруул.
 
 `message` талбар нь хөгжүүлэгчид зориулсан англи текст. **UI-д харуулах текстийг `code`-оор сонго.**
+
+## 5a. POST /v1/text
+
+Аль хэдийн байгаа бичвэрийг засна. Аудио хэрэггүй.
+
+```json
+{"text":"за тэгээд маргааш 3 цагт уулзах уу","task":"natural"}
+```
+
+| `task` | Юу хийдэг |
+|---|---|
+| `natural` | Гуйвсан үг, давхардал, цэг таслал. Утга, өнгө аяс хэвээр |
+| `translate` | Монгол → англи |
+| `cyrillic` | Латинаар бичсэн монгол → кирилл |
+
+`text` 1–2000 тэмдэгт. Хариу:
+
+```json
+{"request_id":"…","raw_text":"<ирсэн текст>","final_text":"За тэгээд маргааш 3 цагт уулзах уу?","task":"natural","warnings":[],"processing_ms":801}
+```
+
+`final_text=null` бол эх бичвэрийг хэвээр үлдээ. Хэрэглэгч үр дүнг харж, өөрөө зөвшөөрнө.
 
 ## 6. Алдаа
 
@@ -156,6 +189,11 @@ Warning code-ууд: `no_speech_recognized`, `polish_unavailable`, `polish_faile
 
 | HTTP | `error.code` | Хэзээ | UI | Дахин оролдох |
 |---|---|---|---|---|
+| 401 | `unauthorized` | токен байхгүй, эвдэрсэн, хугацаа дууссан, буруу төслийнх. `WWW-Authenticate: Bearer` | нэвтрэх / refresh | refresh-ийн дараа 1 удаа |
+| 403 | `forbidden` | имэйлээ баталгаажуулаагүй эсвэл anonymous хэрэглэгч | «Бүртгэлээр нэвтэрнэ үү» | нэвтэрсний дараа |
+| 429 | `rate_limited` | минутад 20 / 10 сек-д 5 (хэрэглэгч тус бүр); IP тус бүр 3 дахин. `Retry-After` header | «Түр хүлээнэ үү» | `Retry-After`-ийн дараа |
+| 429 | `quota_exceeded` | өдрийн хязгаар дууссан: хүн бүр 300 хүсэлт, 30 минут | «Өнөөдрийн хязгаар дууслаа» | маргааш |
+| 503 | `auth_unavailable` | сервер Google-ийн түлхүүрт хүрч чадсангүй (хэзээ ч токенгүй нэвтрүүлэхгүй) | «Түр бэлэн биш» | хэдэн секундийн дараа |
 | 400 | `audio_missing` | `audio` талбар байхгүй | «Дахин бичнэ үү» | — |
 | 400 | `invalid_request` | үл мэдэх эсвэл давхар талбар, эвдэрсэн multipart, production-д `mock_scenario` | client bug | үгүй |
 | 413 | `audio_too_large` | 8 MiB-ээс том | «Бичлэг хэт том» | үгүй |
@@ -176,8 +214,10 @@ Warning code-ууд: `no_speech_recognized`, `polish_unavailable`, `polish_faile
 
 Аудио, `raw_text`, `final_text`-ийг лог, DB, диск рүү бичихгүй; multipart зөвхөн санах ойд байна. Лог-д зөвхөн `request_id`, method, path, status, хугацаа бичигдэнэ.
 
+`ZEV_ENGINE=gemini` үед аудио танигдахын тулд Google-ийн API руу явна. Хэрэглэгчээс үүнийг урьдчилан зөвшөөрүүлэх ёстой. Дэлгэрэнгүй: [gemini-provider.md](gemini-provider.md).
+
 ## 8. Шийдээгүй асуудал
 
-1. Android ямар форматаар бичих вэ: PCM16 16 kHz WAV шууд уу, эсвэл AAC бичээд серверт decoder нэмэх үү.
-2. Хурд: энэ laptop CPU дээр 20 сек-д багтахгүй байна. GPU дээр хэмжээгүй (CUDA PyTorch суулгаж чадаагүй).
-3. Нэвтрэлт, HTTPS, давтамжийн хязгаар тусдаа ажил бөгөөд V1 гэрээнд ороогүй. Орох үед `Authorization: Bearer` header болон 401/403/429 хариу нэмэгдэнэ.
+1. Жинхэнэ Firebase хэрэглэгчийн токен, өдрийн хязгаарыг туршаагүй.
+2. Монголоос утсаар хэмжсэн хугацаа, холимог яриа, шуугиантай орчныг хэмжээгүй.
+3. Секунд, минутын давтамжийн хязгаар процесс бүрийн санах ойд тусдаа. Vercel дээр зардлыг хамгаалдаг нь Firestore дахь өдрийн нийт хязгаар.
