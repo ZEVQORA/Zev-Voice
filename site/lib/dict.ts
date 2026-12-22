@@ -47,7 +47,7 @@ const mn = {
     shift: "Том үсэг",
     swap: "Гарын хэл солих",
     live: {
-      p: "Микрофон дээр дарж монголоор ярина уу. Таны дууг зөвхөн бичвэр болгоход ашиглана, хадгалахгүй.",
+      p: "Микрофон дээр дарж монголоор ярина уу. Таны дууг Google Gemini бичвэр болгоно, Zev Voice хадгалахгүй.",
       mic: "Микрофон асааж ярих",
       again: "Дахин ярих",
       ask: "Микрофоныг зөвшөөрнө үү",
@@ -124,7 +124,7 @@ const mn = {
   },
   faq: {
     h: "Асуулт, хариулт",
-    micLive: "Зөвхөн та товчийг нь дарахад. Энэ сайт дээрх демо ч мөн адил, таны дууг хадгалахгүй.",
+    micLive: "Зөвхөн та товчийг нь дарахад. Дууг Google Gemini бичвэр болгоно. Zev Voice таны дууг хадгалахгүй.",
     getNow: "Одоо татаж болно. Энэ хуудасны доод хэсгээс утсаа сонгоорой.",
     items: [
       ["Zev Voice гэж юу вэ?", "Яриаг бичвэр болгодог бүтээгдэхүүн. Та ярина, гарсан бичвэрээ хянаж засна, дараа нь хүссэн газраа ашиглана."],
@@ -195,7 +195,7 @@ const en: Dict = {
     shift: "Shift",
     swap: "Switch keyboard language",
     live: {
-      p: "Press the microphone and speak Mongolian. Your voice is only used to make the text, never stored.",
+      p: "Press the microphone and speak Mongolian. Google Gemini turns your voice into text. Zev Voice does not store it.",
       mic: "Turn on the microphone and speak",
       again: "Speak again",
       ask: "Please allow the microphone",
@@ -272,7 +272,7 @@ const en: Dict = {
   },
   faq: {
     h: "Questions, answered",
-    micLive: "Only when you press its button. The demo on this site works the same way and never stores your voice.",
+    micLive: "Only when you press its button. Google Gemini then turns your voice into text. Zev Voice does not store it.",
     getNow: "Now. Choose your phone at the bottom of this page.",
     items: [
       ["What is Zev Voice?", "It turns speech into text. You speak, review and edit what comes out, then use it wherever you like."],
