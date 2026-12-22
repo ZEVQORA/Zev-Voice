@@ -3,7 +3,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
 import { useLang } from "@/lib/i18n";
 import { isReduced } from "@/lib/motion";
-import { StatusBar } from "../demo/PhoneDemo";
+import { StatusBar } from "../StatusBar";
 import { Mark } from "../Logo";
 import { Head, T } from "../Type";
 
@@ -115,7 +115,7 @@ export default function Devices() {
         </AnimatePresence>
       </div>
       <div className="dv-phone" aria-hidden>
-        <motion.div className="dv-body" initial={false} animate={{ borderRadius: A ? 40 : 56, padding: A ? 8 : 11, rotateY: A ? -9 : 9, width: A ? 330 : 336 }} transition={morph}>
+        <motion.div className="dv-body" initial={false} animate={{ borderRadius: A ? 40 : 56, padding: A ? 8 : 11, width: A ? 330 : 336 }} transition={morph}>
           <motion.div className="dv-screen" initial={false} animate={{ borderRadius: A ? 32 : 45 }} transition={morph}>
             <AnimatePresence initial={false}>
               <motion.div key={os + lang} className="dv-pane" initial={{ clipPath: A ? "inset(0 100% 0 0)" : "inset(0 0 0 100%)" }} animate={{ clipPath: "inset(0 0% 0 0%)", zIndex: 1 }} exit={{ zIndex: 0, scale: 0.94, opacity: 0.4 }} transition={{ duration: 0.75, ease: [0.7, 0, 0.15, 1] }}>
@@ -124,8 +124,8 @@ export default function Devices() {
             </AnimatePresence>
             <motion.span className="dv-cam" initial={false} animate={{ width: A ? 13 : 96, height: A ? 13 : 27, borderRadius: 14, y: A ? 12 : 10 }} transition={morph} />
           </motion.div>
-          <motion.i className="dv-key k1" initial={false} animate={{ top: A ? 170 : 150, height: A ? 92 : 32, x: A ? 333 : 0, left: A ? 0 : -3 }} transition={morph} />
-          <motion.i className="dv-key k2" initial={false} animate={{ top: A ? 290 : 208, height: A ? 54 : 58, x: A ? 333 : 0, left: A ? 0 : -3 }} transition={morph} />
+          <motion.i className="dv-key k1" initial={false} animate={{ top: A ? 170 : 150, height: A ? 92 : 32, left: A ? 329 : -2 }} transition={morph} />
+          <motion.i className="dv-key k2" initial={false} animate={{ top: A ? 290 : 208, height: A ? 54 : 58, left: A ? 329 : -2 }} transition={morph} />
         </motion.div>
       </div>
     </section>
