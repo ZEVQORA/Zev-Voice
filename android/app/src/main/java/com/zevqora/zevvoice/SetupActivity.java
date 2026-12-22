@@ -16,6 +16,7 @@ import android.provider.Settings;
 import android.text.InputType;
 import android.view.Gravity;
 import android.view.View;
+import android.view.ViewGroup;
 import android.view.WindowInsets;
 import android.view.inputmethod.InputMethodInfo;
 import android.view.inputmethod.InputMethodManager;
@@ -40,7 +41,7 @@ public final class SetupActivity extends Activity {
     private Scene.Sky sky; private FrameLayout stage; private Temuge temuge;
     /** Null once the set-up is finished. */
     Step step; int tab;
-    private boolean single, askedMic; private String pendingEmail;
+    private boolean single, askedMic; private String typedEmail = "";
     private Boolean wasReady; // what the open home screen was drawn with
     private final java.util.concurrent.ExecutorService network = java.util.concurrent.Executors.newSingleThreadExecutor();
 
@@ -62,13 +63,13 @@ public final class SetupActivity extends Activity {
         root.setSystemUiVisibility(View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
                 | (ui.dark ? 0 : View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR));
         if (saved != null) {
-            pendingEmail = saved.getString("email"); tab = saved.getInt("tab"); single = saved.getBoolean("single"); askedMic = saved.getBoolean("asked");
+            typedEmail = saved.getString("email", ""); tab = saved.getInt("tab"); single = saved.getBoolean("single"); askedMic = saved.getBoolean("asked");
             String s = saved.getString("step"); step = s == null ? null : Step.valueOf(s);
         } else if (!asked(getIntent())) step = store.flag("welcomed", false) ? null : Step.WELCOME;
         show();
     }
     @Override protected void onSaveInstanceState(Bundle out) {
-        super.onSaveInstanceState(out); out.putString("email", pendingEmail); out.putInt("tab", tab); out.putBoolean("single", single); out.putBoolean("asked", askedMic); out.putString("step", step == null ? null : step.name());
+        super.onSaveInstanceState(out); out.putString("email", typedEmail); out.putInt("tab", tab); out.putBoolean("single", single); out.putBoolean("asked", askedMic); out.putString("step", step == null ? null : step.name());
     }
     @Override protected void onNewIntent(Intent i) { super.onNewIntent(i); if (asked(i)) show(); }
     /** The keyboard sends people here for one thing: the microphone or signing in. */
@@ -109,7 +110,10 @@ public final class SetupActivity extends Activity {
     }
     private void finishSetup() { if (!single) store.set("welcomed", true); single = false; step = null; tab = 0; show(); }
 
-    @Override protected void onResume() { super.onResume(); check(); }
+    @Override protected void onResume() {
+        super.onResume(); check();
+        if (account.waiting()) network.execute(() -> { String e = account.confirm(); if (e == null) runOnUiThread(this::entered); }); // back from the email
+    }
     @Override public void onWindowFocusChanged(boolean focus) { super.onWindowFocusChanged(focus); if (focus) { check(); stage.postDelayed(this::check, 400); } } // the system may finish the switch a moment later
     @Override public void onRequestPermissionsResult(int code, String[] names, int[] results) { super.onRequestPermissionsResult(code, names, results); if (step == Step.MIC && !done(step)) show(); else check(); }
     /** Moves on by itself as soon as the system says the step is done. */
@@ -204,7 +208,7 @@ public final class SetupActivity extends Activity {
                         : "Цэнхэр Zev товчийг дарсан үед л сонсоно. Дуу Zev серверээр дамжин Google Gemini-д бичвэр болгуулахаар очно. Zev дууг хадгалахгүй.");
                 add(sheet, button(refused ? "Тохиргоо нээх" : "Зөвшөөрөх", true, this::askMicrophone), 18); add(sheet, quiet("Одоо биш", this::next), 4); break;
             case ACCOUNT:
-                explain(sheet, "Имэйлээр нэвтэрье", "Дуугаар бичихэд л хэрэгтэй. Нууц үггүй, имэйлд код очно."); signIn(sheet); add(sheet, quiet("Одоо биш", this::next), 4); break;
+                explain(sheet, account.waiting() ? "Имэйлээ баталгаажуулъя" : "Имэйлээр нэвтэрье", account.waiting() ? account.email() + " хаяг руу холбоос илгээлээ. Түүнийг нээгээд энд буцаж ирээрэй." : "Дуугаар бичихэд л хэрэгтэй. Гар нэвтрэхгүйгээр ажиллана."); signIn(sheet); add(sheet, quiet("Одоо биш", this::next), 4); break;
             case TRY:
                 explain(sheet, "Одоо туршаад үз", "Талбар дээр дар. Цэнхэр товчоор ярь, эсвэл EN гараар «sainuu» гэж бичээд санал болгосныг сонго."); add(sheet, pad("Энд бичиж үз…", 2), 14);
                 add(sheet, button("Бэлэн боллоо", true, this::next), 12); break;
@@ -257,7 +261,7 @@ public final class SetupActivity extends Activity {
         LinearLayout a = card(26); add(page, a, 10); a.addView(title("Бүртгэл", 20));
         if (!account.configured()) add(a, body("Энэ хувилбарт нэвтрэлт тохируулаагүй.", 15), 5);
         else if (account.signedIn()) { add(a, body(account.email(), 16), 5); add(a, button("Гарах", false, () -> { account.signOut(); show(); }), 12); }
-        else { add(a, body("Дуугаар бичихэд л хэрэгтэй. Нууц үггүй, имэйлд код очно.", 15), 5); signIn(a); }
+        else { add(a, body(account.waiting() ? account.email() + " хаяг руу холбоос илгээлээ. Түүнийг нээгээд энд буцаж ирээрэй." : "Дуугаар бичихэд л хэрэгтэй.", 15), 5); signIn(a); }
         LinearLayout k = card(26); add(page, k, 14); k.addView(title("Гар", 20)); toggle(k, "Товч дарахад чичрэх", null, "haptics", true); toggle(k, "Товч болон ярианы дуу", null, "sounds", true);
         if ((getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) toggle(k, "QA жишээ товч (Mock)", null, "qa", false);
         add(k, button("Системийн гарын тохиргоо", false, () -> startActivity(new Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))), 10);
@@ -280,27 +284,56 @@ public final class SetupActivity extends Activity {
         try { Bundle b = getPackageManager().getApplicationInfo(getPackageName(), PackageManager.GET_META_DATA).metaData; return b == null ? null : b.getString(name); }
         catch (PackageManager.NameNotFoundException e) { return null; }
     }
-    private Account account() { return new Account(meta("ZEV_SUPABASE_URL"), meta("ZEV_SUPABASE_KEY"), ZevKeyboard.vault(store)); }
-    /** Email, then the code from that email. Only voice needs an account; typing never does. */
+    private Account account() { return new Account(meta("ZEV_FIREBASE_KEY"), ZevKeyboard.vault(store)); }
+    private void entered() { if (isDestroyed()) return; account = account(); if (step == Step.ACCOUNT) check(); else show(); }
+    /** Only voice needs an account; typing never does. A new account waits until its email is confirmed. */
     private void signIn(LinearLayout host) {
-        String email = pendingEmail; if (email != null) add(host, body(email + " хаяг руу код илгээлээ.", 15), 10);
-        EditText input = field(email == null ? "Имэйл хаяг" : "Имэйлээр ирсэн код"); input.setMaxLines(1); add(host, input, 14);
-        input.setInputType(email == null ? InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS : InputType.TYPE_CLASS_NUMBER);
-        TextView problem = ui.text("", 14, ui.link, true); problem.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE); problem.setVisibility(View.GONE); add(host, problem, 8);
-        Button[] go = new Button[1]; go[0] = button(email == null ? "Код авах" : "Нэвтрэх", true, () -> {
-            String value = input.getText().toString().trim(); Account a = account; problem.setVisibility(View.VISIBLE);
-            if (email == null ? !value.matches("[^@\\s]+@[^@\\s]+[.][^@\\s]+") : !value.matches("[0-9]{6,10}")) { problem.setText(email == null ? "Имэйл хаягаа шалгана уу" : "Кодоо шалгана уу"); return; }
-            problem.setText("Түр хүлээнэ үү…"); go[0].setEnabled(false);
-            network.execute(() -> {
-                String error = email == null ? a.sendCode(value) : a.verify(email, value);
-                runOnUiThread(() -> {
-                    if (isDestroyed()) return;
-                    if (error == null) { pendingEmail = email == null ? value : null; if (email != null && step == Step.ACCOUNT) { account = account(); check(); } else show(); return; }
-                    go[0].setEnabled(true);
-                    problem.setText("wrong_code".equals(error) ? "Код буруу эсвэл хугацаа нь дууссан" : "rate_limited".equals(error) ? "Хэт олон оролдлого. Түр хүлээнэ үү" : "no_network".equals(error) ? "Сүлжээний холболт алга" : "Нэвтэрч чадсангүй");
-                });
+        TextView problem = ui.text("", 14, ui.link, true); problem.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE); problem.setVisibility(View.GONE);
+        if (account.waiting()) {
+            add(host, problem, 8);
+            add(host, button("Баталгаажуулсан", true, () -> ask(problem, a -> a.confirm(), null)), 14);
+            add(host, quiet("Дахин илгээх", () -> ask(problem, a -> { String e = a.sendLink(); return e == null ? "sent" : e; }, null)), 4);
+            add(host, quiet("Өөр имэйл", () -> { account.signOut(); show(); }), 0); return;
+        }
+        EditText email = field("Имэйл хаяг"), password = field("Нууц үг"); email.setText(typedEmail); add(host, email, 14); add(host, password, 8); add(host, problem, 8);
+        email.setMaxLines(1); email.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS); email.setAutofillHints(View.AUTOFILL_HINT_EMAIL_ADDRESS);
+        password.setMaxLines(1); password.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD); password.setTypeface(ui.regular); password.setAutofillHints(View.AUTOFILL_HINT_PASSWORD);
+        email.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_YES); password.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_YES);
+        Runnable[] keep = {() -> typedEmail = email.getText().toString().trim()};
+        add(host, button("Нэвтрэх", true, () -> { keep[0].run(); if (filled(problem, password, 1)) ask(problem, a -> a.signIn(typedEmail, password.getText().toString()), password); }), 12);
+        add(host, button("Шинэ бүртгэл үүсгэх", false, () -> { keep[0].run(); if (filled(problem, password, 8)) ask(problem, a -> a.create(typedEmail, password.getText().toString()), password); }), 8);
+        add(host, quiet("Нууц үгээ мартсан", () -> { keep[0].run(); if (filled(problem, password, 0)) ask(problem, a -> { String e = a.resetPassword(typedEmail); return e == null ? "reset" : e; }, null); }), 4);
+    }
+    private boolean filled(TextView problem, EditText password, int atLeast) {
+        String wrong = !typedEmail.matches("[^@\\s]+@[^@\\s]+[.][^@\\s]+") ? "bad_email" : password.length() < atLeast ? atLeast == 1 ? "no_password" : "weak_password" : null;
+        if (wrong != null) { problem.setVisibility(View.VISIBLE); problem.setText(says(wrong)); } return wrong == null;
+    }
+    private void ask(TextView problem, java.util.function.Function<Account, String> work, EditText password) {
+        Account a = account; problem.setVisibility(View.VISIBLE); problem.setText("Түр хүлээнэ үү…"); ViewGroup form = (ViewGroup) problem.getParent(); enable(form, false);
+        network.execute(() -> {
+            String error = work.apply(a);
+            runOnUiThread(() -> {
+                if (isDestroyed()) return;
+                if (password != null && !"no_network".equals(error)) password.setText("");
+                if (error == null) entered(); else if (password != null && a.waiting()) { account = account(); show(); }
+                else { enable(form, true); problem.setText(says(error)); }
             });
         });
-        add(host, go[0], 12); if (email != null) add(host, quiet("Өөр имэйл", () -> { pendingEmail = null; show(); }), 4);
+    }
+    private static void enable(ViewGroup form, boolean on) { for (int i = 0; i < form.getChildCount(); i++) if (form.getChildAt(i) instanceof Button) form.getChildAt(i).setEnabled(on); }
+    static String says(String code) {
+        switch (code) {
+            case "bad_email": return "Имэйл хаягаа шалгана уу";
+            case "no_password": return "Нууц үгээ оруулна уу";
+            case "weak_password": return "Нууц үг 8-аас доошгүй тэмдэгттэй байна";
+            case "wrong_password": return "Имэйл эсвэл нууц үг буруу байна";
+            case "exists": return "Энэ имэйл бүртгэлтэй. «Нэвтрэх» дарна уу";
+            case "unconfirmed": return "Холбоосыг хараахан нээгээгүй байна. Спам хавтсаа бас шалгаарай";
+            case "sent": return "Дахин илгээлээ";
+            case "reset": return "Бүртгэлтэй бол нууц үг солих холбоос имэйлд очно";
+            case "rate_limited": return "Хэт олон оролдлого. Түр хүлээнэ үү";
+            case "no_network": return "Сүлжээний холболт алга";
+            default: return "Нэвтэрч чадсангүй";
+        }
     }
 }

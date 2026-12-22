@@ -5,12 +5,11 @@ def releaseApi = (project.findProperty('zevApiBaseUrl') ?: '').toString()
 if (releaseApi && !releaseApi.startsWith('https://')) throw new GradleException('zevApiBaseUrl must start with https://')
 def debugApi = project.hasProperty('zevApiBaseUrlDebug') ? project.property('zevApiBaseUrlDebug').toString() : 'http://10.0.2.2:8000'
 
-// Sign-in for voice. Both values are public by design; a secret key must never be here.
-def supabaseUrl = (project.findProperty('zevSupabaseUrl') ?: '').toString()
-def supabaseKey = (project.findProperty('zevSupabasePublishableKey') ?: '').toString()
-if (supabaseKey && !supabaseKey.startsWith('sb_publishable_')) throw new GradleException('zevSupabasePublishableKey must start with sb_publishable_')
+// Sign-in for voice: the Firebase "Web API key". Public by design, and never the Gemini key.
+def firebaseKey = (project.findProperty('zevFirebaseKey') ?: '').toString()
+if (firebaseKey && !firebaseKey.startsWith('AIza')) throw new GradleException('zevFirebaseKey must be the Firebase Web API key (AIza...)')
 gradle.taskGraph.whenReady { graph ->
-    if (releaseApi && !supabaseKey && graph.allTasks.any { it.name.endsWith('Release') }) throw new GradleException('A release with a server needs zevSupabaseUrl and zevSupabasePublishableKey')
+    if (releaseApi && !firebaseKey && graph.allTasks.any { it.name.endsWith('Release') }) throw new GradleException('A release with a server needs zevFirebaseKey')
 }
 
 android {
@@ -22,12 +21,12 @@ android {
         targetSdk 35
         versionCode 6
         versionName '0.6-dev'
-        manifestPlaceholders = [zevSupabaseUrl: supabaseUrl, zevSupabaseKey: supabaseKey, zevApiBaseUrl: releaseApi, appLabel: 'Zev Voice']
+        manifestPlaceholders = [zevFirebaseKey: firebaseKey, zevApiBaseUrl: releaseApi, appLabel: 'Zev Voice']
     }
     buildTypes {
         debug {
             applicationIdSuffix '.qa'
-            manifestPlaceholders = [zevSupabaseUrl: supabaseUrl, zevSupabaseKey: supabaseKey, zevApiBaseUrl: debugApi, appLabel: 'Zev Voice QA']
+            manifestPlaceholders = [zevFirebaseKey: firebaseKey, zevApiBaseUrl: debugApi, appLabel: 'Zev Voice QA']
         }
     }
     // Word list and chat spellings, shared with the iOS keyboard.

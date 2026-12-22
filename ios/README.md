@@ -12,7 +12,7 @@
 xtool setup
 ```
 
-4. Дуу ажиллуулах бол `ios/Support/App-Info.plist`-ийн `ZevAPIBaseURL`, `ZevSupabaseURL`, `ZevSupabasePublishableKey`-г бөглө. Хоосон үед шивэлт бүрэн ажиллана.
+4. Дуу ажиллуулах бол `ios/Support/App-Info.plist`-ийн `ZevAPIBaseURL`, `ZevFirebaseWebKey`-г бөглө. Хоосон үед шивэлт бүрэн ажиллана.
 5. Утсаа түгжээгүй байлгаад:
 
 ```bash
@@ -27,7 +27,7 @@ cd ios && xtool dev
 
 | | |
 |---|---|
-| Шивэлт, хувиргалт, стиль, API клиент (`ZevCore`) | Linux дээр `swift test` 7/7. Android-ийн Java кодтой 247 мөр дээр яг ижил үр дүн |
+| Шивэлт, хувиргалт, стиль, API клиент (`ZevCore`) | Linux дээр `swift test` 8/8. Android-ийн Java кодтой 247 мөр дээр яг ижил үр дүн |
 | Гар, дуу бичлэг, нэвтрэлтийн код | Зөвхөн Apple-ийн орлуулагч тодорхойлолтоор төрлийн шалгалт хийсэн. SwiftUI дэлгэцийг зөвхөн синтаксаар |
 | **Apple SDK-аар build, iPhone дээр ажиллуулах** | **Хийгээгүй.** Анхны build дээр засах зүйл гарч магадгүй |
 

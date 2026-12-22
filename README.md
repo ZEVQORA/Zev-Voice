@@ -5,10 +5,10 @@
 | Хэсэг | Хавтас | Төлөв (2026-12-22) |
 |---|---|---|
 | API | `app/`, `index.py` | Gemini-тэй бодитоор ажиллаж байна. Байршуулаагүй |
-| Сайт | [site/](site/README.md) | Build амжилттай. Vercel-д бэлэн |
+| Сайт | [site/](site/README.md) | Ажиллаж байна: zev-voice.vercel.app |
 | Android гар | [android/](android/README.md) | APK гарсан. Бодит утсан дээр шалгаагүй |
 | iOS гар, апп | [ios/](ios/README.md) | Код бэлэн, цөм нь тестлэгдсэн. Apple SDK-аар build хийгээгүй |
-| Өгөгдлийн сан | [supabase/](supabase/README.md) | Хязгаарын migration-ийг ажиллуулаагүй |
+| Нэвтрэлт, өдрийн хязгаар | [firebase/](firebase/firestore.rules) | Google-ийн emulator дээр шалгасан. Жинхэнэ төсөлд холбоогүй |
 
 **Эхлэх:** [AGENTS.md](AGENTS.md) (дүрэм, шалгалт) · [docs/deploy.md](docs/deploy.md) (Vercel) · [docs/api-contract.md](docs/api-contract.md) · [docs/gemini-provider.md](docs/gemini-provider.md) (хэмжилт, үнэ, нөхцөл)
 
@@ -87,7 +87,7 @@ app/
   audio.py          WAV декод + шалгалт (MIME-д найдахгүй)
   multipart_form.py санах ойд multipart уншигч, stream үеийн хэмжээний хязгаар
   service.py        recognize -> polish -> translate, timeout, зэрэг ажлын хязгаар
-  auth.py, quota.py Supabase токен, өдрийн хязгаар
+  auth.py, quota.py Firebase токен, өдрийн хязгаар
   telemetry.py      ZEVQORA руу зөвхөн metadata
   engines/          Gemini (яриа, текст), BuzzASR, mock
   errors.py         нэг алдааны envelope

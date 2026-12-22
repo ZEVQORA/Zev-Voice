@@ -5,8 +5,7 @@
     <application android:label="${appLabel}" android:icon="@mipmap/ic_launcher" android:theme="@android:style/Theme.Material.Light.NoActionBar"
         android:allowBackup="false" android:networkSecurityConfig="@xml/network_security_config">
         <meta-data android:name="ZEV_API_BASE_URL" android:value="${zevApiBaseUrl}"/>
-        <meta-data android:name="ZEV_SUPABASE_URL" android:value="${zevSupabaseUrl}"/>
-        <meta-data android:name="ZEV_SUPABASE_KEY" android:value="${zevSupabaseKey}"/>
+        <meta-data android:name="ZEV_FIREBASE_KEY" android:value="${zevFirebaseKey}"/>
         <activity android:name="com.zevqora.zevvoice.SetupActivity" android:exported="true" android:windowSoftInputMode="adjustResize">
             <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
         </activity>

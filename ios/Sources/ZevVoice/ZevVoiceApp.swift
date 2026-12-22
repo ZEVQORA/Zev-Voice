@@ -102,9 +102,9 @@ final class Recorder {
     private var clock: Task<Void, Never>?, opening = false
     init() {
         func info(_ k: String) -> String { Bundle.main.object(forInfoDictionaryKey: k) as? String ?? "" }
-        let c = Backend.Config(api: info("ZevAPIBaseURL"), supabase: info("ZevSupabaseURL"), key: info("ZevSupabasePublishableKey"))
+        let c = Backend.Config(api: info("ZevAPIBaseURL"), key: info("ZevFirebaseWebKey"))
         configured = c.ready; backend = Backend(c, KeychainVault())
-        Task { email = await backend.email }
+        Task { await look() }
     }
     private func run(_ work: @escaping () async throws -> Void) {
         problem = ""
@@ -116,13 +116,33 @@ final class Recorder {
             if phase == .working { phase = .idle }
         }
     }
-    func submit(_ value: String) {
-        let v = value.trimmingCharacters(in: .whitespaces)
+    enum Entry { case signIn, create, reset }
+    private func look() async { email = await backend.email; pending = await backend.waiting }
+    func enter(_ how: Entry, _ address: String, _ password: String) {
+        let a = address.trimmingCharacters(in: .whitespaces)
+        guard a.range(of: "^[^@\\s]+@[^@\\s]+[.][^@\\s]+$", options: .regularExpression) != nil else { problem = BackendError("bad_email").message; return }
+        if how == .create && password.count < 8 { problem = BackendError("weak_password").message; return }
         run { [self] in
-            if let pending { try await backend.verify(pending, code: v); email = pending; self.pending = nil } else { try await backend.sendCode(v); pending = v }
+            do {
+                switch how {
+                case .signIn: try await backend.signIn(a, password)
+                case .create: try await backend.create(a, password)
+                case .reset: try await backend.resetPassword(a); problem = "Бүртгэлтэй бол нууц үг солих холбоос имэйлд очно"
+                }
+            } catch { await look(); throw error }
+            await look()
         }
     }
-    func signOut() { run { [self] in await backend.signOut(); email = nil } }
+    func sendLink() { run { [self] in try await backend.sendLink(); problem = "Дахин илгээлээ" } }
+    /// `quietly`: the app came back to the front, perhaps from the email.
+    func confirm(quietly: Bool = false) {
+        guard pending != nil else { return }
+        run { [self] in
+            do { try await backend.confirm() } catch { if !quietly { throw error } }
+            await look()
+        }
+    }
+    func signOut() { run { [self] in await backend.signOut(); await look() } }
 
     /// Recording starts only from the button in this app, never from a link another app could open.
     func record() {

@@ -139,6 +139,19 @@ public class KeyboardServiceTest {
         for (int i = 0; i < 24; i++) { float v = .25f + .75f * Math.abs((float) Math.sin(i * 1.9)); ((LevelView) get("levels")).push(v); ((Orb) get("orb")).push(v); Shadows.shadowOf(Looper.getMainLooper()).idleFor(60, TimeUnit.MILLISECONDS); root.draw(new Canvas(Bitmap.createBitmap(root.getWidth(), root.getHeight(), Bitmap.Config.ARGB_8888))); }
     }
     @Test @Config(qualifiers = "+night") public void voiceDark() throws Exception { set(ZevKeyboard.class, "voiceAllowed", true); DraftFlow flow = (DraftFlow) get("flow"); flow.bind(connection); flow.start(connection); draw(); speak(); shoot("voice-dark"); assertEquals("listening takes exactly the room of the keys", board.fullHeight(), root.getHeight()); }
+    /** Sign-in screens. The stored session is made up; nothing goes over the network. */
+    @Test public void account() throws Exception {
+        android.content.pm.PackageInfo p = Shadows.shadowOf(RuntimeEnvironment.getApplication().getPackageManager()).getInternalMutablePackageInfo(RuntimeEnvironment.getApplication().getPackageName());
+        p.applicationInfo.metaData.putString("ZEV_FIREBASE_KEY", "AIzaTest");
+        android.content.Intent open = new android.content.Intent().putExtra(SetupActivity.EXTRA_FOCUS_ACCOUNT, true);
+        SetupActivity a = Robolectric.buildActivity(SetupActivity.class, open).setup().get(); assertEquals(SetupActivity.Step.ACCOUNT, a.step); app(a, "app-account");
+        press(a, "Нэвтрэх"); assertTrue(shows(a.getWindow().getDecorView(), SetupActivity.says("bad_email"))); app(a, "app-account-problem");
+    }
+    private static boolean shows(View v, String text) {
+        if (v instanceof android.widget.TextView && text.contentEquals(((android.widget.TextView) v).getText())) return true;
+        if (v instanceof android.view.ViewGroup) for (int i = 0; i < ((android.view.ViewGroup) v).getChildCount(); i++) if (shows(((android.view.ViewGroup) v).getChildAt(i), text)) return true;
+        return false;
+    }
     /** First run: one screen per step, and it moves on by itself when the system grants what was asked. Then the three main screens. */
     @Test public void firstRun() throws Exception {
         org.robolectric.android.controller.ActivityController<SetupActivity> c = Robolectric.buildActivity(SetupActivity.class).setup(); SetupActivity a = c.get();

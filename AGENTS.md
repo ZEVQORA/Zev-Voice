@@ -9,13 +9,14 @@ Mongolian-first keyboard with voice typing. Speak or type, check the text, inser
 | `app/`, `index.py`, `vercel.json` | API: FastAPI, Python 3.12 | `python -m app` locally, `index.py` on Vercel |
 | `site/` | Website: Next.js | Read `site/AGENTS.md` before touching it. Owner: Хүслэн |
 | `android/` | Keyboard: plain Java, no libraries | API 26+, `android/README.md` |
-| `ios/` | Keyboard + app: Swift, built with xtool | `ios/README.md`. Never built against Apple's SDK yet |
+| `ios/` | Keyboard + app: Swift, built with xtool | `ios/README.md`. `project.yml` and `.github/workflows/ios.yml` build it on a Mac, `docs/testflight.md` |
 | `shared/` | Word list, chat spellings, golden cases, sounds (`sfx/`), font (`fonts/`) | Used by Android **and** iOS |
-| `supabase/` | Migrations and their SQL tests | `supabase/README.md` |
+| `firebase/` | Firestore rules: daily limits, download links | `sh firebase/test.sh` runs them in Google's emulator |
+| `supabase/` | Not used since 2026-12-22, kept as a fallback | `supabase/README.md` |
 | `benchmark/`, `training/`, `tools/` | Measurements, own-model work, word list builder | Not deployed |
 | `docs/` | `deploy.md`, `api-contract.md`, `gemini-provider.md` | User-facing docs are in Mongolian |
 
-Voice: phone → `POST /v1/transcribe` (WAV + Supabase token) → `gemini-transcribe-1` → text → the user edits → insert.
+Voice: phone → `POST /v1/transcribe` (WAV + Firebase ID token) → `gemini-transcribe-1` → text → the user edits → insert.
 Tidy, translate, hard Latin text: `POST /v1/text` → `gemini-3.1-flash-lite`, checked by `gemini_text.check`.
 Typing, Latin ↔ Cyrillic and the learned style run on the phone, offline and free.
 
@@ -26,7 +27,7 @@ Typing, Latin ↔ Cyrillic and the learned style run on the phone, offline and f
 3. No audio or text in logs, databases, telemetry or files. ZEVQORA gets model, latency, tokens, cost, status only.
 4. Style learning is off by default, stays encrypted on the device, never reads other people's messages, skips password and incognito fields.
 5. Never weaken sign-in, TLS, rate or daily limits. `index.py` refuses to start without sign-in and the shared limit.
-6. The Gemini key lives only on the server. Apps and site get the `sb_publishable_` key, never a secret or service_role key.
+6. The Gemini key lives only on the server. Apps get the Firebase Web API key, restricted to sign-in, never the Gemini key or a service account.
 7. Free Gemini tier: public or team test clips only, because Google may read them. Real users need the paid tier.
 8. Gemini output must not become training labels for our own model (Google's terms).
 9. A rewrite may not change numbers, names, negation or certainty. If a check fails, keep the original text.
@@ -38,7 +39,7 @@ Run what you touched, all of it before a pull request:
 
 ```bash
 pip install -r requirements-dev.txt && python -m pytest -q tests
-supabase/tests/local.sh
+sh firebase/test.sh
 npm --prefix site ci && npm --prefix site run build
 sh android/tests/run.sh
 cd android && gradle :app:testDebugUnitTest :app:assembleDebug

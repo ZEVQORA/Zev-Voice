@@ -1,4 +1,7 @@
 import XCTest
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
 @testable import ZevCore
 
 final class Field: Editor {
@@ -55,8 +58,31 @@ final class CoreTests: XCTestCase {
         print("ms per key press:", Date().timeIntervalSince(begin) * 1000 / 42)
     }
     func testConfig() {
-        XCTAssertFalse(Backend.Config(api: "http://x.mn", supabase: "https://p.supabase.co", key: "sb_publishable_a").ready)
-        XCTAssertFalse(Backend.Config(api: "https://x.mn", supabase: "https://p.supabase.co", key: "sb_secret_a").ready)
-        XCTAssertTrue(Backend.Config(api: "https://x.mn/", supabase: "https://p.supabase.co", key: "sb_publishable_a").ready)
+        XCTAssertFalse(Backend.Config(api: "http://x.mn", key: "AIzaTest").ready)
+        XCTAssertFalse(Backend.Config(api: "https://x.mn", key: "sb_secret_a").ready)
+        XCTAssertTrue(Backend.Config(api: "https://x.mn/", key: "AIzaTest").ready)
+    }
+
+    final class Memory: Vault, @unchecked Sendable { var d: Data?; func load() -> Data? { d }; func save(_ d: Data?) { self.d = d } }
+    /// Against Google's own Auth emulator: firebase emulators:start --only auth --project demo-zev-voice
+    func testFirebaseSignIn() async throws {
+        guard let host = ProcessInfo.processInfo.environment["FIREBASE_AUTH_EMULATOR_HOST"] else { throw XCTSkip("needs the Firebase Auth emulator") }
+        let base = "http://" + host, me = "s\(Int(Date().timeIntervalSince1970 * 1000))@example.com", vault = Memory()
+        let c = Backend.Config(api: "http://127.0.0.1:1", key: "AIzaTest", users: base + "/identitytoolkit.googleapis.com", tokens: base + "/securetoken.googleapis.com")
+        func code(_ work: () async throws -> Void) async -> String? { do { try await work(); return nil } catch { return (error as? BackendError)?.code ?? "?" } }
+        let b = Backend(c, vault), other = Backend(c, Memory())
+        try await b.create(me, "password1")
+        var waiting = await b.waiting, email = await b.email; XCTAssertEqual(waiting, me); XCTAssertNil(email)
+        XCTAssertFalse(String(decoding: vault.d ?? Data(), as: UTF8.self).contains("password1"))
+        var e = await code { try await b.confirm() }; XCTAssertEqual(e, "unconfirmed")
+        e = await code { try await other.create(me, "password1") }; XCTAssertEqual(e, "exists")
+        e = await code { try await other.signIn(me, "password2") }; XCTAssertEqual(e, "wrong_password")
+        struct Codes: Decodable { struct C: Decodable { let email, oobLink: String }; let oobCodes: [C] }
+        let (d, _) = try await URLSession.shared.data(from: URL(string: base + "/emulator/v1/projects/demo-zev-voice/oobCodes")!)
+        let link = try XCTUnwrap(JSONDecoder().decode(Codes.self, from: d).oobCodes.last { $0.email == me }?.oobLink)
+        _ = try await URLSession.shared.data(from: URL(string: link)!)
+        try await b.confirm(); waiting = await b.waiting; email = await Backend(c, vault).email; XCTAssertNil(waiting); XCTAssertEqual(email, me)
+        try await b.resetPassword("nobody@example.com")
+        await b.signOut(); XCTAssertNil(vault.d)
     }
 }

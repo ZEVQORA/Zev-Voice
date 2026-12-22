@@ -1,4 +1,6 @@
-# ZEV Voice database
+# ZEV Voice database (not in use)
+
+Since 2026-12-22 sign-in and daily limits run on Firebase (`firebase/firestore.rules`, `docs/deploy.md`). The server still accepts `ZEV_AUTH_MODE=supabase` as a fallback; the apps do not.
 
 A new project needs only `voice_usage`; the site now keeps its download links in Firestore, so `app_releases` is optional. State of the hosted project (`tfmpmnapmazsxxuhhvnr`, Ireland):
 

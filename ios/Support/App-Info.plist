@@ -9,7 +9,6 @@
     <array><dict><key>CFBundleURLName</key><string>com.zevqora.zevvoice</string><key>CFBundleURLSchemes</key><array><string>zevvoice</string></array></dict></array>
     <!-- Public values only. Fill in after the server is deployed; empty = typing works, voice says "not configured". -->
     <key>ZevAPIBaseURL</key><string></string>
-    <key>ZevSupabaseURL</key><string></string>
-    <key>ZevSupabasePublishableKey</key><string></string>
+    <key>ZevFirebaseWebKey</key><string></string>
 </dict>
 </plist>

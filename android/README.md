@@ -43,7 +43,7 @@ cd android && gradle :app:assembleDebug
 |---|---|
 | `-PzevApiBaseUrlDebug` | debug API. Анхдагч `http://10.0.2.2:8000` (emulator). Бодит утсанд `adb reverse tcp:8000 tcp:8000` хийгээд `http://127.0.0.1:8000`. Хоосон бол зөвхөн шивэлт |
 | `-PzevApiBaseUrl` | release API, заавал `https://` |
-| `-PzevSupabaseUrl`, `-PzevSupabasePublishableKey` | Нэвтрэлт. Key нь `sb_publishable_`-аар эхэлнэ |
+| `-PzevFirebaseKey` | Нэвтрэлт. Firebase-ийн Web API key, `AIza`-аар эхэлнэ. Gemini key биш |
 
 Debug апп-ын ID `com.zevqora.zevvoice.qa`. Өмнөх QA APK өөр түлхүүрээр гарын үсэгтэй бол эхлээд түүнийгээ устгана.
 Gradle-гүй Linux: `scripts/build-debug.sh`.

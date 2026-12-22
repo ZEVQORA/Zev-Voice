@@ -137,7 +137,7 @@ private struct Welcome: View {
             title("Микрофоноо асаая", 27); words("Энэ апп дээр «Ярих» дарсан үед л сонсоно. Дуу Zev серверээр дамжин Google Gemini-д бичвэр болгуулахаар очно. Zev дууг хадгалахгүй.")
             Button("Үргэлжлүүлэх") { Task { _ = await AVAudioApplication.requestRecordPermission(); next() } }.buttonStyle(Press())
         case 3:
-            title("Имэйлээр нэвтэрье", 27); words("Дуугаар бичихэд л хэрэгтэй. Нууц үггүй, имэйлд код очно."); SignIn()
+            title("Имэйлээр нэвтэрье", 27); words("Дуугаар бичихэд л хэрэгтэй. Гар нэвтрэхгүйгээр ажиллана."); SignIn()
             Button("Одоо биш", action: next).buttonStyle(Press(main: false)).onChange(of: m.email) { _, now in if now != nil { next() } }
         default:
             title("Бэлэн боллоо", 27); words("Энд ярьж бичээд чат руугаа буцна. Гарын дээрх «Оруулах»-ыг дарахад бичвэр орно.")
@@ -148,18 +148,29 @@ private struct Welcome: View {
 
 private struct SignIn: View {
     @EnvironmentObject private var m: Model
-    @State private var entry = ""
+    @Environment(\.scenePhase) private var scene
+    @State private var address = ""
+    @State private var password = ""
+    private func go(_ how: Model.Entry) { m.enter(how, address, password); password = "" }
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            if let p = m.pending { words(p + " хаяг руу код илгээлээ.", 15) }
-            TextField(m.pending == nil ? "Имэйл хаяг" : "Имэйлээр ирсэн код", text: $entry).keyboardType(m.pending == nil ? .emailAddress : .numberPad)
-                .textContentType(m.pending == nil ? .emailAddress : .oneTimeCode).textInputAutocapitalization(.never).autocorrectionDisabled()
-                .font(.zev(17)).padding(16).background(Brand.field, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-            if !m.problem.isEmpty { Text(m.problem).font(.zev(14, "Medium")).foregroundStyle(Brand.link) }
-            Button(m.pending == nil ? "Код авах" : "Нэвтрэх") { m.submit(entry); entry = "" }.buttonStyle(Press()).disabled(entry.count < 6)
-            if m.pending != nil { Button("Өөр имэйл") { m.pending = nil; entry = "" }.buttonStyle(Press(main: false)) }
+            if let p = m.pending {
+                words(p + " хаяг руу холбоос илгээлээ. Түүнийг нээгээд энд буцаж ирээрэй.", 15); note
+                Button("Баталгаажуулсан") { m.confirm() }.buttonStyle(Press())
+                Button("Дахин илгээх", action: m.sendLink).buttonStyle(Press(main: false))
+                Button("Өөр имэйл", action: m.signOut).buttonStyle(Press(main: false))
+            } else {
+                box(TextField("Имэйл хаяг", text: $address).keyboardType(.emailAddress).textContentType(.username).textInputAutocapitalization(.never).autocorrectionDisabled())
+                box(SecureField("Нууц үг", text: $password).textContentType(.password)); note
+                Button("Нэвтрэх") { go(.signIn) }.buttonStyle(Press()).disabled(password.isEmpty)
+                Button("Шинэ бүртгэл үүсгэх") { go(.create) }.buttonStyle(Press(main: false))
+                Button("Нууц үгээ мартсан") { go(.reset) }.buttonStyle(Press(main: false))
+            }
         }
+        .onChange(of: scene) { _, now in if now == .active { m.confirm(quietly: true) } }
     }
+    @ViewBuilder private var note: some View { if !m.problem.isEmpty { Text(m.problem).font(.zev(14, "Medium")).foregroundStyle(Brand.link) } }
+    private func box(_ field: some View) -> some View { field.font(.zev(17)).padding(16).background(Brand.field, in: RoundedRectangle(cornerRadius: 18, style: .continuous)) }
 }
 
 private struct Main: View {
@@ -206,7 +217,7 @@ private struct Speak: View {
         Card {
             if m.email == nil {
                 title("Дуугаар бичих", 20)
-                if m.configured { words("Нэг удаа нэвтэрнэ. Нууц үггүй, имэйлд код очно."); SignIn() } else { words("Энэ хувилбарт сервер тохируулаагүй. Гар өөрөө бүрэн ажиллана.") }
+                if m.configured { words("Нэг удаа нэвтэрнэ."); SignIn() } else { words("Энэ хувилбарт сервер тохируулаагүй. Гар өөрөө бүрэн ажиллана.") }
             } else {
                 HStack { title(m.phase == .recording ? "Сонсож байна" : m.phase == .working ? "Бичвэр болгож байна…" : "Ярьж бичих", 20); Spacer(); if m.phase == .recording { Text("\(m.seconds) / 30").font(.zev(15, "Medium")).foregroundStyle(Brand.soft).monospacedDigit() } }
                 if m.phase == .recording { Wave(levels: m.levels) }

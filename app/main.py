@@ -19,13 +19,13 @@ from starlette.background import BackgroundTask
 
 from . import __version__, errors, openapi_spec, telemetry
 from .audio import decode_audio
-from .auth import NoAuth, SupabaseAuth
+from .auth import FirebaseAuth, NoAuth, SupabaseAuth
 from .config import Settings
 from .engines import build_engines, build_latin_stage
 from .engines.base import Recognizer, TextStage
 from .errors import ApiError, install_error_handlers
 from .multipart_form import read_form
-from .quota import SupabaseQuota
+from .quota import FirestoreQuota, SupabaseQuota
 from .ratelimit import RateLimiter
 from .service import MOCK_SCENARIOS, OUTPUT_LANGUAGES, STYLES, TEXT_TASKS, TranscriptionService
 
@@ -106,7 +106,9 @@ def create_app(
 ) -> FastAPI:
     settings = settings or Settings.from_env()
     if auth is None:
-        if settings.auth_mode == "supabase":
+        if settings.auth_mode == "firebase":
+            auth = FirebaseAuth(settings.firebase_project_id)
+        elif settings.auth_mode == "supabase":
             auth = SupabaseAuth(settings.supabase_url, settings.supabase_jwt_secret,
                                 settings.supabase_jwt_audience,
                                 allow_anonymous=settings.allow_anonymous_users)
@@ -125,6 +127,8 @@ def create_app(
     service = TranscriptionService(settings, recognizer, polisher, translator, latin or build_latin_stage(settings))
     if quota is None and settings.quota_mode == "supabase":
         quota = SupabaseQuota(settings.supabase_url, settings.supabase_publishable_key)
+    if quota is None and settings.quota_mode == "firebase":
+        quota = FirestoreQuota(settings.firebase_project_id)
     zevqora = telemetry.Zevqora(settings.zevqora_url, settings.zevqora_token) if settings.zevqora_token else None
 
     async def admit(request: Request) -> str | None:

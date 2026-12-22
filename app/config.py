@@ -15,7 +15,7 @@ from typing import Mapping
 
 ENVIRONMENTS = ("development", "production")
 ENGINES = ("mock", "asr", "gemini")
-AUTH_MODES = ("none", "supabase")
+AUTH_MODES = ("none", "supabase", "firebase")
 TLS_MODES = ("off", "direct", "proxy")
 
 
@@ -24,6 +24,7 @@ class ConfigError(ValueError):
 
 
 _HTTPS_ORIGIN = re.compile(r"^https://[a-z0-9.-]+(:[0-9]{1,5})?$")
+_FIREBASE_PROJECT = re.compile(r"^[a-z][a-z0-9-]{4,28}[a-z0-9]$")
 _LOCAL_ORIGIN = re.compile(r"^http://(localhost|127\.0\.0\.1)(:[0-9]{1,5})?$")
 
 
@@ -115,8 +116,9 @@ class Settings:
     # Tidy, translate, Latin to Cyrillic. Google shuts this model down on 2027-05-07; move to gemini-3.5-flash-lite
     # before then (slower and worse at Mongolian when compared on 2026-12-22, docs/gemini-provider.md).
     gemini_text_model: str = "gemini-3.1-flash-lite"
-    # Auth: "none" (development only) or "supabase".
+    # Auth: "none" (development only), "firebase" or "supabase".
     auth_mode: str = "none"
+    firebase_project_id: str | None = None
     supabase_url: str | None = None
     supabase_jwt_secret: str | None = field(default=None, repr=False)
     supabase_jwt_audience: str = "authenticated"
@@ -126,7 +128,7 @@ class Settings:
     rate_limit_per_minute: int = 20
     rate_limit_burst_10s: int = 5
     # Daily per-user and total limits in the database. Needed whenever more than one process serves users.
-    quota_mode: str = "off"  # off | supabase
+    quota_mode: str = "off"  # off | firebase | supabase
     supabase_publishable_key: str | None = None
     # ZEVQORA model-call metadata; off without a token.
     zevqora_url: str = "https://zevqora.vercel.app/api/telemetry/ingest"
@@ -195,7 +197,13 @@ class Settings:
             if jwt_secret and len(jwt_secret) < 32:
                 raise ConfigError("ZEV_SUPABASE_JWT_SECRET is too short")
 
-        quota_mode = _choice(env, "ZEV_QUOTA_MODE", ("off", "supabase"), "off")
+        firebase_project = opt("ZEV_FIREBASE_PROJECT_ID")
+        if auth_mode == "firebase" and not (firebase_project and _FIREBASE_PROJECT.match(firebase_project)):
+            raise ConfigError("ZEV_AUTH_MODE=firebase needs ZEV_FIREBASE_PROJECT_ID (the project id, not its display name)")
+
+        quota_mode = _choice(env, "ZEV_QUOTA_MODE", ("off", "supabase", "firebase"), "off")
+        if quota_mode == "firebase" and auth_mode != "firebase":
+            raise ConfigError("ZEV_QUOTA_MODE=firebase needs ZEV_AUTH_MODE=firebase")
         publishable = opt("ZEV_SUPABASE_PUBLISHABLE_KEY")
         if quota_mode == "supabase" and not (auth_mode == "supabase" and supabase_url and publishable):
             raise ConfigError("ZEV_QUOTA_MODE=supabase needs ZEV_AUTH_MODE=supabase, ZEV_SUPABASE_URL "
@@ -239,6 +247,7 @@ class Settings:
             gemini_vocabulary=_get_list(env, "ZEV_GEMINI_VOCABULARY"),
             gemini_text_model=opt("ZEV_GEMINI_TEXT_MODEL") or cls.gemini_text_model,
             quota_mode=quota_mode,
+            firebase_project_id=firebase_project,
             supabase_publishable_key=publishable,
             zevqora_url=zevqora_url,
             zevqora_token=opt("ZEV_ZEVQORA_TOKEN"),

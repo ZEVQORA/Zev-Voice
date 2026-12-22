@@ -10,10 +10,10 @@ from app.config import ConfigError, Settings  # noqa: E402
 from app.main import create_app  # noqa: E402
 
 settings = Settings.from_env()
-if settings.auth_mode != "supabase" or settings.quota_mode != "supabase":
+if settings.auth_mode == "none" or settings.quota_mode == "off":
     # This address is public even with ZEV_ENV=development, and each serverless instance has its own
     # memory: without sign-in and the shared daily limit anyone could spend the Gemini budget.
-    raise ConfigError("On Vercel set ZEV_AUTH_MODE=supabase and ZEV_QUOTA_MODE=supabase")
+    raise ConfigError("On Vercel set ZEV_AUTH_MODE=firebase and ZEV_QUOTA_MODE=firebase")
 logging.basicConfig(level=settings.log_level.upper(), format="%(levelname)s %(name)s %(message)s")
 logging.getLogger("httpx").setLevel(logging.WARNING)
 

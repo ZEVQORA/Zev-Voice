@@ -100,6 +100,10 @@ class SupabaseAuth:
         if not isinstance(sub, str) or not sub:
             raise ApiError(401, errors.UNAUTHORIZED, "Invalid bearer token",
                            {"WWW-Authenticate": 'Bearer error="invalid_token"'})
+        self._admit(claims)
+        return Principal(subject_hash=hashlib.sha256(sub.encode()).hexdigest()[:16])
+
+    def _admit(self, claims: dict) -> None:
         # Only signed-in end users. anon / service_role / missing role are refused.
         if claims.get("role") != "authenticated":
             raise ApiError(403, errors.FORBIDDEN, "Token role not allowed")
@@ -108,4 +112,23 @@ class SupabaseAuth:
         anonymous = claims.get("is_anonymous", False)
         if anonymous is not False and not (anonymous is True and self._allow_anonymous):
             raise ApiError(403, errors.FORBIDDEN, "Anonymous users are not allowed")
-        return Principal(subject_hash=hashlib.sha256(sub.encode()).hexdigest()[:16])
+
+
+class FirebaseAuth(SupabaseAuth):
+    """Firebase ID tokens. Same checks with Google's public keys: iss and aud name our project.
+
+    Anyone can make an account with an invented address, so an unconfirmed email is refused.
+    """
+
+    JWKS = "https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com"
+
+    def __init__(self, project_id: str) -> None:
+        super().__init__(None, None, project_id)
+        self._issuer = "https://securetoken.google.com/" + project_id
+        self._jwks = self._jwt.PyJWKClient(self.JWKS, cache_keys=True, lifespan=600, timeout=5)
+
+    def _admit(self, claims: dict) -> None:
+        firebase = claims.get("firebase")
+        provider = firebase.get("sign_in_provider") if isinstance(firebase, dict) else None
+        if provider in (None, "anonymous", "custom") or claims.get("email_verified") is not True:
+            raise ApiError(403, errors.FORBIDDEN, "A confirmed email is required")

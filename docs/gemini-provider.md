@@ -84,7 +84,7 @@ FLEURS `mn_mn` test, `VERBATIM`, автомат хэл. АНУ-ын сервер
 
 ```
 Одоо:   Android ──WAV──> POST /v1/transcribe ──> GeminiRecognizer ──> gemini-transcribe-1
-Дараа:  Android ──Supabase token──> backend ──> түр token (1 удаа)
+Дараа:  Android ──Firebase token──> backend ──> түр token (1 удаа)
         Android ──PCM, WebSocket──> gemini-transcribe-live-1
 ```
 

@@ -9,48 +9,73 @@ import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.Map;
 
-/** Supabase email-code sign-in over plain HTTPS. Blocking: call it off the main thread. No password exists. */
+/** Firebase email and password sign-in over plain HTTPS. Blocking: call it off the main thread. The password is never stored. */
 final class Account {
     interface Vault { String load(); boolean save(String session); void clear(); }
-    private final String url, key; private final Vault vault;
-    private String access, refresh, email; private long expires;
+    private final String users, tokens, key; private final Vault vault;
+    private String access, refresh, email; private long expires; private boolean confirmed;
 
-    Account(String url, String key, Vault vault) {
-        this.url = url == null ? "" : url.trim().replaceAll("/+$", ""); this.key = key == null ? "" : key.trim(); this.vault = vault;
+    Account(String key, Vault vault) { this("https://identitytoolkit.googleapis.com", "https://securetoken.googleapis.com", key, vault); }
+    /** Other addresses are for tests only. */
+    Account(String users, String tokens, String key, Vault vault) {
+        this.users = users; this.tokens = tokens; this.key = key == null ? "" : key.trim(); this.vault = vault;
         String s = vault.load();
-        if (s != null) { String[] p = s.split("\n", -1); if (p.length == 4) try { expires = Long.parseLong(p[2]); access = p[0]; refresh = p[1]; email = p[3]; } catch (NumberFormatException ignored) { } }
+        if (s != null) { String[] p = s.split("\n", -1); if (p.length == 4) try { expires = Long.parseLong(p[2]); access = p[0]; refresh = p[1]; email = p[3]; confirmed = confirmed(access); } catch (NumberFormatException ignored) { } }
     }
-    boolean configured() { return (url.startsWith("https://") || url.startsWith("http://127.0.0.1:")) && key.startsWith("sb_publishable_"); }
-    synchronized boolean signedIn() { return refresh != null; }
+    boolean configured() { return key.startsWith("AIza"); }
+    synchronized boolean signedIn() { return refresh != null && confirmed; }
+    /** Has an account, but the link in the email is not opened yet. The server refuses such accounts. */
+    synchronized boolean waiting() { return refresh != null && !confirmed; }
     synchronized String email() { return email; }
 
-    /** Each returns null on success or an error code for DraftFlow.text. */
-    String sendCode(String address) {
-        Reply r = post("/auth/v1/otp", "{\"email\":" + quote(address.trim()) + ",\"create_user\":true}");
+    /** Each returns null on success or an error code. "unconfirmed": the email with the link is on its way. */
+    String signIn(String address, String password) { return enter("signInWithPassword", address, password); }
+    String create(String address, String password) { return enter("signUp", address, password); }
+    private String enter(String how, String address, String password) {
+        Reply r = post(users + "/v1/accounts:" + how, "{\"email\":" + quote(address.trim()) + ",\"password\":" + quote(password) + ",\"returnSecureToken\":true}");
+        if (r.status != 200) return r.error();
+        if (!keep(r, address.trim())) return "engine_error";
+        if (signedIn()) return null;
+        String sent = sendLink(); return sent == null ? "unconfirmed" : sent;
+    }
+    String sendLink() {
+        String token; try { token = token(); } catch (IOException e) { return "no_network"; }
+        if (token == null) return "engine_error";
+        Reply r = post(users + "/v1/accounts:sendOobCode", "{\"requestType\":\"VERIFY_EMAIL\",\"idToken\":" + quote(token) + "}");
         return r.status == 200 ? null : r.error();
     }
-    String verify(String address, String code) {
-        Reply r = post("/auth/v1/verify", "{\"type\":\"email\",\"email\":" + quote(address.trim()) + ",\"token\":" + quote(code.trim()) + "}");
-        if (r.status != 200) return r.status == 401 || r.status == 403 ? "wrong_code" : r.error();
-        return keep(r, address.trim()) ? null : "engine_error";
+    /** Firebase answers the same for unknown addresses, so nobody can find out who has an account. */
+    String resetPassword(String address) {
+        Reply r = post(users + "/v1/accounts:sendOobCode", "{\"requestType\":\"PASSWORD_RESET\",\"email\":" + quote(address.trim()) + "}");
+        return r.status == 200 || "wrong_password".equals(r.error()) ? null : r.error();
+    }
+    /** After the link was opened: only a new token says so. */
+    synchronized String confirm() {
+        expires = 0;
+        try { return token() == null ? "engine_error" : confirmed ? null : "unconfirmed"; } catch (IOException e) { return "no_network"; }
     }
     /** A valid access token, refreshed a minute before it ends. Null: signed out. Throws when the network fails. */
     synchronized String token() throws IOException {
         if (refresh == null) return null;
         if (access != null && System.currentTimeMillis() < expires - 60_000) return access;
-        Reply r = post("/auth/v1/token?grant_type=refresh_token", "{\"refresh_token\":" + quote(refresh) + "}");
+        Reply r = post(tokens + "/v1/token", "{\"grant_type\":\"refresh_token\",\"refresh_token\":" + quote(refresh) + "}");
         if (r.status == 200 && keep(r, email)) return access;
-        if (r.status == 400 || r.status == 401 || r.status == 403) { signOut(); return null; } // revoked or already used
+        if (r.says("TOKEN_EXPIRED", "USER_DISABLED", "USER_NOT_FOUND", "INVALID_REFRESH_TOKEN")) { signOut(); return null; }
         throw new IOException("refresh");
     }
-    synchronized void signOut() { access = refresh = email = null; expires = 0; vault.clear(); }
+    synchronized void signOut() { access = refresh = email = null; expires = 0; confirmed = false; vault.clear(); }
 
     private synchronized boolean keep(Reply r, String address) {
-        String a = Json.string(r.body, "access_token"), f = Json.string(r.body, "refresh_token"); Object in = r.body == null ? null : r.body.get("expires_in");
-        if (a == null || f == null || !(in instanceof Double)) return false;
-        access = a; refresh = f; email = address; expires = System.currentTimeMillis() + ((Double) in).longValue() * 1000;
+        String a = r.either("idToken", "id_token"), f = r.either("refreshToken", "refresh_token"), in = r.either("expiresIn", "expires_in");
+        if (a == null || f == null || in == null || !in.matches("[0-9]{1,6}")) return false;
+        access = a; refresh = f; email = address; expires = System.currentTimeMillis() + Long.parseLong(in) * 1000; confirmed = confirmed(a);
         vault.save(a + "\n" + f + "\n" + expires + "\n" + address); // not saved: signed in until the app closes
         return true;
+    }
+    /** For the screen only. The server checks the signature. */
+    private static boolean confirmed(String token) {
+        try { return Boolean.TRUE.equals(Json.object(Json.parse(new String(java.util.Base64.getUrlDecoder().decode(token.split("[.]")[1]), StandardCharsets.UTF_8))).get("email_verified")); }
+        catch (RuntimeException e) { return false; }
     }
     static String quote(String s) {
         StringBuilder b = new StringBuilder("\"");
@@ -59,14 +84,25 @@ final class Account {
     }
     private static final class Reply {
         final int status; final Map<String, Object> body; Reply(int s, Map<String, Object> b) { status = s; body = b; }
-        String error() { return status == 0 ? "no_network" : status == 429 ? "rate_limited" : "engine_error"; }
+        String either(String a, String b) { String v = Json.string(body, a); return v != null ? v : Json.string(body, b); }
+        /** Firebase puts its code in error.message, sometimes followed by " : details". */
+        boolean says(String... codes) {
+            Object e = body == null ? null : body.get("error"); String m = e instanceof Map ? Json.string(Json.object(e), "message") : null;
+            if (m != null) for (String c : codes) if (m.equals(c) || m.startsWith(c + " ")) return true;
+            return false;
+        }
+        String error() {
+            return status == 0 ? "no_network" : says("INVALID_LOGIN_CREDENTIALS", "INVALID_PASSWORD", "EMAIL_NOT_FOUND") ? "wrong_password"
+                    : says("EMAIL_EXISTS") ? "exists" : says("WEAK_PASSWORD", "PASSWORD_DOES_NOT_MEET_REQUIREMENTS") ? "weak_password" : says("INVALID_EMAIL") ? "bad_email"
+                    : status == 429 || says("TOO_MANY_ATTEMPTS_TRY_LATER", "RESET_PASSWORD_EXCEED_LIMIT", "QUOTA_EXCEEDED") ? "rate_limited" : "engine_error";
+        }
     }
-    private Reply post(String path, String json) {
+    private Reply post(String url, String json) {
         HttpURLConnection c = null;
         try {
-            c = (HttpURLConnection) new URL(url + path).openConnection();
+            c = (HttpURLConnection) new URL(url).openConnection();
             c.setConnectTimeout(8000); c.setReadTimeout(12000); c.setInstanceFollowRedirects(false); c.setDoOutput(true); c.setRequestMethod("POST");
-            c.setRequestProperty("Content-Type", "application/json"); c.setRequestProperty("apikey", key);
+            c.setRequestProperty("Content-Type", "application/json"); c.setRequestProperty("X-Goog-Api-Key", key);
             try (OutputStream o = c.getOutputStream()) { o.write(json.getBytes(StandardCharsets.UTF_8)); }
             int status = c.getResponseCode(); InputStream in = status >= 400 ? c.getErrorStream() : c.getInputStream();
             ByteArrayOutputStream b = new ByteArrayOutputStream(); byte[] buf = new byte[4096];

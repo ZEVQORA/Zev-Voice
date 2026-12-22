@@ -124,35 +124,60 @@ public class ApiTest {
         account();
     }
 
-    /** Sign-in against a stub with Supabase's response shapes. */
+    static String token(int n, boolean confirmed) { return "h." + java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(("{\"email_verified\":" + confirmed + ",\"n\":" + n + "}").getBytes(StandardCharsets.UTF_8)) + ".s"; }
+    static final class Memory implements Account.Vault { String saved; public String load() { return saved; } public boolean save(String v) { saved = v; return true; } public void clear() { saved = null; } }
+
+    /** Sign-in against a stub with Firebase's response shapes. */
     static void account() throws Exception {
-        List<String> seen = java.util.Collections.synchronizedList(new java.util.ArrayList<>()); int[] status = {200}; double[] life = {3600};
+        List<String> seen = java.util.Collections.synchronizedList(new java.util.ArrayList<>()); String[] refuse = {null}; int[] life = {3600}; boolean[] confirmed = {false};
         HttpServer s = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         s.createContext("/", x -> {
             String in = new String(x.getRequestBody().readAllBytes(), StandardCharsets.UTF_8), path = x.getRequestURI().toString();
-            seen.add(path + " " + in + " " + x.getRequestHeaders().getFirst("Authorization"));
-            String out = path.equals("/v1/text") ? "{\"raw_text\":\"а\",\"final_text\":\"А.\",\"warnings\":[]}"
-                    : "{\"access_token\":\"acc" + seen.size() + "\",\"refresh_token\":\"ref\",\"expires_in\":" + life[0] + "}";
-            byte[] b = out.getBytes(StandardCharsets.UTF_8); x.sendResponseHeaders(status[0], b.length); x.getResponseBody().write(b); x.close();
+            seen.add(path + " " + in + " " + x.getRequestHeaders().getFirst("Authorization") + " " + x.getRequestHeaders().getFirst("X-Goog-Api-Key"));
+            String t = token(seen.size(), confirmed[0]);
+            String out = refuse[0] != null ? "{\"error\":{\"code\":400,\"message\":\"" + refuse[0] + "\"}}" : path.equals("/v1/text") ? "{\"raw_text\":\"а\",\"final_text\":\"А.\",\"warnings\":[]}"
+                    : path.equals("/v1/token") ? "{\"id_token\":\"" + t + "\",\"refresh_token\":\"ref\",\"expires_in\":\"" + life[0] + "\"}"
+                    : path.endsWith("sendOobCode") ? "{\"email\":\"me@x.mn\"}" : "{\"idToken\":\"" + t + "\",\"refreshToken\":\"ref\",\"expiresIn\":\"" + life[0] + "\"}";
+            byte[] b = out.getBytes(StandardCharsets.UTF_8); x.sendResponseHeaders(refuse[0] != null ? 400 : 200, b.length); x.getResponseBody().write(b); x.close();
         });
         s.start();
         try {
-            String[] saved = {null};
-            Account.Vault vault = new Account.Vault() { public String load() { return saved[0]; } public boolean save(String v) { saved[0] = v; return true; } public void clear() { saved[0] = null; } };
-            String url = "http://127.0.0.1:" + s.getAddress().getPort();
-            check(!new Account("", "", vault).configured() && !new Account("https://p.supabase.co", "sb_secret_x", vault).configured() && !new Account("http://p.supabase.co", "sb_publishable_x", vault).configured(), "account needs https and a publishable key");
-            Account a = new Account(url, "sb_publishable_x", vault);
-            AsrClient client = new AsrClient(url, 2000, 2000, false, a);
+            Memory vault = new Memory(); String url = "http://127.0.0.1:" + s.getAddress().getPort();
+            check(!new Account("", vault).configured() && !new Account("sb_secret_x", vault).configured() && new Account("AIzaTest", vault).configured(), "account needs a Firebase web key");
+            Account a = new Account(url, url, "AIzaTest", vault); AsrClient client = new AsrClient(url, 2000, 2000, false, a);
             check("unauthorized".equals(client.rewrite("а", "natural").code) && seen.isEmpty(), "signed out: nothing is sent");
-            check(a.sendCode(" me\"@x.mn ") == null && seen.get(0).contains("\"me\\\"@x.mn\""), "code request, quoted email");
-            life[0] = 30; check(a.verify("me@x.mn", "123456") == null && a.signedIn(), "code accepted");
+            check("unconfirmed".equals(a.create(" me\"@x.mn ", "пас\\w0rd")) && seen.get(0).startsWith("/v1/accounts:signUp") && seen.get(0).contains("\"me\\\"@x.mn\"") && seen.get(0).endsWith("AIzaTest")
+                    && seen.get(1).contains("VERIFY_EMAIL"), "new account: the link is sent");
+            check(a.waiting() && !a.signedIn() && !vault.saved.contains("w0rd"), "waits for the link, password is not stored");
+            check("unconfirmed".equals(a.confirm()), "link not opened yet"); confirmed[0] = true;
+            check(a.confirm() == null && a.signedIn(), "link opened"); seen.clear();
+            life[0] = 30; check(a.signIn("me@x.mn", "p") == null, "password accepted");
             life[0] = 3600; AsrClient.Result r = client.rewrite("а", "natural");
-            check("А.".equals(r.cleaned) && seen.get(2).contains("refresh_token") && seen.get(3).endsWith("Bearer acc3"), "expiring token is refreshed before use");
-            client.rewrite("а", "natural"); check(seen.size() == 5, "fresh token is reused");
-            check(new Account(url, "sb_publishable_x", vault).signedIn(), "session survives a restart");
-            life[0] = 1; a.verify("me@x.mn", "123456"); status[0] = 400;
-            check("unauthorized".equals(client.rewrite("а", "natural").code) && !a.signedIn() && saved[0] == null, "revoked session signs out");
+            check("А.".equals(r.cleaned) && seen.get(1).startsWith("/v1/token") && seen.get(2).contains("Bearer " + token(2, true)), "expiring token is refreshed before use");
+            client.rewrite("а", "natural"); check(seen.size() == 4, "fresh token is reused");
+            check(new Account(url, url, "AIzaTest", vault).signedIn(), "session survives a restart");
+            for (String[] e : new String[][]{{"INVALID_LOGIN_CREDENTIALS", "wrong_password"}, {"EMAIL_EXISTS", "exists"}, {"WEAK_PASSWORD : Password should be at least 6 characters", "weak_password"}, {"TOO_MANY_ATTEMPTS_TRY_LATER : x", "rate_limited"}, {"API key not valid.", "engine_error"}}) {
+                refuse[0] = e[0]; check(e[1].equals(new Account(url, url, "AIzaTest", new Memory()).signIn("me@x.mn", "p")), "refused: " + e[1]); }
+            refuse[0] = null; life[0] = 1; a.signIn("me@x.mn", "p"); refuse[0] = "API key not valid.";
+            client.rewrite("а", "natural"); check(a.signedIn(), "a server mistake does not sign the user out"); refuse[0] = "TOKEN_EXPIRED";
+            check("unauthorized".equals(client.rewrite("а", "natural").code) && !a.signedIn() && vault.saved == null, "revoked session signs out");
         } finally { s.stop(0); }
+        String real = System.getenv("FIREBASE_AUTH_EMULATOR_HOST");
+        if (real != null) emulator("http://" + real);
         System.out.println("PASS account");
+    }
+
+    /** The same calls against Google's own Auth emulator. */
+    static void emulator(String host) throws Exception {
+        String id = host + "/identitytoolkit.googleapis.com", me = "t" + System.nanoTime() + "@example.com"; Memory vault = new Memory();
+        Account a = new Account(id, host + "/securetoken.googleapis.com", "AIzaTest", vault);
+        check("unconfirmed".equals(a.create(me, "password1")) && a.waiting(), "emulator: account made");
+        check("exists".equals(new Account(id, host, "AIzaTest", new Memory()).create(me, "password1")) && "wrong_password".equals(new Account(id, host, "AIzaTest", new Memory()).signIn(me, "password2")), "emulator: refusals");
+        java.net.http.HttpClient http = java.net.http.HttpClient.newHttpClient(); java.util.function.Function<String, String> get = u -> { try { return http.send(java.net.http.HttpRequest.newBuilder(java.net.URI.create(u)).build(), java.net.http.HttpResponse.BodyHandlers.ofString()).body(); } catch (Exception e) { throw new RuntimeException(e); } };
+        String codes = get.apply(host + "/emulator/v1/projects/demo-zev-voice/oobCodes"); int at = codes.lastIndexOf("\"oobLink\"");
+        get.apply(codes.substring(codes.indexOf("http", at), codes.indexOf('"', codes.indexOf("http", at))));
+        check(a.confirm() == null && a.signedIn() && new Account(id, host, "AIzaTest", vault).signedIn(), "emulator: link opened");
+        check(a.resetPassword(me) == null && a.resetPassword("nobody@example.com") == null, "emulator: reset link");
+        System.out.println("PASS account against the Firebase emulator");
     }
 }

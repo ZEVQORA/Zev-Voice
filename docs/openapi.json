@@ -31,7 +31,7 @@
     "securitySchemes": {
       "bearerAuth": {
         "bearerFormat": "JWT",
-        "description": "Supabase Auth user access_token (role=authenticated). Never a service_role or anon key.",
+        "description": "Firebase Authentication ID token of a user with a confirmed email.",
         "scheme": "bearer",
         "type": "http"
       }
@@ -226,7 +226,7 @@
                 }
               }
             },
-            "description": "unauthorized: missing, malformed, expired or wrongly signed Supabase access token (WWW-Authenticate: Bearer). Only when auth is enabled."
+            "description": "unauthorized: missing, malformed, expired or wrongly signed Firebase ID token (WWW-Authenticate: Bearer). Only when auth is enabled."
           },
           "403": {
             "content": {
@@ -281,7 +281,7 @@
                 }
               }
             },
-            "description": "forbidden: token role is not 'authenticated' (anon, service_role)"
+            "description": "forbidden: email not confirmed, or an anonymous account"
           },
           "422": {
             "content": {
@@ -446,7 +446,7 @@
                 }
               }
             },
-            "description": "engine_not_ready / busy (with Retry-After) / auth_unavailable (Supabase JWKS unreachable; never fails open)"
+            "description": "engine_not_ready / busy (with Retry-After) / auth_unavailable (signing keys unreachable; never fails open)"
           }
         },
         "security": [
@@ -727,7 +727,7 @@
                 }
               }
             },
-            "description": "unauthorized: missing, malformed, expired or wrongly signed Supabase access token (WWW-Authenticate: Bearer). Only when auth is enabled."
+            "description": "unauthorized: missing, malformed, expired or wrongly signed Firebase ID token (WWW-Authenticate: Bearer). Only when auth is enabled."
           },
           "403": {
             "content": {
@@ -782,7 +782,7 @@
                 }
               }
             },
-            "description": "forbidden: token role is not 'authenticated' (anon, service_role)"
+            "description": "forbidden: email not confirmed, or an anonymous account"
           },
           "413": {
             "content": {
@@ -1112,7 +1112,7 @@
                 }
               }
             },
-            "description": "engine_not_ready / busy (with Retry-After) / auth_unavailable (Supabase JWKS unreachable; never fails open)"
+            "description": "engine_not_ready / busy (with Retry-After) / auth_unavailable (signing keys unreachable; never fails open)"
           },
           "504": {
             "content": {

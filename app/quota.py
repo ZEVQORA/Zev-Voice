@@ -1,13 +1,16 @@
-"""Daily voice limits kept in Supabase, so they hold across servers and restarts.
+"""Daily voice limits kept in the database, so they hold across servers and restarts.
 
-The database function runs as the signed-in user: the server forwards the user's own
+The database call runs as the signed-in user: the server forwards the user's own
 access token and holds no elevated key. If the check cannot be made the request is
 refused; an outage must not turn into unlimited paid calls.
 """
 
 from __future__ import annotations
 
+import base64
+import json
 import logging
+import time
 
 import httpx
 
@@ -37,3 +40,49 @@ class SupabaseQuota:
             raise ApiError(429, errors.QUOTA_EXCEEDED, "Daily limit reached", {"Retry-After": "3600"})
         log.error("quota_unavailable")
         raise ApiError(503, errors.AUTH_UNAVAILABLE, "Usage limit could not be checked")
+
+
+class FirestoreQuota:
+    """Two counters go up in one commit: the user's and everybody's. The limits themselves are in
+    firebase/firestore.rules, which refuse the commit when either counter would pass its limit."""
+
+    def __init__(self, project_id: str, *, base_url: str = "https://firestore.googleapis.com",
+                 transport: httpx.BaseTransport | None = None) -> None:
+        self._root = f"projects/{project_id}/databases/(default)/documents"
+        self._http = httpx.Client(base_url=base_url, timeout=4.0, transport=transport)
+
+    def consume(self, authorization: str, seconds: float) -> None:
+        """Counts one request before the paid call. seconds=0 is a text request."""
+        user, headers = _subject(authorization), {"Authorization": authorization}
+        day = int((time.time() + 8 * 3600) // 86400)  # the day in Ulaanbaatar, as the rules count it
+        mine = f"{self._root}/voice_usage/{user}/days/{day}"
+        body = {"writes": [_add(mine, seconds), _add(f"{self._root}/voice_totals/{day}", seconds)]}
+        try:
+            for _ in range(3):  # 409: another request held the shared counter
+                status = self._http.post(f"/v1/{self._root}:commit", json=body, headers=headers).status_code
+                if status != 409:
+                    break
+            if status == 200:
+                return
+            # The rules say only "refused". If they let the user read the counter, they are installed: it is the limit.
+            if status == 403 and self._http.get(f"/v1/{mine}", headers=headers).status_code in (200, 404):
+                raise ApiError(429, errors.QUOTA_EXCEEDED, "Daily limit reached", {"Retry-After": "3600"})
+            log.error("quota_unavailable status=%d", status)
+        except httpx.HTTPError as exc:
+            log.error("quota_unreachable type=%s", type(exc).__name__)
+        raise ApiError(503, errors.AUTH_UNAVAILABLE, "Usage limit could not be checked")
+
+
+def _add(name: str, seconds: float) -> dict:
+    count = {"requests": 1, "ms": round(seconds * 1000)}
+    return {"update": {"name": name, "fields": {}}, "updateMask": {"fieldPaths": []},
+            "updateTransforms": [{"fieldPath": k, "increment": {"integerValue": str(v)}} for k, v in count.items()]}
+
+
+def _subject(authorization: str) -> str:
+    """User id for the path. auth.py has already verified this token, and the rules check it again."""
+    part = authorization.split(".")[1]
+    sub = json.loads(base64.urlsafe_b64decode(part + "=" * (-len(part) % 4)))["sub"]
+    if not sub.isalnum():  # Firebase ids are letters and digits; anything else could change the path
+        raise ApiError(401, errors.UNAUTHORIZED, "Invalid bearer token")
+    return sub

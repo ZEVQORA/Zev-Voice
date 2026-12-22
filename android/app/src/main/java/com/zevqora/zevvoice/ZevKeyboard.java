@@ -125,8 +125,7 @@ public final class ZevKeyboard extends InputMethodService implements KeyboardVie
         disk.execute(() -> { if (store.flag("learn", false)) store.secret("style", habits); });
     }
     private Account account() {
-        String url = meta("ZEV_SUPABASE_URL"), key = meta("ZEV_SUPABASE_KEY");
-        Account a = new Account(url, key, vault(store));
+        Account a = new Account(meta("ZEV_FIREBASE_KEY"), vault(store));
         return a.configured() ? a : null;
     }
     static Account.Vault vault(Store store) {

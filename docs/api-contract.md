@@ -13,7 +13,7 @@
 | Танилт (`gemini-transcribe-1`, `mode=asr`) | Бодит API-аар шалгасан. Android клиент → backend → Gemini: 3 клип 0.7–1.1 сек (АНУ-ын серверээс, 2026-12-22) |
 | Текст найруулга (`style=natural`), орчуулга (`output_language=en`) | Бодит API-аар шалгасан. Тоо, үгүйсгэл, утга өөрчлөгдвөл татгалзаж `final_text=null` буцаана |
 | Латин → кирилл (`/v1/text`, `task=cyrillic`) | Ажиллана. Гар өөрөө үүнийг офлайн хийдэг тул зөвхөн нөөц |
-| Нэвтрэлт, өдрийн хязгаар, давтамжийн хязгаар, CORS | Код, unit болон SQL тест бэлэн. **Бодит Supabase төсөл дээр шалгаагүй** |
+| Нэвтрэлт, өдрийн хязгаар, давтамжийн хязгаар, CORS | Код, тест бэлэн, Google-ийн Firebase emulator дээр ажилласан. **Жинхэнэ Firebase төсөл дээр шалгаагүй** |
 | BuzzASR (`ZEV_ENGINE=asr`) | Нөөц хувилбар. CPU дээр 13–18 сек |
 
 ## 1. Ажиллуулах — нэг команд
@@ -56,11 +56,10 @@ Gemini үед `ready` нь «тохируулсан» гэсэн үг. Key хү�
 
 ## 3a. Нэвтрэлт
 
-- `POST /v1/transcribe`, `POST /v1/text` нь `Authorization: Bearer <access_token>` шаардана. Токен нь Supabase Auth-оор нэвтэрсэн хэрэглэгчийн `session.access_token` (`role=authenticated`).
-- **anon key, service_role key-г токен болгож бүү явуул**: 403 `forbidden`. Тэдгээрийг апп, docs, Git-д оруулахгүй.
-- Хаалттай бета: Supabase **anonymous sign-in** хэрэглэгч (`is_anonymous=true`) 403 `forbidden` авна. Зөвхөн имэйл/OAuth-аар нэвтэрсэн энгийн хэрэглэгч ASR ашиглана.
-- Сервер токеныг ZEV Voice төслийн (`tfmpmnapmazsxxuhhvnr`) нийтийн JWKS (ES256)-ээр шалгана: гарын үсэг, `exp`, `iss`, `aud=authenticated`, `sub`. Нууц түлхүүр серверт хэрэггүй.
-- Токены хугацаа дуусвал 401 ирнэ: Supabase SDK-гаар refresh хийгээд **нэг удаа** дахин явуул.
+- `POST /v1/transcribe`, `POST /v1/text` нь `Authorization: Bearer <idToken>` шаардана. Токен нь Firebase Authentication-аар нэвтэрсэн хэрэглэгчийн ID token.
+- Имэйлээ баталгаажуулаагүй болон anonymous хэрэглэгч 403 `forbidden` авна.
+- Сервер токеныг Google-ийн нийтийн түлхүүрээр (RS256) шалгана: гарын үсэг, `exp`, `iss=https://securetoken.google.com/<төсөл>`, `aud=<төсөл>`, `sub`. Service account серверт хэрэггүй.
+- Токен 1 цаг хүчинтэй. 401 ирвэл `securetoken.googleapis.com/v1/token`-оор шинэчлээд **нэг удаа** дахин явуул.
 - `/healthz`, `/readyz` токенгүй.
 - Хөгжүүлэлтэд (localhost) токенгүй ажиллуулах: `ZEV_ENV=development` (auth болон TLS унтарна, зөвхөн `127.0.0.1`).
 - Production сервер HTTPS-ээр ажиллана (`ZEV_TLS_MODE=direct` cert/key, эсвэл TLS-ийг reverse proxy дээр дуусгах `proxy`). Release client зөвхөн `https://` base URL ашиглана.
@@ -191,10 +190,10 @@ Warning code-ууд: `no_speech_recognized`, `polish_unavailable`, `polish_faile
 | HTTP | `error.code` | Хэзээ | UI | Дахин оролдох |
 |---|---|---|---|---|
 | 401 | `unauthorized` | токен байхгүй, эвдэрсэн, хугацаа дууссан, буруу төслийнх. `WWW-Authenticate: Bearer` | нэвтрэх / refresh | refresh-ийн дараа 1 удаа |
-| 403 | `forbidden` | токен хэрэглэгчийнх биш (`anon`, `service_role`) эсвэл anonymous sign-in хэрэглэгч | «Бүртгэлээр нэвтэрнэ үү» | нэвтэрсний дараа |
+| 403 | `forbidden` | имэйлээ баталгаажуулаагүй эсвэл anonymous хэрэглэгч | «Бүртгэлээр нэвтэрнэ үү» | нэвтэрсний дараа |
 | 429 | `rate_limited` | минутад 20 / 10 сек-д 5 (хэрэглэгч тус бүр); IP тус бүр 3 дахин. `Retry-After` header | «Түр хүлээнэ үү» | `Retry-After`-ийн дараа |
 | 429 | `quota_exceeded` | өдрийн хязгаар дууссан: хүн бүр 300 хүсэлт, 30 минут | «Өнөөдрийн хязгаар дууслаа» | маргааш |
-| 503 | `auth_unavailable` | сервер Supabase JWKS-д хүрч чадсангүй (хэзээ ч токенгүй нэвтрүүлэхгүй) | «Түр бэлэн биш» | хэдэн секундийн дараа |
+| 503 | `auth_unavailable` | сервер Google-ийн түлхүүрт хүрч чадсангүй (хэзээ ч токенгүй нэвтрүүлэхгүй) | «Түр бэлэн биш» | хэдэн секундийн дараа |
 | 400 | `audio_missing` | `audio` талбар байхгүй | «Дахин бичнэ үү» | — |
 | 400 | `invalid_request` | үл мэдэх эсвэл давхар талбар, эвдэрсэн multipart, production-д `mock_scenario` | client bug | үгүй |
 | 413 | `audio_too_large` | 8 MiB-ээс том | «Бичлэг хэт том» | үгүй |
@@ -219,6 +218,6 @@ Warning code-ууд: `no_speech_recognized`, `polish_unavailable`, `polish_faile
 
 ## 8. Шийдээгүй асуудал
 
-1. Бодит Supabase хэрэглэгчийн токен, өдрийн хязгаарыг туршаагүй.
+1. Жинхэнэ Firebase хэрэглэгчийн токен, өдрийн хязгаарыг туршаагүй.
 2. Монголоос утсаар хэмжсэн хугацаа, холимог яриа, шуугиантай орчныг хэмжээгүй.
-3. Секунд, минутын давтамжийн хязгаар процесс бүрийн санах ойд тусдаа. Vercel дээр зардлыг хамгаалдаг нь Supabase дахь өдрийн нийт хязгаар.
+3. Секунд, минутын давтамжийн хязгаар процесс бүрийн санах ойд тусдаа. Vercel дээр зардлыг хамгаалдаг нь Firestore дахь өдрийн нийт хязгаар.
