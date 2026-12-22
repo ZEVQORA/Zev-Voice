@@ -176,6 +176,8 @@ Warning code-ууд: `no_speech_recognized`, `polish_unavailable`, `polish_faile
 
 Аудио, `raw_text`, `final_text`-ийг лог, DB, диск рүү бичихгүй; multipart зөвхөн санах ойд байна. Лог-д зөвхөн `request_id`, method, path, status, хугацаа бичигдэнэ.
 
+`ZEV_ENGINE=gemini` үед аудио танигдахын тулд Google-ийн API руу явна. Хэрэглэгчээс үүнийг урьдчилан зөвшөөрүүлэх ёстой. Дэлгэрэнгүй: [gemini-provider.md](gemini-provider.md).
+
 ## 8. Шийдээгүй асуудал
 
 1. Android ямар форматаар бичих вэ: PCM16 16 kHz WAV шууд уу, эсвэл AAC бичээд серверт decoder нэмэх үү.

@@ -9,11 +9,11 @@ Safety rules enforced here (not left to callers):
 from __future__ import annotations
 
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Mapping
 
 ENVIRONMENTS = ("development", "production")
-ENGINES = ("mock", "asr")
+ENGINES = ("mock", "asr", "gemini")
 
 
 class ConfigError(ValueError):
@@ -46,6 +46,10 @@ def _get_float(env: Mapping[str, str], key: str, default: float, *, minimum: flo
     return value
 
 
+def _get_list(env: Mapping[str, str], key: str) -> tuple[str, ...]:
+    return tuple(item.strip() for item in env.get(key, "").split(",") if item.strip())
+
+
 @dataclass(frozen=True)
 class Settings:
     env: str = "production"
@@ -59,6 +63,11 @@ class Settings:
     asr_model_path: str | None = None
     asr_device: str = "cpu"
     log_level: str = "info"
+    # Gemini speech-to-text (ZEV_ENGINE=gemini).
+    gemini_api_key: str | None = field(default=None, repr=False)
+    gemini_model: str = "gemini-transcribe-1"
+    gemini_languages: tuple[str, ...] = ()
+    gemini_vocabulary: tuple[str, ...] = ()
 
     @property
     def is_mock(self) -> bool:
@@ -86,6 +95,13 @@ class Settings:
                 "Production never falls back to fixture output."
             )
 
+        if engine == "gemini" and app_env != "development" \
+                and env.get("ZEV_GEMINI_TIER", "").strip().lower() != "paid":
+            raise ConfigError(
+                "ZEV_ENGINE=gemini outside development needs ZEV_GEMINI_TIER=paid. On the free tier "
+                "Google uses the audio to improve its products and forbids personal information."
+            )
+
         model_path = env.get("ZEV_ASR_MODEL_PATH", "").strip() or None
 
         return cls(
@@ -100,4 +116,8 @@ class Settings:
             asr_model_path=model_path,
             asr_device=env.get("ZEV_ASR_DEVICE", "cpu").strip() or "cpu",
             log_level=env.get("ZEV_LOG_LEVEL", "info").strip().lower() or "info",
+            gemini_api_key=env.get("ZEV_GEMINI_API_KEY", "").strip() or None,
+            gemini_model=env.get("ZEV_GEMINI_MODEL", "").strip() or "gemini-transcribe-1",
+            gemini_languages=_get_list(env, "ZEV_GEMINI_LANGUAGES"),
+            gemini_vocabulary=_get_list(env, "ZEV_GEMINI_VOCABULARY"),
         )
