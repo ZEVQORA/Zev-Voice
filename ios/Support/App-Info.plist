@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleDisplayName</key><string>ZEV Voice</string>
+    <key>NSMicrophoneUsageDescription</key><string>Таны яриаг бичвэр болгоход ашиглана. Зөвхөн «Ярих» дарсан үед бичнэ.</string>
+    <key>CFBundleURLTypes</key>
+    <array><dict><key>CFBundleURLName</key><string>com.zevqora.zevvoice</string><key>CFBundleURLSchemes</key><array><string>zevvoice</string></array></dict></array>
+    <!-- Public values only. Fill in after the server is deployed; empty = typing works, voice says "not configured". -->
+    <key>ZevAPIBaseURL</key><string></string>
+    <key>ZevSupabaseURL</key><string></string>
+    <key>ZevSupabasePublishableKey</key><string></string>
+</dict>
+</plist>

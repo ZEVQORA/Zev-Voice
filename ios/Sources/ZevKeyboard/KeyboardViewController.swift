@@ -1,0 +1,128 @@
+#if canImport(UIKit)
+import SwiftUI
+import UIKit
+import ZevCore
+
+/// The keyboard. Works without Full Access: no network, no microphone, nothing leaves the phone from here.
+@objc(KeyboardViewController)
+final class KeyboardViewController: UIInputViewController, @preconcurrency Editor, KeyboardViewDelegate {
+    nonisolated private static let loader = Task.detached(priority: .userInitiated) { () -> Lexicon? in
+        func read(_ n: String) -> Data? { Bundle.main.url(forResource: n, withExtension: "tsv").flatMap { try? Data(contentsOf: $0, options: .mappedIfSafe) } }
+        guard let w = read("lexicon"), let c = read("chat") else { return nil }
+        return Lexicon(words: w, chat: c)
+    }
+    private let typist = Typist(), shared = Shared(isExtension: true), own = UserDefaults.standard
+    private lazy var board = KeyboardView(delegate: self)
+    private var height: NSLayoutConstraint?, lastSpace = 0.0, lastShift = 0.0, shiftHeld = false
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        typist.editor = self
+        typist.english = own.bool(forKey: "english"); typist.convert = own.bool(forKey: "convert"); typist.style = Style.decode(own.string(forKey: "style"))
+        board.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(board)
+        NSLayoutConstraint.activate([board.leadingAnchor.constraint(equalTo: view.leadingAnchor), board.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+                                     board.topAnchor.constraint(equalTo: view.topAnchor), board.bottomAnchor.constraint(equalTo: view.bottomAnchor)])
+        let h = view.heightAnchor.constraint(equalToConstant: KeyboardView.height(landscape: false)); h.priority = .init(999); h.isActive = true; height = h
+        let link = UIHostingController(rootView: MicLink())
+        link.view.backgroundColor = .clear; addChild(link); board.mic = link.view; link.didMove(toParent: self)
+        Task { @MainActor [weak self] in let words = await Self.loader.value; self?.typist.words = words; self?.refresh() }
+    }
+    override func viewWillAppear(_ animated: Bool) {
+        super.viewWillAppear(animated)
+        if own.integer(forKey: "wipes") != shared.wipes { own.set(shared.wipes, forKey: "wipes"); own.removeObject(forKey: "style"); typist.style = Style() }
+        typist.learning = shared.learn
+        board.page = typist.english ? .en : .mn; adapt()
+    }
+    override func viewWillDisappear(_ animated: Bool) {
+        super.viewWillDisappear(animated); board.stop()
+        if typist.learning { own.set(typist.style.encode(), forKey: "style") }
+    }
+    override func viewWillLayoutSubviews() {
+        super.viewWillLayoutSubviews()
+        let wide = (view.window?.windowScene?.screen.bounds).map { $0.width > $0.height } ?? false
+        height?.constant = KeyboardView.height(landscape: wide)
+        if board.globe != needsInputModeSwitchKey { board.globe = needsInputModeSwitchKey; board.relayout() }
+    }
+    override func textDidChange(_ textInput: UITextInput?) { super.textDidChange(textInput); typist.fieldChanged(); adapt() }
+
+    /// Addresses and numbers are typed letter by letter. iOS itself replaces every custom keyboard in password fields.
+    private func adapt() {
+        let type = textDocumentProxy.keyboardType ?? .default
+        typist.assist = ![.URL, .emailAddress, .numberPad, .decimalPad, .phonePad, .asciiCapableNumberPad].contains(type) && textDocumentProxy.isSecureTextEntry != true
+        typist.autoCapital = (textDocumentProxy.autocapitalizationType ?? .sentences) != UITextAutocapitalizationType.none
+        if [.numberPad, .decimalPad, .asciiCapableNumberPad, .numbersAndPunctuation].contains(type), board.page == .mn || board.page == .en { board.page = .numbers }
+        refresh()
+    }
+    private var draft: Shared.Draft? { shared.draft.flatMap { $0.id == own.string(forKey: "used") ? nil : $0 } }
+    private func refresh() {
+        if !board.capsLock && !shiftHeld { board.shift = typist.capital }
+        board.english = typist.english; board.convert = typist.convert
+        board.draft = draft.map { typist.dictated($0.text) }
+        board.suggestions = typist.suggestions(); board.relayout()
+    }
+
+    // MARK: Editor
+    var before: String { String((textDocumentProxy.documentContextBeforeInput ?? "").suffix(160)) }
+    var hasSelection: Bool { !(textDocumentProxy.selectedText ?? "").isEmpty }
+    func replace(_ n: Int, _ text: String) {
+        for _ in 0..<n { textDocumentProxy.deleteBackward() }
+        textDocumentProxy.insertText(text)
+    }
+
+    // MARK: keys
+    func press(_ key: Keys.Key, _ text: String) {
+        let now = ProcessInfo.processInfo.systemUptime
+        switch key.kind {
+        case .shift:
+            if board.capsLock { board.capsLock = false; board.shift = false; shiftHeld = true }
+            else if now - lastShift < 0.35 { board.capsLock = true; board.shift = false }
+            else { board.shift.toggle(); shiftHeld = true }
+            lastShift = now; board.setNeedsDisplay(); return
+        case .page: board.page = key.text == "123" ? .numbers : key.text == "#+=" ? .more : typist.english ? .en : .mn; board.relayout(); return
+        case .emoji:
+            let n = Keys.emoji.count
+            if board.page != .emoji { board.page = .emoji } else { board.emojiSet = (board.emojiSet + (key.text == "‹" ? n - 1 : 1)) % n }
+            board.relayout(); return
+        case .language:
+            typist.english = board.page != .en && !(board.page != .mn && typist.english); own.set(typist.english, forKey: "english")
+            board.page = typist.english ? .en : .mn; board.capsLock = false; shiftHeld = false; refresh(); return
+        case .globe: advanceToNextInputMode(); return
+        case .delete: if hasSelection || !typist.delete() { textDocumentProxy.deleteBackward() }
+        case .space:
+            typist.space(quick: now - lastSpace < 0.6); lastSpace = now
+            if board.page == .numbers || board.page == .more { board.page = typist.english ? .en : .mn }
+        case .enter: typist.type("\n")
+        case .text: typist.type(text)
+        }
+        UIDevice.current.playInputClick()
+        if key.kind != .space { lastSpace = 0 }
+        shiftHeld = false; refresh()
+    }
+    func deleteWord() {
+        _ = typist.delete()
+        var b = before; if b.isEmpty { return }
+        repeat { textDocumentProxy.deleteBackward(); b.removeLast() } while !(b.last?.isWhitespace ?? true)
+        refresh()
+    }
+    func moveCursor(_ steps: Int) { textDocumentProxy.adjustTextPosition(byCharacterOffset: steps) }
+    func pick(_ text: String) { typist.pick(text); shiftHeld = false; refresh() }
+    func toggleConvert() { typist.convert.toggle(); own.set(typist.convert, forKey: "convert"); refresh() }
+    /// Inserts only. Nothing here ever presses send.
+    func insertDraft() {
+        guard let d = draft else { return }
+        let gap = before.last.map { $0.isWhitespace ? "" : " " } ?? ""
+        textDocumentProxy.insertText(gap + typist.dictated(d.text)); own.set(d.id, forKey: "used"); refresh()
+    }
+}
+
+/// Apple gives keyboards no microphone, so this opens the app; the text comes back through the shared container.
+private struct MicLink: View {
+    var body: some View {
+        Link(destination: URL(string: "zevvoice://speak")!) {
+            Image(systemName: "mic.fill").font(.system(size: 17, weight: .semibold)).foregroundStyle(.white)
+                .frame(width: 44, height: 34).background(Color(uiColor: Palette.accent), in: Capsule())
+        }.accessibilityLabel("Ярьж бичих. ZEV Voice апп нээгдэнэ")
+    }
+}
+#endif
