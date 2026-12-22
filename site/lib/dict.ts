@@ -11,7 +11,7 @@ const mn = {
     b: "Хялбар бич.",
     p: "Монгол, англиар хольж яриад, бичвэрээ гар дээрээ хянаж, засаад оруулаарай.",
     get: "Татах",
-    alt: "Нүдний шил зүүсэн цагаан үүлэн дүр Temuge.ai алган дээрээ Zev Voice-ийн тэмдгийг хөвүүлж байна",
+    alt: "Нүдний шил зүүсэн цагаан үүлэн дүр Temuge алган дээрээ Zev Voice-ийн тэмдгийг хөвүүлж байна",
   },
   story: { speak: "Та ярина.", write: "Zev Voice бичнэ." },
   bi: { a: "Хоёр хэл.", b: "Нэг яриа.", p: "Үг бүрийн өмнө хэл сольж зогсох хэрэггүй. Ярьдгаараа л ярь." },
@@ -41,7 +41,7 @@ const mn = {
     gone: "Юу ч ороогүй.",
   },
   tem: {
-    a: "Temuge.ai-тай",
+    a: "Temuge-тэй",
     b: "танилц.",
     p: "Zev Voice-ийн найрсаг дүр. Сонсдог, бодож үздэг, таны төлөө баярладаг.",
     hint: "Хүрээд, дараад үзээрэй.",
@@ -50,7 +50,7 @@ const mn = {
     listen: "Би сонсож байна.",
     think: "Хмм, бодъё…",
     happy: "Болчихлоо!",
-    btn: "Temuge.ai-д хүрэх",
+    btn: "Temuge-д хүрэх",
   },
   dev: {
     a: "Утас бүрт",
@@ -96,7 +96,7 @@ const mn = {
     soon: "Тун удахгүй",
     now: "Татах",
     note: "Татах холбоос бэлэн болмогц энд нэмэгдэнэ.",
-    alt: "Баярласан Temuge.ai",
+    alt: "Баярласан Temuge",
   },
   foot: { line: "Чөлөөтэй ярь. Хялбар бич.", top: "Дээш буцах", by: "ZEVQORA-гийн бүтээл" },
 };
@@ -114,7 +114,7 @@ const en: Dict = {
     b: "Write easily.",
     p: "Mix Mongolian and English as you speak. Review and edit your words right on your keyboard.",
     get: "Download",
-    alt: "Temuge.ai, a white cloud character with glasses, floating the Zev Voice mark above an open palm",
+    alt: "Temuge, a white cloud character with glasses, floating the Zev Voice mark above an open palm",
   },
   story: { speak: "You speak.", write: "Zev Voice writes." },
   bi: { a: "Two languages.", b: "One conversation.", p: "No stopping to switch languages between words. Just talk the way you talk." },
@@ -145,7 +145,7 @@ const en: Dict = {
   },
   tem: {
     a: "Meet",
-    b: "Temuge.ai.",
+    b: "Temuge.",
     p: "The friendly face of Zev Voice. Listens, thinks it over and celebrates with you.",
     hint: "Hover, then click.",
     hintTouch: "Give it a tap.",
@@ -153,7 +153,7 @@ const en: Dict = {
     listen: "I’m listening.",
     think: "Hmm, let me think…",
     happy: "All done!",
-    btn: "Say hello to Temuge.ai",
+    btn: "Say hello to Temuge",
   },
   dev: {
     a: "Fitted to",
@@ -199,7 +199,7 @@ const en: Dict = {
     soon: "Coming soon",
     now: "Download",
     note: "The download link will be added here once it is ready.",
-    alt: "Temuge.ai, happy",
+    alt: "Temuge, happy",
   },
   foot: { line: "Speak freely. Write easily.", top: "Back to top", by: "Made by ZEVQORA" },
 };
