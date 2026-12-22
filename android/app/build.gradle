@@ -3,7 +3,7 @@ plugins { id 'com.android.application' }
 // ZEV_API_BASE_URL: release must be HTTPS (-PzevApiBaseUrl=https://...). Empty = app shows "not configured".
 def releaseApi = (project.findProperty('zevApiBaseUrl') ?: '').toString()
 if (releaseApi && !releaseApi.startsWith('https://')) throw new GradleException('zevApiBaseUrl must start with https://')
-def debugApi = (project.findProperty('zevApiBaseUrlDebug') ?: 'http://10.0.2.2:8000').toString()
+def debugApi = project.hasProperty('zevApiBaseUrlDebug') ? project.property('zevApiBaseUrlDebug').toString() : 'http://10.0.2.2:8000'
 
 // Sign-in for voice. Both values are public by design; a secret key must never be here.
 def supabaseUrl = (project.findProperty('zevSupabaseUrl') ?: '').toString()

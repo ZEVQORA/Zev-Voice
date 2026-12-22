@@ -112,7 +112,7 @@ public final class SetupActivity extends Activity {
         field(lab,"A · Энд бичиж үз…",false);
         field(lab,"B · Хоёр дахь талбар",false);
         field(lab,"Нууц үгийн тест · Дуу унтраалттай",true);
-        add(page,ui.text("Дуу зөвхөн микрофон дарсан үед бичигдэж, ZEV серверээр дамжин Google Gemini-д бичвэр болгуулахаар очно. «Цэгцлэх», «EN» дарвал тухайн бичвэр мөн адил очно. Апп, ZEV сервер дуу, бичвэр хадгалахгүй. Чат руу автоматаар илгээхгүй.",12,ui.muted,false),14);
+        add(page,ui.text("Дуу зөвхөн микрофон дарсан үед бичигдэж, ZEV серверээр дамжин Google Gemini-д бичвэр болгуулахаар очно. «Цэгцлэх», «EN» дарвал тухайн бичвэр мөн адил очно. Апп, ZEV сервер дуу, бичвэр хадгалахгүй. Чат руу автоматаар илгээхгүй.\n\nҮгийн жагсаалт: FineWeb, FineWeb-2 (Hugging Face), ODC-BY 1.0.",12,ui.muted,false),14);
         page.setFocusableInTouchMode(true); page.requestFocus(); setContentView(screen);
         if (getIntent().getBooleanExtra(EXTRA_FOCUS_ACCOUNT,false)) screen.post(() -> screen.smoothScrollTo(0,accountCard.getTop()));
         if (getIntent().getBooleanExtra(EXTRA_FOCUS_MIC,false)) screen.post(() -> screen.smoothScrollTo(0,micCard.getTop()));
