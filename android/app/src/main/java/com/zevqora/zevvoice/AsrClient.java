@@ -13,7 +13,7 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * POST {base}/v1/transcribe per docs/api-contract.md (backend release/backend-v1).
+ * POST {base}/v1/transcribe and /v1/text per docs/api-contract.md.
  * Plain java.net so it is the same code in the app and in JVM tests. Never logs audio or text.
  */
 final class AsrClient {
@@ -38,13 +38,25 @@ final class AsrClient {
     private final String base;
     private final int connectMs, readMs;
     private final boolean allowMock;
+    private final Account account; // null: a development server without sign-in
     private volatile HttpURLConnection active;
 
     /** readMs must exceed the server's 20 s processing limit so 504 arrives as 504. */
-    AsrClient(String baseUrl, int connectMs, int readMs, boolean allowMock) {
+    AsrClient(String baseUrl, int connectMs, int readMs, boolean allowMock, Account account) {
+        this.account = account;
         String b = baseUrl.trim();
         this.base = b.endsWith("/") ? b.substring(0, b.length() - 1) : b;
         this.connectMs = connectMs; this.readMs = readMs; this.allowMock = allowMock;
+    }
+
+    /** Opens the connection (and wakes a sleeping server) while the user is still talking. */
+    void warm() {
+        HttpURLConnection c = null;
+        try {
+            c = (HttpURLConnection) new URL(base + "/healthz").openConnection();
+            c.setConnectTimeout(connectMs); c.setReadTimeout(readMs); c.setInstanceFollowRedirects(false);
+            if (c.getResponseCode() == 200) read(c.getInputStream()); // read to the end so the socket is reused
+        } catch (IOException | RuntimeException ignored) { }
     }
 
     void cancel() {
@@ -54,9 +66,20 @@ final class AsrClient {
 
     Result transcribe(byte[] wav, String requestId) {
         String boundary = "zev" + UUID.randomUUID().toString().replace("-", "");
+        return post("/v1/transcribe", "multipart/form-data; boundary=" + boundary, multipart(boundary, wav), requestId);
+    }
+    /** task: natural or translate. cleaned is null when the server refused or could not do it. */
+    Result rewrite(String text, String task) {
+        return post("/v1/text", "application/json", ("{\"task\":\"" + task + "\",\"text\":" + Account.quote(text) + "}").getBytes(StandardCharsets.UTF_8), null);
+    }
+
+    private Result post(String path, String type, byte[] body, String requestId) {
         HttpURLConnection c = null;
+        boolean whole = false;
         try {
-            c = (HttpURLConnection) new URL(base + "/v1/transcribe").openConnection();
+            String token = account == null ? null : account.token();
+            if (account != null && token == null) return new Result(401, null, null, "unauthorized");
+            c = (HttpURLConnection) new URL(base + path).openConnection();
             active = c;
             c.setConnectTimeout(connectMs);
             c.setReadTimeout(readMs);
@@ -64,16 +87,17 @@ final class AsrClient {
             c.setInstanceFollowRedirects(false);
             c.setDoOutput(true);
             c.setRequestMethod("POST");
-            c.setRequestProperty("Content-Type", "multipart/form-data; boundary=" + boundary);
+            c.setRequestProperty("Content-Type", type);
+            if (token != null) c.setRequestProperty("Authorization", "Bearer " + token);
             c.setRequestProperty("Accept", "application/json");
             if (requestId != null) c.setRequestProperty("X-Request-ID", requestId);
-            byte[] body = multipart(boundary, wav);
             c.setFixedLengthStreamingMode(body.length);
             try (OutputStream out = c.getOutputStream()) { out.write(body); }
             int status = c.getResponseCode();
             InputStream in = status >= 400 ? c.getErrorStream() : c.getInputStream();
             String text = in == null ? "" : read(in);
-            return parse(status, text, allowMock);
+            whole = true;
+            return path.equals("/v1/text") && status == 200 ? parseText(text) : parse(status, text, allowMock);
         } catch (SocketTimeoutException e) {
             return new Result(0, null, null, "timeout");
         } catch (IOException e) {
@@ -82,8 +106,16 @@ final class AsrClient {
             return new Result(0, null, null, "engine_error");
         } finally {
             active = null;
-            if (c != null) c.disconnect();
+            if (c != null && !whole) c.disconnect(); // a finished one stays open for the next request
         }
+    }
+    private static Result parseText(String text) {
+        Map<String, Object> body = Json.object(Json.parse(text));
+        return new Result(200, Json.string(body, "raw_text"), Json.string(body, "final_text"), firstWarning(body));
+    }
+    private static String firstWarning(Map<String, Object> body) {
+        Object w = body == null ? null : body.get("warnings");
+        return w instanceof List && !((List<?>) w).isEmpty() ? Json.string(Json.object(((List<?>) w).get(0)), "code") : null;
     }
 
     static byte[] multipart(String boundary, byte[] wav) {
@@ -105,10 +137,7 @@ final class AsrClient {
             String mode = Json.string(body, "mode");
             if (!"asr".equals(mode) && !(allowMock && "mock".equals(mode)))
                 return new Result(status, null, null, "engine_error");
-            String code = null;
-            Object warnings = body.get("warnings");
-            if (warnings instanceof List && !((List<?>) warnings).isEmpty())
-                code = Json.string(Json.object(((List<?>) warnings).get(0)), "code");
+            String code = firstWarning(body);
             // final_text when present, otherwise raw_text (contract §5).
             return new Result(status, Json.string(body, "raw_text"), Json.string(body, "final_text"), code);
         }

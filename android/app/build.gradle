@@ -5,6 +5,14 @@ def releaseApi = (project.findProperty('zevApiBaseUrl') ?: '').toString()
 if (releaseApi && !releaseApi.startsWith('https://')) throw new GradleException('zevApiBaseUrl must start with https://')
 def debugApi = (project.findProperty('zevApiBaseUrlDebug') ?: 'http://10.0.2.2:8000').toString()
 
+// Sign-in for voice. Both values are public by design; a secret key must never be here.
+def supabaseUrl = (project.findProperty('zevSupabaseUrl') ?: '').toString()
+def supabaseKey = (project.findProperty('zevSupabasePublishableKey') ?: '').toString()
+if (supabaseKey && !supabaseKey.startsWith('sb_publishable_')) throw new GradleException('zevSupabasePublishableKey must start with sb_publishable_')
+gradle.taskGraph.whenReady { graph ->
+    if (releaseApi && !supabaseKey && graph.allTasks.any { it.name.endsWith('Release') }) throw new GradleException('A release with a server needs zevSupabaseUrl and zevSupabasePublishableKey')
+}
+
 android {
     namespace 'com.zevqora.zevvoice'
     compileSdk 35
@@ -12,15 +20,24 @@ android {
         applicationId 'com.zevqora.zevvoice'
         minSdk 26
         targetSdk 35
-        versionCode 4
-        versionName '0.4-dev'
-        manifestPlaceholders = [zevApiBaseUrl: releaseApi, appLabel: 'ZEV Voice']
+        versionCode 5
+        versionName '0.5-dev'
+        manifestPlaceholders = [zevSupabaseUrl: supabaseUrl, zevSupabaseKey: supabaseKey, zevApiBaseUrl: releaseApi, appLabel: 'ZEV Voice']
     }
     buildTypes {
         debug {
             applicationIdSuffix '.qa'
-            manifestPlaceholders = [zevApiBaseUrl: debugApi, appLabel: 'ZEV Voice QA']
+            manifestPlaceholders = [zevSupabaseUrl: supabaseUrl, zevSupabaseKey: supabaseKey, zevApiBaseUrl: debugApi, appLabel: 'ZEV Voice QA']
         }
     }
+    // Word list and chat spellings, shared with the iOS keyboard.
+    sourceSets.main.assets.srcDirs += '../../shared'
+    // Host-side rendering tests only; nothing from here reaches the APK.
+    testOptions.unitTests.includeAndroidResources = true
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+}
+
+dependencies {
+    testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.robolectric:robolectric:4.14.1'
 }

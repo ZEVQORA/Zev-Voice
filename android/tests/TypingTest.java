@@ -1,0 +1,93 @@
+package com.zevqora.zevvoice;
+
+import java.io.FileInputStream;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.*;
+import java.util.*;
+
+/** Typing, Latin Mongolian, learning and key geometry, with the real word list. No Android. */
+public class TypingTest {
+    static int passed;
+    static void check(boolean ok, String name) { if (!ok) throw new AssertionError(name); passed++; }
+    static void same(Object want, Object got, String name) { check(Objects.equals(want, got), name + ": want <" + want + "> got <" + got + ">"); }
+
+    /** A text field with the cursor at the end. */
+    static final class Field implements Typist.Editor {
+        String s = "";
+        public String before(int n) { return s.substring(Math.max(0, s.length() - n)); }
+        public void replace(int d, String t) { s = s.substring(0, s.length() - d) + t; }
+        public boolean hasSelection() { return false; }
+    }
+    static Lexicon words;
+    static Typist typist(Field f, boolean english, boolean convert) {
+        Typist t = new Typist(); t.words = words; t.assist = true; t.english = english; t.convert = convert; t.bind(f); return t;
+    }
+    static void write(Typist t, String s) { for (char c : s.toCharArray()) if (c == ' ') t.space(false); else t.type(String.valueOf(c)); }
+    static List<String> offers(Typist t) { List<String> l = new ArrayList<>(); for (Typist.Suggestion s : t.suggestions()) l.add(s.text); return l; }
+
+    public static void main(String[] a) throws Exception {
+        long started = System.nanoTime();
+        words = Lexicon.load(new FileInputStream("../shared/lexicon.tsv"), new FileInputStream("../shared/chat.tsv"));
+        for (String line : Files.readAllLines(Paths.get("../shared/translit.tsv"), StandardCharsets.UTF_8)) {
+            String[] p = line.split("\t"); if (line.startsWith("#")) continue;
+            same(p[2], p[0].equals("read") ? words.toCyrillic(p[1], null) : Translit.toLatin(p[1], null), p[0] + " " + p[1]);
+        }
+
+        // Latin stays Latin unless the user turns conversion on; Cyrillic is one tap away.
+        Field f = new Field(); Typist t = typist(f, true, false);
+        write(t, "sain bna"); check(offers(t).contains("байна"), "Cyrillic is offered: " + offers(t));
+        write(t, " uu"); same("sain bna uu", f.s, "nothing is changed behind the user's back");
+        f = new Field(); t = typist(f, true, false); write(t, "zugeer"); t.pick("зүгээр"); same("зүгээр ", f.s, "a picked word replaces the typed one");
+        t.type("."); same("зүгээр. ", f.s, "punctuation moves next to a picked word");
+
+        f = new Field(); t = typist(f, true, true); write(t, "bi margaash ochno deploy hiihgui ");
+        same("би маргааш очно deploy хийхгүй ", f.s, "conversion keeps English");
+        check(t.delete(), "undo"); same("би маргааш очно deploy hiihgui ", f.s, "one backspace gives the typed word back");
+        check(!t.delete(), "the next backspace is ordinary");
+        f = new Field(); t = typist(f, true, true); write(t, "medku. "); same("мэдэхгүй. ", f.s, "punctuation also finishes a word");
+
+        f = new Field(); t = typist(f, false, false); write(t, "сайн"); t.space(false); t.space(true); same("сайн. ", f.s, "two quick spaces make a full stop");
+        f = new Field(); t = typist(f, false, false); write(t, "сайн"); t.space(false); t.space(false); same("сайн  ", f.s, "two slow spaces stay");
+        f = new Field(); t = typist(f, false, false); write(t, "маргаа"); check(offers(t).contains("маргааш"), "Cyrillic completion " + offers(t));
+        write(t, "ш "); check(t.suggestions().size() > 0, "next word");
+        f = new Field(); t = typist(f, true, false); write(t, "deplo"); check(f.s.equals("deplo"), "unknown English stays");
+
+        t.autoCapital = true; f.s = ""; check(t.capital(), "capital at the start"); f.s = "Hi "; check(!t.capital(), "not inside"); f.s = "Hi. "; check(t.capital(), "after a full stop");
+
+        // Password, incognito, addresses: assist off means plain keys and nothing learned.
+        f = new Field(); t = typist(f, true, true); t.assist = false; t.learning = true; write(t, "bna medku. "); t.space(true);
+        same("bna medku.  ", f.s, "plain"); same(0, t.style.learnedWords(), "nothing learned"); same(0, t.suggestions().size(), "nothing offered");
+
+        // Learning: spelling, abbreviations, lower case and missing full stops.
+        f = new Field(); t = typist(f, true, false); t.learning = true;
+        for (String m : new String[]{"khaana baigaa we", "bi khool idseen", "khun ikh baina", "bi khurdan ochno", "khairtai shuu", "bna bna bna", "khamag yum"}) { write(t, m); t.space(false); f.s = ""; t.fieldChanged(); }
+        same("bi khotod bna", t.dictated("Би хотод байна."), "dictation comes out the way this user writes");
+        same("УИХ".length() > 0 ? "chi 15:30-d irekh uu?" : "", t.dictated("Чи 15:30-д ирэх үү?"), "numbers and question marks are never touched");
+        Style again = Style.decode(t.style.encode());
+        same(t.style.encode().length(), again.encode().length(), "habits survive saving"); same("khotod bna", again.finish(Translit.toLatin("хотод байна.", again)), "after reload");
+        String saved = t.style.encode(); check(!saved.contains("khaana baigaa"), "no sentence is stored");
+        t.learning = false; int before = t.style.learnedWords(); f.s = ""; write(t, "ajil ikhtei bsn "); same(before, t.style.learnedWords(), "no learning after opting out");
+        same("kh", again.write("х"), "letter habit"); same(null, new Style().spelling("байна"), "no habit yet");
+        check(words.read("khun", null, false, again, 1).get(0).text.equals("хүн"), "habit helps reading");
+
+        // Dictation follows the script already in the field.
+        f.s = "za tegeed "; check(t.dictateInLatin(), "Latin chat"); f.s = "за тэгээд "; check(!t.dictateInLatin(), "Cyrillic chat"); f.s = ""; check(t.dictateInLatin(), "empty: EN keyboard");
+
+        // Geometry: every point hits a key, no overlaps, thumbs-size targets on a small phone.
+        for (Keys.Page p : Keys.Page.values()) for (float w : new float[]{320, 360, 411, 800}) for (int e = 0; e < (p == Keys.Page.EMOJI ? Keys.EMOJI.length : 1); e++) {
+            List<Keys.Key> keys = Keys.layout(p, e, w, 46, 54);
+            for (float x = 1; x < w; x += 7) for (float y = 47; y < 46 + 4 * 54; y += 9) {
+                int n = 0; for (Keys.Key k : keys) if (k.has(x, y)) n++;
+                check(n == 1, p + " " + w + " at " + x + "," + y + " hits " + n);
+            }
+            for (Keys.Key k : keys) check(k.width() >= w / 12.1f, p + " " + w + " narrow key " + k.text + " " + k.width());
+        }
+        // Silence is cut, speech is kept.
+        byte[] pcm = new byte[Wav.RATE * 2 * 3]; for (int i = Wav.RATE; i < 2 * Wav.RATE; i++) { short v = (short) (6000 * Math.sin(i * .2)); pcm[2 * i] = (byte) v; pcm[2 * i + 1] = (byte) (v >> 8); }
+        double kept = (Wav.trim(Wav.pcm16Mono(pcm, pcm.length)).length - 44) / 2.0 / Wav.RATE; check(kept > 1.5 && kept < 1.7, "trimmed to speech plus margins " + kept);
+        same(null, Wav.trim(Wav.pcm16Mono(new byte[96000], 96000)), "silence is not sent");
+        for (int i = 0; i < pcm.length / 2; i++) { short v = (short) (900 * Math.sin(i * .9)); pcm[2 * i] = (byte) v; pcm[2 * i + 1] = (byte) (v >> 8); }
+        same(pcm.length + 44, Wav.trim(Wav.pcm16Mono(pcm, pcm.length)).length, "steady sound is kept whole");
+        System.out.println("PASS typing " + passed + " checks in " + (System.nanoTime() - started) / 1_000_000 + " ms");
+    }
+}

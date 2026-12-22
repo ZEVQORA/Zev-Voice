@@ -7,6 +7,7 @@ import java.io.OutputStream;
 import java.net.InetSocketAddress;
 import java.net.ServerSocket;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
 
 /**
@@ -35,7 +36,7 @@ public class ApiTest {
     static AsrClient.Result call(int status, String body, long delayMs, int readMs, AtomicReference<byte[]> seen) throws Exception {
         HttpServer s = server(status, body, delayMs, seen);
         try {
-            return new AsrClient("http://127.0.0.1:" + s.getAddress().getPort() + "/", 2000, readMs, false)
+            return new AsrClient("http://127.0.0.1:" + s.getAddress().getPort() + "/", 2000, readMs, false, null)
                     .transcribe(Wav.pcm16Mono(new byte[3200], 3200), null);
         } finally { s.stop(0); }
     }
@@ -93,7 +94,7 @@ public class ApiTest {
         check(denied.refuse(A, "permission_denied") && denied.error.equals("Микрофоны зөвшөөрөл алга") && denied.retry(A) < 0, "STATE 2 permission denied");
 
         int closed; try (ServerSocket probe = new ServerSocket(0)) { closed = probe.getLocalPort(); }
-        AsrClient.Result offline = new AsrClient("http://127.0.0.1:" + closed, 1000, 2000, false).transcribe(wav, null);
+        AsrClient.Result offline = new AsrClient("http://127.0.0.1:" + closed, 1000, 2000, false, null).transcribe(wav, null);
         DraftFlow net = flowWith(offline);
         check("no_network".equals(offline.code) && net.error.equals("Сүлжээний холболт алга") && DraftFlow.retryable(net.errorCode), "STATE 3 network");
 
@@ -119,5 +120,39 @@ public class ApiTest {
         check(Json.string(Json.object(Json.parse("{\"a\":[1,true,null,{\"b\":\"\\\"x\\\"\"}]}")), "a") == null
                 && "\"x\"".equals(Json.string(Json.object(((java.util.List<?>) Json.object(Json.parse("{\"a\":[{\"b\":\"\\\"x\\\"\"}]}")).get("a")).get(0)), "b")), "json escapes");
         System.out.println("ApiTest " + passed + "/" + passed);
+    
+        account();
+    }
+
+    /** Sign-in against a stub with Supabase's response shapes. */
+    static void account() throws Exception {
+        List<String> seen = java.util.Collections.synchronizedList(new java.util.ArrayList<>()); int[] status = {200}; double[] life = {3600};
+        HttpServer s = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        s.createContext("/", x -> {
+            String in = new String(x.getRequestBody().readAllBytes(), StandardCharsets.UTF_8), path = x.getRequestURI().toString();
+            seen.add(path + " " + in + " " + x.getRequestHeaders().getFirst("Authorization"));
+            String out = path.equals("/v1/text") ? "{\"raw_text\":\"а\",\"final_text\":\"А.\",\"warnings\":[]}"
+                    : "{\"access_token\":\"acc" + seen.size() + "\",\"refresh_token\":\"ref\",\"expires_in\":" + life[0] + "}";
+            byte[] b = out.getBytes(StandardCharsets.UTF_8); x.sendResponseHeaders(status[0], b.length); x.getResponseBody().write(b); x.close();
+        });
+        s.start();
+        try {
+            String[] saved = {null};
+            Account.Vault vault = new Account.Vault() { public String load() { return saved[0]; } public boolean save(String v) { saved[0] = v; return true; } public void clear() { saved[0] = null; } };
+            String url = "http://127.0.0.1:" + s.getAddress().getPort();
+            check(!new Account("", "", vault).configured() && !new Account("https://p.supabase.co", "sb_secret_x", vault).configured() && !new Account("http://p.supabase.co", "sb_publishable_x", vault).configured(), "account needs https and a publishable key");
+            Account a = new Account(url, "sb_publishable_x", vault);
+            AsrClient client = new AsrClient(url, 2000, 2000, false, a);
+            check("unauthorized".equals(client.rewrite("а", "natural").code) && seen.isEmpty(), "signed out: nothing is sent");
+            check(a.sendCode(" me\"@x.mn ") == null && seen.get(0).contains("\"me\\\"@x.mn\""), "code request, quoted email");
+            life[0] = 30; check(a.verify("me@x.mn", "123456") == null && a.signedIn(), "code accepted");
+            life[0] = 3600; AsrClient.Result r = client.rewrite("а", "natural");
+            check("А.".equals(r.cleaned) && seen.get(2).contains("refresh_token") && seen.get(3).endsWith("Bearer acc3"), "expiring token is refreshed before use");
+            client.rewrite("а", "natural"); check(seen.size() == 5, "fresh token is reused");
+            check(new Account(url, "sb_publishable_x", vault).signedIn(), "session survives a restart");
+            life[0] = 1; a.verify("me@x.mn", "123456"); status[0] = 400;
+            check("unauthorized".equals(client.rewrite("а", "natural").code) && !a.signedIn() && saved[0] == null, "revoked session signs out");
+        } finally { s.stop(0); }
+        System.out.println("PASS account");
     }
 }

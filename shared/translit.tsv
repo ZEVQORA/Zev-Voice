@@ -1,0 +1,20 @@
+# Shared cases for the Java and Swift ports. kind<TAB>input<TAB>expected
+read	sain uu	сайн уу
+read	bna	байна
+read	medku	мэдэхгүй
+read	margaash heden tsagt uulzah ve	маргааш хэдэн цагт уулзах вэ
+read	xaana baigaa ve	хаана байгаа вэ
+read	khaana baigaa we	хаана байгаа вэ
+read	bi odoo gertee baigaa	би одоо гэртээ байгаа
+read	Zugeer dee	Зүгээр дээ
+read	zvgeer	зүгээр
+read	unuudur ajil ihtei bsn	өнөөдөр ажил ихтэй байсан
+read	onoodor	өнөөдөр
+read	bi 10 tsagt irne	би 10 цагт ирнэ
+read	gemini api key	gemini api key
+read	holbochihood	холбочихоод
+write	сайн байна уу	sain baina uu
+write	Маргааш 10 цагт ирнэ.	Margaash 10 tsagt irne.
+write	хүн өнөөдөр ирэхгүй	hun unuudur irehgui
+write	УИХ-ын гишүүн	UIH-iin gishuun
+write	ёстой юу	yostoi yuu
