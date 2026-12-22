@@ -3,10 +3,26 @@ bundleID: com.zevqora.zevvoice
 product: ZevVoice
 infoPath: Support/App-Info.plist
 entitlementsPath: Support/App.entitlements
+iconPath: Support/Icon.png
+resources:
+  - ../android/app/src/main/res/drawable-nodpi/sky_day.webp
+  - ../android/app/src/main/res/drawable-nodpi/sky_night.webp
+  - ../android/app/src/main/res/drawable-nodpi/temuge_wink.webp
+  - ../android/app/src/main/res/drawable-nodpi/temuge_happy.webp
+  - ../android/app/src/main/res/drawable-nodpi/temuge_listen.webp
+  - ../android/app/src/main/res/drawable-nodpi/temuge_think.webp
+  - ../shared/fonts/Onest-Regular.ttf
+  - ../shared/fonts/Onest-Medium.ttf
+  - ../shared/fonts/Onest-Bold.ttf
+  - ../shared/sfx/voice_start.wav
+  - ../shared/sfx/voice_stop.wav
+  - ../shared/sfx/voice_ready.wav
 extensions:
   - product: ZevKeyboard
     infoPath: Support/Keyboard-Info.plist
     entitlementsPath: Support/App.entitlements
     resources:
+      - ../shared/fonts/Onest-Regular.ttf
+      - ../shared/fonts/Onest-Medium.ttf
       - ../shared/lexicon.tsv
       - ../shared/chat.tsv

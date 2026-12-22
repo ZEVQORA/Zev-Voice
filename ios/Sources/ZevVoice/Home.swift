@@ -1,0 +1,267 @@
+#if canImport(UIKit)
+import AVFoundation
+import SwiftUI
+import UIKit
+import ZevCore
+
+// The app's screens. Same order and look as the Android app: one step per screen the first time, then three tabs.
+
+extension Font {
+    static func zev(_ size: CGFloat, _ weight: String = "Regular") -> Font { .custom("Onest-" + weight, size: size, relativeTo: .body) }
+}
+extension Animation {
+    /// The site's springy curve.
+    static let voice = Animation.timingCurve(0.2, 1.25, 0.35, 1, duration: 0.5)
+    static let settle = Animation.timingCurve(0.16, 1, 0.3, 1, duration: 0.6)
+}
+
+private struct Art: View {
+    let name: String
+    var body: some View {
+        if let path = Bundle.main.path(forResource: name, ofType: "webp"), let image = UIImage(contentsOfFile: path) { Image(uiImage: image).resizable() } else { Color.clear }
+    }
+}
+
+/// Morning over the steppe by day, stars at night.
+private struct Sky: View {
+    @Environment(\.colorScheme) private var scheme
+    var body: some View {
+        GeometryReader { g in Art(name: scheme == .dark ? "sky_night" : "sky_day").scaledToFill().frame(width: g.size.width, height: g.size.height, alignment: .bottom).clipped() }
+            .ignoresSafeArea().accessibilityHidden(true)
+    }
+}
+
+/// Temuge floats as on the site. Tap for a smile.
+struct Temuge: View {
+    var pose = "wink"
+    @Environment(\.accessibilityReduceMotion) private var still
+    @State private var smiling = false
+    var body: some View {
+        TimelineView(.animation(minimumInterval: nil, paused: still)) { time in
+            let t: Double = still ? 0 : time.date.timeIntervalSinceReferenceDate / 7 * 2 * Double.pi
+            let side: Double = sin(t), up: Double = cos(t)
+            Art(name: "temuge_" + (smiling ? "happy" : pose)).scaledToFit()
+                .rotationEffect(.degrees(0.7 * side)).offset(x: CGFloat(2 * side), y: CGFloat(5 * up))
+        }
+        .scaleEffect(smiling ? 1.05 : 1).animation(still ? nil : .voice, value: smiling)
+        .onTapGesture { smiling = true; Task { try? await Task.sleep(for: .seconds(1.6)); smiling = false } }
+        .accessibilityHidden(true)
+    }
+}
+
+private struct Press: ButtonStyle {
+    var main = true
+    @Environment(\.isEnabled) private var enabled
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.font(.zev(17, "Medium")).foregroundStyle(main ? Color.white : Brand.ink)
+            .frame(maxWidth: .infinity, minHeight: main ? 56 : 50)
+            .background(main ? Brand.navy : Brand.field, in: RoundedRectangle(cornerRadius: 19, style: .continuous))
+            .opacity(enabled ? 1 : 0.5).scaleEffect(configuration.isPressed ? 0.955 : 1).animation(.voice, value: configuration.isPressed)
+    }
+}
+
+private struct Card<Content: View>: View {
+    @ViewBuilder let content: Content
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) { content }.padding(20).frame(maxWidth: .infinity, alignment: .leading)
+            .background(Brand.card, in: RoundedRectangle(cornerRadius: 28, style: .continuous)).shadow(color: Color(red: 0.01, green: 0.13, blue: 0.35).opacity(0.14), radius: 16, y: 8)
+    }
+}
+private func title(_ s: String, _ size: CGFloat) -> some View { Text(s).font(.zev(size, "Bold")).tracking(-0.035 * size).foregroundStyle(Brand.ink).accessibilityAddTraits(.isHeader) }
+private func words(_ s: String, _ size: CGFloat = 16) -> some View { Text(s).font(.zev(size)).foregroundStyle(Brand.soft).fixedSize(horizontal: false, vertical: true) }
+
+private struct TopBar: View {
+    var step = 0
+    var body: some View {
+        HStack(spacing: 10) {
+            ZevMark().fill(.white).padding(8).frame(width: 36, height: 36)
+                .background(LinearGradient(colors: [Color(red: 0.357, green: 0.725, blue: 0.984), Color(red: 0.039, green: 0.518, blue: 0.941)], startPoint: .top, endPoint: .bottom), in: RoundedRectangle(cornerRadius: 10))
+            title("Zev Voice", 20)
+            Spacer()
+            if step > 0 {
+                HStack(spacing: 5) { ForEach(1..<5, id: \.self) { i in Capsule().fill(i <= step ? Brand.ink : Brand.soft.opacity(0.35)).frame(width: 4, height: i == step ? 26 : 10) } }
+                    .animation(.voice, value: step).accessibilityElement(children: .ignore).accessibilityLabel("Алхам \(step), нийт 4")
+            }
+        }.frame(height: 44).padding(.horizontal, 6)
+    }
+}
+private struct Slogan: View {
+    let size: CGFloat
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            title("Чөлөөтэй ярь.", size)
+            Text("Хялбар бич.").font(.zev(size, "Bold")).tracking(-0.035 * size).foregroundStyle(Brand.link)
+        }.minimumScaleFactor(0.6).lineLimit(1)
+    }
+}
+
+struct Root: View {
+    @EnvironmentObject private var m: Model
+    @Environment(\.scenePhase) private var scene
+    @AppStorage("welcomed") private var welcomed = false
+    var body: some View {
+        ZStack { Sky(); if welcomed || m.fromKeyboard { Main() } else { Welcome { withAnimation(.settle) { welcomed = true } } } }
+            .onChange(of: scene) { _, now in if now == .background { m.cancel() } }
+    }
+}
+
+/// First run. iOS does not tell an app whether its keyboard is on, so that step ends with a button.
+private struct Welcome: View {
+    @EnvironmentObject private var m: Model
+    let done: () -> Void
+    @State private var step = 0
+    var body: some View {
+        VStack(spacing: 12) {
+            TopBar(step: step)
+            if step == 0 {
+                VStack(alignment: .leading, spacing: 10) { Slogan(size: 44); Text("Ярьж эсвэл бичээд, шалгаад, өөрөө оруулна. Монгол, англи хольж болно.").font(.zev(17)).foregroundStyle(Brand.ink) }
+                    .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 6).padding(.top, 14)
+            }
+            Temuge(pose: ["wink", "think", "listen", "wink", "happy"][step]).frame(maxWidth: .infinity, maxHeight: .infinity)
+            if step == 0 { Button("Эхлэх", action: next).buttonStyle(Press()) } else { Card { content }.id(step).transition(.move(edge: .bottom).combined(with: .opacity)) }
+        }.padding(.horizontal, 16).padding(.bottom, 10)
+    }
+    private func next() {
+        var n = step + 1
+        if n == 2, AVAudioApplication.shared.recordPermission == .granted { n = 3 }
+        if n == 3, !m.configured || m.email != nil { n = 4 }
+        if n > 4 { done() } else { withAnimation(.settle) { step = n } }
+    }
+    @ViewBuilder private var content: some View {
+        switch step {
+        case 1:
+            title("Zev гараа асаая", 27); words("Нээгдэх тохиргооноос Keyboards → Zev Voice-ыг асаагаад буцаж ирээрэй. «Full Access» хэрэггүй.")
+            Button("Тохиргоо нээх") { if let u = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(u) } }.buttonStyle(Press())
+            Button("Асаасан, үргэлжлүүлэх", action: next).buttonStyle(Press(main: false))
+        case 2:
+            title("Микрофоноо асаая", 27); words("Энэ апп дээр «Ярих» дарсан үед л сонсоно. Дуу Zev серверээр дамжин Google Gemini-д бичвэр болгуулахаар очно. Zev дууг хадгалахгүй.")
+            Button("Үргэлжлүүлэх") { Task { _ = await AVAudioApplication.requestRecordPermission(); next() } }.buttonStyle(Press())
+        case 3:
+            title("Имэйлээр нэвтэрье", 27); words("Дуугаар бичихэд л хэрэгтэй. Нууц үггүй, имэйлд код очно."); SignIn()
+            Button("Одоо биш", action: next).buttonStyle(Press(main: false)).onChange(of: m.email) { _, now in if now != nil { next() } }
+        default:
+            title("Бэлэн боллоо", 27); words("Энд ярьж бичээд чат руугаа буцна. Гарын дээрх «Оруулах»-ыг дарахад бичвэр орно.")
+            Button("Нээх", action: next).buttonStyle(Press())
+        }
+    }
+}
+
+private struct SignIn: View {
+    @EnvironmentObject private var m: Model
+    @State private var entry = ""
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if let p = m.pending { words(p + " хаяг руу код илгээлээ.", 15) }
+            TextField(m.pending == nil ? "Имэйл хаяг" : "Имэйлээр ирсэн код", text: $entry).keyboardType(m.pending == nil ? .emailAddress : .numberPad)
+                .textContentType(m.pending == nil ? .emailAddress : .oneTimeCode).textInputAutocapitalization(.never).autocorrectionDisabled()
+                .font(.zev(17)).padding(16).background(Brand.field, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            if !m.problem.isEmpty { Text(m.problem).font(.zev(14, "Medium")).foregroundStyle(Brand.link) }
+            Button(m.pending == nil ? "Код авах" : "Нэвтрэх") { m.submit(entry); entry = "" }.buttonStyle(Press()).disabled(entry.count < 6)
+            if m.pending != nil { Button("Өөр имэйл") { m.pending = nil; entry = "" }.buttonStyle(Press(main: false)) }
+        }
+    }
+}
+
+private struct Main: View {
+    @State private var tab = 0
+    @Namespace private var pill
+    private let names = ["Ярих", "Хэв маяг", "Тохиргоо"]
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 14) { TopBar(); if tab == 0 { Speak() } else if tab == 1 { StyleTab() } else { SettingsTab() } }
+                .padding(.horizontal, 16).padding(.bottom, 20)
+        }
+        .scrollDismissesKeyboard(.interactively)
+        .safeAreaInset(edge: .bottom) {
+            HStack(spacing: 0) {
+                ForEach(0..<3, id: \.self) { i in
+                    Button { withAnimation(.voice) { tab = i } } label: {
+                        Text(names[i]).font(.zev(15, "Medium")).foregroundStyle(i == tab ? Color.white : Brand.ink).frame(maxWidth: .infinity, minHeight: 52)
+                            .background { if i == tab { RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Brand.navy).matchedGeometryEffect(id: "pill", in: pill) } }.contentShape(Rectangle())
+                    }.buttonStyle(.plain).accessibilityAddTraits(i == tab ? .isSelected : [])
+                }
+            }.padding(6).background(Brand.card, in: RoundedRectangle(cornerRadius: 24, style: .continuous)).shadow(color: Color.black.opacity(0.15), radius: 14, y: 6).padding(.horizontal, 16)
+        }
+    }
+}
+
+/// Bars follow the microphone: the newest sound is in the middle.
+private struct Wave: View {
+    let levels: [Float]
+    var body: some View {
+        HStack(spacing: 4) {
+            ForEach(0..<39, id: \.self) { i in
+                let n = abs(i - 19)
+                Capsule().fill(LinearGradient(colors: [Color(red: 0.36, green: 0.73, blue: 0.98), Color(red: 0.04, green: 0.45, blue: 0.86)], startPoint: .top, endPoint: .bottom))
+                    .frame(width: 4, height: max(4, CGFloat(levels[n]) * (1 - CGFloat(n) / 27) * 96))
+            }
+        }.frame(height: 100).frame(maxWidth: .infinity).animation(.easeOut(duration: 0.12), value: levels).accessibilityHidden(true)
+    }
+}
+
+private struct Speak: View {
+    @EnvironmentObject private var m: Model
+    var body: some View {
+        if m.phase == .idle && m.text.isEmpty { HStack { Slogan(size: 30); Temuge().frame(height: 150) }.padding(.leading, 6) }
+        Card {
+            if m.email == nil {
+                title("Дуугаар бичих", 20)
+                if m.configured { words("Нэг удаа нэвтэрнэ. Нууц үггүй, имэйлд код очно."); SignIn() } else { words("Энэ хувилбарт сервер тохируулаагүй. Гар өөрөө бүрэн ажиллана.") }
+            } else {
+                HStack { title(m.phase == .recording ? "Сонсож байна" : m.phase == .working ? "Бичвэр болгож байна…" : "Ярьж бичих", 20); Spacer(); if m.phase == .recording { Text("\(m.seconds) / 30").font(.zev(15, "Medium")).foregroundStyle(Brand.soft).monospacedDigit() } }
+                if m.phase == .recording { Wave(levels: m.levels) }
+                if m.phase == .working { ProgressView().controlSize(.large).tint(Brand.link).frame(maxWidth: .infinity, minHeight: 100) }
+                if m.phase == .idle && !m.text.isEmpty {
+                    TextField("", text: $m.text, axis: .vertical).font(.zev(19, "Medium")).lineLimit(2...8).padding(16).background(Brand.field, in: RoundedRectangle(cornerRadius: 18, style: .continuous)).onChange(of: m.text) { m.offer() }
+                    HStack(spacing: 8) { Button("Цэгцлэх") { m.rewrite("natural") }.buttonStyle(Press(main: false)); Button("Англи руу") { m.rewrite("translate") }.buttonStyle(Press(main: false)) }
+                    if m.ready { words("Бэлэн. Чат руугаа буцаад гарын дээрх «Оруулах»-ыг дар.", 15) }
+                }
+                if !m.problem.isEmpty { Text(m.problem).font(.zev(15, "Medium")).foregroundStyle(Brand.link) }
+                if m.phase != .working { orb }
+                if m.phase == .recording { Button("Цуцлах") { m.cancel() }.buttonStyle(Press(main: false)) }
+                else if m.phase == .idle && m.text.isEmpty { words("Товчийг дарж ярь. Дахин дарахад дуусна.", 15).frame(maxWidth: .infinity) }
+            }
+        }
+    }
+    /// The round voice button from the site. Navy while listening.
+    private var orb: some View {
+        let on = m.phase == .recording, loud = on ? CGFloat(m.levels[0]) : 0
+        return Button { on ? m.finish() : m.record() } label: {
+            ZevMark().fill(.white).frame(width: 34, height: 40).frame(width: 84, height: 84)
+                .background(LinearGradient(colors: on ? [Color(red: 0.05, green: 0.25, blue: 0.58), Color(red: 0.01, green: 0.13, blue: 0.35)] : [Color(red: 0.36, green: 0.73, blue: 0.98), Color(red: 0.04, green: 0.52, blue: 0.94)], startPoint: .top, endPoint: .bottom), in: Circle())
+                .background { Circle().fill(Brand.blue.opacity(0.2)).padding(-8 - loud * 14) }
+        }.buttonStyle(.plain).animation(.easeOut(duration: 0.12), value: loud).animation(.voice, value: on)
+            .frame(maxWidth: .infinity).padding(.vertical, 18).accessibilityLabel(on ? "Дуусгах" : "Ярих")
+    }
+}
+
+private struct StyleTab: View {
+    @EnvironmentObject private var m: Model
+    @State private var learn = false
+    var body: some View {
+        Card {
+            title("Миний хэв маяг", 25); words("Монгол үгийг латинаар хэрхэн бичдэгийг тань сурна: kh эсвэл h, bna эсвэл baina. Дараа нь ярьсан үг чинь яг таны бичдэгээр гарна.")
+            Toggle("Хэв маягийг минь сур", isOn: $learn).font(.zev(16, "Medium")).tint(Brand.blue).onChange(of: learn) { _, on in m.shared.learn = on }
+            words("Үгийн хэлбэр, тоо л утсанд үлдэнэ. Чатын бичвэр хадгалахгүй, бусдын мессежийг уншихгүй.", 13)
+            Button("Сурсныг арилгах") { m.shared.wipes += 1 }.buttonStyle(Press(main: false)); words("Гар дараа нээгдэхэд арилна.", 13)
+        }.onAppear { learn = m.shared.learn }
+    }
+}
+
+private struct SettingsTab: View {
+    @EnvironmentObject private var m: Model
+    @AppStorage("sounds") private var sounds = true
+    var body: some View {
+        if let email = m.email { Card { title("Бүртгэл", 20); words(email); Button("Гарах") { m.signOut() }.buttonStyle(Press(main: false)) } }
+        Card {
+            title("Гар", 20); Toggle("Ярианы дуу", isOn: $sounds).font(.zev(16, "Medium")).tint(Brand.blue)
+            Button("Тохиргоо нээх") { if let u = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(u) } }.buttonStyle(Press(main: false))
+        }
+        Card {
+            title("Нууцлал", 20)
+            words("Дуу зөвхөн «Ярих» дарсан үед бичигдэж, Zev серверээр дамжин Google Gemini-д бичвэр болгуулахаар очно. «Цэгцлэх», «Англи руу» дарвал бичвэр мөн адил очно. Апп, Zev сервер дуу, бичвэр хадгалахгүй. Чат руу өөрөө илгээхгүй.", 15)
+            words("Үгийн жагсаалт: FineWeb, FineWeb-2 (Hugging Face), ODC-BY 1.0. Фонт: Onest, SIL OFL 1.1.", 12)
+        }
+    }
+}
+#endif

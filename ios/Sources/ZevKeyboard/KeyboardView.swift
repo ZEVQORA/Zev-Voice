@@ -7,7 +7,9 @@ enum Palette {
         func c(_ v: UInt32) -> UIColor { UIColor(red: CGFloat(v >> 16 & 255) / 255, green: CGFloat(v >> 8 & 255) / 255, blue: CGFloat(v & 255) / 255, alpha: 1) }
         return UIColor { $0.userInterfaceStyle == .dark ? c(dark) : c(light) }
     }
-    static let accent = pair(0x4F3CD9, 0x6F5DF0), key = pair(0xFFFFFF, 0x4A4C52), side = pair(0xE1E4EC, 0x33353B), text = pair(0x15171C, 0xF4F5F8), edge = pair(0xB4B9C6, 0x1A1B1F)
+    /// Colours of the Zev Voice site: navy, sky, ice. The same values as ZevUi.java.
+    static let accent = pair(0x022259, 0x76C8FC), onAccent = pair(0xFFFFFF, 0x022259), voice = pair(0x179BFC, 0x179BFC)
+    static let key = pair(0xFFFFFF, 0x17386B), side = pair(0xB9CDE9, 0x0D2A59), text = pair(0x022259, 0xF2F7FF), edge = pair(0x9DB4D6, 0x010B1F), back = pair(0xD3E2F6, 0x031636)
 }
 
 @MainActor protocol KeyboardViewDelegate: AnyObject {
@@ -37,7 +39,7 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
 
     init(delegate: KeyboardViewDelegate) {
         self.delegate = delegate; super.init(frame: .zero)
-        isMultipleTouchEnabled = true; backgroundColor = .clear; contentMode = .redraw; clipsToBounds = false
+        isMultipleTouchEnabled = true; backgroundColor = Palette.back; contentMode = .redraw; clipsToBounds = false
     }
     required init?(coder: NSCoder) { nil }
     override func layoutSubviews() { super.layoutSubviews(); relayout() }
@@ -68,9 +70,10 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
     private func fill(_ r: CGRect, _ radius: CGFloat, _ color: UIColor) { color.setFill(); UIBezierPath(roundedRect: r, cornerRadius: radius).fill() }
     private func label(_ s: String, _ r: CGRect, _ size: CGFloat, _ color: UIColor, _ weight: UIFont.Weight = .regular) {
         let style = NSMutableParagraphStyle(); style.alignment = .center; style.lineBreakMode = .byTruncatingTail
-        var font = UIFont.systemFont(ofSize: size, weight: weight)
+        func face(_ size: CGFloat) -> UIFont { UIFont(name: weight == .medium ? "Onest-Medium" : "Onest-Regular", size: size) ?? .systemFont(ofSize: size, weight: weight) }
+        var font = face(size)
         let wide = (s as NSString).size(withAttributes: [.font: font]).width
-        if wide > r.width { font = .systemFont(ofSize: max(12, size * r.width / wide - 0.3), weight: weight) }
+        if wide > r.width { font = face(max(12, size * r.width / wide - 0.3)) }
         (s as NSString).draw(in: CGRect(x: r.minX, y: r.midY - font.lineHeight / 2, width: r.width, height: font.lineHeight), withAttributes: [.font: font, .foregroundColor: color, .paragraphStyle: style])
     }
     private func symbol(_ name: String, _ r: CGRect, _ size: CGFloat) {
@@ -80,15 +83,15 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
     override func draw(_ dirty: CGRect) {
         for (i, s) in slots.enumerated() {
             let r = s.rect.insetBy(dx: 3, dy: 6), toggle = english && i == 0
-            if toggle || draft != nil { fill(r, 14, s.primary ? Palette.accent : Palette.side); label(s.title, r.insetBy(dx: 6, dy: 0), toggle ? 13 : 16, s.primary ? .white : Palette.text, .medium); continue }
+            if toggle || draft != nil { fill(r, 14, s.primary ? Palette.accent : Palette.side); label(s.title, r.insetBy(dx: 6, dy: 0), toggle ? 13 : 16, s.primary ? Palette.onAccent : Palette.text, .medium); continue }
             if s.primary || i == pressedSlot { fill(r, 8, Palette.key) }
             label(s.title, r.insetBy(dx: 5, dy: 0), 17, Palette.text, s.primary ? .medium : .regular)
         }
         let blank = fingers.values.contains { $0.dragging }
         for k in keys {
             let r = rect(k).insetBy(dx: 2.6, dy: 4.5), down = fingers.values.contains { $0.key == k }, plain = k.kind == .text || k.kind == .space
-            fill(r.offsetBy(dx: 0, dy: 1), 6, Palette.edge)
-            fill(r, 6, (plain || k.kind == .shift && upper) != (down && !pops(k)) ? Palette.key : Palette.side)
+            fill(r.offsetBy(dx: 0, dy: 1), 8, Palette.edge)
+            fill(r, 8, (plain || k.kind == .shift && upper) != (down && !pops(k)) ? Palette.key : Palette.side)
             if blank { continue }
             switch k.kind {
             case .text: label(shown(k), r.insetBy(dx: -1, dy: 0), page == .mn ? 21 : page == .emoji ? 26 : 23, Palette.text)
@@ -118,7 +121,7 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
         for (i, s) in f.key.more.enumerated() {
             let one = CGRect(x: r.minX + CGFloat(i) * 40, y: r.minY, width: 40, height: r.height), on = i == f.choice
             if on { fill(one.insetBy(dx: 3, dy: 4), 7, Palette.accent) }
-            label(upper ? s.uppercased() : s, one, 22, on ? .white : Palette.text)
+            label(upper ? s.uppercased() : s, one, 22, on ? Palette.onAccent : Palette.text)
         }
     }
 

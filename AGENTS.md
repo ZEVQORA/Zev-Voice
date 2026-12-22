@@ -10,7 +10,7 @@ Mongolian-first keyboard with voice typing. Speak or type, check the text, inser
 | `site/` | Website: Next.js | Read `site/AGENTS.md` before touching it. Owner: Хүслэн |
 | `android/` | Keyboard: plain Java, no libraries | API 26+, `android/README.md` |
 | `ios/` | Keyboard + app: Swift, built with xtool | `ios/README.md`. Never built against Apple's SDK yet |
-| `shared/` | Word list, chat spellings, golden cases | Used by Android **and** iOS |
+| `shared/` | Word list, chat spellings, golden cases, sounds (`sfx/`), font (`fonts/`) | Used by Android **and** iOS |
 | `supabase/` | Migrations and their SQL tests | `supabase/README.md` |
 | `benchmark/`, `training/`, `tools/` | Measurements, own-model work, word list builder | Not deployed |
 | `docs/` | `deploy.md`, `api-contract.md`, `gemini-provider.md` | User-facing docs are in Mongolian |
@@ -47,10 +47,11 @@ cd ios && swift test
 
 - Changed a route or a reply? Run `python scripts/export_openapi.py` and update `docs/api-contract.md`.
 - Changed the Latin ↔ Cyrillic code? Change Java (`Translit`, `Style`, `Lexicon`) and Swift together; `shared/translit.tsv` must pass in both.
+- Brand: the site leads. Colours come from `site/app/globals.css`, the mark from `site/app/icon.svg`; copies live in `ZevUi.java`, `res/drawable/`, `ios/Sources/ZevCore/Brand.swift` and the two Swift palettes. The name is written "Zev Voice", the character "Temuge". Sky and Temuge art (`res/drawable-nodpi/`) and `shared/fonts/` are cut from the site and used by both apps. Motion uses the site's two curves (`ZevUi.OUT`, `ZevUi.VOICE`) and stops when the phone says "no animations". `#179bfc` is for shapes only, never for text or under text.
 - Changed the keyboard's look? The Robolectric tests write pictures to `android/app/build/screens/`. Look at them.
 
 ## Working here
 
 - Smallest change that solves the problem. No new library in the Android keyboard without a strong reason.
 - UI text is Mongolian, short and in plain words. Do not name a capability that does not work yet.
-- Roles: Nero — API, speech, data, infrastructure. Хүслэн — site, mobile design, deploys. Бат-Очир — hackathon operations.
+- Roles: Nero — API, speech, data, infrastructure, API deploys. Хүслэн — site, mobile design, site deploys. Бат-Очир — hackathon operations.

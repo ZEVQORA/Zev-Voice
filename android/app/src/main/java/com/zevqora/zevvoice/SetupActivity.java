@@ -2,9 +2,13 @@ package com.zevqora.zevvoice;
 
 import android.Manifest;
 import android.app.Activity;
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.ComponentName;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.graphics.LinearGradient;
+import android.graphics.Shader;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -17,197 +21,286 @@ import android.view.inputmethod.InputMethodInfo;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.Button;
 import android.widget.EditText;
-import android.widget.LinearLayout;
+import android.widget.FrameLayout;
 import android.widget.ImageView;
+import android.widget.LinearLayout;
 import android.widget.ScrollView;
+import android.widget.Switch;
 import android.widget.TextView;
 
+/** The app: one step per screen the first time, then Нүүр, Хэв маяг and Тохиргоо. */
 public final class SetupActivity extends Activity {
     static final String EXTRA_FOCUS_MIC = "com.zevqora.zevvoice.FOCUS_MIC";
     static final String EXTRA_FOCUS_ACCOUNT = "com.zevqora.zevvoice.FOCUS_ACCOUNT";
     private static final int MIC_REQUEST = 7;
-    private Store store;
-    private Account account;
-    private LinearLayout accountCard;
-    private String pendingEmail;
+    enum Step { WELCOME, ENABLE, SELECT, MIC, ACCOUNT, TRY }
+    private static final String[] TABS = {"Нүүр", "Хэв маяг", "Тохиргоо"};
+
+    private Store store; private Account account; private ZevUi ui;
+    private Scene.Sky sky; private FrameLayout stage; private Temuge temuge;
+    /** Null once the set-up is finished. */
+    Step step; int tab;
+    private boolean single, askedMic; private String pendingEmail;
+    private Boolean wasReady; // what the open home screen was drawn with
     private final java.util.concurrent.ExecutorService network = java.util.concurrent.Executors.newSingleThreadExecutor();
-    private ZevUi ui;
-    private TextView status, enableDot, selectDot, tryDot, micDot, micStatus;
-    private Button enable, pick, mic;
-    private LinearLayout micCard;
-    private ScrollView screen;
-    private boolean askedMic;
+
     @Override public void onCreate(Bundle saved) {
-        super.onCreate(saved); ui=new ZevUi(this); store=new Store(this);
-        if (Build.VERSION.SDK_INT>=30) getWindow().setDecorFitsSystemWindows(false);
-        getWindow().setStatusBarColor(ui.bg); getWindow().setNavigationBarColor(ui.bg);
-        getWindow().getDecorView().setSystemUiVisibility(ui.dark ? 0 :
-                View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
-        screen=new ScrollView(this); screen.setFillViewport(true); screen.setBackgroundColor(ui.bg);
-        screen.setOnApplyWindowInsetsListener((v, insets) -> {
-            if(Build.VERSION.SDK_INT>=30) {
-                var bars=insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
-                int keyboard=insets.getInsets(WindowInsets.Type.ime()).bottom;
-                screen.setPadding(bars.left,bars.top,bars.right,Math.max(bars.bottom,keyboard));
-            }
+        super.onCreate(saved); ui = new ZevUi(this); store = new Store(this); account = account();
+        FrameLayout root = new FrameLayout(this); sky = new Scene.Sky(ui); root.addView(sky, new FrameLayout.LayoutParams(-1, -1));
+        stage = new FrameLayout(this); stage.setFocusableInTouchMode(true); root.addView(stage, new FrameLayout.LayoutParams(-1, -1));
+        root.setOnApplyWindowInsetsListener((v, insets) -> {
+            if (Build.VERSION.SDK_INT >= 30) {
+                var bars = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
+                stage.setPadding(bars.left, bars.top, bars.right, Math.max(bars.bottom, insets.getInsets(WindowInsets.Type.ime()).bottom));
+            } else stage.setPadding(insets.getSystemWindowInsetLeft(), insets.getSystemWindowInsetTop(), insets.getSystemWindowInsetRight(), insets.getSystemWindowInsetBottom());
             return insets;
         });
-        LinearLayout page=stack(); page.setPadding(ui.dp(20),ui.dp(18),ui.dp(20),ui.dp(26));
-        screen.addView(page);
-        LinearLayout brand=new LinearLayout(this); brand.setGravity(Gravity.CENTER_VERTICAL);
-        ImageView badge=new ImageView(this);
-        badge.setImageResource(getApplicationInfo().icon);
-        badge.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        brand.addView(badge,new LinearLayout.LayoutParams(ui.dp(42),ui.dp(42)));
-        TextView word=ui.text("ZEV Voice",22,ui.fg,true);
-        LinearLayout.LayoutParams wordBox=new LinearLayout.LayoutParams(-2,-2); wordBox.leftMargin=ui.dp(12);
-        brand.addView(word,wordBox);
-        TextView by=ui.text("by ZEVQORA",12,ui.muted,false);
-        LinearLayout.LayoutParams byBox=new LinearLayout.LayoutParams(-2,-2); byBox.leftMargin=ui.dp(8);
-        brand.addView(by,byBox); page.addView(brand);
-        TextView edition=ui.text("ANDROID  /  EARLY BUILD",11,ui.accent,true); edition.setLetterSpacing(.11f);
-        add(page,edition,24);
-        add(page,ui.text("Яриад бич. Өөрийнхөөрөө.",32,ui.fg,true),6);
-        add(page,ui.text("Дараад ярь, бичвэрээ шалгаж засаад өөрөө оруул. Монгол, англи гар болон латинаас кирилл хөрвүүлэлт офлайн.",15,ui.muted,false),6);
-
-        LinearLayout setup=card();
-        add(page,setup,20);
-        TextView setupTitle=ui.text("Гараа тохируулъя",20,ui.fg,true); if (Build.VERSION.SDK_INT>=28) setupTitle.setAccessibilityHeading(true);
-        setup.addView(setupTitle);
-        status=ui.text("",14,ui.muted,false); add(setup,status,4);
-        enableDot=ui.text("",13,ui.accent,true); add(setup,enableDot,14);
-        enable=action("ZEV гарыг идэвхжүүлэх",true,() -> startActivity(new Intent(Settings.ACTION_INPUT_METHOD_SETTINGS)));
-        add(setup,enable,4);
-        selectDot=ui.text("",13,ui.accent,true); add(setup,selectDot,10);
-        pick=action("Ашиглах гараа сонгох",false,() -> getSystemService(InputMethodManager.class).showInputMethodPicker());
-        add(setup,pick,4);
-
-        micCard=card(); add(page,micCard,12);
-        TextView micTitle=ui.text("Микрофон",20,ui.fg,true); if (Build.VERSION.SDK_INT>=28) micTitle.setAccessibilityHeading(true);
-        micCard.addView(micTitle);
-        micDot=ui.text("",13,ui.accent,true); add(micCard,micDot,6);
-        micStatus=ui.text("",14,ui.muted,false); add(micCard,micStatus,4);
-        mic=action("Микрофон зөвшөөрөх",true,this::askMicrophone); add(micCard,mic,8);
-
-        accountCard=card(); add(page,accountCard,12); drawAccount();
-
-        LinearLayout habits=card(); add(page,habits,12);
-        TextView habitsTitle=ui.text("Миний бичдэг хэв маяг",20,ui.fg,true); if (Build.VERSION.SDK_INT>=28) habitsTitle.setAccessibilityHeading(true);
-        habits.addView(habitsTitle);
-        add(habits,ui.text("Монгол үгийг латинаар хэрхэн бичдэгийг тань (kh эсвэл h, bna эсвэл baina) утсан дотор чинь сурна. Дуугаар бичихэд яг таны хэв маягаар гарна.",14,ui.muted,false),5);
-        toggle(habits,"Хэв маягийг минь сур","learn",false);
-        add(habits,ui.text("Зөвхөн энэ гараар бичсэн үгийн хэлбэр, тоо хадгалагдана. Чатын бичвэр хадгалахгүй, бусдын мессежийг уншихгүй, утаснаас гаргахгүй. Нууц үг, incognito талбарт ажиллахгүй.",12,ui.muted,false),2);
-        add(habits,action("Сурсныг арилгах",false,() -> {
-            store.remove("style"); store.set("wipe",true);
-            android.widget.Toast.makeText(this,"Арилгалаа",android.widget.Toast.LENGTH_SHORT).show();
-        }),8);
-        toggle(habits,"Товч дарахад чичрэх","haptics",true);
-        if ((getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE)!=0) toggle(habits,"QA жишээ товч (Mock)","qa",false);
-
-        LinearLayout lab=card(); add(page,lab,12);
-        TextView title=ui.text("Туршилтын талбар",20,ui.fg,true); if (Build.VERSION.SDK_INT>=28) title.setAccessibilityHeading(true);
-        lab.addView(title);
-        tryDot=ui.text("04  /  Шалгах",13,ui.accent,true); add(lab,tryDot,6);
-        add(lab,ui.text("A талбарт микрофон дараад ярь, засаад «Оруулах». EN гараар «sainuu» гэж бичээд санал болгосныг дар. Нууц үгийн талбарт дуу унтарна.",14,ui.muted,false),5);
-        field(lab,"A · Энд бичиж үз…",false);
-        field(lab,"B · Хоёр дахь талбар",false);
-        field(lab,"Нууц үгийн тест · Дуу унтраалттай",true);
-        add(page,ui.text("Дуу зөвхөн микрофон дарсан үед бичигдэж, ZEV серверээр дамжин Google Gemini-д бичвэр болгуулахаар очно. «Цэгцлэх», «EN» дарвал тухайн бичвэр мөн адил очно. Апп, ZEV сервер дуу, бичвэр хадгалахгүй. Чат руу автоматаар илгээхгүй.\n\nҮгийн жагсаалт: FineWeb, FineWeb-2 (Hugging Face), ODC-BY 1.0.",12,ui.muted,false),14);
-        page.setFocusableInTouchMode(true); page.requestFocus(); setContentView(screen);
-        if (getIntent().getBooleanExtra(EXTRA_FOCUS_ACCOUNT,false)) screen.post(() -> screen.smoothScrollTo(0,accountCard.getTop()));
-        if (getIntent().getBooleanExtra(EXTRA_FOCUS_MIC,false)) screen.post(() -> screen.smoothScrollTo(0,micCard.getTop()));
+        setContentView(root);
+        getWindow().setStatusBarColor(0); getWindow().setNavigationBarColor(0);
+        if (Build.VERSION.SDK_INT >= 29) getWindow().setNavigationBarContrastEnforced(false);
+        if (Build.VERSION.SDK_INT >= 30) getWindow().setDecorFitsSystemWindows(false);
+        root.setSystemUiVisibility(View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+                | (ui.dark ? 0 : View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR));
+        if (saved != null) {
+            pendingEmail = saved.getString("email"); tab = saved.getInt("tab"); single = saved.getBoolean("single"); askedMic = saved.getBoolean("asked");
+            String s = saved.getString("step"); step = s == null ? null : Step.valueOf(s);
+        } else if (!asked(getIntent())) step = store.flag("welcomed", false) ? null : Step.WELCOME;
+        show();
     }
-    private LinearLayout stack() { LinearLayout v=new LinearLayout(this); v.setOrientation(LinearLayout.VERTICAL); return v; }
-    private LinearLayout card() { LinearLayout v=stack(); v.setBackground(ui.shape(ui.panel,20,true)); v.setPadding(ui.dp(16),ui.dp(15),ui.dp(16),ui.dp(15)); return v; }
-    private void add(LinearLayout host, View child, int top) {
-        LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2); p.topMargin=ui.dp(top); host.addView(child,p);
+    @Override protected void onSaveInstanceState(Bundle out) {
+        super.onSaveInstanceState(out); out.putString("email", pendingEmail); out.putInt("tab", tab); out.putBoolean("single", single); out.putBoolean("asked", askedMic); out.putString("step", step == null ? null : step.name());
     }
-    private Button action(String caption,boolean main,Runnable click) {
-        Button b=new Button(this); b.setText(caption); b.setTextSize(15); b.setAllCaps(false);
-        b.setTextColor(main?ui.onAccent:ui.fg); b.setMinimumHeight(ui.dp(48));
-        b.setBackground(ui.touch(main?ui.accent:ui.bg,12,!main)); b.setOnClickListener(v -> click.run()); return b;
+    @Override protected void onNewIntent(Intent i) { super.onNewIntent(i); if (asked(i)) show(); }
+    /** The keyboard sends people here for one thing: the microphone or signing in. */
+    private boolean asked(Intent i) {
+        Step s = i.getBooleanExtra(EXTRA_FOCUS_MIC, false) ? Step.MIC : i.getBooleanExtra(EXTRA_FOCUS_ACCOUNT, false) ? Step.ACCOUNT : null;
+        if (s == null || done(s)) return false;
+        step = s; single = true; return true;
     }
-    private void toggle(LinearLayout host,String caption,String name,boolean otherwise) {
-        android.widget.Switch s=new android.widget.Switch(this); s.setText(caption); s.setTextSize(16); s.setTextColor(ui.fg); s.setMinHeight(ui.dp(48));
-        s.setThumbTintList(tint(0xfff4f4f6,ui.accent)); s.setTrackTintList(tint(0xff8a8f9c,ui.accent)); s.setChecked(store.flag(name,otherwise)); s.setOnCheckedChangeListener((v,on) -> store.set(name,on)); add(host,s,6);
+    @Override protected void onDestroy() { network.shutdown(); super.onDestroy(); }
+    @SuppressWarnings("deprecation") @Override public void onBackPressed() {
+        if (step != null && !single && step != Step.WELCOME) { do step = Step.values()[step.ordinal() - 1]; while (step != Step.WELCOME && done(step)); show(); }
+        else if (step == null && tab != 0) { tab = 0; show(); }
+        else super.onBackPressed();
     }
-    private static android.content.res.ColorStateList tint(int off,int on) {
-        return new android.content.res.ColorStateList(new int[][]{{android.R.attr.state_checked},{}},new int[]{on,off});
+
+    // ---- what is already set up ----
+
+    private boolean enabled() {
+        for (InputMethodInfo m : getSystemService(InputMethodManager.class).getEnabledInputMethodList())
+            if (getPackageName().equals(m.getPackageName()) && ZevKeyboard.class.getName().equals(m.getServiceName())) return true;
+        return false;
+    }
+    private boolean selected() {
+        String id = Settings.Secure.getString(getContentResolver(), Settings.Secure.DEFAULT_INPUT_METHOD);
+        return new ComponentName(this, ZevKeyboard.class).equals(id == null ? null : ComponentName.unflattenFromString(id));
+    }
+    private boolean microphone() { return checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED; }
+    private boolean done(Step s) {
+        switch (s) {
+            case ENABLE: return enabled(); case SELECT: return selected(); case MIC: return microphone();
+            case ACCOUNT: return !account.configured() || account.signedIn(); default: return false;
+        }
+    }
+    private void next() {
+        if (single || step == Step.TRY) { finishSetup(); return; }
+        do step = Step.values()[step.ordinal() + 1]; while (done(step));
+        show();
+    }
+    private void finishSetup() { if (!single) store.set("welcomed", true); single = false; step = null; tab = 0; show(); }
+
+    @Override protected void onResume() { super.onResume(); check(); }
+    @Override public void onWindowFocusChanged(boolean focus) { super.onWindowFocusChanged(focus); if (focus) { check(); stage.postDelayed(this::check, 400); } } // the system may finish the switch a moment later
+    @Override public void onRequestPermissionsResult(int code, String[] names, int[] results) { super.onRequestPermissionsResult(code, names, results); if (step == Step.MIC && !done(step)) show(); else check(); }
+    /** Moves on by itself as soon as the system says the step is done. */
+    private void check() {
+        if (isDestroyed() || isFinishing()) return;
+        if (step != null) { if (done(step)) { if (!single && temuge != null) temuge.cheer(); next(); } }
+        else if (wasReady != null && wasReady != ready()) show();
+    }
+    private boolean ready() { return enabled() && selected() && microphone() && done(Step.ACCOUNT); }
+
+    // ---- building blocks ----
+
+    private LinearLayout stack() { LinearLayout v = new LinearLayout(this); v.setOrientation(LinearLayout.VERTICAL); return v; }
+    private void add(LinearLayout host, View child, int top) { LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2); p.topMargin = ui.dp(top); host.addView(child, p); }
+    private LinearLayout card(int radius) {
+        LinearLayout v = stack(); v.setBackground(ui.shape(ui.panel, radius, false)); v.setPadding(ui.dp(20), ui.dp(20), ui.dp(20), ui.dp(20)); v.setElevation(ui.dp(3));
+        if (Build.VERSION.SDK_INT >= 28) { v.setOutlineAmbientShadowColor(0xff022259); v.setOutlineSpotShadowColor(0xff022259); }
+        return v;
+    }
+    private TextView title(String s, int size) {
+        TextView t = ui.text(s, size, ui.fg, true); t.setTypeface(ui.bold); t.setLetterSpacing(-.035f); if (Build.VERSION.SDK_INT >= 28) t.setAccessibilityHeading(true); return t;
+    }
+    private TextView body(String s, int size) { TextView t = ui.text(s, size, ui.muted, false); t.setLineSpacing(0, 1.12f); return t; }
+    private Button button(String caption, boolean main, Runnable click) {
+        Button b = new Button(this); b.setText(caption); b.setTextSize(16); b.setAllCaps(false); b.setTypeface(ui.medium); b.setLetterSpacing(-.012f);
+        b.setTextColor(main ? ui.onAccent : ui.fg); b.setMinimumHeight(ui.dp(main ? 56 : 50)); b.setMinHeight(0); b.setBackground(ui.touch(main ? ui.accent : ui.soft, 19, false));
+        b.setOnClickListener(v -> click.run()); ui.springy(b); return b;
+    }
+    private Button quiet(String caption, Runnable click) { Button b = button(caption, false, click); b.setBackground(ui.touch(0, 19, false)); b.setTextColor(ui.link); return b; }
+    private void toggle(LinearLayout host, String caption, String about, String name, boolean otherwise) {
+        Switch s = new Switch(this); s.setText(caption); s.setTextSize(16); s.setTypeface(ui.medium); s.setTextColor(ui.fg); s.setMinHeight(ui.dp(52));
+        s.setThumbTintList(tint(0xfff4f8ff, ui.dark ? ZevUi.BLUE : ui.link)); s.setTrackTintList(tint(0xff8299bd, ZevUi.BLUE)); s.setChecked(store.flag(name, otherwise)); s.setOnCheckedChangeListener((v, on) -> store.set(name, on));
+        add(host, s, 4); if (about != null) add(host, body(about, 13), 0);
+    }
+    private static android.content.res.ColorStateList tint(int off, int on) { return new android.content.res.ColorStateList(new int[][]{{android.R.attr.state_checked}, {}}, new int[]{on, off}); }
+    private EditText field(String hint) {
+        EditText f = new EditText(this); f.setHint(hint); f.setTextSize(17); f.setTypeface(ui.regular); f.setTextColor(ui.fg); f.setHintTextColor(ui.muted); f.setSaveEnabled(false);
+        f.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO); f.setMinHeight(ui.dp(56)); f.setPadding(ui.dp(16), ui.dp(14), ui.dp(16), ui.dp(14)); f.setBackground(ui.shape(ui.soft, 18, false));
+        f.setOnFocusChangeListener((v, on) -> { android.graphics.drawable.GradientDrawable g = ui.shape(ui.soft, 18, false); if (on) g.setStroke(ui.dp(2), ZevUi.BLUE); f.setBackground(g); });
+        return f;
+    }
+    private EditText pad(String hint, int lines) {
+        EditText f = field(hint); f.setGravity(Gravity.TOP); f.setMinLines(lines); f.setMaxLines(8);
+        f.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES); return f;
+    }
+    private LinearLayout brand(View end) {
+        LinearLayout row = new LinearLayout(this); row.setGravity(Gravity.CENTER_VERTICAL);
+        ImageView badge = new ImageView(this); badge.setImageResource(R.drawable.zev_mark); badge.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO); row.addView(badge, new LinearLayout.LayoutParams(ui.dp(36), ui.dp(36)));
+        TextView word = title("Zev Voice", 20); LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, -2, 1); p.leftMargin = ui.dp(10); row.addView(word, p);
+        if (end != null) row.addView(end); return row;
+    }
+    /** «Чөлөөтэй ярь. Хялбар бич.» with the second line in the site's blue. */
+    private LinearLayout slogan(int size) {
+        LinearLayout v = stack(); v.addView(title("Чөлөөтэй ярь.", size)); TextView two = title("Хялбар бич.", size); v.addView(two);
+        two.setTextColor(ui.link); if (!ui.dark) two.addOnLayoutChangeListener((w, l, t, r, b, a, c, d, e) -> two.getPaint().setShader(new LinearGradient(0, 0, 0, b - t, 0xff1b8bf5, 0xff0759c4, Shader.TileMode.CLAMP)));
+        return v;
+    }
+
+    // ---- screens ----
+
+    private void show() {
+        account = account(); temuge = null; wasReady = null; stage.removeAllViews(); sky.scrolled(0);
+        if (step == null) home(); else step();
+        stage.requestFocus();
+    }
+    private ScrollView scroll(LinearLayout page) {
+        ScrollView s = new ScrollView(this); s.setFillViewport(true); s.setClipToPadding(false); s.setVerticalScrollBarEnabled(false); s.addView(page); s.setOnScrollChangeListener((v, x, y, ox, oy) -> sky.scrolled(y)); return s;
+    }
+    private void step() {
+        LinearLayout page = stack(); page.setPadding(ui.dp(16), ui.dp(12), ui.dp(16), ui.dp(14)); stage.addView(scroll(page), new FrameLayout.LayoutParams(-1, -1));
+        LinearLayout top = brand(single || step == Step.WELCOME ? null : new Scene.Steps(ui, 5, step.ordinal())); top.setPadding(ui.dp(6), 0, ui.dp(6), 0); page.addView(top, new LinearLayout.LayoutParams(-1, ui.dp(44)));
+        temuge = new Temuge(ui); LinearLayout.LayoutParams art = new LinearLayout.LayoutParams(-1, 0, 1);
+        if (step == Step.WELCOME) {
+            LinearLayout words = slogan(Math.min(43, getResources().getConfiguration().screenWidthDp / 9)); words.setPadding(ui.dp(6), ui.dp(18), 0, 0); page.addView(words);
+            TextView lead = body("Ярьж эсвэл бичээд, шалгаад, өөрөө оруулна. Монгол, англи хольж болно.", 17); lead.setTextColor(ui.fg); lead.setPadding(ui.dp(6), ui.dp(10), ui.dp(24), 0); page.addView(lead);
+            temuge.setMinimumHeight(ui.dp(110)); page.addView(temuge, art); page.addView(new Scene.Bubble(ui)); Button go = button("Эхлэх", true, this::next); add(page, go, 8);
+            ZevUi.rise(words, ui.dp(26), 60); ZevUi.rise(lead, ui.dp(26), 150); ZevUi.rise(go, ui.dp(30), 320); return;
+        }
+        temuge.pose(step == Step.MIC ? Temuge.Pose.LISTEN : step == Step.TRY ? Temuge.Pose.HAPPY : step == Step.SELECT ? Temuge.Pose.THINK : Temuge.Pose.WINK);
+        temuge.setMinimumHeight(ui.dp(130)); page.addView(temuge, art);
+        LinearLayout sheet = card(30); page.addView(sheet, new LinearLayout.LayoutParams(-1, -2)); String app = String.valueOf(getApplicationInfo().loadLabel(getPackageManager()));
+        switch (step) {
+            case ENABLE:
+                explain(sheet, "Zev гараа асаая", "Нээгдэх жагсаалтаас «" + app + "»-ыг асаагаад буцаж ирээрэй. Android гар бүрт ижил анхааруулга гаргадаг. Zev бичсэнийг чинь хадгалахгүй.");
+                add(sheet, button("Тохиргоо нээх", true, () -> startActivity(new Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))), 18); break;
+            case SELECT:
+                explain(sheet, "Zev гараа сонгоё", "Гарч ирэх жагсаалтаас «" + app + "»-ыг сонго. Дараа нь хүссэн үедээ өөр гар руу сольж болно.");
+                add(sheet, button("Гар сонгох", true, () -> getSystemService(InputMethodManager.class).showInputMethodPicker()), 18); break;
+            case MIC:
+                boolean refused = askedMic && !shouldShowRequestPermissionRationale(Manifest.permission.RECORD_AUDIO);
+                explain(sheet, "Микрофоноо асаая", refused ? "Зөвшөөрөл хаалттай байна. Тохиргооны Permissions хэсгээс Microphone-ыг зөвшөөрнө үү."
+                        : "Цэнхэр Zev товчийг дарсан үед л сонсоно. Дуу Zev серверээр дамжин Google Gemini-д бичвэр болгуулахаар очно. Zev дууг хадгалахгүй.");
+                add(sheet, button(refused ? "Тохиргоо нээх" : "Зөвшөөрөх", true, this::askMicrophone), 18); add(sheet, quiet("Одоо биш", this::next), 4); break;
+            case ACCOUNT:
+                explain(sheet, "Имэйлээр нэвтэрье", "Дуугаар бичихэд л хэрэгтэй. Нууц үггүй, имэйлд код очно."); signIn(sheet); add(sheet, quiet("Одоо биш", this::next), 4); break;
+            case TRY:
+                explain(sheet, "Одоо туршаад үз", "Талбар дээр дар. Цэнхэр товчоор ярь, эсвэл EN гараар «sainuu» гэж бичээд санал болгосныг сонго."); add(sheet, pad("Энд бичиж үз…", 2), 14);
+                add(sheet, button("Бэлэн боллоо", true, this::next), 12); break;
+            default:
+        }
+        ZevUi.rise(sheet, ui.dp(90), 0);
+    }
+    private void explain(LinearLayout sheet, String title, String text) { sheet.addView(title(title, 27)); add(sheet, body(text, 16), 8); }
+
+    private void home() {
+        LinearLayout page = stack(); page.setPadding(ui.dp(16), ui.dp(12), ui.dp(16), ui.dp(96)); stage.addView(scroll(page), new FrameLayout.LayoutParams(-1, -1));
+        LinearLayout top = brand(null); top.setPadding(ui.dp(6), 0, ui.dp(6), 0); page.addView(top, new LinearLayout.LayoutParams(-1, ui.dp(44))); wasReady = ready();
+        if (tab == 0) homeTab(page); else if (tab == 1) styleTab(page); else settingsTab(page);
+        for (int i = 1; i < page.getChildCount(); i++) ZevUi.rise(page.getChildAt(i), ui.dp(26), (i - 1) * 70L);
+        FrameLayout nav = new FrameLayout(this); nav.setBackground(ui.shape(ui.panel, 24, false)); nav.setElevation(ui.dp(10)); FrameLayout.LayoutParams at = new FrameLayout.LayoutParams(-1, ui.dp(64), Gravity.BOTTOM); at.setMargins(ui.dp(16), 0, ui.dp(16), ui.dp(12)); stage.addView(nav, at);
+        View pill = new View(this); pill.setBackground(ui.shape(ui.accent, 18, false)); nav.addView(pill);
+        LinearLayout row = new LinearLayout(this); row.setPadding(ui.dp(6), ui.dp(6), ui.dp(6), ui.dp(6)); nav.addView(row, new FrameLayout.LayoutParams(-1, -1));
+        for (int i = 0; i < TABS.length; i++) {
+            TextView t = ui.text(TABS[i], 15, i == tab ? ui.onAccent : ui.fg, true); t.setGravity(Gravity.CENTER); t.setSelected(i == tab); t.setClickable(true); int to = i; t.setOnClickListener(v -> { if (tab != to) { from = tab; tab = to; show(); } }); row.addView(t, new LinearLayout.LayoutParams(0, -1, 1));
+        }
+        int start = from; from = tab;
+        nav.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
+            int w = (r - l - ui.dp(12)) / TABS.length; if (r - l == or - ol && b - t == ob - ot) return;
+            pill.setLayoutParams(new FrameLayout.LayoutParams(w, ui.dp(52))); pill.setTranslationY(ui.dp(6)); pill.setTranslationX(ui.dp(6) + w * (ZevUi.motion() ? start : tab));
+            if (ZevUi.motion()) pill.animate().translationX(ui.dp(6) + w * tab).setDuration(480).setInterpolator(ZevUi.VOICE);
+        });
+    }
+    private int from;
+    private void homeTab(LinearLayout page) {
+        LinearLayout hero = new LinearLayout(this); hero.setGravity(Gravity.CENTER_VERTICAL); hero.setPadding(ui.dp(6), ui.dp(6), 0, ui.dp(6)); LinearLayout words = slogan(30); hero.addView(words, new LinearLayout.LayoutParams(0, -2, 1.25f));
+        temuge = new Temuge(ui); hero.addView(temuge, new LinearLayout.LayoutParams(0, ui.dp(150), 1)); page.addView(hero);
+        if (!ready()) {
+            LinearLayout left = card(26); add(page, left, 6); left.addView(title("Дуусгах алхам", 20));
+            String[] names = {"Гар асаах", "Гар сонгох", "Микрофон зөвшөөрөх", "Нэвтрэх"};
+            for (int i = 0; i < 4; i++) { Step s = Step.values()[i + 1]; if (!done(s)) add(left, button(names[i], left.getChildCount() == 1, () -> { step = s; single = true; show(); }), 10); }
+        }
+        LinearLayout note = card(26); add(page, note, 14); note.addView(title("Тэмдэглэл", 20)); add(note, body("Ярьж эсвэл бичээд хуулна. Энд хадгалагдахгүй.", 14), 3);
+        EditText text = pad("Энд дарж ярь эсвэл бич…", 5); add(note, text, 12);
+        LinearLayout row = new LinearLayout(this); add(note, row, 10);
+        row.addView(button("Хуулах", true, () -> { if (text.length() > 0) { getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("Zev Voice", text.getText())); if (Build.VERSION.SDK_INT < 33) toast("Хууллаа"); temuge.cheer(); } }), new LinearLayout.LayoutParams(0, ui.dp(54), 1.5f));
+        LinearLayout.LayoutParams gap = new LinearLayout.LayoutParams(0, ui.dp(54), 1); gap.leftMargin = ui.dp(8); row.addView(button("Цэвэрлэх", false, () -> text.setText("")), gap);
+    }
+    private void styleTab(LinearLayout page) {
+        LinearLayout c = card(26); add(page, c, 10); c.addView(title("Миний хэв маяг", 25));
+        add(c, body("Монгол үгийг латинаар хэрхэн бичдэгийг тань сурна: kh эсвэл h, bna эсвэл baina. Дараа нь ярьсан үг чинь яг таны бичдэгээр гарна.", 16), 8);
+        toggle(c, "Хэв маягийг минь сур", "Утсан дотор шифрлэж хадгална. Чатын бичвэр хадгалахгүй, бусдын мессежийг уншихгүй. Нууц үг, incognito талбарт ажиллахгүй.", "learn", false);
+        add(c, button("Сурсныг арилгах", false, () -> { store.remove("style"); store.set("wipe", true); toast("Арилгалаа"); }), 16);
+    }
+    private void settingsTab(LinearLayout page) {
+        LinearLayout a = card(26); add(page, a, 10); a.addView(title("Бүртгэл", 20));
+        if (!account.configured()) add(a, body("Энэ хувилбарт нэвтрэлт тохируулаагүй.", 15), 5);
+        else if (account.signedIn()) { add(a, body(account.email(), 16), 5); add(a, button("Гарах", false, () -> { account.signOut(); show(); }), 12); }
+        else { add(a, body("Дуугаар бичихэд л хэрэгтэй. Нууц үггүй, имэйлд код очно.", 15), 5); signIn(a); }
+        LinearLayout k = card(26); add(page, k, 14); k.addView(title("Гар", 20)); toggle(k, "Товч дарахад чичрэх", null, "haptics", true); toggle(k, "Товч болон ярианы дуу", null, "sounds", true);
+        if ((getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) toggle(k, "QA жишээ товч (Mock)", null, "qa", false);
+        add(k, button("Системийн гарын тохиргоо", false, () -> startActivity(new Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))), 10);
+        add(k, button(microphone() ? "Микрофоны зөвшөөрөл" : "Микрофон зөвшөөрөх", false, () -> { if (microphone()) appSettings(); else { step = Step.MIC; single = true; show(); } }), 8);
+        LinearLayout p = card(26); add(page, p, 14); p.addView(title("Нууцлал", 20));
+        add(p, body("Дуу зөвхөн Zev товч дарсан үед бичигдэж, Zev серверээр дамжин Google Gemini-д бичвэр болгуулахаар очно. «Цэгцлэх», «EN» дарвал тухайн бичвэр мөн адил очно. Апп, Zev сервер дуу, бичвэр хадгалахгүй. Чат руу өөрөө илгээхгүй.", 15), 6);
+        add(p, body("Үгийн жагсаалт: FineWeb, FineWeb-2 (Hugging Face), ODC-BY 1.0. Фонт: Onest, SIL OFL 1.1.", 12), 12);
+    }
+    private void toast(String s) { android.widget.Toast.makeText(this, s, android.widget.Toast.LENGTH_SHORT).show(); }
+
+    // ---- microphone and sign-in ----
+
+    private void appSettings() { startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", getPackageName(), null))); }
+    /** The system dialog appears only after this tap. After a permanent denial, open app settings instead. */
+    private void askMicrophone() {
+        if (askedMic && !shouldShowRequestPermissionRationale(Manifest.permission.RECORD_AUDIO)) { appSettings(); return; }
+        askedMic = true; requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, MIC_REQUEST);
     }
     private String meta(String name) {
-        try { Bundle b=getPackageManager().getApplicationInfo(getPackageName(),PackageManager.GET_META_DATA).metaData; return b==null?null:b.getString(name); }
+        try { Bundle b = getPackageManager().getApplicationInfo(getPackageName(), PackageManager.GET_META_DATA).metaData; return b == null ? null : b.getString(name); }
         catch (PackageManager.NameNotFoundException e) { return null; }
     }
+    private Account account() { return new Account(meta("ZEV_SUPABASE_URL"), meta("ZEV_SUPABASE_KEY"), ZevKeyboard.vault(store)); }
     /** Email, then the code from that email. Only voice needs an account; typing never does. */
-    private void drawAccount() {
-        account=new Account(meta("ZEV_SUPABASE_URL"),meta("ZEV_SUPABASE_KEY"),ZevKeyboard.vault(store));
-        accountCard.removeAllViews();
-        TextView title=ui.text("Бүртгэл",20,ui.fg,true); if (Build.VERSION.SDK_INT>=28) title.setAccessibilityHeading(true);
-        accountCard.addView(title);
-        if (!account.configured()) { add(accountCard,ui.text("Энэ хувилбарт нэвтрэлт тохируулаагүй.",14,ui.muted,false),5); return; }
-        if (account.signedIn()) {
-            add(accountCard,ui.text("✓  "+account.email(),15,ui.fg,true),6);
-            add(accountCard,action("Гарах",false,() -> { account.signOut(); drawAccount(); }),8); return;
-        }
-        add(accountCard,ui.text(pendingEmail==null?"Дуугаар бичихэд нэвтэрнэ. Нууц үг хэрэггүй, имэйлд код очно.":pendingEmail+" хаяг руу код илгээлээ.",14,ui.muted,false),5);
-        EditText input=field(accountCard,pendingEmail==null?"Имэйл хаяг":"Имэйлээр ирсэн код",false);
-        input.setInputType(pendingEmail==null?InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS:InputType.TYPE_CLASS_NUMBER); input.setMaxLines(1);
-        TextView problem=ui.text("",14,ui.accent,false); problem.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
-        Button go=action(pendingEmail==null?"Код авах":"Нэвтрэх",true,() -> {
-            String value=input.getText().toString().trim(), email=pendingEmail; Account a=account;
-            if (email==null ? !value.matches("[^@\\s]+@[^@\\s]+[.][^@\\s]+") : !value.matches("[0-9]{6,10}")) { problem.setText(email==null?"Имэйл хаягаа шалгана уу":"Кодоо шалгана уу"); return; }
-            problem.setText("Түр хүлээнэ үү…");
+    private void signIn(LinearLayout host) {
+        String email = pendingEmail; if (email != null) add(host, body(email + " хаяг руу код илгээлээ.", 15), 10);
+        EditText input = field(email == null ? "Имэйл хаяг" : "Имэйлээр ирсэн код"); input.setMaxLines(1); add(host, input, 14);
+        input.setInputType(email == null ? InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS : InputType.TYPE_CLASS_NUMBER);
+        TextView problem = ui.text("", 14, ui.link, true); problem.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE); problem.setVisibility(View.GONE); add(host, problem, 8);
+        Button[] go = new Button[1]; go[0] = button(email == null ? "Код авах" : "Нэвтрэх", true, () -> {
+            String value = input.getText().toString().trim(); Account a = account; problem.setVisibility(View.VISIBLE);
+            if (email == null ? !value.matches("[^@\\s]+@[^@\\s]+[.][^@\\s]+") : !value.matches("[0-9]{6,10}")) { problem.setText(email == null ? "Имэйл хаягаа шалгана уу" : "Кодоо шалгана уу"); return; }
+            problem.setText("Түр хүлээнэ үү…"); go[0].setEnabled(false);
             network.execute(() -> {
-                String error=email==null?a.sendCode(value):a.verify(email,value);
+                String error = email == null ? a.sendCode(value) : a.verify(email, value);
                 runOnUiThread(() -> {
                     if (isDestroyed()) return;
-                    if (error==null) { pendingEmail=email==null?value:null; drawAccount(); }
-                    else problem.setText("wrong_code".equals(error)?"Код буруу эсвэл хугацаа нь дууссан":"rate_limited".equals(error)?"Хэт олон оролдлого. Түр хүлээнэ үү":"no_network".equals(error)?"Сүлжээний холболт алга":"Нэвтэрч чадсангүй");
+                    if (error == null) { pendingEmail = email == null ? value : null; if (email != null && step == Step.ACCOUNT) { account = account(); check(); } else show(); return; }
+                    go[0].setEnabled(true);
+                    problem.setText("wrong_code".equals(error) ? "Код буруу эсвэл хугацаа нь дууссан" : "rate_limited".equals(error) ? "Хэт олон оролдлого. Түр хүлээнэ үү" : "no_network".equals(error) ? "Сүлжээний холболт алга" : "Нэвтэрч чадсангүй");
                 });
             });
         });
-        add(accountCard,problem,4); add(accountCard,go,4);
-        if (pendingEmail!=null) add(accountCard,action("Өөр имэйл",false,() -> { pendingEmail=null; drawAccount(); }),4);
-    }
-    @Override protected void onDestroy() { network.shutdown(); super.onDestroy(); }
-    private EditText field(LinearLayout lab,String hint, boolean password) {
-        EditText field=new EditText(this); field.setHint(hint); field.setTextSize(15);
-        field.setTextColor(ui.fg); field.setHintTextColor(ui.muted); field.setSaveEnabled(false);
-        field.setInputType(InputType.TYPE_CLASS_TEXT | (password ? InputType.TYPE_TEXT_VARIATION_PASSWORD : InputType.TYPE_TEXT_FLAG_MULTI_LINE | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES));
-        field.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO); field.setMaxLines(password ? 1 : 3); field.setMinHeight(ui.dp(48));
-        field.setPadding(ui.dp(12),ui.dp(8),ui.dp(12),ui.dp(8)); field.setBackground(ui.shape(ui.bg,12,true));
-        add(lab,field,8); return field;
-    }
-    /** The system dialog appears only after this tap. After a permanent denial, open app settings instead. */
-    private void askMicrophone() {
-        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO)==PackageManager.PERMISSION_GRANTED) return;
-        if (askedMic && !shouldShowRequestPermissionRationale(Manifest.permission.RECORD_AUDIO)) {
-            startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package",getPackageName(),null)));
-            return;
-        }
-        askedMic=true;
-        requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO},MIC_REQUEST);
-    }
-    @Override public void onRequestPermissionsResult(int code, String[] permissions, int[] results) {
-        super.onRequestPermissionsResult(code,permissions,results); updateStatus();
-    }
-    @Override protected void onResume() { super.onResume(); updateStatus(); }
-    @Override public void onWindowFocusChanged(boolean focus) { super.onWindowFocusChanged(focus); if(focus && status!=null) updateStatus(); }
-    private void updateStatus() {
-        boolean enabled=false;
-        for (InputMethodInfo m:getSystemService(InputMethodManager.class).getEnabledInputMethodList()) {
-            if (getPackageName().equals(m.getPackageName()) && ZevKeyboard.class.getName().equals(m.getServiceName())) enabled=true;
-        }
-        String id=Settings.Secure.getString(getContentResolver(),Settings.Secure.DEFAULT_INPUT_METHOD);
-        boolean selected = new ComponentName(this,ZevKeyboard.class).equals(id==null?null:ComponentName.unflattenFromString(id));
-        status.setText(selected?"ZEV гар сонгогдлоо. Доор бичиж үз.":enabled?"Идэвхтэй. Одоо ZEV гарыг сонго.":"Доорх хоёр алхмыг дарааллаар нь хийгээрэй.");
-        enableDot.setText(enabled?"✓  Идэвхтэй":"01  /  Идэвхжүүлэх"); selectDot.setText(selected?"✓  Сонгосон":"02  /  Сонгох");
-        enable.setText(enabled?"Гарын тохиргоо":"ZEV гарыг идэвхжүүлэх"); pick.setEnabled(enabled);
-        pick.setAlpha(enabled?1f:.58f);
-        boolean granted=checkSelfPermission(Manifest.permission.RECORD_AUDIO)==PackageManager.PERMISSION_GRANTED;
-        micDot.setText(granted?"✓  Зөвшөөрсөн":"03  /  Зөвшөөрөх");
-        micStatus.setText(granted?"Микрофон дарахад л бичигдэнэ.":"Зөвхөн микрофон дарсан үед дуу бичнэ. Зөвшөөрлөө хэзээ ч цуцалж болно.");
-        mic.setText(granted?"Зөвшөөрсөн":askedMic&&!shouldShowRequestPermissionRationale(Manifest.permission.RECORD_AUDIO)?"Тохиргоонд зөвшөөрөх":"Микрофон зөвшөөрөх");
-        mic.setEnabled(!granted); mic.setAlpha(granted?.58f:1f);
+        add(host, go[0], 12); if (email != null) add(host, quiet("Өөр имэйл", () -> { pendingEmail = null; show(); }), 4);
     }
 }

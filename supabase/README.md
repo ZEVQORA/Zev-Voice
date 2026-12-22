@@ -1,11 +1,11 @@
 # ZEV Voice database
 
-Two migrations, applied in order to the dedicated ZEV Voice project:
+A new project needs only `voice_usage`; the site now keeps its download links in Firestore, so `app_releases` is optional. State of the hosted project (`tfmpmnapmazsxxuhhvnr`, Ireland):
 
 | File | What it creates | Hosted project |
 |---|---|---|
-| `20261219134224_create_app_releases.sql` | `public.app_releases`, download links for the site | applied |
-| `20261222130000_create_voice_usage.sql` | `public.voice_usage`, `private.voice_limits`, `consume_voice_quota()` | **not applied yet** |
+| `20261219134224_create_app_releases.sql` | `public.app_releases`, download links for the site | not needed |
+| `20261222130000_create_voice_usage.sql` | `public.voice_usage`, `private.voice_limits`, `consume_voice_quota()` | applied 2026-12-22 |
 
 Test both in a throwaway local PostgreSQL 15+ (starts and deletes its own server):
 

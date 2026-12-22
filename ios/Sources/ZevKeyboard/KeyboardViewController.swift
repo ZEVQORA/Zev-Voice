@@ -120,9 +120,9 @@ final class KeyboardViewController: UIInputViewController, @preconcurrency Edito
 private struct MicLink: View {
     var body: some View {
         Link(destination: URL(string: "zevvoice://speak")!) {
-            Image(systemName: "mic.fill").font(.system(size: 17, weight: .semibold)).foregroundStyle(.white)
-                .frame(width: 44, height: 34).background(Color(uiColor: Palette.accent), in: Capsule())
-        }.accessibilityLabel("Ярьж бичих. ZEV Voice апп нээгдэнэ")
+            ZevMark().fill(.white).frame(width: 19, height: 22)
+                .frame(width: 46, height: 36).background(Color(uiColor: Palette.voice), in: Capsule())
+        }.accessibilityLabel("Ярьж бичих. Zev Voice апп нээгдэнэ")
     }
 }
 #endif

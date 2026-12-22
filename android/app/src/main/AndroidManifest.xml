@@ -2,7 +2,7 @@
     <!-- Microphone is opened only after the user taps the microphone key; INTERNET is only for the ZEV API and sign-in. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO"/>
     <uses-permission android:name="android.permission.INTERNET"/>
-    <application android:label="${appLabel}" android:icon="@drawable/zev_mark" android:theme="@android:style/Theme.Material.Light.NoActionBar"
+    <application android:label="${appLabel}" android:icon="@mipmap/ic_launcher" android:theme="@android:style/Theme.Material.Light.NoActionBar"
         android:allowBackup="false" android:networkSecurityConfig="@xml/network_security_config">
         <meta-data android:name="ZEV_API_BASE_URL" android:value="${zevApiBaseUrl}"/>
         <meta-data android:name="ZEV_SUPABASE_URL" android:value="${zevSupabaseUrl}"/>

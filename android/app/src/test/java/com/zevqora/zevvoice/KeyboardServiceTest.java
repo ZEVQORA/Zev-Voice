@@ -125,18 +125,35 @@ public class KeyboardServiceTest {
     /** A dictated Mongolian sentence with the EN keyboard open is shown in Latin; Cyrillic is one tap away. */
     @Test public void dictationPanel() throws Exception {
         tap(at(Keys.Kind.LANGUAGE, null)); set(ZevKeyboard.class, "voiceAllowed", true);
-        DraftFlow flow = (DraftFlow) get("flow"); flow.bind(connection); assertTrue(flow.start(connection)); draw(); shoot("voice-recording");
-        assertTrue(flow.receive(flow.process(), connection, "Маргааш арван цагт уулзъя, завтай юу?", "Маргааш арван цагт уулзъя, завтай юу?", null));
+        DraftFlow flow = (DraftFlow) get("flow"); flow.bind(connection); assertTrue(flow.start(connection)); draw(); speak(); shoot("voice-recording");
+        long id = flow.process(); draw(); settle(); shoot("voice-thinking");
+        assertTrue(flow.receive(id, connection, "Маргааш арван цагт уулзъя, завтай юу?", "Маргааш арван цагт уулзъя, завтай юу?", null));
         java.lang.reflect.Method m = ZevKeyboard.class.getDeclaredMethod("inMyStyle"); m.setAccessible(true); m.invoke(service);
         assertEquals("Margaash arvan tsagt uulzya, zavtai yuu?", flow.draft); draw(); shoot("voice-latin");
         flow.swap(); assertEquals("Маргааш арван цагт уулзъя, завтай юу?", flow.draft); assertEquals("nothing is inserted by itself", "", text());
     }
     private void draw() throws Exception { java.lang.reflect.Method m = ZevKeyboard.class.getDeclaredMethod("draw"); m.setAccessible(true); m.invoke(service); layout(); }
 
-    @Test public void setupScreen() throws Exception {
-        SetupActivity a = Robolectric.buildActivity(SetupActivity.class).setup().get(); View v = a.getWindow().getDecorView();
-        LinearLayout page = (LinearLayout) ((android.view.ViewGroup) ((android.view.ViewGroup) v.findViewById(android.R.id.content)).getChildAt(0)).getChildAt(0);
-        int w = v.getWidth(); page.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)); page.layout(0, 0, w, page.getMeasuredHeight());
-        root = page; shoot("setup"); assertTrue(page.getHeight() > 0);
+    /** Made-up levels: this only shows how the wave is drawn. */
+    private void speak() throws Exception {
+        for (int i = 0; i < 24; i++) { float v = .25f + .75f * Math.abs((float) Math.sin(i * 1.9)); ((LevelView) get("levels")).push(v); ((Orb) get("orb")).push(v); Shadows.shadowOf(Looper.getMainLooper()).idleFor(60, TimeUnit.MILLISECONDS); root.draw(new Canvas(Bitmap.createBitmap(root.getWidth(), root.getHeight(), Bitmap.Config.ARGB_8888))); }
     }
+    @Test @Config(qualifiers = "+night") public void voiceDark() throws Exception { set(ZevKeyboard.class, "voiceAllowed", true); DraftFlow flow = (DraftFlow) get("flow"); flow.bind(connection); flow.start(connection); draw(); speak(); shoot("voice-dark"); assertEquals("listening takes exactly the room of the keys", board.fullHeight(), root.getHeight()); }
+    /** First run: one screen per step, and it moves on by itself when the system grants what was asked. Then the three main screens. */
+    @Test public void firstRun() throws Exception {
+        org.robolectric.android.controller.ActivityController<SetupActivity> c = Robolectric.buildActivity(SetupActivity.class).setup(); SetupActivity a = c.get();
+        assertEquals(SetupActivity.Step.WELCOME, a.step); app(a, "app-welcome"); press(a, "Эхлэх"); assertEquals(SetupActivity.Step.ENABLE, a.step); app(a, "app-enable");
+        for (SetupActivity.Step s : new SetupActivity.Step[]{SetupActivity.Step.SELECT, SetupActivity.Step.MIC, SetupActivity.Step.TRY}) { next(a); if (s == SetupActivity.Step.MIC) app(a, "app-mic"); assertEquals(s, a.step); if (s == SetupActivity.Step.MIC) {
+            Shadows.shadowOf(RuntimeEnvironment.getApplication()).grantPermissions(android.Manifest.permission.RECORD_AUDIO); c.pause().resume(); assertEquals("no account in this build, so straight to trying", SetupActivity.Step.TRY, a.step); break; } }
+        app(a, "app-try"); press(a, "Бэлэн боллоо"); assertNull(a.step); app(a, "app-home");
+        press(a, "Хэв маяг"); assertEquals(1, a.tab); app(a, "app-style"); press(a, "Тохиргоо"); app(a, "app-settings");
+        assertNull("set-up is shown once", Robolectric.buildActivity(SetupActivity.class).setup().get().step);
+    }
+    @Test @Config(qualifiers = "+night") public void appDark() throws Exception { SetupActivity a = Robolectric.buildActivity(SetupActivity.class).setup().get(); app(a, "app-welcome-dark"); a.step = null; a.tab = 2; call(a, "show"); app(a, "app-settings-dark"); }
+    @Test @Config(qualifiers = "w320dp-h568dp-320dpi") public void appSmall() throws Exception { SetupActivity a = Robolectric.buildActivity(SetupActivity.class).setup().get(); app(a, "app-welcome-small"); a.step = SetupActivity.Step.MIC; call(a, "show"); app(a, "app-mic-small"); }
+    private void call(SetupActivity a, String name) throws Exception { java.lang.reflect.Method m = SetupActivity.class.getDeclaredMethod(name); m.setAccessible(true); m.invoke(a); }
+    private void next(SetupActivity a) throws Exception { call(a, "next"); }
+    private void settle() { Shadows.shadowOf(Looper.getMainLooper()).idleFor(1200, TimeUnit.MILLISECONDS); }
+    private void press(SetupActivity a, String text) { java.util.ArrayList<View> found = new java.util.ArrayList<>(); a.getWindow().getDecorView().findViewsWithText(found, text, View.FIND_VIEWS_WITH_TEXT); View hit = null; for (View v : found) if (v.isClickable()) hit = v; assertNotNull(text, hit); assertTrue(hit.performClick()); }
+    private void app(SetupActivity a, String name) throws Exception { settle(); View old = root; root = a.getWindow().getDecorView(); shoot(name); root = old; }
 }

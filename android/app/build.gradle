@@ -20,14 +20,14 @@ android {
         applicationId 'com.zevqora.zevvoice'
         minSdk 26
         targetSdk 35
-        versionCode 5
-        versionName '0.5-dev'
-        manifestPlaceholders = [zevSupabaseUrl: supabaseUrl, zevSupabaseKey: supabaseKey, zevApiBaseUrl: releaseApi, appLabel: 'ZEV Voice']
+        versionCode 6
+        versionName '0.6-dev'
+        manifestPlaceholders = [zevSupabaseUrl: supabaseUrl, zevSupabaseKey: supabaseKey, zevApiBaseUrl: releaseApi, appLabel: 'Zev Voice']
     }
     buildTypes {
         debug {
             applicationIdSuffix '.qa'
-            manifestPlaceholders = [zevSupabaseUrl: supabaseUrl, zevSupabaseKey: supabaseKey, zevApiBaseUrl: debugApi, appLabel: 'ZEV Voice QA']
+            manifestPlaceholders = [zevSupabaseUrl: supabaseUrl, zevSupabaseKey: supabaseKey, zevApiBaseUrl: debugApi, appLabel: 'Zev Voice QA']
         }
     }
     // Word list and chat spellings, shared with the iOS keyboard.

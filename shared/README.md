@@ -7,6 +7,8 @@ Used by both the Android and the iOS keyboard. Both read these files on the phon
 | `lexicon.tsv` | Word and word-pair frequencies, Mongolian and English. Built by `tools/lexicon/build.py` |
 | `chat.tsv` | Hand-written chat spellings, such as `bn` and `bnu` |
 | `translit.tsv` | Golden cases that the Java and the Swift code must both pass |
+| `sfx/` | Key and voice sounds, made from scratch by `tools/make_sfx.py` |
+| `fonts/` | Onest, the site's font, cut to our letters by `tools/make_fonts.py`. SIL OFL 1.1, licence next to the files |
 
 ## Attribution
 

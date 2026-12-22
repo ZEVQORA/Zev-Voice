@@ -18,6 +18,7 @@ import android.os.SystemClock;
 import android.text.InputType;
 import android.view.Gravity;
 import android.view.View;
+import android.view.ViewGroup;
 import android.view.WindowInsets;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.ExtractedText;
@@ -25,6 +26,7 @@ import android.view.inputmethod.ExtractedTextRequest;
 import android.view.inputmethod.InputConnection;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.Button;
+import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import java.util.Locale;
@@ -39,6 +41,8 @@ public final class ZevKeyboard extends InputMethodService implements KeyboardVie
         public void clear() { handler.removeCallbacksAndMessages(null); }
     });
     private final Recorder recorder = new Recorder(handler);
+    private Sfx sfx;
+    private Runnable opening; // waits for the start cue to end before the microphone opens
     private final ExecutorService network = Executors.newSingleThreadExecutor(), disk = Executors.newSingleThreadExecutor();
     private static volatile Lexicon lexicon; // about 100k short strings: loaded once per process
     private volatile AsrClient request;
@@ -54,7 +58,7 @@ public final class ZevKeyboard extends InputMethodService implements KeyboardVie
     private LinearLayout root, panel;
     private KeyboardView board;
     private TextView label;
-    private LevelView levels;
+    private LevelView levels; private Orb orb;
     private boolean voiceAllowed;
     private ZevUi ui;
     private Store store;
@@ -75,6 +79,7 @@ public final class ZevKeyboard extends InputMethodService implements KeyboardVie
                 new Handler(Looper.getMainLooper()).post(() -> { lexicon = typist.words = loaded; refresh(); });
             } catch (java.io.IOException e) { /* typing works without suggestions */ }
         });
+        sfx = new Sfx(this);
         IntentFilter filter = new IntentFilter(Intent.ACTION_SCREEN_OFF);
         if (Build.VERSION.SDK_INT >= 33) registerReceiver(screenOff,filter,Context.RECEIVER_NOT_EXPORTED);
         else registerReceiver(screenOff,filter);
@@ -82,7 +87,7 @@ public final class ZevKeyboard extends InputMethodService implements KeyboardVie
     @Override public View onCreateInputView() {
         ui = new ZevUi(this);
         root = new LinearLayout(this); root.setOrientation(LinearLayout.VERTICAL); root.setBackgroundColor(ui.bg);
-        panel = new LinearLayout(this); panel.setOrientation(LinearLayout.VERTICAL); panel.setPadding(dp(6),dp(7),dp(6),0);
+        panel = new LinearLayout(this); panel.setOrientation(LinearLayout.VERTICAL); panel.setPadding(dp(4),dp(4),dp(4),0);
         board = new KeyboardView(this, ui, this);
         root.addView(panel); root.addView(board, new LinearLayout.LayoutParams(-1,-2));
         if (Build.VERSION.SDK_INT >= 30) root.setOnApplyWindowInsetsListener((v, insets) -> {
@@ -97,8 +102,8 @@ public final class ZevKeyboard extends InputMethodService implements KeyboardVie
         super.onStartInputView(info,restarting);
         typist.learning = store.flag("learn", false);
         if (store.flag("wipe", false)) { store.remove("wipe"); store.remove("style"); typist.style = new Style(); }
-        account = account();
-        board.haptics = store.flag("haptics", true);
+        account = account(); board.appear();
+        board.haptics = store.flag("haptics", true); sfx.on = store.flag("sounds", true);
         reset(info);
     }
     @Override public void onFinishInputView(boolean finishingInput) { save(); reset(null); super.onFinishInputView(finishingInput); }
@@ -107,7 +112,7 @@ public final class ZevKeyboard extends InputMethodService implements KeyboardVie
     @Override public void onUnbindInput() { reset(null); super.onUnbindInput(); }
     @Override public void onDestroy() {
         unregisterReceiver(screenOff);
-        root = null; reset(null); network.shutdownNow(); disk.shutdown(); super.onDestroy();
+        root = null; reset(null); network.shutdownNow(); disk.shutdown(); sfx.release(); super.onDestroy();
     }
     @Override public void onUpdateSelection(int a, int b, int start, int end, int c, int d) {
         super.onUpdateSelection(a,b,start,end,c,d);
@@ -161,6 +166,7 @@ public final class ZevKeyboard extends InputMethodService implements KeyboardVie
     private Keys.Page letters() { return typist.english || !safe(editor) || literal(editor) ? Keys.Page.EN : Keys.Page.MN; }
     private void stopWork() {
         provider.cancel();
+        if (opening != null) { handler.removeCallbacks(opening); opening = null; }
         recorder.stopAndDiscard();
         AsrClient pending = request; request = null;
         if (pending != null) new Thread(pending::cancel, "zev-cancel").start();
@@ -286,6 +292,7 @@ public final class ZevKeyboard extends InputMethodService implements KeyboardVie
     @Override public void toggleConvert() { typist.convert = !typist.convert; store.set("convert", typist.convert); refresh(); }
     @Override public void pickKeyboard() { cancel(); getSystemService(InputMethodManager.class).showInputMethodPicker(); }
     @Override public void mic() { startVoice(); }
+    @Override public void tapped(boolean low) { sfx.play(low ? sfx.low : sfx.key); }
 
     // ---- voice panel ----
 
@@ -296,7 +303,7 @@ public final class ZevKeyboard extends InputMethodService implements KeyboardVie
         view.setPadding(dp(4),0,dp(4),0); view.setGravity(Gravity.CENTER); view.setMaxLines(1);
         view.setTextColor(main?ui.onAccent:ui.fg);
         view.setAutoSizeTextTypeUniformWithConfiguration(dp(10), Math.max(dp(10)+1, Math.round(15*getResources().getDisplayMetrics().scaledDensity)), 1, android.util.TypedValue.COMPLEX_UNIT_PX);
-        view.setBackground(ui.touch(main?ui.accent:ui.control,12,false)); view.setStateListAnimator(null);
+        view.setBackground(ui.touch(main?ui.accent:ui.control,16,false)); view.setTypeface(ui.medium); view.setLetterSpacing(-.01f); ui.springy(view);
         int whenDrawn = generation;
         view.setOnClickListener(v -> {
             if (whenDrawn != generation || !isInputViewShown()) return;
@@ -309,7 +316,7 @@ public final class ZevKeyboard extends InputMethodService implements KeyboardVie
     private void draw() {
         if (root == null) return;
         generation++;
-        label = null; levels = null;
+        label = null; levels = null; orb = null;
         panel.removeAllViews();
         boolean qa = debuggable && store.flag("qa", false), idle = flow.state == DraftFlow.State.IDLE;
         panel.setVisibility(voiceAllowed && (!idle || qa) ? View.VISIBLE : View.GONE);
@@ -318,21 +325,17 @@ public final class ZevKeyboard extends InputMethodService implements KeyboardVie
             action(demo,"Жишээ","QA жишээ бичвэр, микрофонгүй",1,false,this::startDemo);
             action(demo,scenario.title,"Жишээний төлөв солих · "+scenario.title,1,false,() -> { scenario = scenario.next(); draw(); });
         } else if (voiceAllowed && !idle) {
+            boolean stage = flow.state == DraftFlow.State.RECORDING || flow.state == DraftFlow.State.PROCESSING;
             label=ui.text("",16,ui.fg,false);
-            label.setPadding(dp(12),dp(9),dp(12),dp(9)); label.setMaxLines(4); label.setVerticalScrollBarEnabled(true);
+            label.setPadding(dp(16),dp(11),dp(16),dp(12)); label.setMaxLines(4); label.setVerticalScrollBarEnabled(true);
             label.setMovementMethod(new android.text.method.ScrollingMovementMethod());
             label.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
-            label.setBackground(ui.shape(ui.panel,12,true));
+            label.setBackground(ui.shape(ui.panel,18,false));
             LinearLayout.LayoutParams labelBox=new LinearLayout.LayoutParams(-1,-2);
-            labelBox.setMargins(dp(2),0,dp(2),dp(4)); panel.addView(label,labelBox);
-            if (flow.state == DraftFlow.State.RECORDING && !demoRun) {
-                levels = new LevelView(this, ui.accent);
-                LinearLayout.LayoutParams wave = new LinearLayout.LayoutParams(-1, dp(36));
-                wave.setMargins(dp(8),0,dp(8),dp(4)); panel.addView(levels, wave);
-            }
+            labelBox.setMargins(0,0,0,dp(4)); panel.addView(label,labelBox);
+            if (stage) { voiceStage(); updateLabel(0); } else {
             LinearLayout actions=row();
             switch (flow.state) {
-                case RECORDING: action(actions,"Дуусгах","Бичлэгийг дуусгаад бичвэр болгох",2,true,this::process); break;
                 case READY:
                     action(actions,"Оруулах","Идэвхтэй талбарт бичвэр оруулах",1.5f,true,this::insert);
                     if (!flow.styled.isEmpty())
@@ -348,7 +351,7 @@ public final class ZevKeyboard extends InputMethodService implements KeyboardVie
                     if ("permission_denied".equals(flow.errorCode))
                         action(actions,"Зөвшөөрөл өгөх","Микрофоны зөвшөөрлийн тохиргоо нээх",1.6f,true,() -> openSetup(SetupActivity.EXTRA_FOCUS_MIC));
                     else if ("unauthorized".equals(flow.errorCode))
-                        action(actions,"Нэвтрэх","ZEV Voice апп нээж нэвтрэх",1.6f,true,() -> openSetup(SetupActivity.EXTRA_FOCUS_ACCOUNT));
+                        action(actions,"Нэвтрэх","Zev Voice апп нээж нэвтрэх",1.6f,true,() -> openSetup(SetupActivity.EXTRA_FOCUS_ACCOUNT));
                     else if (lastAudio != null && DraftFlow.retryable(flow.errorCode))
                         action(actions,"Дахин илгээх","Ижил бичлэгийг дахин илгээх",1.6f,true,this::retry);
                     else if (!"not_configured".equals(flow.errorCode) && !"insecure_url".equals(flow.errorCode) && !"quota_exceeded".equals(flow.errorCode))
@@ -358,9 +361,23 @@ public final class ZevKeyboard extends InputMethodService implements KeyboardVie
             }
             action(actions,flow.state==DraftFlow.State.READY?"✕":"Цуцлах","Цуцлах",flow.state==DraftFlow.State.READY?.6f:1,false,this::cancel);
             updateLabel(0);
+            }
         }
+        boolean stage = panel.getVisibility() == View.VISIBLE && orb != null;
+        ViewGroup.LayoutParams room = panel.getLayoutParams(); room.height = stage && board != null ? board.fullHeight() : ViewGroup.LayoutParams.WRAP_CONTENT; panel.setLayoutParams(room);
+        if (board != null) board.setVisibility(stage ? View.GONE : View.VISIBLE);
         refresh();
         if (board != null) { board.requestLayout(); board.relayout(); }
+    }
+    /** While listening and waiting, the wave takes the place of the keys, as in the site's phone. */
+    private void voiceStage() {
+        boolean thinking = flow.state == DraftFlow.State.PROCESSING; int whenDrawn = generation;
+        levels = new LevelView(ui, thinking); LinearLayout.LayoutParams wave = new LinearLayout.LayoutParams(-1,0,1); wave.setMargins(dp(14),dp(2),dp(14),0); panel.addView(levels, wave);
+        FrameLayout dock = new FrameLayout(this); panel.addView(dock, new LinearLayout.LayoutParams(-1,dp(104)));
+        orb = new Orb(ui, thinking); orb.setContentDescription(thinking ? "Бичвэр болгож байна" : "Дуусгах");
+        if (!thinking) orb.setOnClickListener(v -> { if (whenDrawn == generation && isInputViewShown()) { if (valid()) process(); else reset(null); } });
+        dock.addView(orb, new FrameLayout.LayoutParams(dp(104),dp(104),Gravity.CENTER));
+        LinearLayout side = new LinearLayout(this); side.setGravity(Gravity.CENTER_VERTICAL); dock.addView(side, new FrameLayout.LayoutParams(dp(108),-1,Gravity.START)); action(side,"Цуцлах","Цуцлах",1,false,this::cancel);
     }
     private void cancel() { stopWork(); flow.cancel(); draw(); }
     private boolean beginAllowed() {
@@ -382,10 +399,16 @@ public final class ZevKeyboard extends InputMethodService implements KeyboardVie
         demoRun = false; stopping = false; lastAudio = null;
         draw();
         network.execute(client()::warm);
+        sfx.play(sfx.start);
+        opening = () -> { opening = null; record(); };
+        if (sfx.on) handler.postDelayed(opening, Sfx.START_MS); else opening.run();
+    }
+    private void record() {
         recorder.start(new Recorder.Listener() {
             public void level(float value, long elapsedMs) {
                 if (flow.state != DraftFlow.State.RECORDING || demoRun) return;
                 if (levels != null) levels.push(value);
+                if (orb != null) orb.push(value);
                 updateLabel(elapsedMs);
             }
             public void finished(byte[] wav) {
@@ -417,7 +440,7 @@ public final class ZevKeyboard extends InputMethodService implements KeyboardVie
                 request = null;
                 if (!flow.current(id)) return;
                 if (!valid()) { reset(null); return; }
-                if (flow.receive(id, getCurrentInputConnection(), r.raw, r.cleaned, r.code)) { inMyStyle(); draw(); }
+                if (flow.receive(id, getCurrentInputConnection(), r.raw, r.cleaned, r.code)) { inMyStyle(); draw(); if (flow.state == DraftFlow.State.READY) { sfx.play(sfx.ready); if (label != null && flow.warning.isEmpty()) Reveal.show(label, flow.draft); } }
             });
         });
     }
@@ -463,7 +486,8 @@ public final class ZevKeyboard extends InputMethodService implements KeyboardVie
     }
     private void process() {
         if (flow.state != DraftFlow.State.RECORDING || stopping) return;
-        if (!demoRun) { stopping = true; recorder.finish(); updateLabel(0); return; }
+        if (opening != null) { cancel(); return; } // stopped before anything was recorded
+        if (!demoRun) { stopping = true; recorder.finish(); sfx.play(sfx.stop); updateLabel(0); return; }
         long request = flow.process();
         if (request < 0) return;
         draw();

@@ -59,7 +59,7 @@ Gemini үед `ready` нь «тохируулсан» гэсэн үг. Key хү�
 - `POST /v1/transcribe`, `POST /v1/text` нь `Authorization: Bearer <access_token>` шаардана. Токен нь Supabase Auth-оор нэвтэрсэн хэрэглэгчийн `session.access_token` (`role=authenticated`).
 - **anon key, service_role key-г токен болгож бүү явуул**: 403 `forbidden`. Тэдгээрийг апп, docs, Git-д оруулахгүй.
 - Хаалттай бета: Supabase **anonymous sign-in** хэрэглэгч (`is_anonymous=true`) 403 `forbidden` авна. Зөвхөн имэйл/OAuth-аар нэвтэрсэн энгийн хэрэглэгч ASR ашиглана.
-- Сервер токеныг ZEV Voice төслийн (`xsarltgiczkdiwxrakyc`) нийтийн JWKS (ES256)-ээр шалгана: гарын үсэг, `exp`, `iss`, `aud=authenticated`, `sub`. Нууц түлхүүр серверт хэрэггүй.
+- Сервер токеныг ZEV Voice төслийн (`tfmpmnapmazsxxuhhvnr`) нийтийн JWKS (ES256)-ээр шалгана: гарын үсэг, `exp`, `iss`, `aud=authenticated`, `sub`. Нууц түлхүүр серверт хэрэггүй.
 - Токены хугацаа дуусвал 401 ирнэ: Supabase SDK-гаар refresh хийгээд **нэг удаа** дахин явуул.
 - `/healthz`, `/readyz` токенгүй.
 - Хөгжүүлэлтэд (localhost) токенгүй ажиллуулах: `ZEV_ENV=development` (auth болон TLS унтарна, зөвхөн `127.0.0.1`).

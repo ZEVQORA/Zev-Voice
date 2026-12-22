@@ -39,7 +39,8 @@ pairs = dict((name,[luminance(dark),luminance(light)]) for name,dark,light in
 for index,scheme in enumerate(('dark','light')):
     ratios = []
     for a,b in [('fg','bg'),('fg','panel'),('fg','key'),('fg','control'),('muted','bg'),
-                ('muted','panel'),('accent','bg'),('accent','panel'),('onAccent','accent')]:
+                ('muted','panel'),('accent','bg'),('accent','panel'),('onAccent','accent'),
+                ('link','bg'),('link','panel'),('fg','soft'),('muted','soft')]:
         low,high = sorted((pairs[a][index],pairs[b][index]))
         ratios.append((high+.05)/(low+.05))
     assert min(ratios)>=4.5

@@ -1,56 +1,31 @@
-# Vercel дээр байршуулах (Хүслэнд)
+# API байршуулах
 
-Нэг repo-оос **хоёр тусдаа Vercel төсөл** үүсгэнэ. Сайт API-гүйгээр бүрэн ажиллана, тиймээс эхлээд сайтаа гарга.
+Сайт аль хэдийн байршсан, түүнд юу ч хийхгүй. Доорх гурван алхам нь зөвхөн дууны API-д зориулагдана.
 
-| | Сайт | API |
-|---|---|---|
-| Root Directory | `site` | repo-ийн үндэс (хоосон) |
-| Framework | Next.js | Python / FastAPI (`index.py`) |
-| Production branch | `main` | `main` |
-| Хэн бэлдэх | Хүслэн | Хүслэн + Nero (key, өгөгдлийн сан) |
+## 1. Supabase (өгөгдлийн сан, нэвтрэлт)
 
-PR `main` руу ороогүй байхад Vercel preview хаяг үүсгэнэ. Branch солих газар: **Settings → Environments → Production → Branch Tracking**.
+Төсөл `ZEV_VOICE` (`tfmpmnapmazsxxuhhvnr`, Ireland) үүссэн, хүснэгт нь орсон. API-г мөн Ирландад (`dub1`) ажиллуулна.
+Дашбоард дээр үлдсэн нь:
 
-## 1. Сайт
+1. Authentication → Sign In / Providers: Email **on**, Anonymous **off**.
+2. Authentication → Email Templates → Magic Link: `{{ .Token }}` нэм. Апп имэйлийн код асуудаг.
+3. Багаас гадуур хүн нэвтрэх бол Custom SMTP. Анхны илгээгч зөвхөн багийн гишүүдэд, цагт цөөн имэйл явуулна.
 
-New Project → `ZEVQORA/Zev-Voice` → Root Directory: `site` → Deploy. Env хоосон байж болно: татах товч «Тун удахгүй» гэж гарна.
-Сайт аль хэдийн байршсан бол шинэ төсөл үүсгэхгүй, хэвээр үлдээнэ.
+## 2. Vercel (API)
 
-| Env | Хэзээ |
-|---|---|
-| `ZEV_FIREBASE_PROJECT_ID`, `ZEV_DOWNLOAD_HOSTS` | Апп татах холбоос гаргахад. Өгөгдөл Firestore-ийн `app_releases/android`, `app_releases/ios`-д |
-
-Сайт дууны API-г ашиглахгүй. API-г зөвхөн утасны апп дуудна.
-
-## 2. Өгөгдлийн сан (Nero, нэг удаа)
-
-Supabase-ийн ZEV Voice төсөл (`xsarltgiczkdiwxrakyc`):
-
-1. SQL Editor-т `supabase/migrations/20261222130000_create_voice_usage.sql`-ийг ажиллуул. **Одоогоор ажиллуулаагүй.** Үүнгүйгээр API дууны хүсэлт бүрт алдаа буцаана.
-2. Authentication → Providers: Email асаалттай, Anonymous унтраалттай.
-3. Email Templates → Magic Link дотор `{{ .Token }}` нэм. Апп 6 оронтой код асуудаг.
-4. Гадны хэрэглэгчид имэйл явуулах бол Custom SMTP тохируул. Анхны илгээгч зөвхөн багийн гишүүдэд, цагт цөөн имэйл явуулна.
-
-## 3. API
-
-New Project → ижил repo → Root Directory хоосон. Env:
+New Project → `ZEVQORA/Zev-Voice` → нэр `zev-voice-api` → **Root Directory хоосон**. Framework өөрөө FastAPI болно. Env:
 
 | Env | Утга |
 |---|---|
-| `ZEV_AUTH_MODE` | `supabase` |
-| `ZEV_QUOTA_MODE` | `supabase` |
-| `ZEV_SUPABASE_URL` | `https://xsarltgiczkdiwxrakyc.supabase.co` |
+| `ZEV_AUTH_MODE`, `ZEV_QUOTA_MODE` | `supabase` |
+| `ZEV_SUPABASE_URL` | `https://tfmpmnapmazsxxuhhvnr.supabase.co` |
 | `ZEV_SUPABASE_PUBLISHABLE_KEY` | Supabase → API Keys, `sb_publishable_…` |
-| `ZEV_GEMINI_API_KEY` | Nero өөрөө Vercel-д оруулна. Чатаар, Git-ээр бүү дамжуул |
-| `ZEV_ENV`, `ZEV_GEMINI_TIER` | Доорх хүснэгтээс |
-| `ZEV_ZEVQORA_TOKEN` | Заавал биш. ZEVQORA-гийн ingest token |
+| `ZEV_GEMINI_API_KEY` | Google AI Studio-гийн key. Зөвхөн энд, Git эсвэл чатад бичихгүй |
+| `ZEV_ENV`, `ZEV_GEMINI_TIER` | Багийн тест: `development`, `free`. Жинхэнэ хэрэглэгч: `production`, `paid` |
+| `ZEV_ZEVQORA_TOKEN` | Заавал биш |
 
-| Шат | `ZEV_ENV` | `ZEV_GEMINI_TIER` | Хэн ашиглах |
-|---|---|---|---|
-| Багийн тест, одоогийн үнэгүй key | `development` | `free` | Зөвхөн баг, хувийн биш яриа. Google агуулгыг уншиж болно. Бүх хүнд нийт өдөрт 300 хүсэлт |
-| Жинхэнэ хэрэглэгч | `production` | `paid` | Google төсөлд billing асаасны дараа |
-
-Аль ч шатанд нэвтрэлт, өдрийн хязгааргүй бол `index.py` асахгүй.
+`free` үед Google агуулгыг уншиж болно, өдөрт нийт 300 хүсэлт. Тиймээс зөвхөн баг, хувийн биш яриа. `paid` болгохын өмнө Google төсөлд billing асаана.
+Нэвтрэлт, өдрийн хязгаар тохируулаагүй бол API асахгүй.
 
 **Шалгах:**
 
@@ -58,22 +33,31 @@ New Project → ижил repo → Root Directory хоосон. Env:
 curl https://<api-хаяг>/readyz
 ```
 
-`"status":"ready"`, `"auth":"supabase"` гарах ёстой.
+`"status":"ready"`, `"auth":"supabase"` гарна.
 
 ```bash
 curl -X POST https://<api-хаяг>/v1/text -H 'content-type: application/json' -d '{"text":"сайн уу","task":"natural"}'
 ```
 
-Токенгүй тул **401** гарах ёстой. 200 гарвал тэр даруй зогсоо.
+Нэвтрээгүй тул **401** гарна. 200 гарвал шууд зогсоо.
 
-Vercel-ийн Deployment Protection асаалттай хаяг руу утасны апп хүрэхгүй. Аппыг production хаягтай холбоно.
+## 3. Апптай холбох
 
-## 4. Домэйн ба апп
+Гурван нийтийн утга: API хаяг, Supabase хаяг, publishable key.
 
-`api.<домэйн>`-ийг API төсөлд, үндсэн домэйныг сайтын төсөлд нэм. Дараа нь:
+- Android (тест APK):
 
-- Android: `gradle :app:assembleRelease -PzevApiBaseUrl=https://… -PzevSupabaseUrl=https://… -PzevSupabasePublishableKey=sb_publishable_…`. Release гарын үсгийн түлхүүр хараахан байхгүй.
-- iOS: `ios/Support/App-Info.plist`-ийн гурван хоосон утгыг бөглө.
+```bash
+cd android && gradle :app:assembleDebug -PzevApiBaseUrlDebug=https://<api-хаяг> -PzevSupabaseUrl=https://tfmpmnapmazsxxuhhvnr.supabase.co -PzevSupabasePublishableKey=sb_publishable_…
+```
+
+- iPhone: `ios/Support/App-Info.plist`-ийн гурван хоосон утга, дараа нь [ios/README.md](../ios/README.md).
+
+Release APK-д гарын үсгийн түлхүүр хэрэгтэй, хараахан үүсгээгүй.
+
+## Сайт
+
+Root Directory `site`. Татах товчийг нээхэд `ZEV_FIREBASE_PROJECT_ID`, `ZEV_DOWNLOAD_HOSTS` ([site/README.md](../site/README.md)). Сайт дууны API-г дууддаггүй.
 
 ## Зардал
 
@@ -83,5 +67,5 @@ Vercel-ийн Deployment Protection асаалттай хаяг руу утас�
 | Найруулах, орчуулах | ~$0.0001/удаа |
 | Латин ↔ кирилл, шивэлт, стиль | $0, утсан дээр |
 
-Хязгаар: хүн бүр өдөрт 300 хүсэлт, 30 минут; нийт 10 цаг. Дээд тал нь өдөрт ойролцоогоор $4 (яриа $2, текст $2). Утгыг `private.voice_limits` хүснэгтээс өөрчилнө.
+Хязгаар: хүн бүр өдөрт 300 хүсэлт, 30 минут; нийт 10 цаг. Дээд тал нь өдөрт ойролцоогоор $4. `private.voice_limits` хүснэгтээс өөрчилнө.
 Vercel-ийн үнэгүй Hobby багцыг арилжааны зорилгоор ашиглаж болох эсэхийг [нөхцлөөс](https://vercel.com/legal/terms) шалга.

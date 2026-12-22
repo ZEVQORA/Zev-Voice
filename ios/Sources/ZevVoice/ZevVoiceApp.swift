@@ -1,5 +1,6 @@
 #if canImport(UIKit)
 import AVFoundation
+import AudioToolbox
 import Security
 import SwiftUI
 import UIKit
@@ -8,7 +9,32 @@ import ZevCore
 @main struct ZevVoiceApp: App {
     @StateObject private var model = Model()
     var body: some Scene {
-        WindowGroup { Home().environmentObject(model).tint(Color(red: 0.31, green: 0.235, blue: 0.85)).onOpenURL { _ in model.fromKeyboard = true } }
+        WindowGroup { Root().environmentObject(model).tint(Brand.link).onOpenURL { _ in model.fromKeyboard = true } }
+    }
+}
+
+/// Colours of the Zev Voice site. `navy` fills buttons with white text; `link` is for text on the background.
+extension Brand {
+    static func pair(_ light: UInt32, _ dark: UInt32) -> Color {
+        func c(_ v: UInt32) -> UIColor { UIColor(red: CGFloat(v >> 16 & 255) / 255, green: CGFloat(v >> 8 & 255) / 255, blue: CGFloat(v & 255) / 255, alpha: 1) }
+        return Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? c(dark) : c(light) })
+    }
+    static let navy = pair(0x022259, 0x0A6FD8), link = pair(0x0759C4, 0x76C8FC), ink = pair(0x022259, 0xF2F7FF), soft = pair(0x33507F, 0xA9C3E8)
+    static let page = pair(0xD3E2F6, 0x031636), card = pair(0xFFFFFF, 0x0A2550), blue = pair(0x179BFC, 0x179BFC), field = pair(0xE8F1FE, 0x0F3266)
+}
+
+/// Voice cues from shared/sfx. The ring/silent switch mutes them.
+@MainActor final class Sfx {
+    static let shared = Sfx()
+    private var ids: [String: SystemSoundID] = [:]
+    var on: Bool { UserDefaults.standard.object(forKey: "sounds") as? Bool ?? true }
+    func play(_ name: String) {
+        guard on else { return }
+        if ids[name] == nil, let url = Bundle.main.url(forResource: name, withExtension: "wav") {
+            var id: SystemSoundID = 0
+            if AudioServicesCreateSystemSoundID(url as CFURL, &id) == kAudioServicesNoError { ids[name] = id }
+        }
+        if let id = ids[name] { AudioServicesPlaySystemSound(id) }
     }
 }
 
@@ -30,14 +56,16 @@ struct KeychainVault: Vault {
 /// Up to 30 seconds of 16 kHz mono speech, in memory only.
 final class Recorder {
     private let engine = AVAudioEngine(), lock = NSLock()
-    private var samples: [Int16] = []
+    private var samples: [Int16] = [], loud: Float = 0
+    /// How loud the last moment was, 0 to 1. Drives the wave; never stored.
+    var level: Float { lock.withLock { loud } }
     func start() throws {
         let s = AVAudioSession.sharedInstance()
         try s.setCategory(.record, mode: .measurement); try s.setActive(true)
         let input = engine.inputNode, from = input.outputFormat(forBus: 0)
         guard from.sampleRate > 0, let to = AVAudioFormat(commonFormat: .pcmFormatInt16, sampleRate: 16000, channels: 1, interleaved: true), let converter = AVAudioConverter(from: from, to: to) else { throw BackendError("microphone") }
-        lock.withLock { samples = [] }
-        input.installTap(onBus: 0, bufferSize: 4096, format: from) { [weak self] buffer, _ in
+        lock.withLock { samples = []; loud = 0 }
+        input.installTap(onBus: 0, bufferSize: 1024, format: from) { [weak self] buffer, _ in
             guard let self, let out = AVAudioPCMBuffer(pcmFormat: to, frameCapacity: AVAudioFrameCount(Double(buffer.frameLength) * 16000 / from.sampleRate) + 32) else { return }
             var given = false
             converter.convert(to: out, error: nil) { _, status in
@@ -46,7 +74,9 @@ final class Recorder {
             }
             guard let p = out.int16ChannelData?[0] else { return }
             let chunk = UnsafeBufferPointer(start: p, count: Int(out.frameLength))
-            self.lock.withLock { if self.samples.count < 30 * 16000 { self.samples.append(contentsOf: chunk.prefix(30 * 16000 - self.samples.count)) } }
+            var sum: Float = 0; for v in chunk { let f = Float(v) / 32768; sum += f * f }
+            let now = min(1, (sum / Float(max(1, chunk.count))).squareRoot() * 6)
+            self.lock.withLock { self.loud = now; if self.samples.count < 30 * 16000 { self.samples.append(contentsOf: chunk.prefix(30 * 16000 - self.samples.count)) } }
         }
         engine.prepare()
         do { try engine.start() } catch { stopEngine(); throw error }
@@ -65,9 +95,11 @@ final class Recorder {
     @Published var fromKeyboard = false
     @Published var ready = false
     @Published var seconds = 0
+    /// Newest first; real microphone input only.
+    @Published var levels = [Float](repeating: 0, count: 20)
     let shared = Shared(isExtension: false), configured: Bool
     private let backend: Backend, recorder = Recorder()
-    private var clock: Task<Void, Never>?
+    private var clock: Task<Void, Never>?, opening = false
     init() {
         func info(_ k: String) -> String { Bundle.main.object(forInfoDictionaryKey: k) as? String ?? "" }
         let c = Backend.Config(api: info("ZevAPIBaseURL"), supabase: info("ZevSupabaseURL"), key: info("ZevSupabasePublishableKey"))
@@ -94,19 +126,32 @@ final class Recorder {
 
     /// Recording starts only from the button in this app, never from a link another app could open.
     func record() {
+        guard phase == .idle, !opening else { return }
+        opening = true
         run { [self] in
+            defer { opening = false }
             guard await AVAudioApplication.requestRecordPermission() else { problem = "Тохиргооноос микрофоныг зөвшөөрнө үү"; return }
+            if Sfx.shared.on { Sfx.shared.play("voice_start"); try await Task.sleep(for: .milliseconds(150)) } // the cue ends before the microphone opens
+            guard opening else { return } // the app went to the background meanwhile
             try recorder.start(); text = ""; ready = false; seconds = 0; phase = .recording
-            clock = Task { while !Task.isCancelled { try? await Task.sleep(for: .seconds(1)); if Task.isCancelled { return }; seconds += 1; if seconds >= 30 { finish(); return } } }
+            levels = [Float](repeating: 0, count: 20); let began = Date()
+            clock = Task {
+                while !Task.isCancelled {
+                    try? await Task.sleep(for: .milliseconds(60)); if Task.isCancelled { return }
+                    levels = [recorder.level] + levels.dropLast()
+                    let s = Int(Date().timeIntervalSince(began)); if s != seconds { seconds = s }
+                    if s >= 30 { finish(); return }
+                }
+            }
         }
     }
-    func cancel() { clock?.cancel(); if phase == .recording { _ = recorder.stop(); phase = .idle } }
+    func cancel() { opening = false; clock?.cancel(); if phase == .recording { _ = recorder.stop(); phase = .idle } }
     func finish() {
         guard phase == .recording else { return }
-        clock?.cancel(); let samples = recorder.stop(); phase = .working
+        clock?.cancel(); let samples = recorder.stop(); phase = .working; Sfx.shared.play("voice_stop")
         run { [self] in
             guard let speech = Wav.trim(samples) else { throw BackendError("empty_result") }
-            let t = try await backend.transcribe(Wav.pack(speech)); text = t.final ?? t.raw; offer()
+            let t = try await backend.transcribe(Wav.pack(speech)); text = t.final ?? t.raw; offer(); Sfx.shared.play("voice_ready")
         }
     }
     func rewrite(_ task: String) {
@@ -117,61 +162,5 @@ final class Recorder {
         }
     }
     func offer() { let t = text.trimmingCharacters(in: .whitespacesAndNewlines); if t.isEmpty { shared.clearDraft(); ready = false } else { shared.offer(t); ready = true } }
-}
-
-struct Home: View {
-    @EnvironmentObject private var m: Model
-    @Environment(\.scenePhase) private var scene
-    @State private var entry = ""
-    @State private var learn = false
-    var body: some View {
-        NavigationStack {
-            Form {
-                if m.email != nil { speak } else { account }
-                if !m.problem.isEmpty { Text(m.problem).foregroundStyle(.red) }
-                Section("Гараа тохируулах") {
-                    Text("Тохиргоо → Гар → Гарууд → ZEV Voice-ийг асаана. «Full Access» шаардахгүй.")
-                    Button("Тохиргоо нээх") { if let u = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(u) } }
-                }
-                Section {
-                    Toggle("Хэв маягийг минь сур", isOn: $learn).onChange(of: learn) { _, on in m.shared.learn = on }
-                    Button("Сурсныг арилгах", role: .destructive) { m.shared.wipes += 1 }
-                } header: { Text("Миний бичдэг хэв маяг") } footer: {
-                    Text("Энэ гараар бичсэн үгийн хэлбэр, тоо л утсанд үлдэнэ. Чатын бичвэр хадгалахгүй, бусдын мессежийг уншихгүй. Арилгах үйлдэл гар дараа нээгдэхэд хэрэгжинэ.")
-                }
-                if m.email != nil { Section { LabeledContent("Бүртгэл", value: m.email ?? ""); Button("Гарах", role: .destructive) { m.signOut() } } }
-                Section { } footer: { Text("Дуу зөвхөн товч дарсан үед бичигдэж, ZEV серверээр дамжин Google Gemini-д бичвэр болгуулахаар очно. Апп, ZEV сервер дуу, бичвэр хадгалахгүй. Чат руу автоматаар илгээхгүй.\n\nҮгийн жагсаалт: FineWeb, FineWeb-2 (Hugging Face), ODC-BY 1.0.") }
-            }
-            .navigationTitle("ZEV Voice").onAppear { learn = m.shared.learn }
-            .onChange(of: scene) { _, now in if now == .background { m.cancel() } }
-        }
-    }
-    @ViewBuilder private var account: some View {
-        Section {
-            if m.configured {
-                TextField(m.pending == nil ? "Имэйл хаяг" : "Имэйлээр ирсэн код", text: $entry).keyboardType(m.pending == nil ? .emailAddress : .numberPad)
-                    .textContentType(m.pending == nil ? .emailAddress : .oneTimeCode).textInputAutocapitalization(.never).autocorrectionDisabled()
-                Button(m.pending == nil ? "Код авах" : "Нэвтрэх") { m.submit(entry); entry = "" }.disabled(entry.count < 6)
-                if m.pending != nil { Button("Өөр имэйл") { m.pending = nil; entry = "" } }
-            } else { Text("Энэ хувилбарт сервер тохируулаагүй. Гар өөрөө бүрэн ажиллана.") }
-        } header: { Text("Дуугаар бичихэд нэвтэрнэ") }
-    }
-    @ViewBuilder private var speak: some View {
-        Section {
-            switch m.phase {
-            case .idle: Button { m.record() } label: { Label("Ярих", systemImage: "mic.fill").frame(maxWidth: .infinity, minHeight: 52) }.buttonStyle(.borderedProminent)
-            case .recording:
-                Button { m.finish() } label: { Label("Дуусгах · \(m.seconds) / 30", systemImage: "stop.fill").frame(maxWidth: .infinity, minHeight: 52) }.buttonStyle(.borderedProminent)
-                Button("Цуцлах") { m.cancel() }
-            case .working: HStack { ProgressView(); Text("Бичвэр болгож байна…") }
-            }
-            if !m.text.isEmpty && m.phase == .idle {
-                TextField("", text: $m.text, axis: .vertical).lineLimit(2...8).onChange(of: m.text) { m.offer() }
-                HStack { Button("Цэгцлэх") { m.rewrite("natural") }; Spacer(); Button("Англи руу") { m.rewrite("translate") } }.buttonStyle(.bordered)
-            }
-        } footer: {
-            if m.ready { Text("Бэлэн. Чат руугаа буцаад гарын дээрх «Оруулах»-ыг дарна уу.") } else if m.fromKeyboard { Text("«Ярих» дээр дарж эхэлнэ.") }
-        }
-    }
 }
 #endif
