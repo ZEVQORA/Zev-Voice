@@ -37,7 +37,7 @@ export default function FinalWord() {
         .to(cur, { scale: 0.86, duration: 0.09, yoyo: true, repeat: 1 }, 4.68)
         .to(ok, { scale: 0.88, duration: 0.09, yoyo: true, repeat: 1 }, 4.68)
         .to(big, { opacity: 0.16, duration: 0.5 }, 4.85)
-        .fromTo(fly, { opacity: 0, y: () => -(at(ok).y - at(big).y) * 0.75, scale: 1.9 }, { opacity: 1, y: 0, scale: 1, duration: 0.85, ease: "back.inOut(1.1)" }, 4.8)
+        .fromTo(fly, { opacity: 0, y: () => -(at(ok).y - at(big).y) * 0.75, scale: () => Math.min(1.9, (stage.clientWidth - fly.offsetLeft) / Math.max(1, fly.offsetWidth)) }, { opacity: 1, y: 0, scale: 1, duration: 0.85, ease: "back.inOut(1.1)" }, 4.8)
         .to(cur, { opacity: 0, y: "+=40", duration: 0.5 }, 5.5)
         .to(fly, { opacity: 0, duration: 0.4 }, 8.2)
         .to(right, { scaleY: 0, duration: 0.2 }, 8.2).to(slot, { width: () => wrong.offsetWidth, duration: 0.2 }, 8.3)

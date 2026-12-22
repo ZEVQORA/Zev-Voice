@@ -38,7 +38,7 @@ export default function MeetTemuge() {
         onPointerMove={(e) => { if (e.pointerType !== "mouse" || isReduced()) return; const b = e.currentTarget.getBoundingClientRect(); const dx = (e.clientX - b.left) / b.width - 0.5, dy = (e.clientY - b.top) / b.height - 0.5; x.set(dx * 34); y.set(dy * 26); r.set(dx * 5); }}
         onPointerLeave={() => { near.current = false; x.set(0); y.set(0); r.set(0); if (mood !== "happy") settle(500); }}
         onClick={tap}>
-        <span className="mt-float"><Temuge pose={mood as Pose} preload={["listen", "happy"]} alt="Temuge.ai" /></span>
+        <span className="mt-float"><Temuge pose={mood as Pose} preload={["listen", "happy"]} alt="Temuge" /></span>
         <span className="mt-shadow" aria-hidden />
         {pops.map((id) => <span key={id} className="mt-pop" aria-hidden>{Array.from({ length: 9 }, (_, i) => <i key={i} style={{ "--a": `${i * 40 - 90}deg`, "--h": `${[26, 44, 20][i % 3]}px` } as React.CSSProperties} />)}</span>)}
         <span className="mt-sign" aria-hidden data-mood={hi ? "hi" : mood}><i /><i /><i /><i /><i /></span>

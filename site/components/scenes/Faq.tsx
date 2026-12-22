@@ -7,9 +7,8 @@ import { Head, T } from "../Type";
 
 export default function Faq() {
   const { t } = useLang();
-  const { live, releases } = useBackend();
-  // Two answers depend on what the backend offers right now.
-  const answer = (i: number, a: string) => (i === 3 && live ? t.faq.micLive : i === 5 && (releases.android || releases.ios) ? t.faq.getNow : a);
+  const { releases } = useBackend();
+  const answer = (i: number, a: string) => (i === 5 && (releases.android || releases.ios) ? t.faq.getNow : a);
   const [open, setOpen] = useState<number | null>(0);
   return (
     <section id="faq" className="fq" data-sky="night">

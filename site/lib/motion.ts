@@ -40,7 +40,7 @@ export function scrollToY(y: number) {
   else window.scrollTo(0, y);
 }
 export function scrollToId(id: string) {
-  const el = isReduced() && id === "demo" ? document.querySelector<HTMLElement>(".demo") : document.getElementById(id);
+  const el = document.getElementById(id);
   if (!el) return;
   const at = parseFloat(el.dataset.at ?? "0"); // position inside a pinned stage, 0..1
   const r = el.getBoundingClientRect();

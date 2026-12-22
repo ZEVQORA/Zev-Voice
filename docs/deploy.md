@@ -13,12 +13,14 @@ PR `main` руу ороогүй байхад Vercel preview хаяг үүсгэ�
 
 ## 1. Сайт
 
-New Project → `ZEVQORA/Zev-Voice` → Root Directory: `site` → Deploy. Env хоосон байж болно: татах товч «Тун удахгүй», дууны хэсэг үзүүлэн горимд ажиллана.
+New Project → `ZEVQORA/Zev-Voice` → Root Directory: `site` → Deploy. Env хоосон байж болно: татах товч «Тун удахгүй» гэж гарна.
+Сайт аль хэдийн байршсан бол шинэ төсөл үүсгэхгүй, хэвээр үлдээнэ.
 
 | Env | Хэзээ |
 |---|---|
-| `ZEV_SUPABASE_URL`, `ZEV_SUPABASE_PUBLISHABLE_KEY`, `ZEV_DOWNLOAD_HOSTS` | Апп татах холбоос гаргахад |
-| `ZEV_API_BASE_URL` | **Хоосон үлдээ.** Сайтад нэвтрэлт байхгүй тул API 401 буцаана |
+| `ZEV_FIREBASE_PROJECT_ID`, `ZEV_DOWNLOAD_HOSTS` | Апп татах холбоос гаргахад. Өгөгдөл Firestore-ийн `app_releases/android`, `app_releases/ios`-д |
+
+Сайт дууны API-г ашиглахгүй. API-г зөвхөн утасны апп дуудна.
 
 ## 2. Өгөгдлийн сан (Nero, нэг удаа)
 
