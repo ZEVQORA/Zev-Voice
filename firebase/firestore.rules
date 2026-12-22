@@ -5,7 +5,17 @@ service cloud.firestore {
   match /databases/{database}/documents {
     // Download links for the site. Written in the console only.
     match /app_releases/{platform} {
-      allow get: if resource.data.state == 'published' && resource.data.published_at <= request.time;
+      allow get: if platform in ['android', 'ios']
+        && (resource == null || (
+          resource.data.keys().hasOnly(['state', 'published_at', 'version', 'url'])
+          && resource.data.state == 'published'
+          && resource.data.published_at is timestamp
+          && resource.data.published_at <= request.time
+          && resource.data.version is string
+          && resource.data.url is string
+          && resource.data.url.matches('https://(play[.]google[.]com|apps[.]apple[.]com|testflight[.]apple[.]com)/.*')
+        ));
+      allow list, write: if false;
     }
 
     // Daily voice limits. Counts only: no audio, no text. The API adds to both counters in one commit,

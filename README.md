@@ -4,11 +4,11 @@
 
 | Хэсэг | Хавтас | Төлөв (2026-12-22) |
 |---|---|---|
-| API | `app/`, `index.py` | Gemini-тэй бодитоор ажиллаж байна. Байршуулаагүй |
+| API | `app/`, `index.py` | Gemini-тэй бодитоор ажиллаж байна. Байршсан: zev-voice-api-lovat.vercel.app. Gemini key хүлээж байна |
 | Сайт | [site/](site/README.md) | Ажиллаж байна: zev-voice.vercel.app |
 | Android гар | [android/](android/README.md) | APK гарсан. Бодит утсан дээр шалгаагүй |
 | iOS гар, апп | [ios/](ios/README.md) | Apple SDK-аар build хийгдэж, симулятор дээр нээгдсэн. Бодит iPhone дээр шалгаагүй |
-| Нэвтрэлт, өдрийн хязгаар | [firebase/](firebase/firestore.rules) | Google-ийн emulator дээр шалгасан. Жинхэнэ төсөлд холбоогүй |
+| Нэвтрэлт, өдрийн хязгаар | [firebase/](firebase/firestore.rules) | Google-ийн emulator дээр шалгасан. `zev-voice` төсөлд дүрмийг нийтлэхийг хүлээж байна |
 
 **Эхлэх:** [AGENTS.md](AGENTS.md) (дүрэм, шалгалт) · [docs/deploy.md](docs/deploy.md) (Vercel) · [docs/api-contract.md](docs/api-contract.md) · [docs/gemini-provider.md](docs/gemini-provider.md) (хэмжилт, үнэ, нөхцөл)
 
