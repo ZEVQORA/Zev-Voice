@@ -1,8 +1,8 @@
 name: iOS
 # A Mac minute costs ten ordinary ones on GitHub's free plan, so this runs only when the iPhone code changes.
 on:
-  pull_request:
-    paths: [ios/**, .github/workflows/ios.yml]
+  push:
+    paths: [ios/**, shared/**, .github/workflows/ios.yml, "!**.md"]
   workflow_dispatch:
     inputs:
       testflight: { description: "Send to TestFlight (needs the four secrets in docs/testflight.md)", type: boolean, default: false }
@@ -35,6 +35,22 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: iphone, path: "ios/shots\nios/build.log", if-no-files-found: ignore }
+      # For testing with a free Apple ID, see docs/iphone-free.md. The signature only carries the entitlements;
+      # the installing tool replaces it with the tester's own.
+      - name: Build the file for a real iPhone
+        run: |
+          xcodebuild -project ZevVoice.xcodeproj -scheme ZevVoice -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' \
+            -derivedDataPath build CODE_SIGNING_ALLOWED=NO build > device.log 2>&1 || {
+            grep -E 'error:' device.log | sort -u | head -40 | sed 's/^/::error::/'; tail -40 device.log; exit 1; }
+          rm -rf Payload && mkdir Payload && cp -R build/Build/Products/Release-iphoneos/ZevVoice.app Payload/
+          app=Payload/ZevVoice.app
+          codesign -f -s - --entitlements Support/App.entitlements "$app/PlugIns/ZevKeyboard.appex"
+          codesign -f -s - --entitlements Support/App.entitlements "$app"
+          codesign --verify --deep --strict "$app"
+          for x in "$app" "$app/PlugIns/ZevKeyboard.appex"; do codesign -d --entitlements - "$x" 2>/dev/null | grep -q group.com.zevqora.zevvoice; lipo -archs "$x/$(defaults read "$PWD/$x/Info" CFBundleExecutable)"; done
+          zip -qry ZevVoice.ipa Payload && ls -la ZevVoice.ipa
+      - uses: actions/upload-artifact@v4
+        with: { name: ZevVoice-ipa, path: ios/ZevVoice.ipa, if-no-files-found: error }
 
   testflight:
     if: github.event_name == 'workflow_dispatch' && inputs.testflight

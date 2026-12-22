@@ -188,8 +188,11 @@ class TestRules:
 
     def test_releases(self):
         past, future = {"timestampValue": "2026-01-01T00:00:00Z"}, {"timestampValue": "2099-01-01T00:00:00Z"}
-        for state, when, status in (("published", past, 200), ("draft", past, 403), ("published", future, 403)):
-            self.put("app_releases/android", state=state, published_at=when)
+        good, other = "https://play.google.com/store/apps/details?id=x", "https://example.com/zev.apk"
+        for state, when, url, status in (("published", past, good, 200), ("draft", past, good, 403), ("published", future, good, 403), ("published", past, other, 403)):
+            self.put("app_releases/android", state=state, published_at=when, version="1.0", url=url)
             assert self.http.get(f"/v1/{DOCS}/app_releases/android").status_code == status
+        assert self.http.get(f"/v1/{DOCS}/app_releases/ios").status_code == 404
+        assert self.http.get(f"/v1/{DOCS}/app_releases/windows").status_code == 403
         assert self.put("app_releases/android", bearer(), state="published") == 403
         assert self.read("anything/else", bearer()) == 403

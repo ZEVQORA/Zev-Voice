@@ -9,7 +9,7 @@ Mongolian-first keyboard with voice typing. Speak or type, check the text, inser
 | `app/`, `index.py`, `vercel.json` | API: FastAPI, Python 3.12 | `python -m app` locally, `index.py` on Vercel |
 | `site/` | Website: Next.js | Read `site/AGENTS.md` before touching it. Owner: Хүслэн |
 | `android/` | Keyboard: plain Java, no libraries | API 26+, `android/README.md` |
-| `ios/` | Keyboard + app: Swift, built with xtool | `ios/README.md`. `project.yml` and `.github/workflows/ios.yml` build it on a Mac, `docs/testflight.md` |
+| `ios/` | Keyboard + app: Swift, built with xtool | `ios/README.md`. `project.yml` and `.github/workflows/ios.yml` build it on a Mac, `docs/iphone-free.md`, `docs/testflight.md` |
 | `shared/` | Word list, chat spellings, golden cases, sounds (`sfx/`), font (`fonts/`) | Used by Android **and** iOS |
 | `firebase/` | Firestore rules: daily limits, download links | `sh firebase/test.sh` runs them in Google's emulator |
 | `supabase/` | Not used since 2026-12-22, kept as a fallback | `supabase/README.md` |

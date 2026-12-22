@@ -63,6 +63,13 @@ final class CoreTests: XCTestCase {
         XCTAssertTrue(Backend.Config(api: "https://x.mn/", key: "AIzaTest").ready)
     }
 
+    func testSharedGroup() {
+        func profile(_ groups: String) -> Data { Data([0x30, 0x82, 0xff]) + Data("<?xml version=\"1.0\"?><plist version=\"1.0\"><dict><key>Entitlements</key><dict>\(groups)</dict></dict></plist>".utf8) + Data([0xff, 0x00]) }
+        XCTAssertEqual(Shared.group(profile: profile("<key>com.apple.security.application-groups</key><array><string>group.other</string><string>group.com.zevqora.zevvoice.AB12</string></array>")), "group.com.zevqora.zevvoice.AB12")
+        XCTAssertNil(Shared.group(profile: profile(""))); XCTAssertNil(Shared.group(profile: Data([1, 2, 3])))
+        XCTAssertEqual(Shared.group(bundleID: "XTL-A.com.x.ZevKeyboard", isExtension: true), "group.XTL-A.com.x")
+    }
+
     final class Memory: Vault, @unchecked Sendable { var d: Data?; func load() -> Data? { d }; func save(_ d: Data?) { self.d = d } }
     /// Against Google's own Auth emulator: firebase emulators:start --only auth --project demo-zev-voice
     func testFirebaseSignIn() async throws {

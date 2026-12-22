@@ -6,8 +6,19 @@ public final class Shared {
     public static func group(bundleID: String, isExtension: Bool) -> String {
         "group." + (isExtension ? bundleID.split(separator: ".").dropLast().joined(separator: ".") : bundleID)
     }
+    /// Tools that sign with a free Apple ID rename the group in their own way. The profile they put in the app says how.
+    /// TestFlight and App Store builds have no profile inside and keep the original name.
+    public static func group(profile: Data) -> String? {
+        guard let a = profile.range(of: Data("<plist".utf8)), let b = profile.range(of: Data("</plist>".utf8), in: a.lowerBound..<profile.endIndex),
+              let plist = try? PropertyListSerialization.propertyList(from: profile.subdata(in: a.lowerBound..<b.upperBound), format: nil) as? [String: Any],
+              let groups = (plist["Entitlements"] as? [String: Any])?["com.apple.security.application-groups"] as? [String] else { return nil }
+        return groups.first { $0.contains("zevvoice") } ?? groups.first
+    }
     private let d: UserDefaults?
-    public init(isExtension: Bool) { d = UserDefaults(suiteName: Shared.group(bundleID: Bundle.main.bundleIdentifier ?? "", isExtension: isExtension)) }
+    public init(isExtension: Bool) {
+        let signed = Bundle.main.url(forResource: "embedded", withExtension: "mobileprovision").flatMap { try? Data(contentsOf: $0) }.flatMap(Shared.group(profile:))
+        d = UserDefaults(suiteName: signed ?? Shared.group(bundleID: Bundle.main.bundleIdentifier ?? "", isExtension: isExtension))
+    }
 
     public var learn: Bool { get { d?.bool(forKey: "learn") ?? false } set { d?.set(newValue, forKey: "learn") } }
     /// Raised by the app's "forget" button; the keyboard then empties its own store.
