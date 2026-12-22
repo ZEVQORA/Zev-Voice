@@ -21,7 +21,7 @@ def build_engines(settings: Settings) -> tuple[Recognizer, TextStage, TextStage]
             languages=settings.gemini_languages, vocabulary=settings.gemini_vocabulary,
             timeout_seconds=settings.request_timeout_seconds)
     else:
-        recognizer = BuzzAsrRecognizer(settings.asr_model_path, settings.asr_device)
+        recognizer = BuzzAsrRecognizer(settings.asr_model_path, settings.asr_device, settings.asr_dtype)
     polisher = UnavailableStage("polish", "natural-style polishing is not built yet")
     translator = UnavailableStage("translate", "mn->en translation is not built yet")
     return recognizer, polisher, translator

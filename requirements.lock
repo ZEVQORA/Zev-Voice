@@ -1,19 +1,23 @@
-# Full runtime lock, resolved 2026-12-19 on Python 3.12 from requirements.txt
-# in a clean venv (pip freeze). Regenerate the same way when bumping a pin.
+# Full runtime lock (API only, no ASR), Python 3.12, from requirements.txt via pip freeze.
+# Regenerate the same way when bumping a pin.
 annotated-doc==0.0.7
 annotated-types==0.8.0
 anyio==4.16.0
 certifi==2026.11.20
+cffi==2.1.1
 click==8.5.1
 colorama==0.4.6 ; sys_platform == "win32"
+cryptography==51.0.1
 fastapi==0.168.3
 h11==0.16.0
 httpcore==1.0.9
 httpx==0.29.0
 idna==3.22
 opentelemetry-api==1.46.2
+pycparser==3.12
 pydantic==2.14.4
 pydantic_core==2.50.5
+PyJWT==2.15.1
 python-multipart==0.0.37
 starlette==1.11.1
 typing-inspection==0.4.5

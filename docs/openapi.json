@@ -1,4 +1,14 @@
 {
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "bearerFormat": "JWT",
+        "description": "Supabase Auth user access_token (role=authenticated). Never a service_role or anon key.",
+        "scheme": "bearer",
+        "type": "http"
+      }
+    }
+  },
   "info": {
     "title": "ZEV Voice backend",
     "version": "0.1.0"
@@ -225,7 +235,11 @@
                             "timeout",
                             "not_found",
                             "method_not_allowed",
-                            "internal_error"
+                            "internal_error",
+                            "unauthorized",
+                            "forbidden",
+                            "rate_limited",
+                            "auth_unavailable"
                           ],
                           "type": "string"
                         },
@@ -254,6 +268,114 @@
             },
             "description": "audio_missing / invalid_request (unknown, duplicate or malformed fields; mock_scenario outside mock)"
           },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error": {
+                      "properties": {
+                        "code": {
+                          "enum": [
+                            "invalid_request",
+                            "audio_missing",
+                            "audio_empty",
+                            "audio_too_large",
+                            "audio_too_long",
+                            "unsupported_audio_format",
+                            "engine_not_ready",
+                            "engine_error",
+                            "busy",
+                            "timeout",
+                            "not_found",
+                            "method_not_allowed",
+                            "internal_error",
+                            "unauthorized",
+                            "forbidden",
+                            "rate_limited",
+                            "auth_unavailable"
+                          ],
+                          "type": "string"
+                        },
+                        "message": {
+                          "description": "Developer-facing English text. Do not show to users; switch on code.",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "request_id",
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "unauthorized: missing, malformed, expired or wrongly signed Supabase access token (WWW-Authenticate: Bearer). Only when auth is enabled."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error": {
+                      "properties": {
+                        "code": {
+                          "enum": [
+                            "invalid_request",
+                            "audio_missing",
+                            "audio_empty",
+                            "audio_too_large",
+                            "audio_too_long",
+                            "unsupported_audio_format",
+                            "engine_not_ready",
+                            "engine_error",
+                            "busy",
+                            "timeout",
+                            "not_found",
+                            "method_not_allowed",
+                            "internal_error",
+                            "unauthorized",
+                            "forbidden",
+                            "rate_limited",
+                            "auth_unavailable"
+                          ],
+                          "type": "string"
+                        },
+                        "message": {
+                          "description": "Developer-facing English text. Do not show to users; switch on code.",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "request_id",
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "forbidden: token role is not 'authenticated' (anon, service_role)"
+          },
           "413": {
             "content": {
               "application/json": {
@@ -275,7 +397,11 @@
                             "timeout",
                             "not_found",
                             "method_not_allowed",
-                            "internal_error"
+                            "internal_error",
+                            "unauthorized",
+                            "forbidden",
+                            "rate_limited",
+                            "auth_unavailable"
                           ],
                           "type": "string"
                         },
@@ -325,7 +451,11 @@
                             "timeout",
                             "not_found",
                             "method_not_allowed",
-                            "internal_error"
+                            "internal_error",
+                            "unauthorized",
+                            "forbidden",
+                            "rate_limited",
+                            "auth_unavailable"
                           ],
                           "type": "string"
                         },
@@ -375,7 +505,11 @@
                             "timeout",
                             "not_found",
                             "method_not_allowed",
-                            "internal_error"
+                            "internal_error",
+                            "unauthorized",
+                            "forbidden",
+                            "rate_limited",
+                            "auth_unavailable"
                           ],
                           "type": "string"
                         },
@@ -404,6 +538,60 @@
             },
             "description": "audio_empty / audio_too_long / invalid_request (bad enum value)"
           },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error": {
+                      "properties": {
+                        "code": {
+                          "enum": [
+                            "invalid_request",
+                            "audio_missing",
+                            "audio_empty",
+                            "audio_too_large",
+                            "audio_too_long",
+                            "unsupported_audio_format",
+                            "engine_not_ready",
+                            "engine_error",
+                            "busy",
+                            "timeout",
+                            "not_found",
+                            "method_not_allowed",
+                            "internal_error",
+                            "unauthorized",
+                            "forbidden",
+                            "rate_limited",
+                            "auth_unavailable"
+                          ],
+                          "type": "string"
+                        },
+                        "message": {
+                          "description": "Developer-facing English text. Do not show to users; switch on code.",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "request_id",
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "rate_limited (Retry-After seconds): per user and per client IP"
+          },
           "500": {
             "content": {
               "application/json": {
@@ -425,7 +613,11 @@
                             "timeout",
                             "not_found",
                             "method_not_allowed",
-                            "internal_error"
+                            "internal_error",
+                            "unauthorized",
+                            "forbidden",
+                            "rate_limited",
+                            "auth_unavailable"
                           ],
                           "type": "string"
                         },
@@ -475,7 +667,11 @@
                             "timeout",
                             "not_found",
                             "method_not_allowed",
-                            "internal_error"
+                            "internal_error",
+                            "unauthorized",
+                            "forbidden",
+                            "rate_limited",
+                            "auth_unavailable"
                           ],
                           "type": "string"
                         },
@@ -502,7 +698,7 @@
                 }
               }
             },
-            "description": "engine_not_ready / busy (with Retry-After)"
+            "description": "engine_not_ready / busy (with Retry-After) / auth_unavailable (Supabase JWKS unreachable; never fails open)"
           },
           "504": {
             "content": {
@@ -525,7 +721,11 @@
                             "timeout",
                             "not_found",
                             "method_not_allowed",
-                            "internal_error"
+                            "internal_error",
+                            "unauthorized",
+                            "forbidden",
+                            "rate_limited",
+                            "auth_unavailable"
                           ],
                           "type": "string"
                         },
@@ -555,6 +755,11 @@
             "description": "timeout (ZEV_REQUEST_TIMEOUT_SECONDS, default 20 s)"
           }
         },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
         "summary": "Audio (WAV PCM16) to text"
       }
     }

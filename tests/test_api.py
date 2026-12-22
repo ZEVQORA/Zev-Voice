@@ -6,9 +6,16 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 
+from app.auth import NoAuth
 from app.engines.buzz import BuzzAsrRecognizer
 from app.engines.mock import MOCK_NATURAL_TEXT_MN, MOCK_RAW_TEXT_MN, MOCK_TEXT_EN
-from app.main import create_app
+from app.main import create_app as _create_app
+
+
+def create_app(settings, **kw):
+    # Contract tests run without auth; auth itself is covered in test_auth.py.
+    kw.setdefault("auth", NoAuth())
+    return _create_app(settings, **kw)
 from tests.conftest import (FakeRecognizer, asr_settings, dev_mock_settings, make_wav,
                             post_audio, unavailable_stages)
 

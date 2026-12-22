@@ -1,14 +1,19 @@
-# ZEV Voice backend — Linux container. NOT yet built/verified on this machine
-# (Docker daemon was not reachable when this was written).
+# ZEV Voice backend — production image (API + BuzzASR, CPU PyTorch).
+# NOT built on the authoring machine: the Docker daemon there refused access.
 #
-# Build:  docker build -t zev-voice-backend:dev .
-# Run (mock, development, loopback only):
-#   docker run --rm -p 127.0.0.1:8000:8000 -e ZEV_ENV=development -e ZEV_ENGINE=mock zev-voice-backend:dev
-# Run (asr; /readyz stays 503 until a model dir is mounted and ASR deps are added):
-#   docker run --rm -p 127.0.0.1:8000:8000 -v /srv/models/buzz:/models/buzz:ro \
-#     -e ZEV_ASR_MODEL_PATH=/models/buzz zev-voice-backend:dev
+# Build:
+#   docker build -t zev-voice-backend:asr-cpu .
+# Run (loopback publish only; model + TLS files mounted read-only; secrets via --env-file):
+#   docker run --rm -p 127.0.0.1:8443:8443 --env-file /srv/zev/.env \
+#     -v /srv/zev/models/buzz:/models/buzz:ro -v /srv/zev/tls:/tls:ro \
+#     zev-voice-backend:asr-cpu
+#
+# GPU: use a CUDA PyTorch index via --build-arg TORCH_INDEX_URL=https://download.pytorch.org/whl/cu128
+# with a CUDA-capable base/runtime and `--gpus all`; not verified.
 
 FROM python:3.12-slim
+
+ARG TORCH_INDEX_URL=https://download.pytorch.org/whl/cpu
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
@@ -17,24 +22,34 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /srv/app
 
-COPY requirements.lock ./
-RUN pip install -r requirements.lock
+COPY requirements.txt requirements.lock requirements-asr.lock ./
+RUN pip install --extra-index-url "${TORCH_INDEX_URL}" -r requirements-asr.lock
 
 COPY app ./app
 
 RUN useradd --system --uid 10001 --no-create-home --shell /usr/sbin/nologin zev
 USER zev
 
-# Inside the container the server must listen on all container interfaces;
-# exposure to the host is controlled by `-p 127.0.0.1:...` at run time.
+# Inside the container listen on all container interfaces; host exposure is
+# decided by `-p 127.0.0.1:...` (or a private network) at run time.
 ENV ZEV_HOST=0.0.0.0 \
-    ZEV_PORT=8000 \
+    ZEV_PORT=8443 \
     ZEV_ENV=production \
-    ZEV_ENGINE=asr
+    ZEV_ENGINE=asr \
+    ZEV_ASR_MODEL_PATH=/models/buzz \
+    ZEV_ASR_DEVICE=cpu \
+    ZEV_TLS_MODE=direct \
+    ZEV_TLS_CERT_FILE=/tls/fullchain.pem \
+    ZEV_TLS_KEY_FILE=/tls/privkey.pem \
+    HF_HUB_OFFLINE=1 \
+    TRANSFORMERS_OFFLINE=1 \
+    OMP_NUM_THREADS=4 \
+    OPENBLAS_NUM_THREADS=1
 
-EXPOSE 8000
+EXPOSE 8443
 
-HEALTHCHECK --interval=30s --timeout=3s --start-period=10s --retries=3 \
-  CMD python -c "import urllib.request,sys; urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=2); sys.exit(0)" || exit 1
+# Model load takes a while; /healthz is liveness only. Use /readyz for traffic.
+HEALTHCHECK --interval=30s --timeout=5s --start-period=120s --retries=3 \
+  CMD ["python", "-m", "app.healthcheck"]
 
 CMD ["python", "-m", "app"]

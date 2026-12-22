@@ -15,6 +15,7 @@ ERROR_CODES = [
     errors.AUDIO_TOO_LONG, errors.UNSUPPORTED_AUDIO_FORMAT, errors.ENGINE_NOT_READY,
     errors.ENGINE_ERROR, errors.BUSY, errors.TIMEOUT, errors.NOT_FOUND,
     errors.METHOD_NOT_ALLOWED, errors.INTERNAL_ERROR,
+    errors.UNAUTHORIZED, errors.FORBIDDEN, errors.RATE_LIMITED, errors.AUTH_UNAVAILABLE,
 ]
 
 WARNING_CODES = [
@@ -94,12 +95,16 @@ def _err(desc: str) -> dict:
 TRANSCRIBE_RESPONSES = {
     "200": {"description": "Transcription (check mode and warnings)",
             "content": {"application/json": {"schema": TRANSCRIBE_OK}}},
+    "401": _err("unauthorized: missing, malformed, expired or wrongly signed Supabase access token "
+                "(WWW-Authenticate: Bearer). Only when auth is enabled."),
+    "403": _err("forbidden: token role is not 'authenticated' (anon, service_role)"),
+    "429": _err("rate_limited (Retry-After seconds): per user and per client IP"),
     "400": _err("audio_missing / invalid_request (unknown, duplicate or malformed fields; mock_scenario outside mock)"),
     "413": _err("audio_too_large"),
     "415": _err("unsupported_audio_format, or invalid_request when Content-Type is not multipart/form-data"),
     "422": _err("audio_empty / audio_too_long / invalid_request (bad enum value)"),
     "500": _err("engine_error / internal_error"),
-    "503": _err("engine_not_ready / busy (with Retry-After)"),
+    "503": _err("engine_not_ready / busy (with Retry-After) / auth_unavailable (Supabase JWKS unreachable; never fails open)"),
     "504": _err("timeout (ZEV_REQUEST_TIMEOUT_SECONDS, default 20 s)"),
 }
 
@@ -107,3 +112,22 @@ READY_RESPONSES = {
     "200": {"description": "Recognizer ready"},
     "503": {"description": "Recognizer not ready; same body shape with status=not_ready"},
 }
+
+
+def install_bearer_security(app) -> None:
+    """Describe the Supabase bearer requirement on /v1/transcribe (health/readiness stay public)."""
+    from fastapi.openapi.utils import get_openapi
+
+    def custom():
+        if app.openapi_schema:
+            return app.openapi_schema
+        schema = get_openapi(title=app.title, version=app.version, routes=app.routes)
+        schema.setdefault("components", {})["securitySchemes"] = {
+            "bearerAuth": {"type": "http", "scheme": "bearer", "bearerFormat": "JWT",
+                           "description": "Supabase Auth user access_token (role=authenticated). "
+                                          "Never a service_role or anon key."}}
+        schema["paths"]["/v1/transcribe"]["post"]["security"] = [{"bearerAuth": []}]
+        app.openapi_schema = schema
+        return schema
+
+    app.openapi = custom
