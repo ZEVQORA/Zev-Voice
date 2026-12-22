@@ -10,6 +10,7 @@
 
 **Frontend (Хүслэн):** [docs/api-contract.md](docs/api-contract.md) · OpenAPI: [docs/openapi.json](docs/openapi.json)
 **AI benchmark:** [benchmark/README.md](benchmark/README.md)
+**Сайт:** [site/README.md](site/README.md)
 
 ## Windows дээр асаах (PowerShell)
 
