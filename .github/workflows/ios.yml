@@ -14,7 +14,7 @@ jobs:
     timeout-minutes: 25
     defaults: { run: { working-directory: ios } }
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - run: brew install xcodegen && xcodegen && xcodebuild -version
       - name: Build for the simulator
         run: |
@@ -47,7 +47,7 @@ jobs:
       KEY_ID: ${{ secrets.ASC_KEY_ID }}
       ISSUER: ${{ secrets.ASC_ISSUER_ID }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - run: brew install xcodegen && xcodegen
       - name: Archive, sign, upload
         env: { P8: "${{ secrets.ASC_KEY_P8 }}" }

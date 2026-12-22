@@ -1,6 +1,6 @@
 # Zev Voice iOS
 
-Гар болон үндсэн апп. [xtool](https://github.com/xtool-org/xtool)-оор MacBook-гүйгээр build хийнэ. iOS 17+.
+Гар болон үндсэн апп. [xtool](https://github.com/xtool-org/xtool)-оор MacBook-гүйгээр build хийнэ. iOS 17+. TestFlight руу илгээх: [docs/testflight.md](../docs/testflight.md).
 
 ## iPhone дээр суулгах (Windows)
 
@@ -28,8 +28,9 @@ cd ios && xtool dev
 | | |
 |---|---|
 | Шивэлт, хувиргалт, стиль, API клиент (`ZevCore`) | Linux дээр `swift test` 8/8. Android-ийн Java кодтой 247 мөр дээр яг ижил үр дүн |
-| Гар, дуу бичлэг, нэвтрэлтийн код | Зөвхөн Apple-ийн орлуулагч тодорхойлолтоор төрлийн шалгалт хийсэн. SwiftUI дэлгэцийг зөвхөн синтаксаар |
-| **Apple SDK-аар build, iPhone дээр ажиллуулах** | **Хийгээгүй.** Анхны build дээр засах зүйл гарч магадгүй |
+| Апп, гар | Apple-ийн SDK-аар GitHub-ийн Mac дээр build хийгдсэн. Апп симулятор дээр нээгдэж, эхний дэлгэц өдөр, шөнийн горимд зөв гарсан (2026-12-22) |
+| Нэвтрэлт | Google-ийн Firebase Auth emulator дээр. Жинхэнэ төсөл дээр шалгаагүй |
+| **iPhone дээр: гар, микрофон, гараас апп руу шилжих, TestFlight** | **Шалгаагүй** |
 
 ## Яриа хэрхэн орох
 
