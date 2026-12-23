@@ -96,7 +96,8 @@ public final class SetupActivity extends Activity {
         String id = Settings.Secure.getString(getContentResolver(), Settings.Secure.DEFAULT_INPUT_METHOD);
         return new ComponentName(this, ZevKeyboard.class).equals(id == null ? null : ComponentName.unflattenFromString(id));
     }
-    private boolean microphone() { return checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED; }
+    private boolean systemVoice() { return SystemDictation.enabled(this); }
+    private boolean microphone() { return (!systemVoice() || store.flag("systemVoiceConsent", false)) && checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED; }
     private boolean done(Step s) {
         switch (s) {
             case ENABLE: return enabled(); case SELECT: return selected(); case MIC: return microphone();
@@ -188,7 +189,7 @@ public final class SetupActivity extends Activity {
         temuge = new Temuge(ui); LinearLayout.LayoutParams art = new LinearLayout.LayoutParams(-1, 0, 1);
         if (step == Step.WELCOME) {
             LinearLayout words = slogan(Math.min(43, getResources().getConfiguration().screenWidthDp / 9)); words.setPadding(ui.dp(6), ui.dp(18), 0, 0); page.addView(words);
-            TextView lead = body("Ярьж эсвэл бичээд, шалгаад, өөрөө оруулна. Монгол, англи хольж болно.", 17); lead.setTextColor(ui.fg); lead.setPadding(ui.dp(6), ui.dp(10), ui.dp(24), 0); page.addView(lead);
+            TextView lead = body(systemVoice() ? "Монгол, англиар шивээрэй. Яриа таних боломж нь таны утас болон сонгосон хэлнээс хамаарна." : "Ярьж эсвэл бичээд, шалгаад, өөрөө оруулна. Монгол, англи хольж болно.", 17); lead.setTextColor(ui.fg); lead.setPadding(ui.dp(6), ui.dp(10), ui.dp(24), 0); page.addView(lead);
             temuge.setMinimumHeight(ui.dp(110)); page.addView(temuge, art); page.addView(new Scene.Bubble(ui)); Button go = button("Эхлэх", true, this::next); add(page, go, 8);
             ZevUi.rise(words, ui.dp(26), 60); ZevUi.rise(lead, ui.dp(26), 150); ZevUi.rise(go, ui.dp(30), 320); return;
         }
@@ -205,6 +206,7 @@ public final class SetupActivity extends Activity {
             case MIC:
                 boolean refused = askedMic && !shouldShowRequestPermissionRationale(Manifest.permission.RECORD_AUDIO);
                 explain(sheet, "Микрофоноо асаая", refused ? "Зөвшөөрөл хаалттай байна. Тохиргооны Permissions хэсгээс Microphone-ыг зөвшөөрнө үү."
+                        : systemVoice() ? "Zev товчийг дарахад утасны яриа таних үйлчилгээ ажиллана. Үйлчилгээ үзүүлэгч дууг өөрийн серверт илгээж болно. Хэлний дэмжлэг нь утаснаас хамаарна. Зөвшөөрөхгүй бол шивж болно."
                         : "Цэнхэр Zev товчийг дарсан үед л сонсоно. Дуу Zev серверээр дамжин Google Gemini-д бичвэр болгуулахаар очно. Zev дууг хадгалахгүй.");
                 add(sheet, button(refused ? "Тохиргоо нээх" : "Зөвшөөрөх", true, this::askMicrophone), 18); add(sheet, quiet("Одоо биш", this::next), 4); break;
             case ACCOUNT:
@@ -258,8 +260,10 @@ public final class SetupActivity extends Activity {
         add(c, button("Сурсныг арилгах", false, () -> { store.remove("style"); store.set("wipe", true); toast("Арилгалаа"); }), 16);
     }
     private void settingsTab(LinearLayout page) {
-        LinearLayout a = card(26); add(page, a, 10); a.addView(title("Бүртгэл", 20));
-        if (!account.configured()) add(a, body("Энэ хувилбарт нэвтрэлт тохируулаагүй.", 15), 5);
+        LinearLayout a = card(26); add(page, a, 10); a.addView(title(systemVoice() ? "Яриа таних хэл" : "Бүртгэл", 20));
+        if (systemVoice()) {
+            toggle(a, "Англиар ярих", "Унтраасан үед монголоор танина. Хэлний дэмжлэг утаснаас хамаарна.", "speechEnglish", false);
+        } else if (!account.configured()) add(a, body("Энэ хувилбарт нэвтрэлт тохируулаагүй.", 15), 5);
         else if (account.signedIn()) { add(a, body(account.email(), 16), 5); add(a, button("Гарах", false, () -> { account.signOut(); show(); }), 12); }
         else { add(a, body(account.waiting() ? account.email() + " хаяг руу холбоос илгээлээ. Түүнийг нээгээд энд буцаж ирээрэй." : "Дуугаар бичихэд л хэрэгтэй.", 15), 5); signIn(a); }
         LinearLayout k = card(26); add(page, k, 14); k.addView(title("Гар", 20)); toggle(k, "Товч дарахад чичрэх", null, "haptics", true); toggle(k, "Товч болон ярианы дуу", null, "sounds", true);
@@ -267,7 +271,7 @@ public final class SetupActivity extends Activity {
         add(k, button("Системийн гарын тохиргоо", false, () -> startActivity(new Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))), 10);
         add(k, button(microphone() ? "Микрофоны зөвшөөрөл" : "Микрофон зөвшөөрөх", false, () -> { if (microphone()) appSettings(); else { step = Step.MIC; single = true; show(); } }), 8);
         LinearLayout p = card(26); add(page, p, 14); p.addView(title("Нууцлал", 20));
-        add(p, body("Дуу зөвхөн Zev товч дарсан үед бичигдэж, Zev серверээр дамжин Google Gemini-д бичвэр болгуулахаар очно. «Цэгцлэх», «EN» дарвал тухайн бичвэр мөн адил очно. Апп, Zev сервер дуу, бичвэр хадгалахгүй. Чат руу өөрөө илгээхгүй.", 15), 6);
+        add(p, body(systemVoice() ? "Zev Voice Beta нь утасны яриа таних үйлчилгээг ашиглана. Таны дууг уг үйлчилгээ сервертээ боловсруулж болно. Zev-д бичлэг илгээхгүй. Бичвэрийг зөвхөн «Оруулах» дарахад оруулна." : "Дуу зөвхөн Zev товч дарсан үед бичигдэж, Zev серверээр дамжин Google Gemini-д бичвэр болгуулахаар очно. «Цэгцлэх», «EN» дарвал тухайн бичвэр мөн адил очно. Апп, Zev сервер дуу, бичвэр хадгалахгүй. Чат руу өөрөө илгээхгүй.", 15), 6);
         add(p, body("Үгийн жагсаалт: FineWeb, FineWeb-2 (Hugging Face), ODC-BY 1.0. Фонт: Onest, SIL OFL 1.1.", 12), 12);
     }
     private void toast(String s) { android.widget.Toast.makeText(this, s, android.widget.Toast.LENGTH_SHORT).show(); }
@@ -278,6 +282,10 @@ public final class SetupActivity extends Activity {
     /** The system dialog appears only after this tap. After a permanent denial, open app settings instead. */
     private void askMicrophone() {
         if (askedMic && !shouldShowRequestPermissionRationale(Manifest.permission.RECORD_AUDIO)) { appSettings(); return; }
+        if (systemVoice()) {
+            store.set("systemVoiceConsent", true);
+            if (microphone()) { check(); return; }
+        }
         askedMic = true; requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, MIC_REQUEST);
     }
     private String meta(String name) {

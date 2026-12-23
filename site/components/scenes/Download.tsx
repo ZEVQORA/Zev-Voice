@@ -1,6 +1,7 @@
 "use client";
 import { useRef, useState } from "react";
 import { useLang } from "@/lib/i18n";
+import { androidBeta } from "@/lib/android";
 import { useBackend } from "@/lib/backend";
 import { gsap, isReduced, scrollToY, useGSAP } from "@/lib/motion";
 import { Mark, Wordmark } from "../Logo";
@@ -14,6 +15,7 @@ const Phone = () => <svg viewBox="0 0 32 32" aria-hidden><rect x="8.500" y="3.50
 export default function Download() {
   const { t } = useLang();
   const { releases } = useBackend();
+  const beta = releases.android?.url === androidBeta.url;
   const root = useRef<HTMLElement>(null);
   const [asked, setAsked] = useState<string | null>(null);
   useGSAP(() => {
@@ -38,7 +40,11 @@ export default function Download() {
         <div className="gt-tem"><div className="tem-float"><Temuge pose="happy" alt={t.get.alt} /></div></div>
         <Head lines={[t.get.a, t.get.b]} className="h-xl" accent={1} />
         <div className="gt-row">
-          {([["android", "Android", Android], ["ios", "iPhone", Phone]] as const).map(([id, name, Icon]) => releases[id] ? (
+          {([["android", "Android", Android], ["ios", "iPhone", Phone]] as const).map(([id, name, Icon]) => id === "android" && beta ? (
+            <a key={id} className="gt-btn gt-apk" href={androidBeta.url} download aria-describedby="apk-info">
+              <Icon /><span><b>{t.get.apk}</b><small>Android 8+ · Beta</small></span>
+            </a>
+          ) : releases[id] ? (
             <a key={id} className="gt-btn" href={releases[id].url} rel="noopener">
               <Icon /><span><b>{name}</b><small><T>{`${t.get.now} ${releases[id].version}`}</T></small></span>
             </a>
@@ -48,6 +54,11 @@ export default function Download() {
             </button>
           ))}
         </div>
+        {beta && <div className="apk-info" id="apk-info">
+          <strong>Android 8+ · v0.7 Beta · 1 MB</strong>
+          <p>{t.get.install}</p>
+          <p>{t.get.speech}</p>
+        </div>}
         <p id="gt-note" className="gt-note" role="status" data-on={asked ? "" : undefined}>{asked ? t.get.note : ""}</p>
       </div>
       <footer className="ft">

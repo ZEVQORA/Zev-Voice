@@ -1,3 +1,4 @@
+import { androidBeta } from "@/lib/android";
 const platforms = ["android", "ios"] as const;
 type Platform = typeof platforms[number];
 type Release = { version: string; url: string };
@@ -33,7 +34,7 @@ async function current(project: string, platform: Platform, hosts: Set<string>):
 export async function GET() {
   const project = process.env.ZEV_FIREBASE_PROJECT_ID?.trim();
   const hosts = new Set((process.env.ZEV_DOWNLOAD_HOSTS ?? "").toLowerCase().split(",").map(s => s.trim()).filter(Boolean));
-  const releases: Partial<Record<Platform, Release>> = {};
+  const releases: Partial<Record<Platform, Release>> = { android: androidBeta };
   if (project && /^[a-z][a-z0-9-]{4,28}[a-z0-9]$/.test(project) && hosts.size) {
     await Promise.all(platforms.map(async platform => {
       const release = await current(project, platform, hosts);
