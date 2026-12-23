@@ -168,7 +168,10 @@ public final class ZevKeyboard extends InputMethodService implements KeyboardVie
         if (opening != null) { handler.removeCallbacks(opening); opening = null; }
         recorder.stopAndDiscard();
         AsrClient pending = request; request = null;
-        if (pending != null) new Thread(pending::cancel, "zev-cancel").start();
+        if (pending != null) {
+            pending.markCanceled();
+            new Thread(pending::disconnectActive, "zev-cancel").start();
+        }
         lastAudio = null; demoRun = false; stopping = false; rewriting = false;
     }
     private boolean valid() {

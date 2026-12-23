@@ -9,6 +9,10 @@ import java.net.ServerSocket;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.FutureTask;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * JVM tests of the real HTTP client against a loopback stub with the contract's response shapes
@@ -121,7 +125,55 @@ public class ApiTest {
                 && "\"x\"".equals(Json.string(Json.object(((java.util.List<?>) Json.object(Json.parse("{\"a\":[{\"b\":\"\\\"x\\\"\"}]}")).get("a")).get(0)), "b")), "json escapes");
         System.out.println("ApiTest " + passed + "/" + passed);
     
+        cancellation(wav, ok);
         account();
+    }
+
+    static void cancellation(byte[] wav, String ok) throws Exception {
+        CountDownLatch refreshing = new CountDownLatch(1), resume = new CountDownLatch(1);
+        AtomicInteger uploads = new AtomicInteger();
+        HttpServer s = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        s.createContext("/v1/token", x -> {
+            try {
+                x.getRequestBody().readAllBytes();
+                refreshing.countDown();
+                if (!resume.await(5, TimeUnit.SECONDS)) return;
+                byte[] b = ("{\"id_token\":\"" + token(2, true) + "\",\"refresh_token\":\"ref\",\"expires_in\":\"3600\"}").getBytes(StandardCharsets.UTF_8);
+                x.sendResponseHeaders(200, b.length); x.getResponseBody().write(b);
+            } catch (InterruptedException e) { Thread.currentThread().interrupt(); }
+            finally { x.close(); }
+        });
+        s.createContext("/v1/transcribe", x -> {
+            try {
+                x.getRequestBody().readAllBytes(); uploads.incrementAndGet();
+                byte[] b = ok.getBytes(StandardCharsets.UTF_8);
+                x.sendResponseHeaders(200, b.length); x.getResponseBody().write(b);
+            } finally { x.close(); }
+        });
+        s.start();
+        try {
+            String base = "http://127.0.0.1:" + s.getAddress().getPort();
+            Memory vault = new Memory();
+            vault.saved = token(1, true) + "\nref\n0\nqa@example.test";
+            Account a = new Account(base, base, "AIzaTest", vault);
+            AsrClient queued = new AsrClient(base, 2000, 5000, false, a);
+            queued.markCanceled();
+            check("canceled".equals(queued.transcribe(wav, null).code)
+                    && refreshing.getCount() == 1 && uploads.get() == 0, "queued cancellation skips auth and all audio");
+
+            AsrClient waiting = new AsrClient(base, 2000, 5000, false, a);
+            FutureTask<AsrClient.Result> work = new FutureTask<>(() -> waiting.transcribe(wav, null));
+            new Thread(work, "test-zev-token-wait").start();
+            check(refreshing.await(3, TimeUnit.SECONDS), "voice request reaches the held token refresh");
+            waiting.markCanceled(); waiting.disconnectActive();
+            resume.countDown();
+            AsrClient.Result result = work.get(5, TimeUnit.SECONDS);
+            check("canceled".equals(result.code) && result.raw == null && result.cleaned == null
+                    && uploads.get() == 0, "cancellation during token refresh sends zero audio and returns no draft");
+
+            AsrClient control = new AsrClient(base, 2000, 5000, false, a);
+            check(control.transcribe(wav, null).status == 200 && uploads.get() == 1, "uncanceled control sends exactly once");
+        } finally { resume.countDown(); s.stop(0); }
     }
 
     static String token(int n, boolean confirmed) { return "h." + java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(("{\"email_verified\":" + confirmed + ",\"n\":" + n + "}").getBytes(StandardCharsets.UTF_8)) + ".s"; }

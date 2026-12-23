@@ -40,6 +40,7 @@ final class AsrClient {
     private final boolean allowMock;
     private final Account account; // null: a development server without sign-in
     private volatile HttpURLConnection active;
+    private volatile boolean canceled;
 
     /** readMs must exceed the server's 20 s processing limit so 504 arrives as 504. */
     AsrClient(String baseUrl, int connectMs, int readMs, boolean allowMock, Account account) {
@@ -59,12 +60,16 @@ final class AsrClient {
         } catch (IOException | RuntimeException ignored) { }
     }
 
-    void cancel() {
+    /** Called on the UI thread before any asynchronous disconnect. This client is per request. */
+    void markCanceled() { canceled = true; }
+
+    void disconnectActive() {
         HttpURLConnection c = active;
         if (c != null) c.disconnect();
     }
 
     Result transcribe(byte[] wav, String requestId) {
+        if (canceled) return canceledResult();
         String boundary = "zev" + UUID.randomUUID().toString().replace("-", "");
         return post("/v1/transcribe", "multipart/form-data; boundary=" + boundary, multipart(boundary, wav), requestId);
     }
@@ -73,14 +78,19 @@ final class AsrClient {
         return post("/v1/text", "application/json", ("{\"task\":\"" + task + "\",\"text\":" + Account.quote(text) + "}").getBytes(StandardCharsets.UTF_8), null);
     }
 
+    private static Result canceledResult() { return new Result(0, null, null, "canceled"); }
+
     private Result post(String path, String type, byte[] body, String requestId) {
         HttpURLConnection c = null;
         boolean whole = false;
         try {
+            if (canceled) return canceledResult();
             String token = account == null ? null : account.token();
+            if (canceled) return canceledResult();
             if (account != null && token == null) return new Result(401, null, null, "unauthorized");
             c = (HttpURLConnection) new URL(base + path).openConnection();
             active = c;
+            if (canceled) return canceledResult();
             c.setConnectTimeout(connectMs);
             c.setReadTimeout(readMs);
             c.setUseCaches(false);
@@ -92,10 +102,15 @@ final class AsrClient {
             c.setRequestProperty("Accept", "application/json");
             if (requestId != null) c.setRequestProperty("X-Request-ID", requestId);
             c.setFixedLengthStreamingMode(body.length);
-            try (OutputStream out = c.getOutputStream()) { out.write(body); }
+            if (canceled) return canceledResult();
+            try (OutputStream out = c.getOutputStream()) {
+                if (canceled) return canceledResult();
+                out.write(body);
+            }
             int status = c.getResponseCode();
             InputStream in = status >= 400 ? c.getErrorStream() : c.getInputStream();
             String text = in == null ? "" : read(in);
+            if (canceled) return canceledResult();
             whole = true;
             return path.equals("/v1/text") && status == 200 ? parseText(text) : parse(status, text, allowMock);
         } catch (SocketTimeoutException e) {
