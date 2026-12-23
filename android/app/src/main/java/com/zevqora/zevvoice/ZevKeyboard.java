@@ -126,8 +126,8 @@ public final class ZevKeyboard extends InputMethodService implements KeyboardVie
         disk.execute(() -> { if (store.flag("learn", false)) store.secret("style", habits); });
     }
     private Account account() {
-        Account a = new Account(meta("ZEV_FIREBASE_KEY"), vault(store));
-        return a.configured() ? a : null;
+        Account a = new Account(TeamAuth.client(this, store, meta("ZEV_FIREBASE_KEY")), vault(store));
+        return (TeamAuth.enabled(this) || a.configured()) ? a : null;
     }
     static Account.Vault vault(Store store) {
         return new Account.Vault() {
@@ -395,7 +395,7 @@ public final class ZevKeyboard extends InputMethodService implements KeyboardVie
         InputConnection ic = getCurrentInputConnection();
         if (SystemDictation.enabled(this)) { startSystemVoice(ic); return; }
         String config = AsrClient.check(baseUrl(), debuggable);
-        if (config == null && account != null && !account.signedIn()) config = "unauthorized";
+        if (config == null && ((account != null && !account.signedIn()) || (TeamAuth.enabled(this) && (account == null || !account.configured())))) config = "unauthorized";
         if (config != null) { flow.refuse(ic, config); draw(); return; }
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             flow.refuse(ic, "permission_denied"); draw(); return;

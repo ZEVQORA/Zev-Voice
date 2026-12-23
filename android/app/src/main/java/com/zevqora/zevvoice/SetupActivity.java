@@ -101,7 +101,7 @@ public final class SetupActivity extends Activity {
     private boolean done(Step s) {
         switch (s) {
             case ENABLE: return enabled(); case SELECT: return selected(); case MIC: return microphone();
-            case ACCOUNT: return !account.configured() || account.signedIn(); default: return false;
+            case ACCOUNT: return TeamAuth.enabled(this) ? account.configured() && account.signedIn() : !account.configured() || account.signedIn(); default: return false;
         }
     }
     private void next() {
@@ -207,7 +207,7 @@ public final class SetupActivity extends Activity {
                 boolean refused = askedMic && !shouldShowRequestPermissionRationale(Manifest.permission.RECORD_AUDIO);
                 explain(sheet, "Микрофоноо асаая", refused ? "Зөвшөөрөл хаалттай байна. Тохиргооны Permissions хэсгээс Microphone-ыг зөвшөөрнө үү."
                         : systemVoice() ? "Zev товчийг дарахад утасны яриа таних үйлчилгээ ажиллана. Үйлчилгээ үзүүлэгч дууг өөрийн серверт илгээж болно. Хэлний дэмжлэг нь утаснаас хамаарна. Зөвшөөрөхгүй бол шивж болно."
-                        : "Цэнхэр Zev товчийг дарсан үед л сонсоно. Дуу Zev серверээр дамжин Google Gemini-д бичвэр болгуулахаар очно. Zev дууг хадгалахгүй.");
+                        : "Цэнхэр Zev товчийг дарсан үед л сонсоно. Дууг Zev серверээр дамжуулан Google Gemini боловсруулна. Багийн туршилтад зөвхөн хувийн мэдээлэлгүй жишээ ашиглаарай.");
                 add(sheet, button(refused ? "Тохиргоо нээх" : "Зөвшөөрөх", true, this::askMicrophone), 18); add(sheet, quiet("Одоо биш", this::next), 4); break;
             case ACCOUNT:
                 explain(sheet, account.waiting() ? "Имэйлээ баталгаажуулъя" : "Имэйлээр нэвтэрье", account.waiting() ? account.email() + " хаяг руу холбоос илгээлээ. Түүнийг нээгээд энд буцаж ирээрэй." : "Дуугаар бичихэд л хэрэгтэй. Гар нэвтрэхгүйгээр ажиллана."); signIn(sheet); add(sheet, quiet("Одоо биш", this::next), 4); break;
@@ -263,7 +263,8 @@ public final class SetupActivity extends Activity {
         LinearLayout a = card(26); add(page, a, 10); a.addView(title(systemVoice() ? "Яриа таних хэл" : "Бүртгэл", 20));
         if (systemVoice()) {
             toggle(a, "Англиар ярих", "Унтраасан үед монголоор танина. Хэлний дэмжлэг утаснаас хамаарна.", "speechEnglish", false);
-        } else if (!account.configured()) add(a, body("Энэ хувилбарт нэвтрэлт тохируулаагүй.", 15), 5);
+        } else if (TeamAuth.enabled(this) && !account.configured()) signIn(a);
+        else if (!account.configured()) add(a, body("Энэ хувилбарт нэвтрэлт тохируулаагүй.", 15), 5);
         else if (account.signedIn()) { add(a, body(account.email(), 16), 5); add(a, button("Гарах", false, () -> { account.signOut(); show(); }), 12); }
         else { add(a, body(account.waiting() ? account.email() + " хаяг руу холбоос илгээлээ. Түүнийг нээгээд энд буцаж ирээрэй." : "Дуугаар бичихэд л хэрэгтэй.", 15), 5); signIn(a); }
         LinearLayout k = card(26); add(page, k, 14); k.addView(title("Гар", 20)); toggle(k, "Товч дарахад чичрэх", null, "haptics", true); toggle(k, "Товч болон ярианы дуу", null, "sounds", true);
@@ -292,11 +293,27 @@ public final class SetupActivity extends Activity {
         try { Bundle b = getPackageManager().getApplicationInfo(getPackageName(), PackageManager.GET_META_DATA).metaData; return b == null ? null : b.getString(name); }
         catch (PackageManager.NameNotFoundException e) { return null; }
     }
-    private Account account() { return new Account(meta("ZEV_FIREBASE_KEY"), ZevKeyboard.vault(store)); }
+    private Account account() { return new Account(TeamAuth.client(this, store, meta("ZEV_FIREBASE_KEY")), ZevKeyboard.vault(store)); }
     private void entered() { if (isDestroyed()) return; account = account(); if (step == Step.ACCOUNT) check(); else show(); }
     /** Only voice needs an account; typing never does. A new account waits until its email is confirmed. */
     private void signIn(LinearLayout host) {
         TextView problem = ui.text("", 14, ui.link, true); problem.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE); problem.setVisibility(View.GONE);
+        if (TeamAuth.enabled(this) && !account.configured()) {
+            add(host, body("Багийн туршилт. Зөвхөн жишээ өгүүлбэр ашиглаарай. Хувийн мэдээлэл бүү оруулаарай.", 15), 8);
+            add(host, problem, 8);
+            add(host, button("Firebase холболт шалгах", true, () -> {
+                enable(host, false); problem.setVisibility(View.VISIBLE); problem.setText("Шалгаж байна…");
+                network.execute(() -> {
+                    boolean ok = TeamAuth.provision(store);
+                    runOnUiThread(() -> {
+                        if (isDestroyed() || isFinishing()) return;
+                        if (ok) show();
+                        else { enable(host, true); problem.setText("Firebase тохиргоо олдсонгүй. Дуу таних үйлчилгээнд холбогдоогүй байна."); }
+                    });
+                });
+            }), 10);
+            return;
+        }
         if (account.waiting()) {
             add(host, problem, 8);
             add(host, button("Баталгаажуулсан", true, () -> ask(problem, a -> a.confirm(), null)), 14);
@@ -308,8 +325,8 @@ public final class SetupActivity extends Activity {
         password.setMaxLines(1); password.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD); password.setTypeface(ui.regular); password.setAutofillHints(View.AUTOFILL_HINT_PASSWORD);
         email.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_YES); password.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_YES);
         Runnable[] keep = {() -> typedEmail = email.getText().toString().trim()};
-        add(host, button("Нэвтрэх", true, () -> { keep[0].run(); if (filled(problem, password, 1)) ask(problem, a -> a.signIn(typedEmail, password.getText().toString()), password); }), 12);
-        add(host, button("Шинэ бүртгэл үүсгэх", false, () -> { keep[0].run(); if (filled(problem, password, 8)) ask(problem, a -> a.create(typedEmail, password.getText().toString()), password); }), 8);
+        add(host, button("Нэвтрэх", true, () -> { keep[0].run(); if (filled(problem, password, 1)) { String emailValue = typedEmail, passValue = password.getText().toString(); ask(problem, a -> a.signIn(emailValue, passValue), password); } }), 12);
+        add(host, button("Шинэ бүртгэл үүсгэх", false, () -> { keep[0].run(); if (filled(problem, password, 8)) { String emailValue = typedEmail, passValue = password.getText().toString(); ask(problem, a -> a.create(emailValue, passValue), password); } }), 8);
         add(host, quiet("Нууц үгээ мартсан", () -> { keep[0].run(); if (filled(problem, password, 0)) ask(problem, a -> { String e = a.resetPassword(typedEmail); return e == null ? "reset" : e; }, null); }), 4);
     }
     private boolean filled(TextView problem, EditText password, int atLeast) {
