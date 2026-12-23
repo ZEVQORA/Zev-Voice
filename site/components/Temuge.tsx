@@ -46,8 +46,8 @@ void main(){
 
 const img = (src: string) => new Promise<HTMLImageElement>((ok, no) => { const i = new Image(); i.decoding = "async"; i.onload = () => ok(i); i.onerror = no; i.src = src; });
 
-export default function Temuge({ pose = "wink", alt, className = "", style, eager = false, preload = [] }: {
-  pose?: Pose; alt: string; className?: string; style?: CSSProperties; eager?: boolean; preload?: Pose[];
+export default function Temuge({ pose = "wink", alt, className = "", style, eager = false, dense = false, preload = [] }: {
+  pose?: Pose; alt: string; className?: string; style?: CSSProperties; eager?: boolean; dense?: boolean; preload?: Pose[];
 }) {
   const wrap = useRef<HTMLDivElement>(null);
   const cv = useRef<HTMLCanvasElement>(null);
@@ -97,7 +97,7 @@ export default function Temuge({ pose = "wink", alt, className = "", style, eage
     };
 
     const size = () => {
-      const d = Math.min(devicePixelRatio || 1, 2);
+      const d = Math.max(dense ? 2 : 1, Math.min(devicePixelRatio || 1, 2)); // dense: small on the page, so draw it at 2x to stay smooth
       c.width = Math.round(c.clientWidth * d); c.height = Math.round(c.clientHeight * d);
       gl.viewport(0, 0, c.width, c.height);
     };
