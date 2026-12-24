@@ -318,15 +318,19 @@ fn account(app: AppHandle, action: &str, email: &str, password: &str) -> Result<
     .map_err(String::from)
 }
 
+/// Finds the key in whatever was pasted: with quotes, spaces, or the whole Firebase snippet around it.
+fn find_key(pasted: &str) -> Option<String> {
+    let text: String = pasted.chars().filter(|c| !c.is_whitespace() && !"\u{200b}\u{200c}\u{200d}\u{2060}\u{feff}\u{ad}".contains(*c)).collect();
+    let key: String = text[text.find("AIza")?..].chars().take_while(|c| c.is_ascii_alphanumeric() || "-_".contains(*c)).collect();
+    (key.len() == 39).then_some(key)
+}
+
 #[tauri::command(async)]
 fn set_key(app: AppHandle, key: &str) -> Result<(), String> {
-    let key = key.trim();
-    if key.len() != 39 || !key.starts_with("AIza") || !key.bytes().all(|b| b.is_ascii_alphanumeric() || b"-_".contains(&b)) {
-        return Err("bad_key".into());
-    }
+    let key = find_key(key).ok_or("bad_key")?;
     let s = app.state::<App>();
-    lock(&s.config).key = key.into();
-    lock(&s.account).set_key(key.into());
+    lock(&s.config).key = key.clone();
+    lock(&s.account).set_key(key);
     save(&app);
     Ok(())
 }
@@ -459,4 +463,20 @@ fn main() {
         })
         .run(tauri::generate_context!())
         .expect("Zev Voice could not start");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::find_key;
+
+    #[test]
+    fn a_pasted_key_is_found() {
+        let key = format!("AIza{}", "Sy-_0".repeat(7));
+        for pasted in [key.clone(), format!(" \"{key}\", "), format!("const c = {{ apiKey: \"{key}\", authDomain: \"x\" }};"), format!("\u{200b}{} {}", &key[..20], &key[20..])] {
+            assert_eq!(find_key(&pasted).as_ref(), Some(&key), "{pasted}");
+        }
+        for wrong in ["", "AIza", "AQ.something", &key[..38], &format!("{key}x")] {
+            assert_eq!(find_key(wrong), None, "{wrong}");
+        }
+    }
 }
