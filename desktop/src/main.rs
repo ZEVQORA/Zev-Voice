@@ -213,7 +213,8 @@ fn finish(app: &AppHandle) {
         Err(code) => fail(app, id, &code),
         Ok(heard) => {
             *lock(&state.last) = heard.text.clone();
-            match insert::insert(&heard.text, window) {
+            // The space keeps the next spoken sentence apart from this one.
+            match insert::insert(&format!("{} ", heard.text), window) {
                 Outcome::Pasted if heard.fallback && mode != Mode::Raw => bubble(app, "raw", &heard.text),
                 Outcome::Pasted => bubble(app, "done", &heard.text),
                 Outcome::Copied => bubble(app, "copied", &heard.text),
