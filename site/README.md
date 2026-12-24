@@ -18,5 +18,6 @@ http://localhost:4173 дээр нээгдэнэ. Production: `npm --prefix site 
 |---|---|---|
 | Татах товч: `/api/releases` → Firestore `app_releases/android`, `app_releases/ios` | `ZEV_FIREBASE_PROJECT_ID`, `ZEV_DOWNLOAD_HOSTS` | «Тун удахгүй», холбоосгүй |
 
+- Windows, Linux суулгагч `public/downloads/`-д байна. Шинэчлэхдээ **Desktop** ажлын гаргасан файлыг солиод `lib/desktop.ts`, `next.config.ts`-ийн нэр, SHA-256-г өөрчилнө.
 - Татах холбоос зөвхөн HTTPS бөгөөд `ZEV_DOWNLOAD_HOSTS`-д яг нэрээр нь бичсэн хост руу заавал гарна.
 - Сайт микрофон ашиглахгүй, дууны API руу хандахгүй. Temuge чат бэлэн хариулттай, мессежийг хаашаа ч явуулахгүй.

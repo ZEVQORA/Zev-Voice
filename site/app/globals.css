@@ -447,3 +447,4 @@ html[data-reduced] *, html[data-reduced] *::before, html[data-reduced] *::after 
   .gt-row { margin-top: 16px; }
   .apk-info { margin-top: 12px; }
 }
+.gt-row.gt-desk { margin-top: 18px; }

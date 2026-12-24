@@ -80,7 +80,7 @@ const mn = {
   },
   faq: {
     h: "Асуулт, хариулт",
-    getNow: "Android 8 болон түүнээс хойших хувилбарт «Татах» → «APK татах» гэж сонгоорой. Дуу таних боломж утаснаас хамаарна.",
+    getNow: "Android 8 болон түүнээс хойших хувилбарт «Татах» → «APK татах» гэж сонгоорой. Дуу таних боломж утаснаас хамаарна. Windows, Linux хувилбар мөн тэнд бий.",
     items: [
       ["Zev Voice гэж юу вэ?", "Яриаг бичвэр болгодог бүтээгдэхүүн. Та ярина, гарсан бичвэрээ хянаж засна, дараа нь хүссэн газраа ашиглана."],
       ["Монгол, англи үг хольж ярьж болох уу?", "Android бета хувилбар нэг удаад нэг хэлээр танина. Монгол хэл анхдагч. Англиар ярих бол аппын тохиргооноос сонгоорой."],
@@ -96,6 +96,8 @@ const mn = {
     apk: "APK татах",
     install: "Татсан APK файлаа нээгээд «Суулгах» дарна. Zev Voice Beta-г нээж гарыг идэвхжүүлээд сонгоорой.",
     speech: "Утасны яриа таних үйлчилгээ дууг сервертээ боловсруулж болно. Хэлний дэмжлэг утаснаас хамаарна.",
+    keys: "Ctrl+Alt+Z дараад ярина. Дахин дарахад бичвэр курсор дээр орно.",
+    first: "Туршилтын хувилбар. Анх нээхэд багаас өгсөн түлхүүр хэрэгтэй. Windows анхааруулбал «More info», «Run anyway» гэж дарна.",
     soon: "Тун удахгүй",
     now: "Татах",
     note: "Татах холбоос бэлэн болмогц энд нэмэгдэнэ.",
@@ -186,7 +188,7 @@ const en: Dict = {
   },
   faq: {
     h: "Questions, answered",
-    getNow: "For Android 8 or later, choose Download, then Download APK. Dictation support varies by device.",
+    getNow: "For Android 8 or later, choose Download, then Download APK. Dictation support varies by device. The Windows and Linux versions are there too.",
     items: [
       ["What is Zev Voice?", "It turns speech into text. You speak, review and edit what comes out, then use it wherever you like."],
       ["Can I mix Mongolian and English?", "The Android beta recognizes one language at a time. It defaults to Mongolian. Switch to English in the app settings."],
@@ -202,6 +204,8 @@ const en: Dict = {
     apk: "Download APK",
     install: "Open the APK and tap Install. Launch Zev Voice Beta, then enable and select the keyboard.",
     speech: "Your phone’s speech service may process audio on its servers. Language support varies by device.",
+    keys: "Press Ctrl+Alt+Z and speak. Press it again and the text appears at your cursor.",
+    first: "Test version. On first launch it asks for a key from our team. If Windows warns you, choose More info, then Run anyway.",
     soon: "Coming soon",
     now: "Download",
     note: "The download link will be added here once it is ready.",
