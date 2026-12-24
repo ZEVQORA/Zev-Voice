@@ -52,7 +52,7 @@ cd android && gradle :app:assembleDebug -PzevApiBaseUrlDebug=https://<api-хая
 
 - iPhone: `ios/Support/App-Info.plist`-ийн `ZevAPIBaseURL`, `ZevFirebaseWebKey`, дараа нь [testflight.md](testflight.md).
 
-Release APK-д гарын үсгийн түлхүүр хэрэгтэй, хараахан үүсгээгүй.
+Гарын үсэгтэй APK: [android/README.md](../android/README.md). Түлхүүр нь Хүслэнд байгаа.
 
 ## Сайт
 
