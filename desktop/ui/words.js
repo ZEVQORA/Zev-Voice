@@ -1,0 +1,26 @@
+// Error codes from the app and the server, in plain words.
+const WORDS = {
+  not_configured: "Firebase түлхүүр оруулаагүй байна",
+  unauthorized: "Эхлээд нэвтэрнэ үү",
+  unconfirmed: "Имэйлээ баталгаажуулна уу",
+  wrong_password: "Имэйл эсвэл нууц үг буруу байна",
+  exists: "Энэ имэйл бүртгэлтэй байна. Нэвтэрнэ үү",
+  weak_password: "Нууц үг хэт богино байна",
+  bad_email: "Имэйл хаягаа шалгана уу",
+  bad_key: "Түлхүүр буруу байна",
+  no_network: "Сүлжээний холболт алга",
+  timeout: "Хариу удлаа. Дахин оролдоно уу",
+  busy: "Сервер завгүй. Түр хүлээнэ үү",
+  not_ready: "Таних систем бэлэн биш",
+  engine_not_ready: "Таних систем бэлэн биш",
+  rate_limited: "Хэт олон хүсэлт. Түр хүлээнэ үү",
+  quota_exceeded: "Өнөөдрийн хязгаар дууслаа",
+  no_speech_recognized: "Яриа танигдсангүй",
+  audio_empty: "Яриа танигдсангүй",
+  silent: "Микрофон чимээгүй байна",
+  microphone_unavailable: "Микрофон нээгдсэнгүй",
+  clipboard: "Бичвэрийг оруулж чадсангүй",
+  shortcut_taken: "Энэ товчийг өөр апп ашиглаж байна",
+  autostart: "Автомат асаалтыг өөрчилж чадсангүй",
+};
+const say = (code) => WORDS[code] || "Болсонгүй. Дахин оролдоно уу";

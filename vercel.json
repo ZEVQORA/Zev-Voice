@@ -5,7 +5,7 @@
   "functions": {
     "index.py": {
       "maxDuration": 30,
-      "excludeFiles": "{android,benchmark,docs,firebase,ios,scripts,shared,site,supabase,tests,tools,training}/**"
+      "excludeFiles": "{android,benchmark,desktop,docs,firebase,ios,scripts,shared,site,supabase,tests,tools,training}/**"
     }
   }
 }

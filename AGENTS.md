@@ -10,6 +10,7 @@ Mongolian-first keyboard with voice typing. Speak or type, check the text, inser
 | `site/` | Website: Next.js | Read `site/AGENTS.md` before touching it. Owner: Хүслэн |
 | `android/` | Keyboard: plain Java, no libraries | API 26+, `android/README.md` |
 | `ios/` | Keyboard + app: Swift, built with xtool | `ios/README.md`. `project.yml` and `.github/workflows/ios.yml` build it on a Mac, `docs/iphone-free.md`, `docs/testflight.md` |
+| `desktop/` | Windows and Linux app: Rust + Tauri, one shortcut | `desktop/README.md`, built by `.github/workflows/desktop.yml` |
 | `shared/` | Word list, chat spellings, golden cases, sounds (`sfx/`), font (`fonts/`) | Used by Android **and** iOS |
 | `firebase/` | Firestore rules: daily limits, download links | `sh firebase/test.sh` runs them in Google's emulator |
 | `supabase/` | Not used since 2026-12-22, kept as a fallback | `supabase/README.md` |
@@ -44,9 +45,11 @@ npm --prefix site ci && npm --prefix site run build
 sh android/tests/run.sh
 cd android && gradle :app:testDebugUnitTest :app:assembleDebug
 cd ios && swift test
+cd desktop && cargo test
 ```
 
 - Changed a route or a reply? Run `python scripts/export_openapi.py` and update `docs/api-contract.md`.
+- English words in speech: `app/vocabulary.txt`. Add a Cyrillic spelling only if it cannot mean anything else.
 - Changed the Latin ↔ Cyrillic code? Change Java (`Translit`, `Style`, `Lexicon`) and Swift together; `shared/translit.tsv` must pass in both.
 - Brand: the site leads. Colours come from `site/app/globals.css`, the mark from `site/app/icon.svg`; copies live in `ZevUi.java`, `res/drawable/`, `ios/Sources/ZevCore/Brand.swift` and the two Swift palettes. The name is written "Zev Voice", the character "Temuge". Sky and Temuge art (`res/drawable-nodpi/`) and `shared/fonts/` are cut from the site and used by both apps. Motion uses the site's two curves (`ZevUi.OUT`, `ZevUi.VOICE`) and stops when the phone says "no animations". `#179bfc` is for shapes only, never for text or under text.
 - Changed the keyboard's look? The Robolectric tests write pictures to `android/app/build/screens/`. Look at them.

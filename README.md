@@ -8,6 +8,7 @@
 | Сайт | [site/](site/README.md) | Ажиллаж байна: zev-voice.vercel.app, Android 0.7-beta татагдана |
 | Android гар | [android/](android/README.md) | 0.7-beta нийтэд гарсан, утасны өөрийн яриа таних үйлчилгээтэй. Zev API-тай 0.8-team нь Firebase Web API key хүлээж байна |
 | iOS гар, апп | [ios/](ios/README.md) | Apple SDK-аар build хийгдэж, симулятор дээр нээгдсэн. Бодит iPhone дээр шалгаагүй |
+| Windows, Linux апп | [desktop/](desktop/README.md) | Нэг товч дараад ярина. Linux дээр бодит Gemini-ээр шалгасан. Нэвтрэлт нь Firebase Web API key хүлээж байна |
 | Нэвтрэлт, өдрийн хязгаар | [firebase/](firebase/firestore.rules) | Google-ийн emulator дээр шалгасан. Дүрэм `zev-voice` төсөлд нийтлэгдсэн (2026-12-22) |
 
 **Эхлэх:** [AGENTS.md](AGENTS.md) (дүрэм, шалгалт) · [docs/deploy.md](docs/deploy.md) (Vercel) · [docs/api-contract.md](docs/api-contract.md) · [docs/gemini-provider.md](docs/gemini-provider.md) (хэмжилт, үнэ, нөхцөл)

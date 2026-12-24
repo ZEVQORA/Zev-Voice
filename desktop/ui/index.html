@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="mn"><meta charset="utf-8"><title>Zev Voice</title><link rel="stylesheet" href="style.css">
+<body class="main">
+<header class="top"><img class="mark" src="gen/icon.svg" alt=""><div><h1>Zev Voice</h1><p>Ярь. Бичвэр болно.</p></div><img class="temuge" decoding="sync" src="gen/temuge_wink.webp" alt=""></header>
+
+<form class="card" id="key" hidden>
+  <h2>Түлхүүр оруулах</h2><p>Багаас өгсөн Firebase Web түлхүүрийг нэг удаа оруулна.</p>
+  <label class="field">Түлхүүр<input id="keyText" placeholder="AIza…" autocomplete="off" spellcheck="false" required></label>
+  <div class="row"><button class="go">Хадгалах</button></div><p class="note" role="status"></p>
+</form>
+
+<form class="card" id="sign" hidden>
+  <h2>Нэвтрэх</h2><p>Утасны Zev Voice-ийн бүртгэлээ ашиглаж болно.</p>
+  <label class="field">Имэйл<input id="email" type="email" autocomplete="username" required></label>
+  <label class="field">Нууц үг<input id="password" type="password" autocomplete="current-password" minlength="6" required></label>
+  <div class="row"><button class="go" value="sign_in">Нэвтрэх</button><button class="plain" value="create">Бүртгүүлэх</button></div>
+  <button type="button" class="link" id="reset">Нууц үгээ мартсан</button><p class="note" role="status"></p>
+</form>
+
+<section class="card" id="wait" hidden>
+  <h2>Имэйлээ шалгана уу</h2><p><span id="waitEmail"></span> хаяг руу холбоос явууллаа. Нээгээд энд буцаж ирнэ үү.</p>
+  <div class="row"><button class="go" id="confirm">Нээсэн</button><button class="plain" id="resend">Дахин явуулах</button></div><p class="note" role="status"></p>
+</section>
+
+<section class="card" id="use" hidden>
+  <h2>Хаана ч дараад ярь</h2><p id="how">Дахин дарахад бичвэр курсор дээр орно. Удаан дарж байгаад ярьж бас болно. Esc дарвал болино.</p>
+  <div class="keys" id="keys"></div>
+  <textarea id="tryout" placeholder="Энд дараад туршаад үзээрэй" aria-label="Туршилт"></textarea><p class="note" role="status"></p>
+</section>
+
+<section class="card" id="options" hidden>
+  <h2>Бичвэр</h2>
+  <div class="modes" id="modes"><button value="raw">Яг хэлснээр</button><button value="tidy">Цэгцэлсэн</button><button value="english">Англиар</button></div>
+  <label class="switch">Дуут дохио<input type="checkbox" id="sounds"></label>
+  <label class="switch">Компьютер асахад нээх<input type="checkbox" id="autostart"></label>
+</section>
+<footer class="card foot" id="foot" hidden><span id="who"></span><button class="link" id="out">Бүртгэлээс гарах</button></footer>
+<script src="words.js"></script><script src="main.js"></script>

@@ -40,6 +40,10 @@ The [publisher card](https://huggingface.co/BuzzASR/mongolian/blob/185f1bf1f562a
 
 The FP16 base stays frozen in eval mode with gradients enabled for FP32 rank-4 adapters on q/v self- and cross-attention in the last two decoder layers. Scale 2, 81,920 parameters, batch one, seed 4060, AdamW 1e-4, clip norm 1. Decoder prompt uses the local generation config, masking prompt targets. The 1–100 step loop cycles a shuffled training order. Keep pilot settings fixed before viewing the holdout. The small adapter may fail to recover English terms. Unsupported training text round trips or excessive length stop the run.
 
+## Record the clips
+
+Open `training/record.html` in Chrome or Edge. It works from disk and sends nothing: each speaker reads 40 training or 20 holdout sentences and saves one ZIP. Unpack all ZIPs into one folder outside Git, listen to every clip, correct `text` to what was really said, set `native_review` to `true`, then join the `.jsonl` files into `manifest.jsonl`. Keep a signed consent form per speaker. Aim for at least 10 training and 3 holdout speakers: with fewer, the result says little about new voices.
+
 ## Consent and manifest
 
 Use fresh purpose-recorded, rights-cleared clips only, with separate consent records covering the specific training or evaluation use. No chat recordings. Keep pseudonymous IDs stable. Store one JSON object per UTF-8 line outside Git. Example schema only, synthetic text below.

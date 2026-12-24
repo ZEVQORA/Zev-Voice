@@ -29,7 +29,8 @@ PROMPTS = {
                "accidental repeats. Fix punctuation, capitals and clear spelling slips. Keep every other word, the word "
                "order, the tone and any English words as they are. Write numbers the way they are written in the input.",
     "translate": _COMMON + "Translate this Mongolian chat text into natural English with the same tone. "
-                 "Keep digits as digits.",
+                 "Write each number the way the input does: digits stay digits (5 сая -> 5 million), words stay words "
+                 "(таван сая -> five million, гурван цагт -> at three o'clock).",
     "cyrillic": _COMMON + "This is Mongolian typed in Latin letters with informal chat spelling. Write the same words in "
                 "standard Mongolian Cyrillic spelling. Keep English words, product names and digits as typed. "
                 "Do not improve the wording.",

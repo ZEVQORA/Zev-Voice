@@ -13,6 +13,8 @@ import re
 from dataclasses import dataclass, field
 from typing import Mapping
 
+from .loanwords import LANGUAGES
+
 ENVIRONMENTS = ("development", "production")
 ENGINES = ("mock", "asr", "gemini")
 AUTH_MODES = ("none", "supabase", "firebase")
@@ -111,7 +113,7 @@ class Settings:
     # Gemini speech-to-text (ZEV_ENGINE=gemini).
     gemini_api_key: str | None = field(default=None, repr=False)
     gemini_model: str = "gemini-transcribe-1"
-    gemini_languages: tuple[str, ...] = ()
+    gemini_languages: tuple[str, ...] = LANGUAGES  # mixed speech: 12 -> 28 of 37 English words, docs/gemini-provider.md
     gemini_vocabulary: tuple[str, ...] = ()
     # Tidy, translate, Latin to Cyrillic. Google shuts this model down on 2027-05-07; move to gemini-3.5-flash-lite
     # before then (slower and worse at Mongolian when compared on 2026-12-22, docs/gemini-provider.md).
@@ -243,7 +245,7 @@ class Settings:
             log_level=env.get("ZEV_LOG_LEVEL", "info").strip().lower() or "info",
             gemini_api_key=env.get("ZEV_GEMINI_API_KEY", "").strip() or None,
             gemini_model=env.get("ZEV_GEMINI_MODEL", "").strip() or "gemini-transcribe-1",
-            gemini_languages=_get_list(env, "ZEV_GEMINI_LANGUAGES"),
+            gemini_languages=_get_list(env, "ZEV_GEMINI_LANGUAGES") or cls.gemini_languages,
             gemini_vocabulary=_get_list(env, "ZEV_GEMINI_VOCABULARY"),
             gemini_text_model=opt("ZEV_GEMINI_TEXT_MODEL") or cls.gemini_text_model,
             quota_mode=quota_mode,
