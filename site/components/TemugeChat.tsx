@@ -69,7 +69,7 @@ type Turn = { question: string; topic: Topic; at: number };
 // Only match known FAQ topics on the device. There is no chat service or message storage.
 function match(text: string): Topic {
   const q = text.trim().toLowerCase();
-  if (/татаж|татах|татъя|татна|татвал|download|release|install|tatah|tatna|tataj|store|хэзээ гар|hezee gar|when (?:will|can).*available/.test(q)) return "download";
+  if (/татаж|татах|татъя|татна|татвал|download|release|install|tatah|tatna|tataj|store|windows|linux|компьютер|хэзээ гар|hezee gar|when (?:will|can).*available/.test(q)) return "download";
   if (/микрофон|чагна|microphone|\bmic\b|listen|mikrofon/.test(q)) return "mic";
   if (/монгол|англи|хэлээр|хэлийг|хэл |холь|холи|language|mongol|english|mix|holi[jh]|\bhel\b/.test(q)) return "globe";
   if (/батал|илгэ|send|confirm|insert|ilgeeh/.test(q)) return "confirm";

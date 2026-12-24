@@ -3,6 +3,7 @@ import { useRef, useState } from "react";
 import { useLang } from "@/lib/i18n";
 import { androidBeta } from "@/lib/android";
 import { useBackend } from "@/lib/backend";
+import { desktopBeta } from "@/lib/desktop";
 import { gsap, isReduced, scrollToY, useGSAP } from "@/lib/motion";
 import { Mark, Wordmark } from "../Logo";
 import { LangSwitch } from "../Nav";
@@ -11,6 +12,8 @@ import { Head, T } from "../Type";
 
 const Android = () => <svg viewBox="0 0 32 32" aria-hidden><path d="M5 22.500a11 11 0 0 1 22 0zM8.300 8.200l3 4.700M23.700 8.200l-3 4.700" /><circle cx="11.500" cy="18.300" r="1.200" /><circle cx="20.500" cy="18.300" r="1.200" /></svg>;
 const Phone = () => <svg viewBox="0 0 32 32" aria-hidden><rect x="8.500" y="3.500" width="15" height="25" rx="4" /><path d="M14 7h4" /></svg>;
+const Windows = () => <svg viewBox="0 0 32 32" aria-hidden><rect x="4.500" y="4.500" width="10" height="10" rx="1.500" /><rect x="17.500" y="4.500" width="10" height="10" rx="1.500" /><rect x="4.500" y="17.500" width="10" height="10" rx="1.500" /><rect x="17.500" y="17.500" width="10" height="10" rx="1.500" /></svg>;
+const Terminal = () => <svg viewBox="0 0 32 32" aria-hidden><rect x="3.500" y="5.500" width="25" height="21" rx="4" /><path d="M9 12.500l4 3.500-4 3.500M16 20h6" /></svg>;
 
 export default function Download() {
   const { t } = useLang();
@@ -59,6 +62,18 @@ export default function Download() {
           <p>{t.get.install}</p>
           <p>{t.get.speech}</p>
         </div>}
+        <div className="gt-row gt-desk">
+          {([["windows", "Windows", "10, 11 · Beta", Windows], ["linux", "Linux", "Ubuntu, Debian · Beta", Terminal]] as const).map(([id, name, info, Icon]) => (
+            <a key={id} className="gt-btn gt-apk" href={desktopBeta[id].url} download aria-describedby="desk-info">
+              <Icon /><span><b>{name}</b><small>{info}</small></span>
+            </a>
+          ))}
+        </div>
+        <div className="apk-info" id="desk-info">
+          <strong>Windows, Linux · v0.1 Beta · 3–5 MB</strong>
+          <p>{t.get.keys}</p>
+          <p>{t.get.first}</p>
+        </div>
         <p id="gt-note" className="gt-note" role="status" data-on={asked ? "" : undefined}>{asked ? t.get.note : ""}</p>
       </div>
       <footer className="ft">

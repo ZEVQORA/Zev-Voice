@@ -5,14 +5,19 @@ const config: NextConfig = {
   poweredByHeader: false,
   devIndicators: false,
   async headers() {
-    return [{
-      source: "/downloads/Zev-Voice-0.7-beta.apk",
+    const file = (name: string, type: string) => ({
+      source: `/downloads/${name}`,
       headers: [
-        { key: "Content-Type", value: "application/vnd.android.package-archive" },
-        { key: "Content-Disposition", value: 'attachment; filename="Zev-Voice-0.7-beta.apk"' },
+        { key: "Content-Type", value: type },
+        { key: "Content-Disposition", value: `attachment; filename="${name}"` },
         { key: "X-Content-Type-Options", value: "nosniff" },
       ],
-    }];
+    });
+    return [
+      file("Zev-Voice-0.7-beta.apk", "application/vnd.android.package-archive"),
+      file("Zev-Voice-0.1.0-Windows-Setup.exe", "application/vnd.microsoft.portable-executable"),
+      file("Zev-Voice-0.1.0-Linux.deb", "application/vnd.debian.binary-package"),
+    ];
   },
 };
 
