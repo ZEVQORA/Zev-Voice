@@ -81,6 +81,8 @@ final class DraftFlow {
             case "audio_too_long": error = "Бичлэг 30 секундээс урт байна"; break;
             case "audio_too_large": error = "Бичлэг хэт том байна"; break;
             case "unsupported_audio_format": error = "Аудионы формат тохирохгүй байна"; break;
+            case "no_recognizer": error = "Утасны яриа таних үйлчилгээг идэвхжүүлнэ үү"; break;
+            case "no_language": error = "Утас энэ хэлийг дэмжихгүй байна. Zev Voice тохиргооноос хэлийг солино уу"; break;
             case "microphone_unavailable": error = "Микрофон ашиглах боломжгүй байна"; break;
             case "not_configured": error = "Серверийн хаяг тохируулаагүй"; break;
             case "insecure_url": error = "Зөвхөн HTTPS сервер зөвшөөрнө"; break;

@@ -40,6 +40,7 @@ public final class ZevKeyboard extends InputMethodService implements KeyboardVie
         public void after(long ms, Runnable task) { handler.postDelayed(task, ms); }
         public void clear() { handler.removeCallbacksAndMessages(null); }
     });
+    private SystemDictation systemVoice;
     private final Recorder recorder = new Recorder(handler);
     private Sfx sfx;
     private Runnable opening; // waits for the start cue to end before the microphone opens
@@ -125,8 +126,8 @@ public final class ZevKeyboard extends InputMethodService implements KeyboardVie
         disk.execute(() -> { if (store.flag("learn", false)) store.secret("style", habits); });
     }
     private Account account() {
-        Account a = new Account(meta("ZEV_FIREBASE_KEY"), vault(store));
-        return a.configured() ? a : null;
+        Account a = new Account(TeamAuth.client(this, store, meta("ZEV_FIREBASE_KEY")), vault(store));
+        return (TeamAuth.enabled(this) || a.configured()) ? a : null;
     }
     static Account.Vault vault(Store store) {
         return new Account.Vault() {
@@ -164,11 +165,15 @@ public final class ZevKeyboard extends InputMethodService implements KeyboardVie
     }
     private Keys.Page letters() { return typist.english || !safe(editor) || literal(editor) ? Keys.Page.EN : Keys.Page.MN; }
     private void stopWork() {
+        if (systemVoice != null) { systemVoice.cancel(); systemVoice = null; }
         provider.cancel();
         if (opening != null) { handler.removeCallbacks(opening); opening = null; }
         recorder.stopAndDiscard();
         AsrClient pending = request; request = null;
-        if (pending != null) new Thread(pending::cancel, "zev-cancel").start();
+        if (pending != null) {
+            pending.markCanceled();
+            new Thread(pending::disconnectActive, "zev-cancel").start();
+        }
         lastAudio = null; demoRun = false; stopping = false; rewriting = false;
     }
     private boolean valid() {
@@ -341,7 +346,7 @@ public final class ZevKeyboard extends InputMethodService implements KeyboardVie
                         action(actions,Translit.hasCyrillic(flow.draft)?"Латин":"Кирилл","Үсгийн хэлбэр солих",1,false,() -> { flow.swap(); draw(); });
                     else if (!flow.original.equals(flow.draft))
                         action(actions,"Эх рүү","Эх бичвэрийг сэргээх",1,false,() -> { flow.restore(); draw(); });
-                    if (!demoRun && !rewriting) {
+                    if (!demoRun && !rewriting && !SystemDictation.enabled(this)) {
                         action(actions,"Цэгцлэх","Бөглөөс үг, цэг таслалыг цэгцлэх",1.1f,false,() -> rewrite("natural"));
                         action(actions,"EN","Англи руу орчуулах",.7f,false,() -> rewrite("translate"));
                     }
@@ -388,8 +393,9 @@ public final class ZevKeyboard extends InputMethodService implements KeyboardVie
     private void startVoice() {
         if (!beginAllowed()) return;
         InputConnection ic = getCurrentInputConnection();
+        if (SystemDictation.enabled(this)) { startSystemVoice(ic); return; }
         String config = AsrClient.check(baseUrl(), debuggable);
-        if (config == null && account != null && !account.signedIn()) config = "unauthorized";
+        if (config == null && ((account != null && !account.signedIn()) || (TeamAuth.enabled(this) && (account == null || !account.configured())))) config = "unauthorized";
         if (config != null) { flow.refuse(ic, config); draw(); return; }
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             flow.refuse(ic, "permission_denied"); draw(); return;
@@ -401,6 +407,38 @@ public final class ZevKeyboard extends InputMethodService implements KeyboardVie
         sfx.play(sfx.start);
         opening = () -> { opening = null; record(); };
         if (sfx.on) handler.postDelayed(opening, Sfx.START_MS); else opening.run();
+    }
+    private void startSystemVoice(InputConnection ic) {
+        if (!store.flag("systemVoiceConsent", false) ||
+                checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            flow.refuse(ic, "permission_denied"); draw(); return;
+        }
+        if (!flow.start(ic)) return;
+        stopping = demoRun = false;
+        lastAudio = null;
+        systemVoice = new SystemDictation(handler, new SystemDictation.Sink() {
+            private long id = -1;
+            public void level(float value, long ms) {
+                if (levels != null) levels.push(value);
+                if (orb != null) orb.push(value);
+                updateLabel(ms);
+            }
+            public void waiting() {
+                if (!valid()) { reset(null); return; }
+                if (id < 0) { id = flow.process(); draw(); }
+            }
+            public void complete(String text, String error) {
+                systemVoice = null;
+                if (!valid()) { reset(null); return; }
+                if (id < 0) id = flow.process();
+                if (flow.receive(id, getCurrentInputConnection(), text, text, error)) {
+                    inMyStyle(); draw();
+                    if (flow.state == DraftFlow.State.READY) sfx.play(sfx.ready);
+                }
+            }
+        });
+        draw();
+        systemVoice.start(this, store.flag("speechEnglish", false) ? "en-US" : "mn-MN");
     }
     private void record() {
         recorder.start(new Recorder.Listener() {
@@ -485,6 +523,7 @@ public final class ZevKeyboard extends InputMethodService implements KeyboardVie
     }
     private void process() {
         if (flow.state != DraftFlow.State.RECORDING || stopping) return;
+        if (systemVoice != null) { systemVoice.finish(); return; }
         if (opening != null) { cancel(); return; } // stopped before anything was recorded
         if (!demoRun) { stopping = true; recorder.finish(); sfx.play(sfx.stop); updateLabel(0); return; }
         long request = flow.process();

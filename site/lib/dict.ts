@@ -3,18 +3,18 @@ export type Lang = "mn" | "en";
 const mn = {
   meta: {
     title: "Zev Voice. Чөлөөтэй ярь. Хялбар бич.",
-    desc: "Монгол, англиар хольж яриад, бичвэрээ гар дээрээ хянаж, засаад оруулаарай.",
+    desc: "Монгол, англиар шивж эсвэл яриад, бичвэрээ гар дээрээ хянаж, засаад оруулаарай.",
   },
   nav: { features: "Боломжууд", devices: "Төхөөрөмж", faq: "Асуулт", download: "Татах", menu: "Цэс", close: "Хаах", skip: "Үндсэн хэсэг рүү", lang: "Хэл сонгох" },
   hero: {
     a: "Чөлөөтэй ярь.",
     b: "Хялбар бич.",
-    p: "Монгол, англиар хольж яриад, бичвэрээ гар дээрээ хянаж, засаад оруулаарай.",
+    p: "Монгол, англиар шивж эсвэл яриад, бичвэрээ гар дээрээ хянаж, засаад оруулаарай.",
     get: "Татах",
     alt: "Нүдний шил зүүсэн цагаан үүлэн дүр Temuge алган дээрээ Zev Voice-ийн тэмдгийг хөвүүлж байна",
   },
   story: { speak: "Та ярина.", write: "Zev Voice бичнэ." },
-  bi: { a: "Хоёр хэл.", b: "Нэг яриа.", p: "Үг бүрийн өмнө хэл сольж зогсох хэрэггүй. Ярьдгаараа л ярь." },
+  bi: { a: "Хоёр хэл.", b: "Нэг яриа.", p: "Гараа солилгүй хоёр хэлээр бичээрэй. Яриа таних хэлийг апп дотроос сонгоно." },
   edit: {
     a: "Эцсийн үг",
     b: "таных.",
@@ -80,10 +80,10 @@ const mn = {
   },
   faq: {
     h: "Асуулт, хариулт",
-    getNow: "Одоо татаж болно. Энэ хуудасны доод хэсгээс утсаа сонгоорой.",
+    getNow: "Android 8 болон түүнээс хойших хувилбарт «Татах» → «APK татах» гэж сонгоорой. Дуу таних боломж утаснаас хамаарна.",
     items: [
       ["Zev Voice гэж юу вэ?", "Яриаг бичвэр болгодог бүтээгдэхүүн. Та ярина, гарсан бичвэрээ хянаж засна, дараа нь хүссэн газраа ашиглана."],
-      ["Монгол, англи үг хольж ярьж болох уу?", "Болно. Zev Voice-ийг өдөр тутмын холимог яриад зориулан хийж байна. Гарсан бичвэрээ оруулахаасаа өмнө үргэлж шалгаж болно."],
+      ["Монгол, англи үг хольж ярьж болох уу?", "Android бета хувилбар нэг удаад нэг хэлээр танина. Монгол хэл анхдагч. Англиар ярих бол аппын тохиргооноос сонгоорой."],
       ["Бичвэр өөрөө илгээгдчих үү?", "Үгүй. Та баталсны дараа бичвэр зөвхөн талбарт орно. Илгээх товчийг та өөрөө дарна."],
       ["Микрофон хэзээ асдаг вэ?", "Zev Voice дээр микрофоны товчийг дарахад л асна. Энэ сайт таны микрофоныг ашиглахгүй."],
       ["iPhone дээр ялгаатай юу?", "Тийм. iPhone дээр бичлэг, засвар, хуулалт Zev Voice апп дотор явагдана. Гар нь монгол, англи бичвэрт зориулагдсан."],
@@ -91,8 +91,11 @@ const mn = {
     ],
   },
   get: {
-    a: "Бичих",
-    b: "шинэ арга.",
+    a: "Zev Voice",
+    b: "татах.",
+    apk: "APK татах",
+    install: "Татсан APK файлаа нээгээд «Суулгах» дарна. Zev Voice Beta-г нээж гарыг идэвхжүүлээд сонгоорой.",
+    speech: "Утасны яриа таних үйлчилгээ дууг сервертээ боловсруулж болно. Хэлний дэмжлэг утаснаас хамаарна.",
     soon: "Тун удахгүй",
     now: "Татах",
     note: "Татах холбоос бэлэн болмогц энд нэмэгдэнэ.",
@@ -106,18 +109,18 @@ export type Dict = typeof mn;
 const en: Dict = {
   meta: {
     title: "Zev Voice. Speak freely. Write easily.",
-    desc: "Mix Mongolian and English as you speak. Review and edit your words right on your keyboard.",
+    desc: "Type or speak in Mongolian or English. Review and edit your words right on your keyboard.",
   },
   nav: { features: "Features", devices: "Devices", faq: "Questions", download: "Download", menu: "Menu", close: "Close", skip: "Skip to content", lang: "Choose language" },
   hero: {
     a: "Speak freely.",
     b: "Write easily.",
-    p: "Mix Mongolian and English as you speak. Review and edit your words right on your keyboard.",
+    p: "Type or speak in Mongolian or English. Review and edit your words right on your keyboard.",
     get: "Download",
     alt: "Temuge, a white cloud character with glasses, floating the Zev Voice mark above an open palm",
   },
   story: { speak: "You speak.", write: "Zev Voice writes." },
-  bi: { a: "Two languages.", b: "One conversation.", p: "No stopping to switch languages between words. Just talk the way you talk." },
+  bi: { a: "Two languages.", b: "One conversation.", p: "Type in both languages on one keyboard. Choose your dictation language in the app." },
   edit: {
     a: "The final word",
     b: "is yours.",
@@ -183,10 +186,10 @@ const en: Dict = {
   },
   faq: {
     h: "Questions, answered",
-    getNow: "Now. Choose your phone at the bottom of this page.",
+    getNow: "For Android 8 or later, choose Download, then Download APK. Dictation support varies by device.",
     items: [
       ["What is Zev Voice?", "It turns speech into text. You speak, review and edit what comes out, then use it wherever you like."],
-      ["Can I mix Mongolian and English?", "Yes. Zev Voice is being made for everyday mixed speech, and you can always check the text before you insert it."],
+      ["Can I mix Mongolian and English?", "The Android beta recognizes one language at a time. It defaults to Mongolian. Switch to English in the app settings."],
       ["Will it send messages by itself?", "No. After you confirm, text only enters the field. You press send yourself."],
       ["When is the microphone on?", "Only when you tap the microphone in Zev Voice. This website never uses your microphone."],
       ["Is it different on iPhone?", "Yes. On iPhone, recording, editing and copying happen inside the Zev Voice app. The keyboard is for Mongolian and English typing."],
@@ -194,8 +197,11 @@ const en: Dict = {
     ],
   },
   get: {
-    a: "A new way",
-    b: "to write.",
+    a: "Download",
+    b: "Zev Voice.",
+    apk: "Download APK",
+    install: "Open the APK and tap Install. Launch Zev Voice Beta, then enable and select the keyboard.",
+    speech: "Your phone’s speech service may process audio on its servers. Language support varies by device.",
     soon: "Coming soon",
     now: "Download",
     note: "The download link will be added here once it is ready.",
