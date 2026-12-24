@@ -1,0 +1,148 @@
+//! Puts text where the user is typing: clipboard, paste, then the old clipboard comes back.
+//! Never presses Enter.
+
+use arboard::Clipboard;
+use enigo::{Direction::*, Enigo, Key, Keyboard, Settings};
+use std::sync::Mutex;
+use std::thread::sleep;
+use std::time::{Duration, Instant};
+
+/// On Linux the program that copied must stay to answer, so one clipboard is kept open.
+static CLIPBOARD: Mutex<Option<Clipboard>> = Mutex::new(None);
+
+fn clipboard<T>(work: impl FnOnce(&mut Clipboard) -> Result<T, arboard::Error>) -> Option<T> {
+    let mut slot = CLIPBOARD.lock().unwrap_or_else(|e| e.into_inner());
+    if slot.is_none() {
+        *slot = Clipboard::new().ok();
+    }
+    work(slot.as_mut()?).ok()
+}
+
+pub fn copy(text: &str) -> bool {
+    clipboard(|c| c.set_text(text)).is_some()
+}
+
+/// Wayland lets no program press keys in another one's window.
+pub fn wayland() -> bool {
+    cfg!(target_os = "linux") && std::env::var_os("WAYLAND_DISPLAY").is_some()
+}
+
+#[derive(Debug, PartialEq)]
+pub enum Outcome {
+    Pasted,
+    /// On the clipboard: the window changed meanwhile, or keys cannot be sent here.
+    Copied,
+    Failed,
+}
+
+/// `window` is the one that was in front when the user stopped speaking.
+pub fn insert(text: &str, window: Option<u64>) -> Outcome {
+    let before = clipboard(|c| c.get_text());
+    if !put(text) {
+        return Outcome::Failed;
+    }
+    // The shortcut's own keys may still be held down. Ctrl+Alt+V is not a paste.
+    let waiting = Instant::now();
+    while keys_held() && waiting.elapsed() < Duration::from_millis(1500) {
+        sleep(Duration::from_millis(15));
+    }
+    if wayland() || window.is_none() || front_window() != window || keys_held() {
+        return Outcome::Copied;
+    }
+    if paste().is_none() {
+        return Outcome::Copied;
+    }
+    // The other program reads the clipboard a moment later.
+    sleep(Duration::from_millis(600));
+    if let Some(old) = before {
+        if clipboard(|c| c.get_text()).as_deref() == Some(text) {
+            copy(&old);
+        }
+    }
+    Outcome::Pasted
+}
+
+/// Speech is private: keep it out of the clipboard history and the cloud clipboard.
+#[cfg(windows)]
+fn put(text: &str) -> bool {
+    use arboard::SetExtWindows;
+    clipboard(|c| c.set().exclude_from_history().exclude_from_cloud().text(text)).is_some()
+}
+
+/// Shift+Insert works in terminals too, but some programs read the "primary" selection for it.
+#[cfg(target_os = "linux")]
+fn put(text: &str) -> bool {
+    use arboard::{LinuxClipboardKind, SetExtLinux};
+    let _ = clipboard(|c| c.set().clipboard(LinuxClipboardKind::Primary).text(text));
+    clipboard(|c| c.set().exclude_from_history().text(text)).is_some()
+}
+
+fn paste() -> Option<()> {
+    let mut keys = Enigo::new(&Settings::default()).ok()?;
+    // V by its key code: "v" does not exist on a Cyrillic layout.
+    #[cfg(windows)]
+    let (hold, press) = (Key::Control, Key::V);
+    #[cfg(not(windows))]
+    let (hold, press) = (Key::Shift, Key::Insert);
+    keys.key(hold, Press).ok()?;
+    let pressed = keys.key(press, Click);
+    keys.key(hold, Release).ok()?;
+    pressed.ok()
+}
+
+#[cfg(windows)]
+pub fn front_window() -> Option<u64> {
+    let w = unsafe { windows_sys::Win32::UI::WindowsAndMessaging::GetForegroundWindow() };
+    (!w.is_null()).then_some(w as usize as u64)
+}
+
+#[cfg(windows)]
+fn keys_held() -> bool {
+    use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_CONTROL, VK_LWIN, VK_MENU, VK_RWIN, VK_SHIFT};
+    [VK_CONTROL, VK_MENU, VK_SHIFT, VK_LWIN, VK_RWIN].iter().any(|k| unsafe { GetAsyncKeyState(*k as i32) } < 0)
+}
+
+#[cfg(target_os = "linux")]
+fn x11<T>(ask: impl FnOnce(&x11rb::rust_connection::RustConnection, u32) -> Option<T>) -> Option<T> {
+    use x11rb::connection::Connection;
+    let (conn, screen) = x11rb::connect(None).ok()?;
+    let root = conn.setup().roots[screen].root;
+    ask(&conn, root)
+}
+
+#[cfg(target_os = "linux")]
+pub fn front_window() -> Option<u64> {
+    use x11rb::protocol::xproto::{AtomEnum, ConnectionExt};
+    x11(|c, root| {
+        let name = c.intern_atom(false, b"_NET_ACTIVE_WINDOW").ok()?.reply().ok()?.atom;
+        let reply = c.get_property(false, root, name, AtomEnum::WINDOW, 0, 1).ok()?.reply().ok()?;
+        let active = reply.value32().and_then(|mut v| v.next()).filter(|w| *w != 0);
+        // No window manager: ask who has the keyboard.
+        active.or_else(|| Some(c.get_input_focus().ok()?.reply().ok()?.focus).filter(|w| *w > 1)).map(u64::from)
+    })
+}
+
+#[cfg(target_os = "linux")]
+fn keys_held() -> bool {
+    use x11rb::protocol::xproto::{ConnectionExt, KeyButMask as K};
+    x11(|c, root| {
+        let mask = c.query_pointer(root).ok()?.reply().ok()?.mask;
+        Some(u16::from(mask) & u16::from(K::SHIFT | K::CONTROL | K::MOD1 | K::MOD4) != 0)
+    })
+    .unwrap_or(false)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Needs a desktop with a text box in front: desktop/tests/windows.ps1 opens one and reads it back.
+    #[test]
+    #[ignore]
+    fn types_into_the_window_in_front() {
+        assert!(copy("old"));
+        assert_eq!(insert("GitHub дээр push хийлээ, 5% өслөө", front_window()), Outcome::Pasted);
+        assert_eq!(clipboard(|c| c.get_text()).as_deref(), Some("old"));
+        assert_eq!(insert("өөр цонх", Some(1)), Outcome::Copied);
+    }
+}

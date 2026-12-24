@@ -20,7 +20,7 @@ import wave
 
 import httpx
 
-from .. import errors, telemetry
+from .. import errors, loanwords, telemetry
 from ..audio import AudioClip
 from ..errors import ApiError
 from .base import FOREIGN_LETTER, ComponentStatus
@@ -66,7 +66,7 @@ class GeminiRecognizer:
         self._api_key = api_key
         self._config: dict = {"mode": "VERBATIM", "languageCodes": list(languages)}
         if vocabulary:
-            self._config["customVocabulary"] = list(vocabulary)
+            self._config["customVocabulary"] = list(vocabulary)[:loanwords.MAX_WORDS]
         self._path = f"/v1beta/models/{model}:generateContent"
         # One client per process: keeps the TLS connection warm between requests.
         self._http = httpx.Client(base_url=base_url, timeout=timeout_seconds,

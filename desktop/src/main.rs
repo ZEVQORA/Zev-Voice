@@ -1,0 +1,461 @@
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+//! Zev Voice for Windows and Linux. One shortcut starts listening, the same one stops,
+//! and the text appears where the user was typing. Nothing is ever sent for the user.
+
+mod account;
+mod insert;
+mod mic;
+mod net;
+
+use account::Account;
+use insert::Outcome;
+use net::Mode;
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+use std::sync::{Mutex, MutexGuard};
+use std::time::{Duration, Instant};
+use tauri::menu::{Menu, MenuItem};
+use tauri::tray::TrayIconBuilder;
+use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, WebviewUrl, WebviewWindowBuilder};
+use tauri_plugin_autostart::ManagerExt;
+use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
+
+const SHORTCUT: &str = "Ctrl+Alt+Z";
+/// Holding the shortcut longer than this means "listen while I hold it".
+const HOLD: Duration = Duration::from_millis(600);
+
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(default)]
+struct Config {
+    shortcut: String,
+    mode: Mode,
+    sounds: bool,
+    /// The Firebase Web key when the build has none. It is public: it only names the project.
+    key: String,
+}
+
+impl Default for Config {
+    fn default() -> Self {
+        Self { shortcut: SHORTCUT.into(), mode: Mode::Raw, sounds: true, key: String::new() }
+    }
+}
+
+enum Phase {
+    Idle,
+    Listening { sound: mic::Recording, since: Instant, holding: bool },
+    Writing,
+}
+
+struct App {
+    config: Mutex<Config>,
+    account: Mutex<Account>,
+    phase: Mutex<(u64, Phase)>,
+    last: Mutex<String>,
+    problem: Mutex<Option<String>>,
+}
+
+fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+fn built_in_key() -> &'static str {
+    option_env!("ZEV_FIREBASE_KEY").unwrap_or("").trim()
+}
+
+// ---------- the small window at the bottom ----------
+
+fn bubble(app: &AppHandle, phase: &str, text: &str) {
+    let sounds = lock(&app.state::<App>().config).sounds;
+    let _ = app.emit_to("bubble", "bubble", json!({"phase": phase, "text": text, "sounds": sounds}));
+}
+
+fn show_bubble(app: &AppHandle) {
+    let Some(w) = app.get_webview_window("bubble") else { return };
+    let monitor = app
+        .cursor_position()
+        .ok()
+        .and_then(|p| app.monitor_from_point(p.x, p.y).ok().flatten())
+        .or_else(|| app.primary_monitor().ok().flatten());
+    if let (Some(m), Ok(size)) = (monitor, w.outer_size()) {
+        let area = m.work_area();
+        let x = area.position.x + (area.size.width as i32 - size.width as i32) / 2;
+        let y = area.position.y + area.size.height as i32 - size.height as i32 - (24.0 * m.scale_factor()) as i32;
+        let _ = w.set_position(PhysicalPosition::new(x, y));
+    }
+    let _ = w.show();
+}
+
+/// Hides the bubble after a while, unless something new started.
+fn hide_later(app: &AppHandle, id: u64, after: Duration) {
+    let app = app.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(after);
+        if lock(&app.state::<App>().phase).0 == id {
+            hide(&app);
+        }
+    });
+}
+
+fn hide(app: &AppHandle) {
+    bubble(app, "gone", "");
+    if let Some(w) = app.get_webview_window("bubble") {
+        let _ = w.hide();
+    }
+}
+
+fn fail(app: &AppHandle, id: u64, code: &str) {
+    bubble(app, "error", code);
+    hide_later(app, id, Duration::from_millis(3500));
+    if matches!(code, "unauthorized" | "not_configured" | "unconfirmed") {
+        open_main(app);
+    }
+}
+
+fn open_main(app: &AppHandle) {
+    if let Some(w) = app.get_webview_window("main") {
+        let _ = w.unminimize();
+        let _ = w.show();
+        let _ = w.set_focus();
+    }
+}
+
+// ---------- listening ----------
+
+/// Escape cancels, but belongs to other programs whenever nothing is going on.
+fn listen_for_escape(app: &AppHandle, on: bool) {
+    let keys = app.global_shortcut();
+    if on {
+        let _ = keys.on_shortcut("Escape", |app, _, e| {
+            if e.state == ShortcutState::Pressed {
+                spawn(app, cancel);
+            }
+        });
+    } else {
+        let _ = keys.unregister("Escape");
+    }
+}
+
+/// Shortcut and tray events arrive on the window thread, which must stay free.
+fn spawn(app: &AppHandle, work: fn(&AppHandle)) {
+    let app = app.clone();
+    std::thread::spawn(move || work(&app));
+}
+
+fn start(app: &AppHandle) {
+    let state = app.state::<App>();
+    let (configured, ready, known) = {
+        let a = lock(&state.account);
+        (a.configured(), a.ready(), a.email().is_some())
+    };
+    let mut phase = lock(&state.phase);
+    if !matches!(phase.1, Phase::Idle) {
+        return;
+    }
+    phase.0 += 1;
+    let id = phase.0;
+    show_bubble(app);
+    if !configured || !ready {
+        drop(phase);
+        return fail(app, id, if !configured { "not_configured" } else if known { "unconfirmed" } else { "unauthorized" });
+    }
+    let (levels, full) = (app.clone(), app.clone());
+    let sound = mic::start(
+        move |v| {
+            let _ = levels.emit_to("bubble", "level", v);
+        },
+        move || spawn(&full, finish),
+    );
+    match sound {
+        Ok(sound) => {
+            phase.1 = Phase::Listening { sound, since: Instant::now(), holding: true };
+            drop(phase);
+            bubble(app, "listening", "");
+            listen_for_escape(app, true);
+        }
+        Err(code) => {
+            drop(phase);
+            fail(app, id, code);
+        }
+    }
+}
+
+fn finish(app: &AppHandle) {
+    let state = app.state::<App>();
+    let window = insert::front_window();
+    let (id, sound) = {
+        let mut phase = lock(&state.phase);
+        match std::mem::replace(&mut phase.1, Phase::Writing) {
+            Phase::Listening { sound, .. } => (phase.0, sound),
+            other => {
+                phase.1 = other;
+                return;
+            }
+        }
+    };
+    bubble(app, "writing", "");
+    let mode = lock(&state.config).mode;
+    let heard = sound.finish().map_err(String::from).and_then(|s| {
+        if mic::silent(&s) {
+            return Err("silent".into());
+        }
+        recognize(&state, &mic::wav(&s), mode)
+    });
+    // Cancelled while waiting: whatever came back is thrown away.
+    {
+        let mut phase = lock(&state.phase);
+        if phase.0 != id {
+            return;
+        }
+        phase.1 = Phase::Idle;
+    }
+    listen_for_escape(app, false);
+    match heard {
+        Err(code) => fail(app, id, &code),
+        Ok(heard) => {
+            *lock(&state.last) = heard.text.clone();
+            match insert::insert(&heard.text, window) {
+                Outcome::Pasted if heard.fallback && mode != Mode::Raw => bubble(app, "raw", &heard.text),
+                Outcome::Pasted => bubble(app, "done", &heard.text),
+                Outcome::Copied => bubble(app, "copied", &heard.text),
+                Outcome::Failed => return fail(app, id, "clipboard"),
+            }
+            hide_later(app, id, Duration::from_millis(1800));
+        }
+    }
+}
+
+fn recognize(state: &App, wav: &[u8], mode: Mode) -> Result<net::Heard, String> {
+    let token = lock(&state.account).token()?;
+    match net::transcribe(wav, mode, &token) {
+        // The token may have been withdrawn early. One fresh one, then give up.
+        Err(code) if code == "unauthorized" => {
+            let token = {
+                let mut a = lock(&state.account);
+                a.forget_access();
+                a.token()?
+            };
+            net::transcribe(wav, mode, &token)
+        }
+        other => other,
+    }
+}
+
+fn cancel(app: &AppHandle) {
+    let state = app.state::<App>();
+    {
+        let mut phase = lock(&state.phase);
+        if matches!(phase.1, Phase::Idle) {
+            return;
+        }
+        phase.0 += 1;
+        phase.1 = Phase::Idle; // drops the recording, nothing is sent
+    }
+    listen_for_escape(app, false);
+    hide(app);
+}
+
+fn toggle(app: &AppHandle) {
+    let listening = matches!(lock(&app.state::<App>().phase).1, Phase::Listening { .. });
+    if listening { finish(app) } else { start(app) }
+}
+
+fn released(app: &AppHandle) {
+    let held = match &mut lock(&app.state::<App>().phase).1 {
+        Phase::Listening { since, holding, .. } => std::mem::take(holding) && since.elapsed() > HOLD,
+        _ => false,
+    };
+    if held {
+        finish(app);
+    }
+}
+
+fn bind(app: &AppHandle, shortcut: &str) -> Result<(), String> {
+    app.global_shortcut()
+        .on_shortcut(shortcut, |app, _, e| spawn(app, if e.state == ShortcutState::Pressed { toggle } else { released }))
+        .map_err(|_| "shortcut_taken".to_string())
+}
+
+// ---------- settings window ----------
+
+fn save(app: &AppHandle) {
+    if let Ok(dir) = app.path().app_config_dir() {
+        let _ = std::fs::create_dir_all(&dir);
+        let config = lock(&app.state::<App>().config).clone();
+        let _ = std::fs::write(dir.join("settings.json"), serde_json::to_vec_pretty(&config).unwrap_or_default());
+    }
+}
+
+#[tauri::command(async)]
+fn state(app: AppHandle) -> Value {
+    let s = app.state::<App>();
+    let config = lock(&s.config).clone();
+    let account = lock(&s.account);
+    json!({
+        "configured": account.configured(), "email": account.email(), "ready": account.ready(),
+        "shortcut": config.shortcut, "mode": config.mode, "sounds": config.sounds,
+        "autostart": app.autolaunch().is_enabled().unwrap_or(false),
+        "wayland": insert::wayland(), "problem": *lock(&s.problem), "version": env!("CARGO_PKG_VERSION"),
+    })
+}
+
+#[tauri::command(async)]
+fn account(app: AppHandle, action: &str, email: &str, password: &str) -> Result<(), String> {
+    let s = app.state::<App>();
+    let mut a = lock(&s.account);
+    match action {
+        "sign_in" => a.enter(false, email, password),
+        "create" => a.enter(true, email, password),
+        "reset" => a.reset_password(email),
+        "resend" => a.send_link(),
+        "confirm" => a.confirm(),
+        "sign_out" => {
+            a.sign_out();
+            Ok(())
+        }
+        _ => Err("engine_error"),
+    }
+    .map_err(String::from)
+}
+
+#[tauri::command(async)]
+fn set_key(app: AppHandle, key: &str) -> Result<(), String> {
+    let key = key.trim();
+    if key.len() != 39 || !key.starts_with("AIza") || !key.bytes().all(|b| b.is_ascii_alphanumeric() || b"-_".contains(&b)) {
+        return Err("bad_key".into());
+    }
+    let s = app.state::<App>();
+    lock(&s.config).key = key.into();
+    lock(&s.account).set_key(key.into());
+    save(&app);
+    Ok(())
+}
+
+#[tauri::command(async)]
+fn set_shortcut(app: AppHandle, shortcut: &str) -> Result<(), String> {
+    let s = app.state::<App>();
+    let old = lock(&s.config).shortcut.clone();
+    if old == shortcut && lock(&s.problem).is_none() {
+        return Ok(());
+    }
+    let _ = app.global_shortcut().unregister(old.as_str());
+    if let Err(e) = bind(&app, shortcut) {
+        let _ = bind(&app, &old);
+        return Err(e);
+    }
+    *lock(&s.problem) = None;
+    lock(&s.config).shortcut = shortcut.into();
+    save(&app);
+    Ok(())
+}
+
+#[tauri::command(async)]
+fn set_options(app: AppHandle, mode: Mode, sounds: bool, autostart: bool) -> Result<(), String> {
+    {
+        let s = app.state::<App>();
+        let mut c = lock(&s.config);
+        (c.mode, c.sounds) = (mode, sounds);
+    }
+    save(&app);
+    let launch = app.autolaunch();
+    if launch.is_enabled().unwrap_or(false) != autostart {
+        if autostart { launch.enable() } else { launch.disable() }.map_err(|_| "autostart".to_string())?;
+    }
+    Ok(())
+}
+
+#[tauri::command]
+fn bubble_click(app: AppHandle, stop: bool) {
+    spawn(&app, if stop { toggle } else { cancel });
+}
+
+fn main() {
+    #[cfg(target_os = "linux")]
+    if std::env::var_os("GDK_BACKEND").is_none() {
+        // Wayland does not let a window choose its place or stay on top; through XWayland both work.
+        std::env::set_var("GDK_BACKEND", "x11,*");
+    }
+    tauri::Builder::default()
+        // Must come first: a second start only passes its request to the running app.
+        .plugin(tauri_plugin_single_instance::init(|app, args, _| {
+            spawn(app, if args.iter().any(|a| a == "--toggle") { toggle } else { open_main })
+        }))
+        .plugin(tauri_plugin_global_shortcut::Builder::new().build())
+        .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, Some(vec!["--hidden"])))
+        .invoke_handler(tauri::generate_handler![state, account, set_key, set_shortcut, set_options, bubble_click])
+        .setup(|app| {
+            let handle = app.handle().clone();
+            let config: Config = app
+                .path()
+                .app_config_dir()
+                .ok()
+                .and_then(|d| std::fs::read(d.join("settings.json")).ok())
+                .and_then(|b| serde_json::from_slice(&b).ok())
+                .unwrap_or_default();
+            let key = if built_in_key().is_empty() { config.key.clone() } else { built_in_key().into() };
+            let shortcut = config.shortcut.clone();
+            app.manage(App {
+                config: Mutex::new(config),
+                account: Mutex::new(Account::load(key)),
+                phase: Mutex::new((0, Phase::Idle)),
+                last: Mutex::default(),
+                problem: Mutex::default(),
+            });
+            if let Err(e) = bind(&handle, &shortcut) {
+                *lock(&app.state::<App>().problem) = Some(e);
+            }
+
+            WebviewWindowBuilder::new(app, "bubble", WebviewUrl::App("bubble.html".into()))
+                .title("Zev Voice")
+                .inner_size(380.0, 96.0)
+                .resizable(false)
+                .decorations(false)
+                .transparent(true)
+                .shadow(false)
+                .always_on_top(true)
+                .skip_taskbar(true)
+                .focusable(false)
+                .focused(false)
+                .visible(false)
+                .build()?;
+            let hidden = std::env::args().any(|a| a == "--hidden" || a == "--toggle");
+            WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
+                .title("Zev Voice")
+                .inner_size(460.0, 720.0)
+                .min_inner_size(380.0, 520.0)
+                .center()
+                .visible(!hidden)
+                .build()?;
+
+            let item = |id: &str, text: &str| MenuItem::with_id(app, id, text, true, None::<&str>);
+            let menu = Menu::with_items(
+                app,
+                &[&item("speak", "Ярих")?, &item("copy", "Сүүлийн бичвэрийг хуулах")?, &item("open", "Тохиргоо")?, &item("quit", "Гарах")?],
+            )?;
+            TrayIconBuilder::with_id("zev")
+                .icon(app.default_window_icon().cloned().ok_or("no icon")?)
+                .tooltip("Zev Voice")
+                .menu(&menu)
+                .on_menu_event(|app, e| match e.id().as_ref() {
+                    "speak" => spawn(app, toggle),
+                    "copy" => {
+                        let last = lock(&app.state::<App>().last).clone();
+                        if !last.is_empty() {
+                            insert::copy(&last);
+                        }
+                    }
+                    "open" => open_main(app),
+                    _ => app.exit(0),
+                })
+                .build(app)?;
+            Ok(())
+        })
+        .on_window_event(|w, e| {
+            // Closing the window leaves the shortcut working. "Гарах" in the tray quits.
+            if let (tauri::WindowEvent::CloseRequested { api, .. }, "main") = (e, w.label()) {
+                api.prevent_close();
+                let _ = w.hide();
+            }
+        })
+        .run(tauri::generate_context!())
+        .expect("Zev Voice could not start");
+}

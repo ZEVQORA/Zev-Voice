@@ -17,6 +17,7 @@ from .audio import AudioClip
 from .config import Settings
 from .engines.base import FOREIGN_LETTER, Recognizer, TextStage, UnavailableStage
 from .errors import ApiError
+from .loanwords import restore
 
 log = logging.getLogger("zev.service")
 
@@ -71,7 +72,7 @@ class TranscriptionService:
             ))
 
         raw = "" if scenario == "empty_result" else self.recognizer.transcribe(clip)
-        raw = raw.strip()
+        raw = restore(raw.strip())
         if not raw:
             warnings.append(warning("no_speech_recognized", "The recognizer returned no text."))
             return TranscriptionResult(raw_text="", final_text=None, warnings=warnings)

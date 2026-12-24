@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from ..config import Settings
+from ..loanwords import WORDS
 from .base import ComponentStatus, Recognizer, TextStage, UnavailableStage
 from .buzz import BuzzAsrRecognizer
 from .gemini import GeminiRecognizer
@@ -18,7 +19,7 @@ def build_engines(settings: Settings) -> tuple[Recognizer, TextStage, TextStage]
     if settings.engine == "gemini":
         recognizer = GeminiRecognizer(
             settings.gemini_api_key, model=settings.gemini_model,
-            languages=settings.gemini_languages, vocabulary=settings.gemini_vocabulary,
+            languages=settings.gemini_languages, vocabulary=tuple(dict.fromkeys(settings.gemini_vocabulary + WORDS)),
             timeout_seconds=settings.request_timeout_seconds)
         return recognizer, _text_stage(settings, "natural"), _text_stage(settings, "translate")
     recognizer = BuzzAsrRecognizer(settings.asr_model_path, settings.asr_device, settings.asr_dtype)

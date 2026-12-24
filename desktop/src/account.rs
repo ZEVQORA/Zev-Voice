@@ -1,0 +1,188 @@
+//! Firebase email and password sign-in over HTTPS, the same steps as android/.../Account.java.
+//! The password is never stored. The session goes to Windows Credential Manager or the Linux keyring.
+
+use crate::net;
+use base64::Engine;
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+use std::time::{Duration, Instant};
+
+const USERS: &str = "https://identitytoolkit.googleapis.com";
+const TOKENS: &str = "https://securetoken.googleapis.com";
+
+#[derive(Clone, Default, Serialize, Deserialize)]
+struct Saved {
+    refresh: String,
+    email: String,
+    confirmed: bool,
+}
+
+#[derive(Default)]
+pub struct Account {
+    key: String,
+    session: Option<Saved>,
+    access: Option<(String, Instant)>,
+}
+
+/// For the screen only: the server checks the signature.
+fn confirmed(token: &str) -> bool {
+    let part = token.split('.').nth(1).unwrap_or("");
+    base64::engine::general_purpose::URL_SAFE_NO_PAD
+        .decode(part.trim_end_matches('='))
+        .ok()
+        .and_then(|b| serde_json::from_slice::<Value>(&b).ok())
+        .is_some_and(|v| v["email_verified"] == true)
+}
+
+fn error_code(status: u16, body: &Value) -> &'static str {
+    let message = body["error"]["message"].as_str().unwrap_or("");
+    match message.split(' ').next().unwrap_or("") {
+        "INVALID_LOGIN_CREDENTIALS" | "INVALID_PASSWORD" | "EMAIL_NOT_FOUND" => "wrong_password",
+        "EMAIL_EXISTS" => "exists",
+        "WEAK_PASSWORD" | "PASSWORD_DOES_NOT_MEET_REQUIREMENTS" => "weak_password",
+        "INVALID_EMAIL" => "bad_email",
+        "TOO_MANY_ATTEMPTS_TRY_LATER" | "RESET_PASSWORD_EXCEED_LIMIT" | "QUOTA_EXCEEDED" => "rate_limited",
+        _ if status == 429 => "rate_limited",
+        _ if message.contains("API key") || message.starts_with("API_KEY") => "bad_key",
+        _ => "engine_error",
+    }
+}
+
+/// On its own thread: the Linux keyring refuses to work on one that already runs async code,
+/// and it may never answer when the computer has none.
+fn vault<T: Send + 'static>(work: impl FnOnce(keyring::Entry) -> keyring::Result<T> + Send + 'static) -> Option<T> {
+    let (done, answer) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let _ = done.send(keyring::Entry::new("com.zevqora.zevvoice", "session").and_then(work).ok());
+    });
+    answer.recv_timeout(Duration::from_secs(20)).ok().flatten()
+}
+
+impl Account {
+    pub fn load(key: String) -> Self {
+        let session = vault(|v| v.get_secret()).and_then(|b| serde_json::from_slice(&b).ok());
+        Self { key, session, access: None }
+    }
+    pub fn set_key(&mut self, key: String) {
+        self.key = key;
+    }
+    pub fn configured(&self) -> bool {
+        self.key.starts_with("AIza")
+    }
+    pub fn email(&self) -> Option<String> {
+        self.session.as_ref().map(|s| s.email.clone())
+    }
+    /// Signed in and the link in the email was opened. The server refuses anyone else.
+    pub fn ready(&self) -> bool {
+        self.session.as_ref().is_some_and(|s| s.confirmed)
+    }
+
+    fn post(&self, url: String, body: Value) -> Result<(u16, Value), &'static str> {
+        net::post_json(&url, &[("X-Goog-Api-Key", &self.key)], &body)
+    }
+    fn users(&self, what: &str, body: Value) -> Result<Value, &'static str> {
+        let base = net::test_address("ZEV_AUTH_BASE_URL").unwrap_or(USERS.into());
+        match self.post(format!("{base}/v1/accounts:{what}"), body)? {
+            (200, v) => Ok(v),
+            (status, v) => Err(error_code(status, &v)),
+        }
+    }
+    fn keep(&mut self, body: &Value, email: &str) -> Result<(), &'static str> {
+        let get = |a: &str, b: &str| body[a].as_str().or(body[b].as_str()).map(str::to_owned);
+        let access = get("idToken", "id_token").ok_or("engine_error")?;
+        let refresh = get("refreshToken", "refresh_token").ok_or("engine_error")?;
+        let seconds: u64 = get("expiresIn", "expires_in").and_then(|s| s.parse().ok()).ok_or("engine_error")?;
+        let saved = Saved { refresh, email: email.into(), confirmed: confirmed(&access) };
+        self.access = Some((access, Instant::now() + Duration::from_secs(seconds.saturating_sub(60))));
+        // Not saved (no keyring on this computer): signed in until the app closes.
+        if let Ok(bytes) = serde_json::to_vec(&saved) {
+            vault(move |v| v.set_secret(&bytes));
+        }
+        self.session = Some(saved);
+        Ok(())
+    }
+    /// "unconfirmed" means the email with the link is on its way.
+    pub fn enter(&mut self, create: bool, email: &str, password: &str) -> Result<(), &'static str> {
+        let email = email.trim();
+        let what = if create { "signUp" } else { "signInWithPassword" };
+        let body = self.users(what, json!({"email": email, "password": password, "returnSecureToken": true}))?;
+        self.keep(&body, email)?;
+        if self.ready() {
+            return Ok(());
+        }
+        self.send_link()?;
+        Err("unconfirmed")
+    }
+    pub fn send_link(&mut self) -> Result<(), &'static str> {
+        let token = self.token()?;
+        self.users("sendOobCode", json!({"requestType": "VERIFY_EMAIL", "idToken": token})).map(|_| ())
+    }
+    /// Unknown addresses get the same answer, so nobody can find out who has an account.
+    pub fn reset_password(&self, email: &str) -> Result<(), &'static str> {
+        match self.users("sendOobCode", json!({"requestType": "PASSWORD_RESET", "email": email.trim()})) {
+            Ok(_) | Err("wrong_password") => Ok(()),
+            Err(e) => Err(e),
+        }
+    }
+    /// After the link was opened: only a new token says so.
+    pub fn confirm(&mut self) -> Result<(), &'static str> {
+        self.access = None;
+        self.token()?;
+        if self.ready() { Ok(()) } else { Err("unconfirmed") }
+    }
+    /// The server refused the token: the next one must be fresh.
+    pub fn forget_access(&mut self) {
+        self.access = None;
+    }
+    pub fn token(&mut self) -> Result<String, &'static str> {
+        let Some(session) = self.session.clone() else { return Err("unauthorized") };
+        if let Some((token, until)) = &self.access {
+            if Instant::now() < *until {
+                return Ok(token.clone());
+            }
+        }
+        let base = net::test_address("ZEV_AUTH_BASE_URL").unwrap_or(TOKENS.into());
+        let (status, body) = self.post(
+            format!("{base}/v1/token"),
+            json!({"grant_type": "refresh_token", "refresh_token": session.refresh}),
+        )?;
+        if status == 200 {
+            self.keep(&body, &session.email)?;
+            return Ok(self.access.as_ref().map(|a| a.0.clone()).unwrap_or_default());
+        }
+        let message = body["error"]["message"].as_str().unwrap_or("");
+        if ["TOKEN_EXPIRED", "USER_DISABLED", "USER_NOT_FOUND", "INVALID_REFRESH_TOKEN"].iter().any(|c| message.starts_with(c)) {
+            self.sign_out();
+            return Err("unauthorized");
+        }
+        Err(error_code(status, &body))
+    }
+    pub fn sign_out(&mut self) {
+        self.session = None;
+        self.access = None;
+        vault(|v| v.delete_credential());
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn firebase_errors_become_our_codes() {
+        let e = |m: &str| error_code(400, &json!({"error": {"message": m}}));
+        assert_eq!(e("INVALID_LOGIN_CREDENTIALS"), "wrong_password");
+        assert_eq!(e("WEAK_PASSWORD : Password should be at least 6 characters"), "weak_password");
+        assert_eq!(e("API key not valid. Please pass a valid API key."), "bad_key");
+        assert_eq!(e("SOMETHING_NEW"), "engine_error");
+        assert_eq!(error_code(429, &Value::Null), "rate_limited");
+    }
+
+    #[test]
+    fn only_a_confirmed_email_counts() {
+        let token = |body: &str| format!("h.{}.s", base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(body));
+        assert!(confirmed(&token(r#"{"email_verified":true}"#)));
+        assert!(!confirmed(&token(r#"{"email_verified":false}"#)));
+        assert!(!confirmed("garbage"));
+    }
+}
