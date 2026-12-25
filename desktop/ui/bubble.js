@@ -2,7 +2,19 @@ const { invoke } = window.__TAURI__.core, { listen } = window.__TAURI__.event;
 const $ = (id) => document.getElementById(id), wave = voiceWave($("wave"), "#76c8fc", 23);
 const sound = Object.fromEntries(["start", "stop", "ready"].map((n) => [n, new Audio(`gen/voice_${n}.wav`)]));
 for (const face of ["listen", "think", "happy", "wink"]) new Image().src = `gen/temuge_${face}.webp`;
-let clock;
+let clock, pet = null;
+
+async function look() {
+  const now = await invoke("state");
+  pet = await invoke("pet");
+  document.body.classList.toggle("small", now.small);
+  document.documentElement.style.setProperty("--blue", now.color);
+  wave.color(now.color === "#179bfc" ? "#76c8fc" : now.color);
+}
+listen("look", look);
+look();
+// Anywhere but the buttons: take the bubble and put it where you like.
+$("pill").onmousedown = (e) => { if (e.button === 0 && !e.target.closest("button")) invoke("bubble_drag"); };
 
 const LOOK = {
   listening: ["listen", "Сонсож байна", "start"],
@@ -18,7 +30,7 @@ listen("bubble", ({ payload: { phase, text, sounds, took } }) => {
   if (phase === "gone") { wave.stop(); return $("pill").classList.remove("on"); }
   const [face, title, note] = LOOK[phase];
   $("pill").dataset.phase = phase;
-  $("face").src = `gen/temuge_${face}.webp`;
+  $("face").src = pet || `gen/temuge_${face}.webp`;
   $("title").textContent = phase === "error" ? say(text) : title;
   $("text").textContent = ["done", "raw", "copied"].includes(phase) ? text : "";
   $("clock").textContent = phase === "done" && took ? seconds(took) : "";

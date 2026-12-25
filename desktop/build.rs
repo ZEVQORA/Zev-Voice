@@ -14,6 +14,7 @@ fn main() {
         "../shared/sfx/voice_ready.wav".into(),
         "../site/app/icon.svg".into(),
         format!("{art}/sky_day.webp"),
+        format!("{art}/sky_night.webp"),
         format!("{art}/temuge_wink.webp"),
         format!("{art}/temuge_listen.webp"),
         format!("{art}/temuge_think.webp"),

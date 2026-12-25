@@ -38,6 +38,23 @@ fn send(url: &str, headers: &[(&str, &str)], body: &[u8]) -> Result<(u16, Value)
     read(request.send(body))
 }
 
+fn api() -> String {
+    test_address("ZEV_API_BASE_URL").unwrap_or(API.into())
+}
+
+/// The public Firebase web key, from our own server, so that nobody has to type it.
+pub fn web_key() -> Option<String> {
+    let (status, body) = read(AGENT.get(format!("{}/v1/config", api())).call()).ok()?;
+    body["firebase_web_key"].as_str().filter(|_| status == 200).map(str::to_owned)
+}
+
+/// The plan and today's use, for the screen only: the server and the database hold the limits.
+pub fn plan(token: &str) -> Option<Value> {
+    let bearer = format!("Bearer {token}");
+    let (status, body) = read(AGENT.get(format!("{}/v1/account", api())).header("Authorization", bearer).call()).ok()?;
+    (status == 200).then_some(body)
+}
+
 fn read(answer: Result<ureq::http::Response<ureq::Body>, ureq::Error>) -> Result<(u16, Value), &'static str> {
     let mut response = answer.map_err(|e| match e {
         ureq::Error::Timeout(_) => "timeout",
@@ -112,7 +129,7 @@ fn parse(status: u16, body: &Value) -> Result<Heard, String> {
 }
 
 pub fn transcribe(wav: &[u8], mode: Mode, token: &str) -> Result<Heard, String> {
-    let base = test_address("ZEV_API_BASE_URL").unwrap_or(API.into());
+    let base = api();
     let kind = format!("multipart/form-data; boundary={BOUNDARY}");
     let bearer = format!("Bearer {token}");
     let (status, body) =
@@ -179,7 +196,7 @@ fn live(
     pieces: Receiver<Vec<u8>>,
     go: Receiver<()>,
 ) -> Option<Result<Heard, String>> {
-    let base = test_address("ZEV_API_BASE_URL").unwrap_or(API.into());
+    let base = api();
     let bearer = format!("Bearer {}", token().ok()?);
     let (status, ready) = read(AGENT.get(format!("{base}/v1/warm")).header("Authorization", &bearer).call()).ok()?;
     if status != 200 || ready["stream"] != true {

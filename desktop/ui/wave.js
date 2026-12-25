@@ -15,7 +15,7 @@ function voiceWave(canvas, color, count) {
     pen.setTransform(scale, 0, 0, scale, 0, 0);
     pen.clearRect(0, 0, w, h);
     pen.fillStyle = color;
-    const step = w / count, bar = Math.min(7, step * 0.58);
+    const step = w / count, bar = step * 0.58 > 7 ? Math.min(10, step * 0.5) : step * 0.58;
     for (let i = 0; i < count; i++) {
       shown[i] += (target(i, t) - shown[i]) * (still ? 1 : 0.28);
       // Tall in the middle, like the mark.
@@ -40,6 +40,7 @@ function voiceWave(canvas, color, count) {
       run();
     },
     mode(next) { mode = next; if (next !== "live") levels.fill(0); run(); },
+    color(next) { color = next; run(); },
     stop() { cancelAnimationFrame(frame); frame = 0; },
   };
 }
