@@ -15,8 +15,8 @@ const config: NextConfig = {
     });
     return [
       file("Zev-Voice-0.7-beta.apk", "application/vnd.android.package-archive"),
-      file("Zev-Voice-0.2.0-Windows-Setup.exe", "application/vnd.microsoft.portable-executable"),
-      file("Zev-Voice-0.2.0-Linux.deb", "application/vnd.debian.binary-package"),
+      file("Zev-Voice-0.2.2-Windows-Setup.exe", "application/vnd.microsoft.portable-executable"),
+      file("Zev-Voice-0.2.2-Linux.deb", "application/vnd.debian.binary-package"),
     ];
   },
 };

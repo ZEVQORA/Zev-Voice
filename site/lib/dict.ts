@@ -101,6 +101,12 @@ const mn = {
       ["Миний дуу хаашаа явдаг вэ?", "Windows, Linux дээр дуу манай серверээр дамжин Google-ийн Gemini рүү очиж бичвэр болно. Бид дууг ч, бичвэрийг ч хадгалахгүй. Туршилтын хугацаанд нууц зүйл битгий яриарай. Android бета утасны өөрийнх нь яриа таних үйлчилгээг ашиглана."],
     ],
   },
+  team: {
+    a: "Монголд",
+    b: "бүтээж байна.",
+    p: "Zev Voice-ийг ZEVQORA баг хийдэг. Монгол хүн монголоороо чөлөөтэй ярьж, англи үгээ хольсон ч зөв бичүүлдэг байх ёстой гэж бид боддог.",
+    role: { nero: "Гүйцэтгэх захирал. Бүтээгдэхүүн, яриа таних, сервер.", khuslen: "Технологийн захирал. Сайт, загвар, систем.", bat: "Маркетингийн захирал. Хэрэглэгч, түншлэл." },
+  },
   get: {
     a: "Zev Voice",
     b: "татах.",
@@ -114,7 +120,7 @@ const mn = {
     note: "Татах холбоос бэлэн болмогц энд нэмэгдэнэ.",
     alt: "Баярласан Temuge",
   },
-  foot: { line: "Чөлөөтэй ярь. Хялбар бич.", top: "Дээш буцах", by: "ZEVQORA-гийн бүтээл" },
+  foot: { line: "Чөлөөтэй ярь. Хялбар бич.", top: "Дээш буцах", by: "Бүтээсэн", home: "Нүүр хуудас", terms: "Үйлчилгээний нөхцөл", privacy: "Нууцлал", contact: "Холбоо барих" },
 };
 
 export type Dict = typeof mn;
@@ -220,6 +226,12 @@ const en: Dict = {
       ["Where does my voice go?", "On Windows and Linux, sound goes through our server to Google Gemini, which turns it into text. We keep neither the sound nor the text. During the test period, please do not dictate anything confidential. The Android beta uses your phone’s own speech service."],
     ],
   },
+  team: {
+    a: "Built in",
+    b: "Mongolia.",
+    p: "Zev Voice is made by the ZEVQORA team. We think Mongolians should be able to speak freely in their own language, mix in English, and still get the right words.",
+    role: { nero: "CEO. Product, speech recognition, servers.", khuslen: "CTO. Website, design, systems.", bat: "CMO. Users and partnerships." },
+  },
   get: {
     a: "Download",
     b: "Zev Voice.",
@@ -233,7 +245,7 @@ const en: Dict = {
     note: "The download link will be added here once it is ready.",
     alt: "Temuge, happy",
   },
-  foot: { line: "Speak freely. Write easily.", top: "Back to top", by: "Made by ZEVQORA" },
+  foot: { line: "Speak freely. Write easily.", top: "Back to top", by: "Made by", home: "Home", terms: "Terms", privacy: "Privacy", contact: "Contact" },
 };
 
 export const DICT: Record<Lang, Dict> = { mn, en };

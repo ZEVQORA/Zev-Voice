@@ -13,6 +13,7 @@ import MeetTemuge from "@/components/scenes/MeetTemuge";
 import Devices from "@/components/scenes/Devices";
 import Pricing from "@/components/scenes/Pricing";
 import Faq from "@/components/scenes/Faq";
+import Team from "@/components/scenes/Team";
 import Download from "@/components/scenes/Download";
 import TemugeChat from "@/components/TemugeChat";
 
@@ -31,6 +32,7 @@ export default function Page() {
         <Devices />
         <Pricing />
         <Faq />
+        <Team />
         <Download />
       </main>
       <ProgressWave />

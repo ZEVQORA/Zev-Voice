@@ -1,4 +1,5 @@
 "use client";
+// Plain links: a full page load, so the home page's motion never runs on a page that is gone.
 import { useRef, useState } from "react";
 import { useLang } from "@/lib/i18n";
 import { androidBeta } from "@/lib/android";
@@ -7,8 +8,10 @@ import { desktopBeta } from "@/lib/desktop";
 import { gsap, isReduced, scrollToY, useGSAP } from "@/lib/motion";
 import { Mark, Wordmark } from "../Logo";
 import { LangSwitch } from "../Nav";
+import { CONTACT } from "@/lib/team";
 import Temuge from "../Temuge";
 import { Head, T } from "../Type";
+import Zevqora from "../Zevqora";
 
 const Android = () => <svg viewBox="0 0 32 32" aria-hidden><path d="M5 22.500a11 11 0 0 1 22 0zM8.300 8.200l3 4.700M23.700 8.200l-3 4.700" /><circle cx="11.500" cy="18.300" r="1.200" /><circle cx="20.500" cy="18.300" r="1.200" /></svg>;
 const Phone = () => <svg viewBox="0 0 32 32" aria-hidden><rect x="8.500" y="3.500" width="15" height="25" rx="4" /><path d="M14 7h4" /></svg>;
@@ -78,7 +81,12 @@ export default function Download() {
       </div>
       <footer className="ft">
         <span className="ft-brand"><Mark /><Wordmark /></span>
-        <T as="span" className="ft-line">{t.foot.by}</T>
+        <span className="ft-by"><T>{t.foot.by}</T><Zevqora size={24} /></span>
+        <span className="ft-links">
+          <a href="/terms"><T>{t.foot.terms}</T></a>
+          <a href="/privacy"><T>{t.foot.privacy}</T></a>
+          <a href={`mailto:${CONTACT}`}><T>{t.foot.contact}</T></a>
+        </span>
         <span className="ft-end">
           <LangSwitch id="foot" />
           <button type="button" onClick={() => scrollToY(0)}><T>{t.foot.top}</T></button>
