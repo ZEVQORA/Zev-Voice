@@ -1,6 +1,6 @@
 # API байршуулах
 
-Сайт (`zev-voice.vercel.app`) аль хэдийн ажиллаж байгаа, түүний Vercel төсөлд хүрэхгүй. API нь **тусдаа** Vercel төсөл. Хүслэнгийн AI-д өгөх бэлэн заавар: [huslen-prompt.md](huslen-prompt.md).
+Сайт (`zev-voice.vercel.app`) ба API нь **тусдаа** хоёр Vercel төсөл. Сайтыг GitHub-аас байршуулахдаа Root Directory-г `site` гэж заана; `site/vercel.json` үндсэн хавтсын API тохиргоог авахаас хамгаална. Хүслэнгийн AI-д өгөх бэлэн заавар: [huslen-prompt.md](huslen-prompt.md).
 
 ## 1. Firebase (нэвтрэлт, өдрийн хязгаар)
 
