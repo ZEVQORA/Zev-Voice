@@ -3,13 +3,16 @@ import type { ReactNode } from "react";
 import "@fontsource-variable/onest/wght.css";
 import "./globals.css";
 import { DICT } from "@/lib/dict";
+import { SITE } from "@/lib/site";
 
 const m = DICT.mn.meta;
 export const metadata: Metadata = {
+  metadataBase: new URL(SITE),
   title: m.title,
   description: m.desc,
   applicationName: "Zev Voice",
-  openGraph: { title: m.title, description: m.desc, locale: "mn_MN", alternateLocale: "en_US", type: "website", siteName: "Zev Voice" },
+  openGraph: { title: m.title, description: m.desc, locale: "mn_MN", alternateLocale: "en_US", type: "website", siteName: "Zev Voice", url: "/" },
+  twitter: { card: "summary_large_image" },
 };
 export const viewport: Viewport = { width: "device-width", initialScale: 1, viewportFit: "cover", themeColor: "#cfe3fb" };
 

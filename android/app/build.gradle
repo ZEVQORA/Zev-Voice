@@ -22,7 +22,7 @@ android {
         minSdk 26
         targetSdk 35
         versionCode 10
-        versionName '0.10-dev'
+        versionName '0.10'
         manifestPlaceholders = [zevFirebaseKey: firebaseKey, zevApiBaseUrl: releaseApi, appLabel: 'Zev Voice']
     }
     buildTypes {

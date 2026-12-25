@@ -12,20 +12,30 @@ const copy = {
   mn: {
     open: "Temuge-ээс асуух", close: "Чат хаах", help: "Тусламж", hello: "Сайн уу!", name: "Би Temuge.",
     prompt: "Zev Voice-ийн талаар юу мэдмээр байна?", input: "Асуултаа бичээрэй…", send: "Илгээх",
-    note: "Бэлэн хариулт · Чат зөвхөн энэ хуудсанд", more: "Бусад асуулт", reset: "Чат шинээр эхлэх",
+    note: "AI хариулж, андуурч болно. Хувийн зүйл бүү бичээрэй", more: "Бусад асуулт", reset: "Чат шинээр эхлэх",
     topics: ["Zev Voice яаж ажилладаг вэ?", "Хэзээ татаж болох вэ?", "Android, iPhone хоёрын ялгаа юу вэ?", "Хоёр хэлээр хольж ярьж болох уу?"],
-    devices: ["Android дээр гарынхаа микрофоныг дараад ярьж, бичвэрээ засаж, батлаад шууд оруулна.", "iPhone дээр Zev Voice апп дотор ярьж, бичвэрээ засаад хуулж авна."],
-    unknown: "Энэ асуултад бэлэн хариулт алга. Доорх сэдвүүдээс сонгоод үзээрэй.",
+    devices: ["Android дээр гарынхаа микрофоныг дараад ярихад бичвэр талбарт шууд орно. Нэг товчоор буцааж болно.", "iPhone хувилбар туршилтад байна, татах боломж удахгүй нээгдэнэ."],
+    computer: ["Ctrl+Alt+Z дараад ярина, дахин дарахад бичвэр курсор дээр орно. Mac дээр ⌃⌥Z.", "Windows анхааруулбал «More info», «Run anyway». Mac дээр эхний удаа Тохиргоо, Privacy & Security, «Open Anyway» дарна."],
+    account: "Имэйл, нууц үгээрээ бүртгүүлээд, имэйлд очсон холбоосоор баталгаажуулна. Захидал ирээгүй бол спам хавтсаа шалгаарай. Нууц үгээ мартсан бол апп дотроос сэргээнэ.",
+    offline: "Гараар шивэхэд интернэт хэрэггүй. Ярихад хэрэгтэй, учир нь дууг сервер дээр бичвэр болгодог.",
+    undo: "«Устгах» дарахад сая орсон бичвэр буцаж гарна. Юу ч автоматаар илгээгдэхгүй.",
+    team: "Zev Voice-ийг ZEVQORA стартап хийдэг: Монголын гурван найз. Асуух зүйлээ zevqora.ai@gmail.com руу бичээрэй.",
+    unknown: "Үүнд би сайн хариулж чадахгүй нь. Доорх сэдвүүдээс сонгох юм уу, zevqora.ai@gmail.com руу бичээрэй.",
     greet: "Сайн уу! Би Temuge. Zev Voice-ийн талаар асуугаарай.",
     peek: "Асуух зүйл байна уу?",
   },
   en: {
     open: "Ask Temuge", close: "Close chat", help: "Support", hello: "Hello!", name: "I’m Temuge.",
     prompt: "What would you like to know about Zev Voice?", input: "Ask a question…", send: "Send",
-    note: "Preset replies · Messages stay on this page", more: "More questions", reset: "Start a new chat",
+    note: "AI may answer, and can be wrong. Keep it impersonal", more: "More questions", reset: "Start a new chat",
     topics: ["How does Zev Voice work?", "When can I download it?", "How do Android and iPhone differ?", "Can I mix two languages?"],
-    devices: ["On Android, dictate, edit and insert text right on the keyboard.", "On iPhone, record in the Zev Voice app, then edit and copy the text."],
-    unknown: "I don’t have a preset answer for that yet. Try one of the topics below.",
+    devices: ["On Android, press the microphone on the keyboard and speak: the text goes straight into the field, and one button takes it back.", "The iPhone version is being tested and will be available to download soon."],
+    computer: ["Press Ctrl+Alt+Z, speak, press it again, and the text lands at your cursor. On a Mac it is ⌃⌥Z.", "If Windows warns you, choose More info, then Run anyway. On a Mac, the first time, open Settings, Privacy & Security, Open Anyway."],
+    account: "Sign up with an email and a password, then confirm with the link we email you. If it has not arrived, look in spam. You can reset a forgotten password in the app.",
+    offline: "Typing works without the internet. Speaking needs it, because speech is turned into text on a server.",
+    undo: "Press Remove and the text that just went in comes back out. Nothing is ever sent by itself.",
+    team: "Zev Voice is made by ZEVQORA, a startup of three friends from Mongolia. Write to us at zevqora.ai@gmail.com.",
+    unknown: "I can’t answer that one well. Pick a topic below, or write to zevqora.ai@gmail.com.",
     greet: "Hi! I’m Temuge. What would you like to know about Zev Voice?",
     peek: "Got a question?",
   },
@@ -63,16 +73,25 @@ function Face({ pose }: { pose: Exclude<Pose, "wink"> }) {
   return <span className="tc-face" data-pose={pose} aria-hidden><i /><i /><i /></span>;
 }
 const topics = ["wave", "download", "phone", "globe"] as const;
-type Topic = typeof topics[number] | "mic" | "confirm" | "greet" | "unknown";
-type Turn = { question: string; topic: Topic; at: number };
+type Topic = typeof topics[number] | "mic" | "confirm" | "greet" | "price" | "privacy" | "iphone" | "computer" | "account" | "offline" | "undo" | "team" | "unknown";
+/** `said` is the AI's answer as it arrives; without it the turn shows our own answer to `topic`. */
+type Turn = { question: string; topic: Topic; at: number; said?: string };
 
-// Only match known FAQ topics on the device. There is no chat service or message storage.
+// Our own answers: at once, free, and always there when the AI is not.
 function match(text: string): Topic {
   const q = text.trim().toLowerCase();
-  if (/татаж|татах|татъя|татна|татвал|download|release|install|tatah|tatna|tataj|store|windows|linux|компьютер|хэзээ гар|hezee gar|when (?:will|can).*available/.test(q)) return "download";
+  if (/үнэ|төлбөр|хэд вэ|plus|\bpro\b|free|price|cost|pay|une(?:tei|gui)?\b|tolbor|hed ve/.test(q)) return "price";
+  if (/нууц(?!\s*үг)|хадгал|хаашаа|аюулгүй|privacy|private|safe|store|secure|hadgal|nuuts(?!\s*ug)|hashaa/.test(q)) return "privacy";
+  if (/нэвтр|бүртг|нууц\s*үг|имэйл|мэйл|баталгаажуул|password|sign|log ?in|account|email|nevtr|burtg|nuuts\s*ug|mail/.test(q)) return "account";
+  if (/интернэт|оффлайн|offline|internet|сүлжээ/.test(q)) return "offline";
+  if (/устга|буцаа|undo|remove|delete|ustga|butsaa/.test(q)) return "undo";
+  if (/хэн (?:хий|бүт)|баг|үүсгэн|zevqora|founder|team|who made|hen hii/.test(q)) return "team";
+  if (/iphone|айфон|\bios\b|ipad|aifon/.test(q)) return "iphone";
+  if (/windows|linux|\bmac|макбук|компьютер|computer|laptop|kompyuter|ctrl/.test(q)) return "computer";
+  if (/татаж|татах|татъя|татна|татвал|download|release|install|tatah|tatna|tataj|хэзээ гар|hezee gar|when (?:will|can).*available/.test(q)) return "download";
   if (/микрофон|чагна|microphone|\bmic\b|listen|mikrofon/.test(q)) return "mic";
   if (/монгол|англи|хэлээр|хэлийг|хэл |холь|холи|language|mongol|english|mix|holi[jh]|\bhel\b/.test(q)) return "globe";
-  if (/батал|илгэ|send|confirm|insert|ilgeeh/.test(q)) return "confirm";
+  if (/илгэ|send|confirm|insert|ilgeeh/.test(q)) return "confirm";
   if (/iphone|android|утас|андрой|айфон|utas|keyboard|\bios\b/.test(q)) return "phone";
   if (/^(хэзээ|hezee|when)[?! .]*$/.test(q)) return "download";
   if (/яаж|хэрхэн|юу вэ|ажилла|how (does|do i)|what is|zev voice гэж|yaj|herhen|yu ve|yu we/.test(q)) return "wave";
@@ -111,7 +130,8 @@ export default function TemugeChat() {
   const answers: Record<Topic, string | string[]> = {
     wave: faq[0][1], download: releases.android || releases.ios ? t.faq.getNow : faq[5][1],
     phone: c.devices, globe: faq[1][1], confirm: faq[2][1], mic: faq[3][1],
-    greet: c.greet, unknown: c.unknown,
+    greet: c.greet, unknown: c.unknown, price: faq[6][1], privacy: faq[7][1], iphone: faq[4][1],
+    computer: c.computer, account: c.account, offline: c.offline, undo: c.undo, team: c.team,
   };
   const dialog = useRef<HTMLDialogElement>(null);
   const feed = useRef<HTMLDivElement>(null);
@@ -125,6 +145,7 @@ export default function TemugeChat() {
   const [side, setSide] = useState(false); // a phone on its side
   const [settled, setSettled] = useState(false); // the large Temuge has finished stepping aside
   const beat = useRef(0);
+  const asking = useRef<AbortController | null>(null);
   const fresh = !turns.length;
   const hello = fresh && (side || !short); // show the welcome world
   const big = side || hello;
@@ -206,7 +227,7 @@ export default function TemugeChat() {
     return () => { observer.disconnect(); document.fonts.removeEventListener("loadingdone", fit); };
   }, [open, turns, more, thinking]);
 
-  useEffect(() => () => clearTimeout(beat.current), []);
+  useEffect(() => () => { clearTimeout(beat.current); asking.current?.abort(); }, []);
   useEffect(() => { const id = window.setTimeout(warm, 4000); return () => clearTimeout(id); }, []); // after the page's own artwork
 
   function ask(question: string, topic: Topic, typed = false) {
@@ -216,12 +237,45 @@ export default function TemugeChat() {
     if (typed) setDraft("");
     else feed.current?.focus({ preventScroll: true }); // the tapped suggestion is about to leave
     clearTimeout(beat.current);
+    asking.current?.abort();
+    if (typed) return void think(question, topic);
     if (isReduced()) return;
     setThinking(true);
     beat.current = window.setTimeout(() => setThinking(false), BEAT);
   }
+  /** A typed question goes to the AI. If it cannot answer, ours is shown instead, and nobody sees an error. */
+  async function think(question: string, topic: Topic) {
+    const stop = asking.current = new AbortController();
+    const late = window.setTimeout(() => stop.abort(), 9000); // for the first words only
+    const mine = (said?: string) => setTurns(all => all.map((turn, i) => i === all.length - 1 ? { ...turn, said } : turn));
+    const before = turns.slice(-3).flatMap(turn => [turn.question.slice(0, 400), (turn.said ?? [answers[turn.topic]].flat().join(" ")).slice(0, 900)]);
+    setThinking(true);
+    let said = "";
+    try {
+      const reply = await fetch("/api/temuge", { method: "POST", signal: stop.signal, headers: { "Content-Type": "application/json" }, body: JSON.stringify({ turns: [...before, question] }) });
+      if (reply.status !== 200 || !reply.body) throw new Error("no answer");
+      const words = reply.body.pipeThrough(new TextDecoderStream()).getReader();
+      for (;;) {
+        const { done, value } = await words.read();
+        if (done) break;
+        clearTimeout(late);
+        said += value;
+        if (said.trim()) { mine(said.trim()); setThinking(false); }
+      }
+      if (!said.trim()) throw new Error("empty");
+      setMore(false);
+    } catch {
+      if (asking.current !== stop) return; // another question took over
+      mine(undefined);
+      setMore(topic === "unknown" || topic === "greet");
+    } finally {
+      clearTimeout(late);
+      if (asking.current === stop) setThinking(false);
+    }
+  }
   function restart() {
     clearTimeout(beat.current);
+    asking.current?.abort(); asking.current = null;
     setThinking(false); setTurns([]); setDraft(""); setMore(false);
     field.current?.focus({ preventScroll: true });
   }
@@ -248,7 +302,7 @@ export default function TemugeChat() {
     el.addEventListener("pointercancel", end);
   }
 
-  const pose: Exclude<Pose, "wink"> = thinking ? "think" : draft.trim() ? "listen" : turns.at(-1)?.topic === "unknown" ? "think" : "happy";
+  const pose: Exclude<Pose, "wink"> = thinking ? "think" : draft.trim() ? "listen" : turns.at(-1)?.topic === "unknown" && !turns.at(-1)?.said ? "think" : "happy";
   const face = (topic: Topic) => topic === "unknown" ? "think" : topic === "greet" || topic === "download" ? "happy" : "listen";
   const clock = (at: number) => new Date(at).toLocaleTimeString(lang === "mn" ? "en-GB" : "en-US", { hour: "numeric", minute: "2-digit" });
   const asked = new Set(turns.map(turn => turn.topic));
@@ -284,16 +338,16 @@ export default function TemugeChat() {
             </div>
             <div className="tc-feed" ref={feed} tabIndex={-1}>
               <div className="tc-log" role="log" aria-label="Temuge" aria-live="polite" aria-relevant="additions">
-                {turns.map(({ question, topic, at }, i) => {
+                {turns.map(({ question, topic, at, said }, i) => {
                   const waiting = thinking && i === turns.length - 1;
-                  const lines = [answers[topic]].flat();
+                  const lines = said ? said.split(/\n+/) : [answers[topic]].flat();
                   return (
                     <div key={i} className="tc-turn">
                       {(!i || at - turns[i - 1].at > 3e5) && <time className="tc-time" dateTime={new Date(at).toISOString()}>{clock(at)}</time>}
                       <p className="tc-me" ref={hug}>{question}</p>
                       <div className="tc-reply" data-waiting={waiting ? "" : undefined}>
-                        <Face pose={waiting ? "think" : face(topic)} />
-                        <div>{waiting ? <span className="tc-dots" aria-hidden><i /><i /><i /></span> : lines.map(line => <p key={line} ref={hug}>{line}</p>)}</div>
+                        <Face pose={waiting ? "think" : said ? "happy" : face(topic)} />
+                        <div>{waiting ? <span className="tc-dots" aria-hidden><i /><i /><i /></span> : lines.map((line, n) => <p key={n} ref={hug}>{line}</p>)}</div>
                       </div>
                     </div>
                   );
