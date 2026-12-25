@@ -70,6 +70,22 @@ final class CoreTests: XCTestCase {
         XCTAssertEqual(Shared.group(bundleID: "XTL-A.com.x.ZevKeyboard", isExtension: true), "group.XTL-A.com.x")
     }
 
+    /// The keyboard and the app talk through two files in one folder.
+    func testVoiceLink() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true); defer { try? FileManager.default.removeItem(at: folder) }
+        final class Clock { var t = 1000.0 }
+        let c = Clock(), keyboard = VoiceLink(folder: folder, now: { c.t }), app = VoiceLink(folder: folder, now: { c.t })
+        XCTAssertNil(keyboard.state); XCTAssertNil(app.next())
+        let id = try XCTUnwrap(keyboard.ask(.start)), a = try XCTUnwrap(app.next())
+        XCTAssertEqual(a.id, id); XCTAssertEqual(a.act, .start); XCTAssertNil(app.next(), "each question once")
+        app.say(.init(.listening, take: id, seconds: 2, levels: [0.5])); XCTAssertEqual(keyboard.state?.take, id); XCTAssertEqual(keyboard.state?.levels, [0.5])
+        c.t += 4; XCTAssertNil(keyboard.state, "the app is gone")
+        keyboard.ask(.start); c.t += 9; XCTAssertNil(app.next(), "an old question starts nothing")
+        app.say(.init(.done, take: id, draft: "d1")); XCTAssertEqual(keyboard.state?.draft, "d1"); app.leave(); XCTAssertNil(keyboard.state)
+        XCTAssertNil(VoiceLink(folder: nil).ask(.start), "no Full Access"); XCTAssertNil(VoiceLink(folder: folder.appendingPathComponent("no")).ask(.start))
+    }
+
     final class Memory: Vault, @unchecked Sendable { var d: Data?; func load() -> Data? { d }; func save(_ d: Data?) { self.d = d } }
     /// Against Google's own Auth emulator: firebase emulators:start --only auth --project demo-zev-voice
     func testFirebaseSignIn() async throws {

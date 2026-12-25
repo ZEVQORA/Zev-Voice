@@ -511,3 +511,32 @@ html[data-reduced] *, html[data-reduced] *::before, html[data-reduced] *::after 
   .apk-info { margin-top: 12px; }
 }
 .gt-row.gt-desk { margin-top: 18px; }
+
+/* The laptop in the devices section, and what was said inside any of the screens. */
+.dv-phone[data-os="computer"] { width: 100%; max-width: 620px; }
+.dv-base { position: absolute; left: -7%; right: -7%; bottom: -15px; height: 15px; border-radius: 3px 3px 14px 14px; background: linear-gradient(#b4c8e2, #54688a 60%, #1c2a44); }
+.dv-pick button { white-space: nowrap; }
+.cs { position: absolute; inset: 0; display: grid; grid-template-rows: 1fr auto; gap: 14px; padding: 26px 26px 18px; background: linear-gradient(#bfe1fd, #e9f4ff); }
+.cs-win { border-radius: 14px; background: #fff; box-shadow: 0 22px 40px -26px rgb(2 34 89 / .6); overflow: hidden; }
+.cs-bar { display: flex; align-items: center; gap: 6px; padding: 10px 13px; font-size: 12.500px; font-weight: 600; color: #39547a; background: #f0f6fd; }
+.cs-bar i { width: 9px; height: 9px; border-radius: 50%; background: #c5d6ec; } .cs-bar span { margin-left: 8px; }
+.cs-win p { padding: 18px 20px; font-size: 21px; font-weight: 560; letter-spacing: -.02em; }
+.cs-low { display: grid; place-items: center; min-height: 56px; }
+.cs-keys { display: flex; gap: 8px; }
+.cs-keys kbd { min-width: 48px; padding: 11px 13px; border-radius: 12px; background: #fff; text-align: center; font-family: inherit; font-size: 15px; font-weight: 640; line-height: 1; box-shadow: 0 5px 0 #a9c8e8, 0 14px 20px -12px rgb(2 34 89 / .6); animation: cs-press 1.500s var(--ease-voice) 2; }
+@keyframes cs-press { 35%, 55% { transform: translateY(4px); box-shadow: 0 1px 0 #a9c8e8; } }
+.cs-bubble { display: flex; align-items: center; gap: 13px; height: 52px; padding: 0 9px 0 18px; border-radius: 26px; background: #022259; color: #fff; font-size: 16px; font-weight: 600; box-shadow: 0 20px 34px -18px rgb(2 34 89 / .9); }
+.cs-bubble svg { height: 22px; aspect-ratio: 211/245.5; color: #76c8fc; } .cs-bubble .mw { width: 170px; height: 30px; padding-right: 10px; gap: 4px; } .cs-bubble .mw i { flex: none; width: 3px; height: calc(24px * var(--e) + 3px); background: #76c8fc; }
+.cs-bubble b, .as-in b { padding: 9px 15px; border-radius: 17px; font-size: 14.500px; font-weight: 640; background: rgb(118 200 252 / .2); transition: background .3s, transform .4s var(--ease-voice); }
+.cs-bubble b[data-press], .as-in b[data-press] { background: #76c8fc; color: #022259; transform: scale(.95); }
+.as-in { display: flex; align-items: center; gap: 9px; flex: 1; font-size: 15px; font-weight: 600; } .as-in svg { width: 19px; fill: none; stroke: currentColor; stroke-width: 2.400; stroke-linecap: round; stroke-linejoin: round; }
+.as-in b { margin-left: auto; background: #dcebfb; color: #022259; }
+.said > span { display: inline-block; white-space: pre; transition: opacity .5s; } .said mark { color: inherit; background: #ffe3a3; border-radius: 6px; padding: 0 3px; margin: 0 -3px; }
+.said.s1 > span { animation: said .5s var(--ease-out) backwards; animation-delay: calc(var(--i) * 110ms); }
+.said.s3 > span { opacity: .3; }
+@keyframes said { from { opacity: 0; transform: translateY(9px); filter: blur(4px); } }
+@media (prefers-reduced-motion: reduce) { .cs-keys kbd, .said.s1 > span { animation: none; } }
+@media (max-width: 899px) { .dv-phone[data-os="computer"] { height: 280px; } .dv-base { left: -3%; right: -3%; } .dv-pick button { padding: 0 12px; } .cs { padding: 16px 14px 12px; } .cs-win p { font-size: 17px; padding: 14px 15px; } .cs-bubble .mw { width: 120px; } }
+.gt-btn { position: relative; }
+.gt-mine { position: absolute; top: -11px; right: 16px; padding: 4px 11px; border-radius: 12px; background: #f3d791; color: #022259; font-size: 13px; font-style: normal; font-weight: 660; }
+@media (max-width: 767px) { .gt-desk { flex-wrap: wrap; } .gt-row .gt-btn.gt-apk { min-width: calc(50% - 4px); } }

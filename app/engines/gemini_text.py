@@ -153,7 +153,7 @@ class GeminiTextStage:
             log.error("gemini_text_unreachable type=%s", type(exc).__name__)
             raise ApiError(503, errors.ENGINE_NOT_READY, "Text provider is unreachable") from None
         finally:
-            telemetry.record(self.model, status, (time.perf_counter() - started) * 1000, usage)
+            telemetry.record(self.model, status, (time.perf_counter() - started) * 1000, usage, operation=self.task)
         reason = check(self.task, text, out)
         if reason:
             log.warning("gemini_text_refused task=%s reason=%s", self.task, reason)

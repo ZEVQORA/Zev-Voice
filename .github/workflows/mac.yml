@@ -1,0 +1,31 @@
+name: Mac
+# Apart from Desktop: GitHub often has no free Mac, and that must not hold Windows and Linux back.
+on:
+  push:
+    paths: [desktop/**, .github/workflows/mac.yml, "!**.md"]
+  workflow_dispatch:
+permissions: { contents: read }
+concurrency: { group: "mac-${{ github.ref }}", cancel-in-progress: true }
+jobs:
+  build:
+    runs-on: macos-15-intel
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            desktop/target
+          key: mac-${{ hashFiles('desktop/Cargo.lock') }}
+      - run: rustup update stable --no-self-update && rustup target add aarch64-apple-darwin x86_64-apple-darwin && cargo test --locked
+        working-directory: desktop
+      - run: npx -y @tauri-apps/cli@2.13.1 build --target universal-apple-darwin
+        working-directory: desktop
+      - name: Install it and use it
+        run: sh desktop/tests/mac.sh shots desktop/target/universal-apple-darwin/release/bundle/dmg/*.dmg
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: mac-pictures, path: shots, if-no-files-found: ignore }
+      - uses: actions/upload-artifact@v4
+        with: { name: ZevVoice-mac, path: "desktop/target/universal-apple-darwin/release/bundle/dmg/*.dmg", if-no-files-found: error }

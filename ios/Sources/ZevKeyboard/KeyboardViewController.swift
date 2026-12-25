@@ -3,7 +3,8 @@ import SwiftUI
 import UIKit
 import ZevCore
 
-/// The keyboard. Works without Full Access: no network, no microphone, nothing leaves the phone from here.
+/// The keyboard. It uses no network and no microphone, with or without Full Access. Full Access lets it do one more
+/// thing: ask the Zev Voice app, which has the microphone, to listen.
 @objc(KeyboardViewController)
 final class KeyboardViewController: UIInputViewController, @preconcurrency Editor, KeyboardViewDelegate {
     nonisolated private static let loader = Task.detached(priority: .userInitiated) { () -> Lexicon? in
@@ -11,6 +12,11 @@ final class KeyboardViewController: UIInputViewController, @preconcurrency Edito
         guard let w = read("lexicon"), let c = read("chat") else { return nil }
         return Lexicon(words: w, chat: c)
     }
+    private let mic = Mic()
+    /// What this keyboard asked for, and whether the user pressed "done" here: only then the text goes in by itself.
+    private var asked: String?, finished = false, clock: Timer?
+    /// The dictation just put into the field, while it can still be taken back.
+    private var said: String?
     private let typist = Typist(), shared = Shared(isExtension: true), own = UserDefaults.standard
     private lazy var board = KeyboardView(delegate: self)
     private var height: NSLayoutConstraint?, lastSpace = 0.0, lastShift = 0.0, shiftHeld = false
@@ -24,7 +30,8 @@ final class KeyboardViewController: UIInputViewController, @preconcurrency Edito
         NSLayoutConstraint.activate([board.leadingAnchor.constraint(equalTo: view.leadingAnchor), board.trailingAnchor.constraint(equalTo: view.trailingAnchor),
                                      board.topAnchor.constraint(equalTo: view.topAnchor), board.bottomAnchor.constraint(equalTo: view.bottomAnchor)])
         let h = view.heightAnchor.constraint(equalToConstant: KeyboardView.height(landscape: false)); h.priority = .init(999); h.isActive = true; height = h
-        let link = UIHostingController(rootView: MicLink())
+        mic.tap = { [weak self] in self?.speak() }
+        let link = UIHostingController(rootView: MicLink(mic: mic))
         link.view.backgroundColor = .clear; addChild(link); board.mic = link.view; link.didMove(toParent: self)
         Task { @MainActor [weak self] in let words = await Self.loader.value; self?.typist.words = words; self?.refresh() }
     }
@@ -35,9 +42,11 @@ final class KeyboardViewController: UIInputViewController, @preconcurrency Edito
         typist.convert = shared.correct && own.bool(forKey: "convert"); board.convertible = shared.correct
         overrideUserInterfaceStyle = [.unspecified, .light, .dark][min(2, max(0, shared.theme))]
         board.page = typist.english ? .en : .mn; adapt()
+        asked = own.string(forKey: "asked"); finished = false; watch()
+        clock?.invalidate(); clock = Timer.scheduledTimer(withTimeInterval: 0.12, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.watch() } }
     }
     override func viewWillDisappear(_ animated: Bool) {
-        super.viewWillDisappear(animated); board.stop()
+        super.viewWillDisappear(animated); board.stop(); clock?.invalidate(); clock = nil
         if typist.learning { own.set(typist.style.encode(), forKey: "style") }
     }
     override func viewWillLayoutSubviews() {
@@ -60,8 +69,46 @@ final class KeyboardViewController: UIInputViewController, @preconcurrency Edito
     private func refresh() {
         if !board.capsLock && !shiftHeld { board.shift = typist.capital }
         board.english = typist.english; board.convert = typist.convert
+        if said != nil && !standing { said = nil } // sent, or the cursor went elsewhere
+        board.said = said != nil
         board.draft = draft.map { typist.dictated($0.text) }
         board.suggestions = shared.suggest ? typist.suggestions() : []; board.relayout()
+    }
+
+    // MARK: speaking through the app
+
+    /// True: the app is listening already and nothing has to be opened.
+    private func speak() {
+        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+        switch mic.face {
+        case .listening: finished = true; shared.voice.ask(.finish); mic.face = .writing
+        case .writing: break
+        case .ready, .asleep: finished = false; asked = shared.voice.ask(.start); own.set(asked, forKey: "asked")
+        }
+    }
+    func cancelVoice() { shared.voice.ask(.cancel); asked = nil; own.removeObject(forKey: "asked"); board.voice = nil; refresh() }
+    /// Follows what the app says. Draws only when something changed.
+    private func watch() {
+        let s = shared.voice.state, mine = s?.take != nil && s?.take == asked
+        var face = Mic.Face.asleep, voice: KeyboardView.Voice?
+        switch s?.phase {
+        case nil: if mic.face == .writing || mic.face == .listening { asked = nil }
+        case .listening?: face = mine ? .listening : .writing; if mine, let s { voice = .init(levels: s.levels, note: "\(s.seconds) / 30") }
+        case .writing?: face = .writing; if mine { voice = .init(levels: [], note: "Бичиж байна…") }
+        case .ready?: face = .ready
+        case .failed?: face = .ready; if mine, let p = s?.problem { voice = .init(levels: [], note: p) }
+        case .done?:
+            face = .ready
+            if mine, let d = draft, d.id == s?.draft {
+                asked = nil; own.removeObject(forKey: "asked")
+                if finished { insertDraft(); shared.voice.ask(.taken) } else { refresh() } // the time ran out by itself: the user puts it in
+                finished = false
+            }
+        }
+        // Just pressed "done": the app has not said so yet.
+        if finished, face == .listening { face = .writing; voice = .init(levels: [], note: "Бичиж байна…") }
+        if mic.face != face { mic.face = face }
+        if board.voice != voice { board.voice = voice; board.relayout() }
     }
 
     // MARK: Editor
@@ -75,6 +122,7 @@ final class KeyboardViewController: UIInputViewController, @preconcurrency Edito
     // MARK: keys
     func press(_ key: Keys.Key, _ text: String) {
         let now = ProcessInfo.processInfo.systemUptime
+        if [.text, .space, .enter, .delete].contains(key.kind) { said = nil } // typing on means the text is fine
         switch key.kind {
         case .shift:
             if board.capsLock { board.capsLock = false; board.shift = false; shiftHeld = true }
@@ -114,17 +162,52 @@ final class KeyboardViewController: UIInputViewController, @preconcurrency Edito
     func insertDraft() {
         guard let d = draft else { return }
         let gap = before.last.map { $0.isWhitespace ? "" : " " } ?? ""
-        textDocumentProxy.insertText(gap + typist.dictated(d.text)); own.set(d.id, forKey: "used"); refresh()
+        let text = gap + typist.dictated(d.text)
+        textDocumentProxy.insertText(text); own.set(d.id, forKey: "used"); said = text; refresh()
     }
+    /// Only while it stands right before the cursor. iOS may show the keyboard just the last part of a long text.
+    private var standing: Bool {
+        guard let said, let before = textDocumentProxy.documentContextBeforeInput, !before.isEmpty else { return false }
+        return before.hasSuffix(said) || before.count >= 20 && said.hasSuffix(before)
+    }
+    /// Takes away exactly what was dictated. Anything else in the field stays.
+    func takeBack() {
+        if standing, let said { for _ in said { textDocumentProxy.deleteBackward() } }
+        said = nil; refresh()
+    }
+    func keepSaid() { said = nil; refresh() }
 }
 
-/// Apple gives keyboards no microphone, so this opens the app; the text comes back through the shared container.
+@MainActor final class Mic: ObservableObject {
+    /// asleep: the app is not running, so the button opens it once.
+    enum Face { case asleep, ready, listening, writing }
+    @Published var face = Face.asleep
+    var tap: () -> Void = {}
+}
+
+/// Apple gives keyboards no microphone. The first tap opens the app, which starts listening; later taps only talk to it.
 private struct MicLink: View {
+    @ObservedObject var mic: Mic
     var body: some View {
-        Link(destination: URL(string: "zevvoice://speak")!) {
-            ZevMark().fill(.white).frame(width: 19, height: 22)
-                .frame(width: 46, height: 36).background(Color(uiColor: Palette.voice), in: Capsule())
-        }.accessibilityLabel("Ярьж бичих. Zev Voice апп нээгдэнэ")
+        Group {
+            if mic.face == .asleep {
+                Link(destination: URL(string: "zevvoice://speak")!) { face }.simultaneousGesture(TapGesture().onEnded { mic.tap() })
+                    .accessibilityLabel("Ярьж бичих. Zev Voice апп нээгдэнэ")
+            } else {
+                Button { mic.tap() } label: { face }.buttonStyle(.plain).disabled(mic.face == .writing)
+                    .accessibilityLabel(mic.face == .listening ? "Дуусгаад оруулах" : mic.face == .writing ? "Бичиж байна" : "Ярих")
+            }
+        }.animation(.spring(duration: 0.3), value: mic.face)
+    }
+    private var face: some View {
+        ZStack {
+            switch mic.face {
+            case .listening: Image(systemName: "checkmark").font(.system(size: 18, weight: .bold)).foregroundStyle(.white)
+            case .writing: ProgressView().tint(.white)
+            case .asleep, .ready: ZevMark().fill(.white).frame(width: 19, height: 22)
+            }
+        }
+        .frame(width: 46, height: 36).background(Color(uiColor: mic.face == .listening ? Palette.listening : Palette.voice), in: Capsule())
     }
 }
 #endif

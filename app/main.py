@@ -19,7 +19,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from starlette.background import BackgroundTask
 
 from . import __version__, errors, openapi_spec, plans, telemetry
-from .audio import decode_audio
+from .audio import decode_audio, tighten
 from .auth import FirebaseAuth, NoAuth, SupabaseAuth
 from .config import Settings
 from .engines import build_engines, build_latin_stage
@@ -280,6 +280,8 @@ def create_app(
             del audio_bytes
             form.files.clear()
 
+        spoken = clip.duration_seconds
+        clip = tighten(clip)
         await spend(authorization, clip.duration_seconds)
         calls = telemetry.begin()
         result = await service.transcribe(clip, output_language=output_language,
@@ -292,7 +294,7 @@ def create_app(
             "mode": service.mode,
             "warnings": result.warnings,
             "audio": {
-                "duration_seconds": clip.duration_seconds,
+                "duration_seconds": spoken,
                 "sample_rate": clip.sample_rate,
                 "channels": clip.channels,
             },

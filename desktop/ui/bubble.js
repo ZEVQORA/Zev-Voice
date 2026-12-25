@@ -12,6 +12,7 @@ async function look() {
   wave.color(now.color === "#179bfc" ? "#76c8fc" : now.color);
 }
 listen("look", look);
+document.documentElement.classList.toggle("mac", /Mac/.test(navigator.userAgent));
 look();
 // Anywhere but the buttons: take the bubble and put it where you like.
 $("pill").onmousedown = (e) => { if (e.button === 0 && !e.target.closest("button")) invoke("bubble_drag"); };
@@ -21,7 +22,7 @@ const LOOK = {
   writing: ["think", "Бичиж байна", "stop"],
   done: ["happy", "Орууллаа", "ready"],
   raw: ["happy", "Яг хэлснээр орууллаа", "ready"],
-  copied: ["wink", "Хууллаа. Ctrl+V дарж оруулна уу", "ready"],
+  copied: ["wink", `Хууллаа. ${/Mac/.test(navigator.userAgent) ? "⌘V" : "Ctrl+V"} дарж оруулна уу`, "ready"],
   error: ["wink", "", null],
 };
 
@@ -51,4 +52,5 @@ listen("bubble", ({ payload: { phase, text, sounds, took } }) => {
 });
 listen("level", ({ payload }) => $("pill").dataset.phase === "listening" && wave.push(payload));
 $("stop").onclick = () => invoke("bubble_click", { stop: true });
+$("undo").onclick = () => invoke("take_back");
 $("cancel").onclick = () => invoke("bubble_click", { stop: false });

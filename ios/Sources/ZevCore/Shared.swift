@@ -1,6 +1,7 @@
 import Foundation
 
 /// What the app hands to the keyboard. The keyboard can read this without "Full Access" and never writes here.
+/// What the keyboard says back goes through `voice`.
 public final class Shared {
     /// xtool adds a prefix to the bundle ID and to the group when it signs, so the group name is derived, not fixed.
     public static func group(bundleID: String, isExtension: Bool) -> String {
@@ -15,9 +16,17 @@ public final class Shared {
         return groups.first { $0.contains("zevvoice") } ?? groups.first
     }
     private let d: UserDefaults?
+    /// The keyboard's way to the app's microphone.
+    public let voice: VoiceLink
     public init(isExtension: Bool) {
         let signed = Bundle.main.url(forResource: "embedded", withExtension: "mobileprovision").flatMap { try? Data(contentsOf: $0) }.flatMap(Shared.group(profile:))
-        d = UserDefaults(suiteName: signed ?? Shared.group(bundleID: Bundle.main.bundleIdentifier ?? "", isExtension: isExtension))
+        let name = signed ?? Shared.group(bundleID: Bundle.main.bundleIdentifier ?? "", isExtension: isExtension)
+        d = UserDefaults(suiteName: name)
+        #if canImport(Darwin)
+        voice = VoiceLink(folder: FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: name))
+        #else
+        voice = VoiceLink(folder: nil)
+        #endif
     }
 
     public var learn: Bool { get { d?.bool(forKey: "learn") ?? false } set { d?.set(newValue, forKey: "learn") } }
@@ -31,7 +40,9 @@ public final class Shared {
     public var wipes: Int { get { d?.integer(forKey: "wipes") ?? 0 } set { d?.set(newValue, forKey: "wipes") } }
 
     public struct Draft: Equatable { public let id: String, text: String }
-    public func offer(_ text: String) { d?.set(["id": UUID().uuidString, "text": text, "at": Date().timeIntervalSince1970], forKey: "draft") }
+    @discardableResult public func offer(_ text: String) -> String {
+        let id = UUID().uuidString; d?.set(["id": id, "text": text, "at": Date().timeIntervalSince1970], forKey: "draft"); return id
+    }
     public func clearDraft() { d?.removeObject(forKey: "draft") }
     /// A dictated text waits ten minutes for the keyboard.
     public var draft: Draft? {

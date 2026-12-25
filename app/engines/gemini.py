@@ -104,10 +104,11 @@ class GeminiRecognizer:
                 "mimeType": "audio/wav", "data": base64.b64encode(_wav(clip)).decode("ascii")}}]}],
             "generationConfig": {"audioTranscriptionConfig": config},
         }
-        started, status = time.perf_counter(), "error"
+        started, status, usage = time.perf_counter(), "error", None
         try:
             response = self._http.post(self._path, json=payload)
-            status = "ok" if response.status_code == 200 else "error"
+            if response.status_code == 200:
+                status, usage = "ok", response.json().get("usageMetadata")
         except httpx.TimeoutException:
             status = "timeout"
             raise ApiError(504, errors.TIMEOUT, "Speech provider timed out") from None
@@ -115,7 +116,7 @@ class GeminiRecognizer:
             log.error("gemini_unreachable type=%s", type(exc).__name__)
             raise ApiError(503, errors.ENGINE_NOT_READY, "Speech provider is unreachable") from None
         finally:
-            telemetry.record(self.name, status, (time.perf_counter() - started) * 1000,
+            telemetry.record(self.name, status, (time.perf_counter() - started) * 1000, usage,
                              audio_seconds=clip.duration_seconds)
 
         if response.status_code == 429:

@@ -108,7 +108,7 @@ public final class Typist {
     public var dictateInLatin: Bool {
         var latin = 0, cyr = 0
         for c in editor?.before ?? "" { if Translit.hasCyrillic(String(c)) { cyr += 1 } else if c.isLetter { latin += 1 } }
-        return latin + cyr < 3 ? english && !convert : latin > cyr
+        return english && (latin + cyr < 3 ? !convert : cyr < 2) // English words in a Cyrillic sentence are not Latin Mongolian
     }
     public func dictated(_ text: String) -> String { style.finish(dictateInLatin ? Translit.toLatin(text, style) : text) }
 

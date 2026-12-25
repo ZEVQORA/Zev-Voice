@@ -7,7 +7,10 @@ setTimeout(() => { waited = true; draw(); }, 1200);
 const note = (card, text, bad) => { const n = $(card).querySelector(".note"); if (!n) return; n.textContent = text; n.classList.toggle("bad", !!bad); };
 
 const many = (n) => String(n).replace(/\B(?=(\d{3})+$)/g, "'");
-const caps = (s) => s.split("+").map((k) => Object.assign(document.createElement("kbd"), { textContent: k }));
+const mac = /Mac/.test(navigator.userAgent);
+document.documentElement.classList.toggle("mac", mac);
+const sign = (k) => (mac && { Ctrl: "⌃", Alt: "⌥", Shift: "⇧", Super: "⌘" }[k]) || k;
+const caps = (s) => s.split("+").map((k) => Object.assign(document.createElement("kbd"), { textContent: sign(k) }));
 
 async function draw() {
   now = await invoke("state");
@@ -35,7 +38,7 @@ async function draw() {
   $("autostart").checked = now.autostart;
   for (const [group, value] of [["modes", now.mode], ["themes", now.theme]]) for (const b of $(group).children) b.setAttribute("aria-pressed", b.value === value);
   for (const k of document.querySelectorAll("[data-keys]")) { k.hidden = !signed; k.replaceChildren(...caps(now.shortcut)); }
-  for (const k of document.querySelectorAll("[data-short]")) k.textContent = now.shortcut.replaceAll("+", " + ");
+  for (const k of document.querySelectorAll("[data-short]")) k.textContent = now.shortcut.split("+").map(sign).join(mac ? "" : " + ");
   $("facts").hidden = !signed || !now.words;
   $("facts").textContent = now.took ? `Сүүлд ${seconds(now.took)}-д бичлээ` : `Нийт ${many(now.words)} үг бичсэн`;
   $("words").textContent = `${many(now.words)} үг`;
@@ -167,7 +170,7 @@ $("autostart").onchange = (e) => options({ autostart: e.target.checked });
 
 /** The next key combination becomes the shortcut. Keys are read by position, so a Cyrillic layout does not matter. */
 function choose() {
-  note("keys", "Шинэ товчоо дарна уу. Жишээ нь Ctrl+Alt+Z эсвэл F9");
+  note("keys", "Шинэ товчоо дарна уу. Жишээ нь " + (mac ? "⌃⌥Z" : "Ctrl+Alt+Z") + " эсвэл F9");
   const stop = () => { removeEventListener("keydown", read, true); removeEventListener("blur", stop); };
   const read = (e) => {
     e.preventDefault(); e.stopPropagation();
@@ -176,7 +179,7 @@ function choose() {
     if (e.code === "Escape") return note("keys", "");
     const mods = [e.ctrlKey && "Ctrl", e.altKey && "Alt", e.shiftKey && "Shift", e.metaKey && "Super"].filter(Boolean);
     const plain = /^F\d+$/.test(e.code);
-    if (!plain && !mods.some((m) => m !== "Shift")) return note("keys", "Ctrl, Alt эсвэл F1–F12 товч оруулна уу", true);
+    if (!plain && !mods.some((m) => m !== "Shift")) return note("keys", (mac ? "⌃, ⌥, ⌘" : "Ctrl, Alt") + " эсвэл F1–F12 товч оруулна уу", true);
     const shortcut = [...mods, e.code.replace(/^(Key|Digit)/, "")].join("+");
     act("keys", () => invoke("set_shortcut", { shortcut }), "Солилоо");
   };

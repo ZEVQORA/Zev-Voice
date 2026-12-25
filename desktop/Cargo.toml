@@ -1,7 +1,7 @@
 [package]
 name = "zev-voice"
-version = "0.2.2"
-description = "Zev Voice for Windows and Linux: press one shortcut, speak, the text appears where you type"
+version = "0.3.1"
+description = "Zev Voice for Windows, Linux and Mac: press one shortcut, speak, the text appears where you type"
 edition = "2021"
 rust-version = "1.88"
 publish = false
@@ -10,7 +10,7 @@ publish = false
 tauri-build = "2"
 
 [dependencies]
-tauri = { version = "2", features = ["tray-icon", "image-png"] }
+tauri = { version = "2", features = ["tray-icon", "image-png", "macos-private-api"] } # the last one: the see-through bubble on a Mac
 tauri-plugin-global-shortcut = "2"
 tauri-plugin-single-instance = "2"
 tauri-plugin-autostart = "2"
@@ -29,6 +29,10 @@ windows-sys = { version = "0.61", features = ["Win32_UI_WindowsAndMessaging", "W
 [target.'cfg(target_os = "linux")'.dependencies]
 keyring = { version = "3", default-features = false, features = ["async-secret-service", "tokio", "crypto-rust"] }
 x11rb = "0.13"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+keyring = { version = "3", features = ["apple-native"] }
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "libc", "NSWorkspace", "NSRunningApplication"] }
 
 [profile.release]
 opt-level = "s"

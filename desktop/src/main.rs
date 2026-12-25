@@ -1,5 +1,5 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
-//! Zev Voice for Windows and Linux. One shortcut starts listening, the same one stops,
+//! Zev Voice for Windows, Linux and Mac. One shortcut starts listening, the same one stops,
 //! and the text appears where the user was typing. Nothing is ever sent for the user.
 
 mod account;
@@ -62,6 +62,8 @@ struct App {
     account: Mutex<Account>,
     phase: Mutex<(u64, Phase)>,
     last: Mutex<String>,
+    /// The window the last text went into, while it can be taken back.
+    pasted: Mutex<Option<u64>>,
     /// From the end of speaking to the text in place, in milliseconds.
     took: Mutex<Option<u64>>,
     /// The user holds the bubble and moves it.
@@ -79,7 +81,7 @@ fn built_in_key() -> &'static str {
     option_env!("ZEV_FIREBASE_KEY").unwrap_or("").trim()
 }
 
-// ---------- the small window at the bottom ----------
+// ---------- the small window: at the bottom, on a Mac at the top ----------
 
 fn bubble(app: &AppHandle, phase: &str, text: &str) {
     let sounds = lock(&app.state::<App>().config).sounds;
@@ -109,7 +111,12 @@ fn show_bubble(app: &AppHandle) {
     if let (Some(m), Ok(size)) = (monitor, w.outer_size()) {
         let area = m.work_area();
         let x = area.position.x + (area.size.width as i32 - size.width as i32) / 2;
-        let y = area.position.y + area.size.height as i32 - size.height as i32 - (24.0 * m.scale_factor()) as i32;
+        // On a Mac it comes down from under the menu bar, where the Dock is not in the way.
+        let y = if cfg!(target_os = "macos") {
+            area.position.y + (6.0 * m.scale_factor()) as i32
+        } else {
+            area.position.y + area.size.height as i32 - size.height as i32 - (24.0 * m.scale_factor()) as i32
+        };
         let _ = w.set_position(PhysicalPosition::new(x, y));
     }
     let _ = w.show();
@@ -278,6 +285,7 @@ fn finish(app: &AppHandle) {
             // The space keeps the next spoken sentence apart from this one.
             let outcome = insert::insert(&format!("{} ", heard.text), window);
             *lock(&state.took) = Some(stopped.elapsed().as_millis() as u64);
+            *lock(&state.pasted) = window.filter(|_| outcome == Outcome::Pasted);
             if outcome != Outcome::Failed {
                 lock(&state.config).words += heard.text.split_whitespace().count() as u64;
                 save(app);
@@ -288,7 +296,8 @@ fn finish(app: &AppHandle) {
                 Outcome::Copied => bubble(app, "copied", &heard.text),
                 Outcome::Failed => return fail(app, id, "clipboard"),
             }
-            hide_later(app, id, Duration::from_millis(1800));
+            // Long enough to see the text and press "Устгах".
+            hide_later(app, id, Duration::from_millis(if outcome == Outcome::Pasted { 5000 } else { 2500 }));
         }
     }
 }
@@ -532,6 +541,17 @@ fn set_options(app: AppHandle, mode: Mode, sounds: bool, autostart: bool) -> Res
     Ok(())
 }
 
+/// The text went straight in. This takes it out again.
+#[tauri::command(async)]
+fn take_back(app: AppHandle) {
+    let window = lock(&app.state::<App>().pasted).take();
+    if window.is_some_and(insert::undo) {
+        hide(&app);
+    } else {
+        bubble(&app, "error", "undo");
+    }
+}
+
 #[tauri::command]
 fn bubble_click(app: AppHandle, stop: bool) {
     spawn(&app, if stop { toggle } else { cancel });
@@ -550,7 +570,7 @@ fn main() {
         }))
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, Some(vec!["--hidden"])))
-        .invoke_handler(tauri::generate_handler![state, account, restore, connect, plan, set_look, set_style, pet, set_pet, bubble_drag, set_key, set_shortcut, set_options, bubble_click])
+        .invoke_handler(tauri::generate_handler![state, account, restore, connect, plan, set_look, set_style, pet, set_pet, bubble_drag, set_key, set_shortcut, set_options, bubble_click, take_back])
         .setup(|app| {
             let handle = app.handle().clone();
             let config: Config = app
@@ -568,6 +588,7 @@ fn main() {
                 phase: Mutex::new((0, Phase::Idle)),
                 last: Mutex::default(),
                 took: Mutex::default(),
+                pasted: Mutex::default(),
                 dragging: Mutex::default(),
                 loaded: Mutex::default(),
                 problem: Mutex::default(),
@@ -590,8 +611,11 @@ fn main() {
                 .visible(false)
                 .build()?;
             let hidden = std::env::args().any(|a| a == "--hidden" || a == "--toggle");
-            WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
-                .title("Zev Voice")
+            let main = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()));
+            // The sky reaches the top edge; the three round buttons sit on it.
+            #[cfg(target_os = "macos")]
+            let main = main.title_bar_style(tauri::TitleBarStyle::Overlay).hidden_title(true);
+            main.title("Zev Voice")
                 .inner_size(1060.0, 720.0)
                 .min_inner_size(380.0, 520.0)
                 .center()
@@ -603,8 +627,12 @@ fn main() {
                 app,
                 &[&item("speak", "Ярих")?, &item("copy", "Сүүлийн бичвэрийг хуулах")?, &item("open", "Тохиргоо")?, &item("quit", "Гарах")?],
             )?;
-            TrayIconBuilder::with_id("zev")
-                .icon(app.default_window_icon().cloned().ok_or("no icon")?)
+            // The menu bar of a Mac colours the mark itself, light or dark.
+            #[cfg(target_os = "macos")]
+            let tray = TrayIconBuilder::with_id("zev").icon_templated(tauri::include_image!("icons/menubar.png"));
+            #[cfg(not(target_os = "macos"))]
+            let tray = TrayIconBuilder::with_id("zev").icon(app.default_window_icon().cloned().ok_or("no icon")?);
+            tray
                 .tooltip("Zev Voice")
                 .menu(&menu)
                 .on_menu_event(|app, e| match e.id().as_ref() {
@@ -634,8 +662,15 @@ fn main() {
                 let _ = w.hide();
             }
         })
-        .run(tauri::generate_context!())
-        .expect("Zev Voice could not start");
+        .build(tauri::generate_context!())
+        .expect("Zev Voice could not start")
+        .run(|_app, _event| {
+            // A click on the Dock brings the closed window back.
+            #[cfg(target_os = "macos")]
+            if let tauri::RunEvent::Reopen { has_visible_windows: false, .. } = _event {
+                open_main(_app);
+            }
+        });
 }
 
 #[cfg(test)]

@@ -10,8 +10,9 @@ permissions: { contents: read }
 concurrency: { group: "ios-${{ github.ref }}", cancel-in-progress: true }
 jobs:
   build:
-    runs-on: macos-latest
-    timeout-minutes: 25
+    # Apple silicon machines were taken all day on 2026-12-25 and the job never started. This one builds the same files.
+    runs-on: macos-15-intel
+    timeout-minutes: 45
     defaults: { run: { working-directory: ios } }
     steps:
       - uses: actions/checkout@v5
@@ -20,7 +21,7 @@ jobs:
         run: |
           set -o pipefail
           xcodebuild -project ZevVoice.xcodeproj -scheme ZevVoice -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
-            -derivedDataPath build ARCHS=arm64 CODE_SIGNING_ALLOWED=NO build > build.log 2>&1 || {
+            -derivedDataPath build ARCHS="$(uname -m)" CODE_SIGNING_ALLOWED=NO build > build.log 2>&1 || {
             grep -E 'error:' build.log | sort -u | head -40 | sed 's/^/::error::/'; tail -40 build.log; exit 1; }
           grep -c 'warning:' build.log || true
       - name: Open it and take pictures

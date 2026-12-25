@@ -10,14 +10,14 @@ Mongolian-first keyboard with voice typing. Speak or type, check the text, inser
 | `site/` | Website: Next.js | Read `site/AGENTS.md` before touching it. Owner: Хүслэн |
 | `android/` | Keyboard: plain Java, no libraries | API 26+, `android/README.md` |
 | `ios/` | Keyboard + app: Swift, built with xtool | `ios/README.md`. `project.yml` and `.github/workflows/ios.yml` build it on a Mac, `docs/iphone-free.md`, `docs/testflight.md` |
-| `desktop/` | Windows and Linux app: Rust + Tauri, one shortcut | `desktop/README.md`, built by `.github/workflows/desktop.yml` |
+| `desktop/` | Windows, Mac and Linux app: Rust + Tauri, one shortcut | `desktop/README.md`, built by `.github/workflows/desktop.yml` and `mac.yml` |
 | `shared/` | Word list, chat spellings, golden cases, sounds (`sfx/`), font (`fonts/`) | Used by Android **and** iOS |
 | `firebase/` | Firestore rules: daily limits, download links | `sh firebase/test.sh` runs them in Google's emulator |
 | `supabase/` | Not used since 2026-12-22, kept as a fallback | `supabase/README.md` |
 | `benchmark/`, `training/`, `tools/` | Measurements, own-model work, word list builder | Not deployed |
-| `docs/` | `deploy.md`, `api-contract.md`, `gemini-provider.md` | User-facing docs are in Mongolian |
+| `docs/` | `deploy.md`, `api-contract.md`, `gemini-provider.md` | `payments.md` is a proposal, nothing is connected. User-facing docs are in Mongolian |
 
-Voice: phone → `POST /v1/transcribe` (WAV + Firebase ID token) → `gemini-transcribe-1` → text → the user edits → insert.
+Voice: phone → `POST /v1/transcribe` (WAV + Firebase ID token) → `gemini-transcribe-1` → text → straight into the field at the cursor, with a button that takes exactly that back.
 Tidy, translate, hard Latin text: `POST /v1/text` → `gemini-3.1-flash-lite`, checked by `gemini_text.check`.
 Typing, Latin ↔ Cyrillic and the learned style run on the phone, offline and free.
 

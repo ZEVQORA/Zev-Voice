@@ -132,6 +132,21 @@ public class KeyboardServiceTest {
         assertEquals("Margaash arvan tsagt uulzya, zavtai yuu?", flow.draft); draw(); shoot("voice-latin");
         flow.swap(); assertEquals("Маргааш арван цагт уулзъя, завтай юу?", flow.draft); assertEquals("nothing is inserted by itself", "", text());
     }
+    private void hear(String raw) throws Exception {
+        DraftFlow flow = (DraftFlow) get("flow"); flow.bind(connection); assertTrue(flow.start(connection)); assertTrue(flow.receive(flow.process(), connection, raw, raw, null)); call("arrived");
+    }
+    private void call(String name) throws Exception { java.lang.reflect.Method m = ZevKeyboard.class.getDeclaredMethod(name); m.setAccessible(true); m.invoke(service); layout(); }
+    /** Dictated text goes straight in; the keyboard takes back exactly that, and only while it stands before the cursor. */
+    @Test public void dictationGoesStraightIn() throws Exception {
+        set(ZevKeyboard.class, "voiceAllowed", true); type("за"); hear("маргааш уулзъя");
+        assertEquals("За маргааш уулзъя", text()); shoot("voice-inserted"); assertFalse("the bar takes the strip's place", board.stripVisible);
+        call("takeBack"); assertEquals("За", text()); assertTrue(board.stripVisible);
+        hear("GitHub руу push"); type("."); assertNull("typing on keeps it", get("said")); call("takeBack"); assertEquals("За GitHub руу push.", text());
+        hear("дахин"); field.setSelection(2); call("takeBack"); assertEquals("the cursor moved: nothing is deleted", "За GitHub руу push. дахин", text());
+        field.setSelection(text().length()); tap(at(Keys.Kind.LANGUAGE, null)); field.setText(""); hear("Маргааш уулзъя"); assertEquals("Margaash uulzya", text());
+        java.lang.reflect.Method m = ZevKeyboard.class.getDeclaredMethod("change", DraftFlow.Said.class); m.setAccessible(true); m.invoke(service, ((DraftFlow.Said) get("said")).swapped()); assertEquals("Маргааш уулзъя", text()); layout(); shoot("voice-inserted-latin");
+        new Store(service).set("direct", false); call("keep"); field.setText(""); hear("эхлээд үзье"); assertEquals("shown first when the user wants so", "", text()); new Store(service).set("direct", true);
+    }
     private void draw() throws Exception { java.lang.reflect.Method m = ZevKeyboard.class.getDeclaredMethod("draw"); m.setAccessible(true); m.invoke(service); layout(); }
 
     /** Made-up levels: this only shows how the wave is drawn. */

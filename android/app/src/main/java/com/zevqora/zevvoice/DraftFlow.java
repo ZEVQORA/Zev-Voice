@@ -8,13 +8,25 @@ final class DraftFlow {
     private long active;
     private Object connection;
     private boolean inserting;
+    /** Letters of another script came back: the user should look before it goes in. */
+    boolean doubtful;
 
+    /** What was dictated and put into the field last. The keyboard can take exactly this back, and nothing else. */
+    static final class Said {
+        final String text, gap, original, styled;
+        Said(String gap, String text, String original, String styled) { this.gap = gap; this.text = text; this.original = original; this.styled = styled; }
+        String whole() { return gap + text; }
+        /** Only while it still stands right before the cursor. */
+        boolean stands(CharSequence before) { return before != null && before.toString().endsWith(whole()); }
+        Said with(String other) { return new Said(gap, other, original, ""); }
+        Said swapped() { return new Said(gap, styled, original, text); }
+    }
     void bind(Object target) { cancel(); connection = target; }
     boolean matches(Object target) { return target != null && connection == target; }
     void cancel() {
         active++;
         state = State.IDLE;
-        draft = original = styled = error = warning = errorCode = "";
+        draft = original = styled = error = warning = errorCode = ""; doubtful = false;
     }
     boolean start(Object target) {
         if (!matches(target) || state != State.IDLE || inserting) return false;
@@ -62,7 +74,7 @@ final class DraftFlow {
         if (blank(raw) && blank(cleaned)) return fail(id, code == null || "mock_output".equals(code) ? "empty_result" : code);
         original = blank(raw) ? cleaned : raw;
         draft = blank(cleaned) ? original : cleaned;
-        if ("unexpected_script".equals(code)) { warning = "Танигдаагүй үсэг байна. Шалгана уу"; draft = original; }
+        if ("unexpected_script".equals(code)) { warning = "Танигдаагүй үсэг байна. Шалгана уу"; draft = original; doubtful = true; }
         else if (blank(cleaned)) warning = code != null && code.startsWith("translation_")
                 ? "Орчуулга боломжгүй. Эх бичвэр" : "Найруулга боломжгүй. Эх бичвэр";
         state = State.READY;

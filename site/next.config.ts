@@ -26,9 +26,10 @@ const config: NextConfig = {
     };
     return [
       safe,
-      file("Zev-Voice-0.7-beta.apk", "application/vnd.android.package-archive"),
-      file("Zev-Voice-0.2.2-Windows-Setup.exe", "application/vnd.microsoft.portable-executable"),
-      file("Zev-Voice-0.2.2-Linux.deb", "application/vnd.debian.binary-package"),
+      file("Zev-Voice-0.10-Android.apk", "application/vnd.android.package-archive"),
+      file("Zev-Voice-0.3.1-Windows-Setup.exe", "application/vnd.microsoft.portable-executable"),
+      file("Zev-Voice-0.3.1-Mac.dmg", "application/x-apple-diskimage"),
+      file("Zev-Voice-0.3.1-Linux.deb", "application/vnd.debian.binary-package"),
     ];
   },
 };

@@ -249,7 +249,8 @@ class Settings:
             max_audio_seconds=_get_float(env, "ZEV_MAX_AUDIO_SECONDS", 30.0),
             max_upload_bytes=_get_int(env, "ZEV_MAX_UPLOAD_BYTES", 8 * 1024 * 1024, minimum=1024),
             request_timeout_seconds=_get_float(env, "ZEV_REQUEST_TIMEOUT_SECONDS", 20.0),
-            max_concurrency=_get_int(env, "ZEV_MAX_CONCURRENCY", 2),
+            # A local model needs the whole processor. With Gemini a request only waits for the network.
+            max_concurrency=_get_int(env, "ZEV_MAX_CONCURRENCY", 32 if engine == "gemini" else 2),
             asr_model_path=model_path,
             asr_device=env.get("ZEV_ASR_DEVICE", "cpu").strip() or "cpu",
             asr_dtype=_choice(env, "ZEV_ASR_DTYPE", ("float16", "float32"), "float16"),

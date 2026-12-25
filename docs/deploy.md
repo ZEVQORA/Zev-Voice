@@ -13,7 +13,7 @@
 
 ## 2. Vercel (API)
 
-Root Directory **хоосон** (repo-гийн үндэс), framework FastAPI, `vercel.json` Ирландыг (`dub1`) сонгоно.
+Root Directory **хоосон** (repo-гийн үндэс), framework FastAPI, `vercel.json` Токиог (`hnd1`) сонгоно: Firestore тэнд (`asia-northeast1`) байгаа тул өдрийн хязгаарын шалгалт далай дамжихгүй, Монголоос ч ойр.
 
 | Env (Production) | Утга |
 |---|---|
@@ -58,11 +58,21 @@ cd android && gradle :app:assembleDebug -PzevApiBaseUrlDebug=https://<api-хая
 
 - iPhone: [iphone-free.md](iphone-free.md) эсвэл [testflight.md](testflight.md).
 
-Гарын үсэгтэй APK: [android/README.md](../android/README.md). Түлхүүр нь Хүслэнд байгаа.
+Гарын үсэгтэй APK: [android/README.md](../android/README.md). `.beta`, `.team` хувилбарын түлхүүр Хүслэнд байгаа.
+
+Сайтын Android файл нь `com.zevqora.zevvoice` нэртэй, өөр түлхүүртэй (Nero-д байгаа, SHA-256 `1d1ab997…c92fd`). Түлхүүрээ алдвал суулгасан хүмүүс шинэчилж чадахгүй, дахин суулгана. Repo-д хэзээ ч бүү оруул:
+
+```bash
+cd android && gradle :app:assembleRelease -PzevApiBaseUrl=https://zev-voice-api-lovat.vercel.app
+zipalign -p -f 4 app/build/outputs/apk/release/app-release-unsigned.apk aligned.apk
+apksigner sign --ks zev-voice-android.keystore --out Zev-Voice.apk aligned.apk
+```
 
 ## Сайт
 
 Root Directory `site`. Татах товчийг нээхэд `ZEV_FIREBASE_PROJECT_ID`, `ZEV_DOWNLOAD_HOSTS` ([site/README.md](../site/README.md)). Сайт дууны API-г дууддаггүй.
+
+Temuge-ийн чат `claude-haiku-5.5` загварыг Vercel AI Gateway-ээр ашиглана (`site/app/api/temuge`). Түлхүүр хэрэггүй: Vercel → AI Gateway дээр карт бүртгүүлэхэд сарын $5 үнэгүй кредит нээгдэнэ. Энэ загвар үнэгүй кредитэд багтах эсэхийг карт нэмсний дараа шалгана; багтахгүй бол `route.ts`-ийн `MODEL`-ийг [үнэгүй жагсаалтаас](https://vercel.com/ai-gateway/models?freeTier=true) солино. Нэг хариулт ~$0.0003. Кредит дуусвал эсвэл карт байхгүй бол Temuge `TemugeChat.tsx` доторх бэлэн хариултаа өгнө. Кредит **худалдаж аваагүй** цагт нэмэлт төлбөр гарахгүй.
 
 ## Free, Plus, Pro
 
@@ -72,7 +82,7 @@ Root Directory `site`. Татах товчийг нээхэд `ZEV_FIREBASE_PROJ
 | Plus | 120 минут, 1000 хүсэлт | Урьдчилсан тоо |
 | Pro | 300 минут, 3000 хүсэлт | Урьдчилсан тоо |
 
-Тоонууд `app/plans.py`, `firebase/firestore.rules` хоёрт ижил байна; өөрчилсний дараа хоёуланг нь гаргана. Төлбөр авах үйлчилгээ холбоогүй. Одоогоор эзэн нь гараар өгнө, хугацаа дуусмагц өөрөө Free болно:
+Тоонууд `app/plans.py`, `firebase/firestore.rules` хоёрт ижил байна; өөрчилсний дараа хоёуланг нь гаргана. Төлбөр авах үйлчилгээ холбоогүй: [payments.md](payments.md). Одоогоор эзэн нь гараар өгнө, хугацаа дуусмагц өөрөө Free болно:
 
 ```bash
 gcloud auth print-access-token | python scripts/set_plan.py someone@example.com plus 30
@@ -82,11 +92,11 @@ gcloud auth print-access-token | python scripts/set_plan.py someone@example.com 
 
 | Зүйл | Үнэ |
 |---|---|
-| Яриа таних | ~$0.0032/мин |
+| Яриа таних | ~$0.0040/мин (монгол, хэмжсэн) |
 | Найруулах, орчуулах | ~$0.0001/удаа |
 | Латин ↔ кирилл, шивэлт, стиль | $0, утсан дээр |
 
-Хязгаар: хүн бүр өдөрт 300 хүсэлт, 30 минут; нийт 20,000 хүсэлт, 10 цаг. Дээд тал нь өдөрт ойролцоогоор $4. `firebase/firestore.rules`-ийн `userLimit`, `totalLimit`-ээс өөрчилнө.
+Хязгаар: хүн бүр өдөрт 300 хүсэлт, 30 минут; нийт 20,000 хүсэлт, 10 цаг. Дээд тал нь өдөрт ойролцоогоор $5. `firebase/firestore.rules`-ийн `userLimit`, `totalLimit`-ээс өөрчилнө.
 Vercel-ийн үнэгүй Hobby багцыг арилжааны зорилгоор ашиглаж болох эсэхийг [нөхцлөөс](https://vercel.com/legal/terms) шалга.
 
 ## Имэйл (Firebase)

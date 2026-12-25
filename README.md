@@ -5,10 +5,10 @@
 | Хэсэг | Хавтас | Төлөв (2026-12-25) |
 |---|---|---|
 | API | `app/`, `index.py` | Байршсан: zev-voice-api-lovat.vercel.app, `/readyz` ready. Багийн нэг хүн нэвтэрч, Windows аппаар ярьж ашигласан (2026-12-24) |
-| Сайт | [site/](site/README.md) | Ажиллаж байна: zev-voice.vercel.app, Android 0.7-beta татагдана |
-| Android гар | [android/](android/README.md) | 0.7-beta нийтэд гарсан, утасны өөрийн яриа таних үйлчилгээтэй. Zev API-тай 0.8-team-ийг `scripts/build-team.sh`-аар гаргана, нэвтрэлтийн түлхүүр орсон |
+| Сайт | [site/](site/README.md) | Ажиллаж байна: zev-voice.vercel.app. Android 0.10, Windows, Mac, Linux 0.3.1 татагдана |
+| Android гар | [android/](android/README.md) | 0.10, Zev API-тай. Загварчилсан Android дээр шалгасан, бодит утсан дээр хараахан шалгаагүй |
 | iOS гар, апп | [ios/](ios/README.md) | Apple SDK-аар build хийгдэж, симулятор дээр нээгдсэн. Бодит iPhone дээр шалгаагүй |
-| Windows, Linux апп | [desktop/](desktop/README.md) | Нэг товч дараад ярина. Linux дээр бодит Gemini-ээр шалгасан, Windows дээр багийн нэг хүн ашигласан. Түлхүүр асуухгүй |
+| Windows, Mac, Linux апп | [desktop/](desktop/README.md) | Нэг товч дараад ярина. Linux дээр бодит Gemini-ээр шалгасан, Windows дээр багийн нэг хүн ашигласан. Түлхүүр асуухгүй |
 | Нэвтрэлт, өдрийн хязгаар | [firebase/](firebase/firestore.rules) | Google-ийн emulator дээр шалгасан. Дүрэм `zev-voice` төсөлд нийтлэгдсэн (2026-12-22) |
 
 **Эхлэх:** [AGENTS.md](AGENTS.md) (дүрэм, шалгалт) · [docs/deploy.md](docs/deploy.md) (Vercel) · [docs/api-contract.md](docs/api-contract.md) · [docs/gemini-provider.md](docs/gemini-provider.md) (хэмжилт, үнэ, нөхцөл)
