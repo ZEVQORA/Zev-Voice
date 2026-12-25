@@ -52,6 +52,7 @@ final class KeyboardView extends View {
     private List<Keys.Key> keys = Collections.emptyList();
     private List<Typist.Suggestion> suggestions = Collections.emptyList();
     Keys.Page page = Keys.Page.MN; int emoji;
+    boolean convertible = true; // false: automatic correction is off in the settings
     boolean shift, capsLock, english, convert, micOn, stripVisible, haptics = true, password;
 
     private static final class Touch { Keys.Key key; float x0, x; boolean dragging, repeated; int choice = -1; boolean open; long since = SystemClock.uptimeMillis(); Runnable timer; }
@@ -93,7 +94,7 @@ final class KeyboardView extends View {
         stripBoxes.clear(); stripActions.clear(); stripNames.clear();
         if (!stripVisible || getWidth() == 0) return;
         float h = d(STRIP), left = d(7), right = getWidth() - d(6);
-        if (english) { slot(left, left + d(64), h, listener::toggleConvert, convert ? "Кирилл болгож байна. Латинаар үлдээх" : "Латинаар үлдээж байна. Кирилл болгох"); left += d(68); }
+        if (english && convertible) { slot(left, left + d(64), h, listener::toggleConvert, convert ? "Кирилл болгож байна. Латинаар үлдээх" : "Латинаар үлдээж байна. Кирилл болгох"); left += d(68); }
         if (micOn) { slot(right - d(48), right, h, listener::mic, "Ярьж бичих"); right -= d(50); }
         int n = suggestions.size(); String[] fresh = new String[n]; long[] when = new long[n];
         for (int i = 0; i < n; i++) { fresh[i] = suggestions.get(i).text; when[i] = i < words.length && words[i].equals(fresh[i]) ? wordsAt[i] : SystemClock.uptimeMillis(); }
@@ -159,7 +160,7 @@ final class KeyboardView extends View {
                 case RETURN: enter(c, x, y); break;
                 case EMOJI: if (k.text.equals("😊")) smile(c, x, y); else label(c, k.text, x, y, 24, ui.fg, regular, max); break;
                 case PAGE: label(c, k.text.equals("АБВ") && english ? "ABC" : k.text, x, y, 15, ui.fg, regular, max); break;
-                case LANGUAGE: label(c, latin() ? "EN" : "МН", x, y, 15, ui.fg, medium, max); break;
+                case LANGUAGE: label(c, latin() ? "МН" : "EN", x, y, 15, ui.fg, medium, max); break;
                 case SHIFT: arrow(c, x, y, active); break;
                 case DELETE: eraser(c, x, y);
             }

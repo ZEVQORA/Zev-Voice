@@ -48,7 +48,7 @@ curl -i -X POST https://<api-хаяг>/v1/text -H 'content-type: application/jso
 python scripts/web_key.py < key.txt
 ```
 
-Түлхүүр Firestore эсвэл Gemini-д нээлттэй хэвээр бол татгалзаж, §1-ийн 4-р алхамыг хийхийг сануулна. Амжилттай бол `firebase/web-key.txt`, `ios/Support/App-Info.plist`-ийг commit хийнэ: GitHub дээр Windows, Linux, iPhone файл өөрөө угсрагдана. `key.txt`-ийг commit хийхгүй.
+Түлхүүр Firestore эсвэл Gemini-д нээлттэй хэвээр бол татгалзаж, §1-ийн 4-р алхамыг хийхийг сануулна. Амжилттай бол `app/web-key.txt`, `ios/Support/App-Info.plist`-ийг commit хийнэ: GitHub дээр Windows, Linux, iPhone файл өөрөө угсрагдана. `key.txt`-ийг commit хийхгүй.
 
 - Android (тест APK):
 
@@ -63,6 +63,20 @@ cd android && gradle :app:assembleDebug -PzevApiBaseUrlDebug=https://<api-хая
 ## Сайт
 
 Root Directory `site`. Татах товчийг нээхэд `ZEV_FIREBASE_PROJECT_ID`, `ZEV_DOWNLOAD_HOSTS` ([site/README.md](../site/README.md)). Сайт дууны API-г дууддаггүй.
+
+## Free, Plus, Pro
+
+| | Өдөрт | |
+|---|---|---|
+| Free | 30 минут, 300 хүсэлт | Бүх шинэ бүртгэл |
+| Plus | 120 минут, 1000 хүсэлт | Урьдчилсан тоо |
+| Pro | 300 минут, 3000 хүсэлт | Урьдчилсан тоо |
+
+Тоонууд `app/plans.py`, `firebase/firestore.rules` хоёрт ижил байна; өөрчилсний дараа хоёуланг нь гаргана. Төлбөр авах үйлчилгээ холбоогүй. Одоогоор эзэн нь гараар өгнө, хугацаа дуусмагц өөрөө Free болно:
+
+```bash
+gcloud auth print-access-token | python scripts/set_plan.py someone@example.com plus 30
+```
 
 ## Зардал
 

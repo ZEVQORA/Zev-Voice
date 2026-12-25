@@ -61,7 +61,8 @@ def decode_audio(data: bytes, *, max_bytes: int, max_seconds: float) -> AudioCli
             channels = wav.getnchannels()
             sample_width = wav.getsampwidth()
             sample_rate = wav.getframerate()
-            declared_frames = wav.getnframes()
+            # Sound that is sent while the user speaks cannot name its length up front: count what arrived.
+            declared_frames = min(wav.getnframes(), len(data) // max(1, wav.getsampwidth() * wav.getnchannels()))
 
             if sample_width != 2:
                 raise ApiError(415, errors.UNSUPPORTED_AUDIO_FORMAT,

@@ -14,6 +14,7 @@ fn main() {
         "../shared/sfx/voice_ready.wav".into(),
         "../site/app/icon.svg".into(),
         format!("{art}/sky_day.webp"),
+        format!("{art}/sky_night.webp"),
         format!("{art}/temuge_wink.webp"),
         format!("{art}/temuge_listen.webp"),
         format!("{art}/temuge_think.webp"),
@@ -27,7 +28,7 @@ fn main() {
         }
     }
     // The public web key, once scripts/web_key.py has checked its restriction. Without it the app asks for the key once.
-    let key = "../firebase/web-key.txt";
+    let key = "../app/web-key.txt";
     println!("cargo:rerun-if-changed={key}");
     println!("cargo:rustc-env=ZEV_FIREBASE_KEY={}", fs::read_to_string(key).unwrap_or_default().trim());
     tauri_build::build()

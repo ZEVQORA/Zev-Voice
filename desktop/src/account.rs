@@ -17,6 +17,8 @@ struct Saved {
     confirmed: bool,
 }
 
+pub struct Session(Saved);
+
 #[derive(Default)]
 pub struct Account {
     key: String,
@@ -59,9 +61,16 @@ fn vault<T: Send + 'static>(work: impl FnOnce(keyring::Entry) -> keyring::Result
 }
 
 impl Account {
-    pub fn load(key: String) -> Self {
-        let session = vault(|v| v.get_secret()).and_then(|b| serde_json::from_slice(&b).ok());
-        Self { key, session, access: None }
+    pub fn new(key: String) -> Self {
+        Self { key, ..Self::default() }
+    }
+    /// The kept session. Slow on some computers, so the window does not wait for it.
+    pub fn saved() -> Option<Session> {
+        vault(|v| v.get_secret()).and_then(|b| serde_json::from_slice(&b).ok()).map(Session)
+    }
+    /// Someone who signed in meanwhile stays.
+    pub fn restore(&mut self, Session(saved): Session) {
+        self.session.get_or_insert(saved);
     }
     pub fn set_key(&mut self, key: String) {
         self.key = key;
@@ -96,7 +105,7 @@ impl Account {
         self.access = Some((access, Instant::now() + Duration::from_secs(seconds.saturating_sub(60))));
         // Not saved (no keyring on this computer): signed in until the app closes.
         if let Ok(bytes) = serde_json::to_vec(&saved) {
-            vault(move |v| v.set_secret(&bytes));
+            std::thread::spawn(move || vault(move |v| v.set_secret(&bytes)));
         }
         self.session = Some(saved);
         Ok(())

@@ -44,6 +44,8 @@ public class TypingTest {
         same("би маргааш очно deploy хийхгүй ", f.s, "conversion keeps English");
         check(t.delete(), "undo"); same("би маргааш очно deploy hiihgui ", f.s, "one backspace gives the typed word back");
         check(!t.delete(), "the next backspace is ordinary");
+        f = new Field(); t = typist(f, true, true); t.correct = false; write(t, "sain git bna "); same("sain git bna ", f.s, "correction off: every word stays as typed");
+        t.suggest = false; write(t, "sain"); same(0, t.suggestions().size(), "suggestions off"); t.autoCapital = true; t.capitals = false; f.s = ""; check(!t.capital(), "capitals off");
         f = new Field(); t = typist(f, true, true); write(t, "medku. "); same("мэдэхгүй. ", f.s, "punctuation also finishes a word");
 
         f = new Field(); t = typist(f, false, false); write(t, "сайн"); t.space(false); t.space(true); same("сайн. ", f.s, "two quick spaces make a full stop");

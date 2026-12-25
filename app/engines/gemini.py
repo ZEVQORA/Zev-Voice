@@ -78,6 +78,11 @@ class GeminiRecognizer:
         # Configuration only: probing Google on every /readyz would spend daily quota.
         return ComponentStatus(True, f"{self.name} configured (remote, checked on first request)")
 
+    def warm(self) -> None:
+        """Opens the connection to Google by reading the model's description. Uses no quota for speech."""
+        if self._api_key:
+            self._http.get(f"/v1beta/models/{self.name}")
+
     def transcribe(self, clip: AudioClip) -> str:
         """About 4% of FLEURS clips came back with a Thai, Arabic or similar letter inside a Mongolian word.
         Naming the language on a second try repaired 3 of 5 of them (2026-12-22), so it is tried only then."""

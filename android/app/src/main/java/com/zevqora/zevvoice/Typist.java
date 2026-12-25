@@ -27,6 +27,8 @@ final class Typist {
     boolean assist, learning;      // assist: off in password, incognito and non-text fields
     boolean english, convert;      // convert: Latin words become Cyrillic at the space bar
     boolean autoCapital;
+    /** The user's choices in the settings. Without `correct` nothing that was typed is ever changed. */
+    boolean correct = true, capitals = true, suggest = true;
     private Editor editor;
     private String undoTyped, undoMade, message = "";
     private boolean picked;
@@ -60,7 +62,7 @@ final class Typist {
 
     /** Should the next letter be a capital? */
     boolean capital() {
-        if (!autoCapital || !assist) return false;
+        if (!autoCapital || !assist || !capitals) return false;
         if (style.sentences >= 5 && style.lowered * 10 >= style.sentences * 7) return false; // this user writes in lower case
         String b = editor == null ? "" : editor.before(LOOK), t = b.trim();
         if (t.isEmpty()) return true;
@@ -95,7 +97,7 @@ final class Typist {
         List<Lexicon.Word> r = words.read(w, previous(b), englishBefore(b), style, 2);
         if (r.isEmpty() || r.get(0).english) { editor.replace(0, tail); return; }
         String made = Lexicon.caseLike(w, r.get(0).text);
-        if (convert) {
+        if (convert && correct) {
             editor.replace(w.length(), made + tail);
             undoTyped = w + tail; undoMade = made + tail;
         } else {
@@ -115,17 +117,17 @@ final class Typist {
     }
 
     List<Suggestion> suggestions() {
-        if (!assist || words == null || editor == null || editor.hasSelection()) return Collections.emptyList();
+        if (!assist || !suggest || words == null || editor == null || editor.hasSelection()) return Collections.emptyList();
         String b = editor.before(LOOK), w = lastWord(b), prev = previous(b);
         List<Suggestion> out = new ArrayList<>();
         if (w.isEmpty()) {
             if (b.endsWith(" ") && prev != null) for (String n : words.next(prev, 3))
-                out.add(new Suggestion(english && !convert ? Translit.toLatin(n, style) : n, false));
+                out.add(new Suggestion(english && !(convert && correct) ? Translit.toLatin(n, style) : n, false));
             return out;
         }
         if (english && Translit.latinWord(w.replaceAll("['’]", ""))) {
             for (Lexicon.Word x : words.read(w, prev, englishBefore(b), style, 3))
-                if (!x.english) out.add(new Suggestion(Lexicon.caseLike(w, x.text), convert && out.isEmpty()));
+                if (!x.english) out.add(new Suggestion(Lexicon.caseLike(w, x.text), convert && correct && out.isEmpty()));
             if (words.isEnglish(w) || out.isEmpty()) for (String c : words.complete(w, null, 2)) out.add(new Suggestion(c, false));
         } else for (String c : words.complete(w, prev, 3)) out.add(new Suggestion(c, false));
         return out.size() > 3 ? out.subList(0, 3) : out;
@@ -144,7 +146,7 @@ final class Typist {
         String b = editor == null ? "" : editor.before(LOOK);
         int latin = 0, cyr = 0;
         for (int i = 0; i < b.length(); i++) { char c = b.charAt(i); if (Translit.cyrillic(c)) cyr++; else if (Character.isLetter(c)) latin++; }
-        return latin + cyr < 3 ? english && !convert : latin > cyr;
+        return latin + cyr < 3 ? english && !(convert && correct) : latin > cyr;
     }
     String dictated(String text) { return style.finish(Translit.toLatin(text, style)); }
 

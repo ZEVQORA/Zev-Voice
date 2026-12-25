@@ -146,7 +146,7 @@ public class KeyboardServiceTest {
         SetupActivity a = Robolectric.buildActivity(SetupActivity.class, open).setup().get(); assertEquals(SetupActivity.Step.ACCOUNT, a.step); app(a, "app-account");
         press(a, "Нэвтрэх"); assertTrue(shows(a.getWindow().getDecorView(), SetupActivity.says("bad_email"))); app(a, "app-account-problem");
     }
-    /** The key this build carries. Tests set it themselves, so they pass with and without firebase/web-key.txt. */
+    /** The key this build carries. Tests set it themselves, so they pass with and without app/web-key.txt. */
     private static void webKey(String key) {
         android.app.Application app = RuntimeEnvironment.getApplication();
         Shadows.shadowOf(app.getPackageManager()).getInternalMutablePackageInfo(app.getPackageName()).applicationInfo.metaData.putString("ZEV_FIREBASE_KEY", key);
@@ -166,6 +166,13 @@ public class KeyboardServiceTest {
         app(a, "app-try"); press(a, "Бэлэн боллоо"); assertNull(a.step); app(a, "app-home");
         press(a, "Хэв маяг"); assertEquals(1, a.tab); app(a, "app-style"); press(a, "Тохиргоо"); app(a, "app-settings");
         assertNull("set-up is shown once", Robolectric.buildActivity(SetupActivity.class).setup().get().step);
+    }
+    /** The theme chosen in the settings wins over the phone's, in the app and on the keyboard. */
+    @Test public void theme() throws Exception {
+        android.app.Application app = RuntimeEnvironment.getApplication(); Store s = new Store(app); assertFalse(new ZevUi(app).dark);
+        s.set("night", true); assertTrue(new ZevUi(app).dark); service.onStartInputView(new EditorInfo(), false); assertTrue(((ZevUi) get("ui")).dark);
+        SetupActivity a = Robolectric.buildActivity(SetupActivity.class).setup().get(); a.step = null; a.tab = 2; call(a, "show"); app(a, "app-settings-night-chosen");
+        s.set("night", false); s.set("day", true); assertFalse(new ZevUi(app).dark);
     }
     @Test @Config(qualifiers = "+night") public void appDark() throws Exception { SetupActivity a = Robolectric.buildActivity(SetupActivity.class).setup().get(); app(a, "app-welcome-dark"); a.step = null; a.tab = 2; call(a, "show"); app(a, "app-settings-dark"); }
     @Test @Config(qualifiers = "w320dp-h568dp-320dpi") public void appSmall() throws Exception { SetupActivity a = Robolectric.buildActivity(SetupActivity.class).setup().get(); app(a, "app-welcome-small"); a.step = SetupActivity.Step.MIC; call(a, "show"); app(a, "app-mic-small"); }

@@ -75,7 +75,7 @@ final class Lexicon {
         Map<String, Double> found = new LinkedHashMap<>();
         if (!Translit.latinWord(s)) return Collections.emptyList();
         String known = chat.get(s);
-        if ("=".equals(known)) return Collections.singletonList(new Word(typed, 200, true));
+        if ("=".equals(known) || "=".equals(chat.get(stem(s)))) return Collections.singletonList(new Word(typed, 200, true));
         if (known != null) found.put(known, language(known, previous) + 25);
         collect(found, s, 0, previous, style);
         // "medku", "bolkgui", "irehgu": spoken forms of -хгүй
@@ -89,6 +89,11 @@ final class Lexicon {
         if (e != null) out.add(new Word(typed, e - ENGLISH + (englishBefore ? CONTEXT : previous != null ? -CONTEXT : 0), true));
         Collections.sort(out, (a, b) -> Double.compare(b.score, a.score));
         return out.size() > max ? new ArrayList<>(out.subList(0, max)) : out;
+    }
+    /** "githubd", "slackaar": a name with a Mongolian ending stays a name. */
+    private static String stem(String s) {
+        String w = s.replaceFirst("(?:[dt]|iin|iig|[td]?(?:aas|ees|oos)|aar|eer|oor|tai|tei|toi|ruu|luu|uud)$", "");
+        return w.length() > 4 ? w : s;
     }
     private void collect(Map<String, Double> found, String s, double extra, String previous, Style style) {
         double limit = 14 + 7 * s.length();

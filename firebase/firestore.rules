@@ -20,7 +20,13 @@ service cloud.firestore {
 
     // Daily voice limits. Counts only: no audio, no text. The API adds to both counters in one commit,
     // as the signed-in user, so it needs no service account. A user can only use up their own share.
-    function userLimit() { return {'requests': 300, 'ms': 1800000}; }
+    // The plan is a claim that only the project's owner can put into the token (scripts/set_plan.py). app/plans.py has the same numbers.
+    function plan() { return request.auth.token.get('until', 0) > request.time.toMillis() / 1000 ? request.auth.token.get('plan', 'free') : 'free'; }
+    function userLimit() {
+      return plan() == 'pro' ? {'requests': 3000, 'ms': 18000000}
+        : plan() == 'plus' ? {'requests': 1000, 'ms': 7200000}
+        : {'requests': 300, 'ms': 1800000};
+    }
     // Spending ceiling for everybody: 600 minutes a day, about $1.9 of gemini-transcribe-1.
     function totalLimit() { return {'requests': 20000, 'ms': 36000000}; }
 

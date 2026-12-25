@@ -49,8 +49,13 @@ where
     )
 }
 
-/// Starts at once. `level` gets the loudness about 20 times a second, `full` runs when the time limit is reached.
-pub fn start(level: impl Fn(f32) + Send + 'static, full: impl FnOnce() + Send + 'static) -> Result<Recording, &'static str> {
+/// Starts at once. `level` gets the loudness about 20 times a second, `heard` the new sound as it comes in,
+/// and `full` runs when the time limit is reached.
+pub fn start(
+    level: impl Fn(f32) + Send + 'static,
+    mut heard: impl FnMut(&[f32]) + Send + 'static,
+    full: impl FnOnce() + Send + 'static,
+) -> Result<Recording, &'static str> {
     let (stop, stopped) = channel::<()>();
     let (done, sound) = channel();
     let (opened, ready) = channel();
@@ -77,9 +82,20 @@ pub fn start(level: impl Fn(f32) + Send + 'static, full: impl FnOnce() + Send + 
         };
         let _ = opened.send(true);
         let (started, mut full) = (std::time::Instant::now(), Some(full));
+        let limit = (rate as f32 * LIMIT.as_secs_f32()) as usize;
+        let mut sound = Vec::new();
+        let mut more = |b: &Buffer| {
+            let from = sound.len();
+            resample(&b.mono[..b.mono.len().min(limit)], rate, &mut sound);
+            heard(&sound[from..]);
+            sound.len()
+        };
         // A closed channel also ends the recording.
         while let Err(std::sync::mpsc::RecvTimeoutError::Timeout) = stopped.recv_timeout(Duration::from_millis(50)) {
-            level(std::mem::take(&mut buffer.lock().unwrap().peak));
+            let mut b = buffer.lock().unwrap();
+            level(std::mem::take(&mut b.peak));
+            more(&b);
+            drop(b);
             if started.elapsed() >= LIMIT {
                 if let Some(f) = full.take() {
                     f();
@@ -88,12 +104,8 @@ pub fn start(level: impl Fn(f32) + Send + 'static, full: impl FnOnce() + Send + 
         }
         drop(stream);
         let b = std::mem::take(&mut *buffer.lock().unwrap());
-        let limit = (rate as f32 * LIMIT.as_secs_f32()) as usize;
-        let _ = done.send(if b.failed {
-            Err("microphone_unavailable")
-        } else {
-            Ok(resample(&b.mono[..b.mono.len().min(limit)], rate))
-        });
+        more(&b);
+        let _ = done.send(if b.failed { Err("microphone_unavailable") } else { Ok(sound) });
     });
     match ready.recv() {
         Ok(true) => Ok(Recording { stop, sound }),
@@ -109,26 +121,28 @@ impl Recording {
 }
 
 /// To 16 kHz by averaging the samples each new one covers, which also removes most of what 16 kHz cannot hold.
-fn resample(input: &[f32], rate: u32) -> Vec<f32> {
-    if rate == RATE {
-        return input.to_vec();
-    }
+/// `out` already holds the beginning: only what is new and complete is added.
+fn resample(input: &[f32], rate: u32, out: &mut Vec<f32>) {
     let step = rate as f64 / RATE as f64;
-    (0..(input.len() as f64 / step) as usize)
-        .map(|i| {
-            let (from, to) = (i as f64 * step, (i as f64 + 1.0) * step);
-            if step < 1.0 {
-                let (k, t) = (from as usize, from.fract() as f32);
-                return input[k] * (1.0 - t) + input[(k + 1).min(input.len() - 1)] * t;
-            }
-            let (mut sum, mut k) = (0.0, from as usize);
-            while (k as f64) < to && k < input.len() {
-                sum += input[k] as f64 * (to.min(k as f64 + 1.0) - from.max(k as f64));
-                k += 1;
-            }
-            (sum / step) as f32
-        })
-        .collect()
+    loop {
+        let from = out.len() as f64 * step;
+        let to = from + step;
+        if to > input.len() as f64 {
+            return;
+        }
+        if step < 1.0 {
+            let (k, t) = (from as usize, from.fract() as f32);
+            let Some(next) = input.get(k + 1) else { return };
+            out.push(input[k] * (1.0 - t) + next * t);
+            continue;
+        }
+        let (mut sum, mut k) = (0.0, from as usize);
+        while (k as f64) < to && k < input.len() {
+            sum += input[k] as f64 * (to.min(k as f64 + 1.0) - from.max(k as f64));
+            k += 1;
+        }
+        out.push((sum / step) as f32);
+    }
 }
 
 /// Nothing at all or only digital silence: a muted microphone. Not worth sending.
@@ -136,11 +150,11 @@ pub fn silent(sound: &[f32]) -> bool {
     sound.iter().all(|v| v.abs() < 0.002)
 }
 
-pub fn wav(sound: &[f32]) -> Vec<u8> {
-    let size = sound.len() as u32 * 2;
-    let mut out = Vec::with_capacity(44 + size as usize);
+/// `size` is the number of sound bytes. Sound that is still being recorded says u32::MAX.
+pub fn wav_header(size: u32) -> Vec<u8> {
+    let mut out = Vec::with_capacity(44);
     out.extend(b"RIFF");
-    out.extend((36 + size).to_le_bytes());
+    out.extend(size.saturating_add(36).to_le_bytes());
     out.extend(b"WAVEfmt ");
     out.extend(16u32.to_le_bytes());
     out.extend([1, 0, 1, 0]); // PCM, one channel
@@ -149,7 +163,16 @@ pub fn wav(sound: &[f32]) -> Vec<u8> {
     out.extend([2, 0, 16, 0]);
     out.extend(b"data");
     out.extend(size.to_le_bytes());
-    out.extend(sound.iter().flat_map(|v| ((v.clamp(-1.0, 1.0) * 32767.0) as i16).to_le_bytes()));
+    out
+}
+
+pub fn pcm(sound: &[f32]) -> Vec<u8> {
+    sound.iter().flat_map(|v| ((v.clamp(-1.0, 1.0) * 32767.0) as i16).to_le_bytes()).collect()
+}
+
+pub fn wav(sound: &[f32]) -> Vec<u8> {
+    let mut out = wav_header(sound.len() as u32 * 2);
+    out.extend(pcm(sound));
     out
 }
 
@@ -161,8 +184,15 @@ mod tests {
     fn resampling_keeps_length_and_pitch() {
         for rate in [8_000u32, 16_000, 44_100, 48_000, 96_000] {
             let tone: Vec<f32> = (0..rate).map(|i| (i as f32 / rate as f32 * 440.0 * std::f32::consts::TAU).sin()).collect();
-            let out = resample(&tone, rate);
-            assert!((out.len() as i32 - 16_000).abs() <= 1, "{rate}: {}", out.len());
+            let mut out = Vec::new();
+            resample(&tone, rate, &mut out);
+            // In pieces, as it comes from the microphone: exactly the same sound.
+            let mut pieces = Vec::new();
+            for end in (0..=tone.len()).step_by(777).chain([tone.len()]) {
+                resample(&tone[..end], rate, &mut pieces);
+            }
+            assert!(pieces.len() == out.len() && pieces.iter().zip(&out).all(|(a, b)| (a - b).abs() < 1e-3), "{rate}");
+            assert!((out.len() as i32 - 16_000).abs() <= 2, "{rate}: {}", out.len());
             let ups = out.windows(2).filter(|w| w[0] <= 0.0 && w[1] > 0.0).count();
             assert!((438..=441).contains(&ups), "{rate}: {ups}");
             assert!(out.iter().cloned().fold(0.0, f32::max) > 0.95);

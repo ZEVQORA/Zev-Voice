@@ -36,16 +36,16 @@ PROMPTS = {
                 "Do not improve the wording.",
 }
 _NEGATION = re.compile(r"\w+г[үv][йи]\b|\bүгүй\w*|\bбиш\w*|\bбитгий\b|\bбүү\b", re.I)
-_NUMBER = re.compile(r"(\d+(?:[.,:]\d+)*)(?:\s*(мянг|сая|тэрбум|thousand|million|billion|k\b))?", re.I)
+_NUMBER = re.compile(r"(\d+(?:[.,:'’]\d+)*)(?:\s*(мянг|сая|тэрбум|thousand|million|billion|k\b))?", re.I)
 _SCALE = {"мянг": 1000, "thousand": 1000, "k": 1000, "сая": 10**6, "million": 10**6, "тэрбум": 10**9, "billion": 10**9}
 _WORD = re.compile(r"\w+")
 
 
 def _numbers(text: str) -> Counter:
-    """Values, so "250 мянган" equals "250,000" while "10:30" stays a time."""
+    """Values, so "250 мянган" equals "250,000" and "250'000" while "10:30" stays a time."""
     out: Counter = Counter()
     for digits, scale in _NUMBER.findall(text):
-        plain = re.sub(r",(?=\d{3}\b)", "", digits)
+        plain = re.sub(r"[,'’](?=\d{3}\b)", "", digits)
         try:
             out[round(float(plain.replace(",", ".")) * _SCALE.get(scale.lower(), 1), 6)] += 1
         except ValueError:

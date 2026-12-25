@@ -11,6 +11,7 @@ from __future__ import annotations
 import os
 import re
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Mapping
 
 from .loanwords import LANGUAGES
@@ -96,6 +97,14 @@ def _choice(env: Mapping[str, str], key: str, allowed: tuple[str, ...], default:
     return value
 
 
+def _web_key(env: Mapping[str, str]) -> str | None:
+    file = Path(__file__).with_name("web-key.txt")
+    key = (env.get("ZEV_FIREBASE_WEB_KEY") or (file.read_text(encoding="utf-8") if file.exists() else "")).strip()
+    if key and not re.fullmatch(r"AIza[\w-]{35}", key, re.ASCII):
+        raise ConfigError("ZEV_FIREBASE_WEB_KEY must be the Firebase Web API key (AIza...), never the Gemini key")
+    return key or None
+
+
 @dataclass(frozen=True)
 class Settings:
     env: str = "production"
@@ -121,6 +130,8 @@ class Settings:
     # Auth: "none" (development only), "firebase" or "supabase".
     auth_mode: str = "none"
     firebase_project_id: str | None = None
+    # Public by design. Given to the apps by /v1/config; scripts/web_key.py writes the file after checking the key.
+    firebase_web_key: str | None = None
     supabase_url: str | None = None
     supabase_jwt_secret: str | None = field(default=None, repr=False)
     supabase_jwt_audience: str = "authenticated"
@@ -250,6 +261,7 @@ class Settings:
             gemini_text_model=opt("ZEV_GEMINI_TEXT_MODEL") or cls.gemini_text_model,
             quota_mode=quota_mode,
             firebase_project_id=firebase_project,
+            firebase_web_key=_web_key(env),
             supabase_publishable_key=publishable,
             zevqora_url=zevqora_url,
             zevqora_token=opt("ZEV_ZEVQORA_TOKEN"),

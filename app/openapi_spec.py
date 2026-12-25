@@ -8,6 +8,7 @@ accepts and returns; tests/test_openapi.py keeps docs/openapi.json in sync.
 from __future__ import annotations
 
 from . import errors
+from .plans import LIMITS
 from .service import MOCK_SCENARIOS, OUTPUT_LANGUAGES, STYLES, TEXT_TASKS
 
 ERROR_CODES = [
@@ -121,6 +122,34 @@ TEXT_RESPONSES = {
     "422": _err("invalid_request: blank or too long text, unknown task or field"),
 }
 
+WARM_RESPONSES = {
+    "200": {"description": "Ready. stream=true: /v1/transcribe takes a chunked body whose WAV header names no length "
+                           "(0xFFFFFFFF), so sound can be sent while the user speaks",
+            "content": {"application/json": {"schema": {
+                "type": "object", "required": ["request_id", "stream"],
+                "properties": {"request_id": {"type": "string"}, "stream": {"type": "boolean"}}}}}},
+    **{k: TRANSCRIBE_RESPONSES[k] for k in ("401", "403", "429", "503")},
+}
+
+CONFIG_RESPONSES = {
+    "200": {"description": "firebase_web_key is null when this server has none",
+            "content": {"application/json": {"schema": {
+                "type": "object", "required": ["request_id", "firebase_web_key"],
+                "properties": {"request_id": {"type": "string"}, "firebase_web_key": {"type": ["string", "null"]}}}}}},
+    "429": TRANSCRIBE_RESPONSES["429"],
+}
+
+_AMOUNT = {"type": "object", "required": ["requests", "seconds"],
+           "properties": {"requests": {"type": "integer"}, "seconds": {"type": "integer"}}}
+ACCOUNT_RESPONSES = {
+    "200": {"description": "Limits are per day in Ulaanbaatar. used is null when it cannot be read now",
+            "content": {"application/json": {"schema": {
+                "type": "object", "required": ["request_id", "plan", "limit", "used"],
+                "properties": {"request_id": {"type": "string"}, "plan": {"type": "string", "enum": list(LIMITS)},
+                               "limit": _AMOUNT, "used": {"anyOf": [_AMOUNT, {"type": "null"}]}}}}}},
+    **{k: TRANSCRIBE_RESPONSES[k] for k in ("401", "403", "429", "503")},
+}
+
 READY_RESPONSES = {
     "200": {"description": "Recognizer ready"},
     "503": {"description": "Recognizer not ready; same body shape with status=not_ready"},
@@ -138,8 +167,8 @@ def install_bearer_security(app) -> None:
         schema.setdefault("components", {})["securitySchemes"] = {
             "bearerAuth": {"type": "http", "scheme": "bearer", "bearerFormat": "JWT",
                            "description": "Firebase Authentication ID token of a user with a confirmed email."}}
-        for path in ("/v1/transcribe", "/v1/text"):
-            schema["paths"][path]["post"]["security"] = [{"bearerAuth": []}]
+        for path, method in (("/v1/account", "get"), ("/v1/warm", "get"), ("/v1/transcribe", "post"), ("/v1/text", "post")):
+            schema["paths"][path][method]["security"] = [{"bearerAuth": []}]
         app.openapi_schema = schema
         return schema
 

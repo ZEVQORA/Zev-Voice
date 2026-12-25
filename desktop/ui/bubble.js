@@ -1,8 +1,20 @@
 const { invoke } = window.__TAURI__.core, { listen } = window.__TAURI__.event;
-const $ = (id) => document.getElementById(id), bars = [...document.querySelectorAll(".bars i")];
+const $ = (id) => document.getElementById(id), wave = voiceWave($("wave"), "#76c8fc", 23);
 const sound = Object.fromEntries(["start", "stop", "ready"].map((n) => [n, new Audio(`gen/voice_${n}.wav`)]));
 for (const face of ["listen", "think", "happy", "wink"]) new Image().src = `gen/temuge_${face}.webp`;
-let since = 0, clock, recent = [0, 0, 0, 0, 0];
+let clock, pet = null;
+
+async function look() {
+  const now = await invoke("state");
+  pet = await invoke("pet");
+  document.body.classList.toggle("small", now.small);
+  document.documentElement.style.setProperty("--blue", now.color);
+  wave.color(now.color === "#179bfc" ? "#76c8fc" : now.color);
+}
+listen("look", look);
+look();
+// Anywhere but the buttons: take the bubble and put it where you like.
+$("pill").onmousedown = (e) => { if (e.button === 0 && !e.target.closest("button")) invoke("bubble_drag"); };
 
 const LOOK = {
   listening: ["listen", "Сонсож байна", "start"],
@@ -13,31 +25,30 @@ const LOOK = {
   error: ["wink", "", null],
 };
 
-listen("bubble", ({ payload: { phase, text, sounds } }) => {
+listen("bubble", ({ payload: { phase, text, sounds, took } }) => {
   clearInterval(clock);
-  if (phase === "gone") return $("pill").classList.remove("on");
+  if (phase === "gone") { wave.stop(); return $("pill").classList.remove("on"); }
   const [face, title, note] = LOOK[phase];
   $("pill").dataset.phase = phase;
-  $("face").src = `gen/temuge_${face}.webp`;
+  $("face").src = pet || `gen/temuge_${face}.webp`;
   $("title").textContent = phase === "error" ? say(text) : title;
-  $("text").textContent = phase === "error" ? "" : text;
-  bars.forEach((b) => (b.style.transform = ""));
+  $("text").textContent = ["done", "raw", "copied"].includes(phase) ? text : "";
+  $("clock").textContent = phase === "done" && took ? seconds(took) : "";
+  wave.mode({ listening: "live", writing: "think" }[phase] || "idle");
+  if (!["listening", "writing"].includes(phase)) wave.stop();
   requestAnimationFrame(() => $("pill").classList.add("on"));
   if (sounds && note) { sound[note].currentTime = 0; sound[note].play().catch(() => {}); }
   if (phase === "listening") {
-    since = Date.now();
+    const since = Date.now();
     const tick = () => {
       const s = Math.floor((Date.now() - since) / 1000);
-      $("text").textContent = s < 20 ? `0:${String(s).padStart(2, "0")}` : `${Math.max(0, 29 - s)} секунд үлдлээ`;
+      $("clock").textContent = s < 20 ? `0:${String(s).padStart(2, "0")}` : `−${Math.max(0, 29 - s)}`;
+      $("pill").classList.toggle("ending", s >= 20);
     };
     tick();
     clock = setInterval(tick, 250);
   }
 });
-listen("level", ({ payload }) => {
-  if ($("pill").dataset.phase !== "listening") return;
-  recent = [...recent.slice(1), Math.min(1, 0.15 + Math.sqrt(payload) * 1.1)];
-  bars.forEach((b, i) => (b.style.transform = `scaleY(${recent[i]})`));
-});
+listen("level", ({ payload }) => $("pill").dataset.phase === "listening" && wave.push(payload));
 $("stop").onclick = () => invoke("bubble_click", { stop: true });
 $("cancel").onclick = () => invoke("bubble_click", { stop: false });

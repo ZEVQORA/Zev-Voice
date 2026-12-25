@@ -102,6 +102,8 @@ public final class ZevKeyboard extends InputMethodService implements KeyboardVie
     @Override public void onStartInputView(EditorInfo info, boolean restarting) {
         super.onStartInputView(info,restarting);
         typist.learning = store.flag("learn", false);
+        typist.correct = store.flag("correct", true); typist.capitals = store.flag("capitals", true); typist.suggest = store.flag("suggest", true);
+        if (ui != null && ui.dark != ZevUi.night(this)) setInputView(onCreateInputView()); // the theme was changed
         if (store.flag("wipe", false)) { store.remove("wipe"); store.remove("style"); typist.style = new Style(); }
         account = account(); board.appear();
         board.haptics = store.flag("haptics", true); sfx.on = store.flag("sounds", true);
@@ -221,7 +223,7 @@ public final class ZevKeyboard extends InputMethodService implements KeyboardVie
         if (board == null) return;
         boolean idle = flow.state == DraftFlow.State.IDLE;
         if (!board.capsLock && lastShift == 0) board.shift = idle && typist.capital();
-        board.english = typist.english; board.convert = typist.convert; board.micOn = voiceAllowed;
+        board.english = typist.english; board.convert = typist.convert; board.convertible = typist.correct; board.micOn = voiceAllowed;
         board.stripVisible = typist.assist && idle; board.password = editor != null && !safe(editor);
         board.show(idle ? typist.suggestions() : java.util.Collections.<Typist.Suggestion>emptyList());
     }

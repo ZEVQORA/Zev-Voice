@@ -28,7 +28,7 @@ Typing, Latin ↔ Cyrillic and the learned style run on the phone, offline and f
 3. No audio or text in logs, databases, telemetry or files. ZEVQORA gets model, latency, tokens, cost, status only.
 4. Style learning is off by default, stays encrypted on the device, never reads other people's messages, skips password and incognito fields.
 5. Never weaken sign-in, TLS, rate or daily limits. `index.py` refuses to start without sign-in and the shared limit.
-6. The Gemini key lives only on the server. Apps get the Firebase Web API key, restricted to sign-in, never the Gemini key or a service account.
+6. The Gemini key lives only on the server. Apps get the Firebase Web API key, restricted to sign-in, from `/v1/config` or `app/web-key.txt`; nobody types it. Never the Gemini key or a service account.
 7. Free Gemini tier: public or team test clips only, because Google may read them. Real users need the paid tier.
 8. Gemini output must not become training labels for our own model (Google's terms).
 9. A rewrite may not change numbers, names, negation or certainty. If a check fails, keep the original text.
@@ -49,6 +49,8 @@ cd desktop && cargo test
 ```
 
 - Changed a route or a reply? Run `python scripts/export_openapi.py` and update `docs/api-contract.md`.
+- Numbers and clock times: `app/numbers.py`. A phrase with a second meaning ("хоёр сая ирлээ", "гурван цаг хүлээсэн") stays as heard; add both sides to `tests/test_numbers.py`.
+- Plans: `app/plans.py` and `firebase/firestore.rules` hold the same numbers. Only a signed claim gives a plan, never the app.
 - English words in speech: `app/vocabulary.txt`. Add a Cyrillic spelling only if it cannot mean anything else.
 - Changed the Latin ↔ Cyrillic code? Change Java (`Translit`, `Style`, `Lexicon`) and Swift together; `shared/translit.tsv` must pass in both.
 - Brand: the site leads. Colours come from `site/app/globals.css`, the mark from `site/app/icon.svg`; copies live in `ZevUi.java`, `res/drawable/`, `ios/Sources/ZevCore/Brand.swift` and the two Swift palettes. The name is written "Zev Voice", the character "Temuge". Sky and Temuge art (`res/drawable-nodpi/`) and `shared/fonts/` are cut from the site and used by both apps. Motion uses the site's two curves (`ZevUi.OUT`, `ZevUi.VOICE`) and stops when the phone says "no animations". `#179bfc` is for shapes only, never for text or under text.

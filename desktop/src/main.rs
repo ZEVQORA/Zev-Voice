@@ -6,6 +6,7 @@ mod account;
 mod insert;
 mod mic;
 mod net;
+mod style;
 
 use account::Account;
 use insert::Outcome;
@@ -32,17 +33,27 @@ struct Config {
     sounds: bool,
     /// The Firebase Web key when the build has none. It is public: it only names the project.
     key: String,
+    /// How many words were written so far. Only the number: the words themselves are never kept.
+    words: u64,
+    /// auto (as the computer), day or night.
+    theme: String,
+    /// The colour of the wave, switches and frames, "#rrggbb".
+    color: String,
+    /// The bubble without words, and where the user dragged it.
+    small: bool,
+    place: Option<(i32, i32)>,
+    style: style::Style,
 }
 
 impl Default for Config {
     fn default() -> Self {
-        Self { shortcut: SHORTCUT.into(), mode: Mode::Raw, sounds: true, key: String::new() }
+        Self { shortcut: SHORTCUT.into(), mode: Mode::Raw, sounds: true, key: String::new(), words: 0, theme: "auto".into(), color: "#179bfc".into(), small: false, place: None, style: style::Style::default() }
     }
 }
 
 enum Phase {
     Idle,
-    Listening { sound: mic::Recording, since: Instant, holding: bool },
+    Listening { sound: mic::Recording, upload: net::Upload, since: Instant, holding: bool },
     Writing,
 }
 
@@ -51,6 +62,12 @@ struct App {
     account: Mutex<Account>,
     phase: Mutex<(u64, Phase)>,
     last: Mutex<String>,
+    /// From the end of speaking to the text in place, in milliseconds.
+    took: Mutex<Option<u64>>,
+    /// The user holds the bubble and moves it.
+    dragging: Mutex<bool>,
+    /// The kept session has been looked up.
+    loaded: Mutex<bool>,
     problem: Mutex<Option<String>>,
 }
 
@@ -66,11 +83,24 @@ fn built_in_key() -> &'static str {
 
 fn bubble(app: &AppHandle, phase: &str, text: &str) {
     let sounds = lock(&app.state::<App>().config).sounds;
-    let _ = app.emit_to("bubble", "bubble", json!({"phase": phase, "text": text, "sounds": sounds}));
+    let took = *lock(&app.state::<App>().took);
+    let _ = app.emit("bubble", json!({"phase": phase, "text": text, "sounds": sounds, "took": took}));
 }
 
 fn show_bubble(app: &AppHandle) {
     let Some(w) = app.get_webview_window("bubble") else { return };
+    let (small, place) = {
+        let state = app.state::<App>();
+        let c = lock(&state.config);
+        (c.small, c.place)
+    };
+    let _ = w.set_size(if small { tauri::LogicalSize::new(212.0, 72.0) } else { tauri::LogicalSize::new(380.0, 96.0) });
+    // A screen that is no longer connected must not hide it.
+    if let Some((x, y)) = place.filter(|(x, y)| matches!(app.monitor_from_point(*x as f64 + 40.0, *y as f64 + 30.0), Ok(Some(_)))) {
+        let _ = w.set_position(PhysicalPosition::new(x, y));
+        let _ = w.show();
+        return;
+    }
     let monitor = app
         .cursor_position()
         .ok()
@@ -98,6 +128,9 @@ fn hide_later(app: &AppHandle, id: u64, after: Duration) {
 
 fn hide(app: &AppHandle) {
     bubble(app, "gone", "");
+    if std::mem::take(&mut *lock(&app.state::<App>().dragging)) {
+        save(app);
+    }
     if let Some(w) = app.get_webview_window("bubble") {
         let _ = w.hide();
     }
@@ -120,6 +153,21 @@ fn open_main(app: &AppHandle) {
 }
 
 // ---------- listening ----------
+
+/// While listening, Enter means "done speaking". It goes no further, so it never sends the user's message.
+fn listen_for_enter(app: &AppHandle, on: bool) {
+    for key in ["Enter", "NumpadEnter"] {
+        if on {
+            let _ = app.global_shortcut().on_shortcut(key, |app, _, e| {
+                if e.state == ShortcutState::Pressed {
+                    spawn(app, finish);
+                }
+            });
+        } else {
+            let _ = app.global_shortcut().unregister(key);
+        }
+    }
+}
 
 /// Escape cancels, but belongs to other programs whenever nothing is going on.
 fn listen_for_escape(app: &AppHandle, on: bool) {
@@ -158,19 +206,28 @@ fn start(app: &AppHandle) {
         drop(phase);
         return fail(app, id, if !configured { "not_configured" } else if known { "unconfirmed" } else { "unauthorized" });
     }
+    let mode = lock(&state.config).mode;
+    let signed = app.clone();
+    let (upload, pieces) = net::Upload::start(mode, move || lock(&signed.state::<App>().account).token());
     let (levels, full) = (app.clone(), app.clone());
     let sound = mic::start(
         move |v| {
-            let _ = levels.emit_to("bubble", "level", v);
+            let _ = levels.emit("level", v);
+        },
+        move |sound| {
+            if !sound.is_empty() {
+                let _ = pieces.send(mic::pcm(sound));
+            }
         },
         move || spawn(&full, finish),
     );
     match sound {
         Ok(sound) => {
-            phase.1 = Phase::Listening { sound, since: Instant::now(), holding: true };
+            phase.1 = Phase::Listening { sound, upload, since: Instant::now(), holding: true };
             drop(phase);
             bubble(app, "listening", "");
             listen_for_escape(app, true);
+            listen_for_enter(app, true);
         }
         Err(code) => {
             drop(phase);
@@ -182,23 +239,25 @@ fn start(app: &AppHandle) {
 fn finish(app: &AppHandle) {
     let state = app.state::<App>();
     let window = insert::front_window();
-    let (id, sound) = {
+    let stopped = Instant::now();
+    let (id, sound, upload) = {
         let mut phase = lock(&state.phase);
         match std::mem::replace(&mut phase.1, Phase::Writing) {
-            Phase::Listening { sound, .. } => (phase.0, sound),
+            Phase::Listening { sound, upload, .. } => (phase.0, sound, upload),
             other => {
                 phase.1 = other;
                 return;
             }
         }
     };
+    listen_for_enter(app, false);
     bubble(app, "writing", "");
     let mode = lock(&state.config).mode;
     let heard = sound.finish().map_err(String::from).and_then(|s| {
         if mic::silent(&s) {
             return Err("silent".into());
         }
-        recognize(&state, &mic::wav(&s), mode)
+        upload.finish().unwrap_or_else(|| recognize(&state, &mic::wav(&s), mode))
     });
     // Cancelled while waiting: whatever came back is thrown away.
     {
@@ -211,10 +270,19 @@ fn finish(app: &AppHandle) {
     listen_for_escape(app, false);
     match heard {
         Err(code) => fail(app, id, &code),
-        Ok(heard) => {
+        Ok(mut heard) => {
+            if mode != Mode::English {
+                heard.text = lock(&state.config).style.apply(&heard.text);
+            }
             *lock(&state.last) = heard.text.clone();
             // The space keeps the next spoken sentence apart from this one.
-            match insert::insert(&format!("{} ", heard.text), window) {
+            let outcome = insert::insert(&format!("{} ", heard.text), window);
+            *lock(&state.took) = Some(stopped.elapsed().as_millis() as u64);
+            if outcome != Outcome::Failed {
+                lock(&state.config).words += heard.text.split_whitespace().count() as u64;
+                save(app);
+            }
+            match outcome {
                 Outcome::Pasted if heard.fallback && mode != Mode::Raw => bubble(app, "raw", &heard.text),
                 Outcome::Pasted => bubble(app, "done", &heard.text),
                 Outcome::Copied => bubble(app, "copied", &heard.text),
@@ -251,6 +319,7 @@ fn cancel(app: &AppHandle) {
         phase.0 += 1;
         phase.1 = Phase::Idle; // drops the recording, nothing is sent
     }
+    listen_for_enter(app, false);
     listen_for_escape(app, false);
     hide(app);
 }
@@ -295,7 +364,7 @@ fn state(app: AppHandle) -> Value {
         "configured": account.configured(), "email": account.email(), "ready": account.ready(),
         "shortcut": config.shortcut, "mode": config.mode, "sounds": config.sounds,
         "autostart": app.autolaunch().is_enabled().unwrap_or(false),
-        "wayland": insert::wayland(), "problem": *lock(&s.problem), "version": env!("CARGO_PKG_VERSION"),
+        "wayland": insert::wayland(), "problem": *lock(&s.problem), "words": config.words, "theme": config.theme, "loaded": *lock(&s.loaded), "color": config.color, "small": config.small, "moved": config.place.is_some(), "style": config.style, "took": *lock(&s.took), "version": env!("CARGO_PKG_VERSION"),
     })
 }
 
@@ -323,6 +392,89 @@ fn find_key(pasted: &str) -> Option<String> {
     let text: String = pasted.chars().filter(|c| !c.is_whitespace() && !"\u{200b}\u{200c}\u{200d}\u{2060}\u{feff}\u{ad}".contains(*c)).collect();
     let key: String = text[text.find("AIza")?..].chars().take_while(|c| c.is_ascii_alphanumeric() || "-_".contains(*c)).collect();
     (key.len() == 39).then_some(key)
+}
+
+/// Asks our server for the web key. False when it has none to give or cannot be reached.
+#[tauri::command(async)]
+fn connect(app: AppHandle) -> bool {
+    let s = app.state::<App>();
+    if lock(&s.account).configured() {
+        return true;
+    }
+    net::web_key().is_some_and(|key| set_key(app.clone(), &key).is_ok())
+}
+
+#[tauri::command(async)]
+fn plan(app: AppHandle) -> Option<Value> {
+    let token = {
+        let s = app.state::<App>();
+        let mut a = lock(&s.account);
+        if !a.ready() {
+            return None;
+        }
+        a.token().ok()?
+    };
+    net::plan(&token)
+}
+
+#[tauri::command(async)]
+fn set_look(app: AppHandle, theme: &str, color: &str, small: bool, home: bool) {
+    {
+        let s = app.state::<App>();
+        let mut c = lock(&s.config);
+        c.theme = if ["day", "night"].contains(&theme) { theme } else { "auto" }.into();
+        if color.len() == 7 && color.starts_with('#') && color[1..].bytes().all(|b| b.is_ascii_hexdigit()) {
+            c.color = color.into();
+        }
+        c.small = small;
+        if home {
+            c.place = None;
+        }
+    }
+    save(&app);
+    let _ = app.emit("look", ());
+}
+
+#[tauri::command(async)]
+fn set_style(app: AppHandle, mut style: style::Style) {
+    style.words.retain(|(a, b)| !a.trim().is_empty() && !b.trim().is_empty() && a.len() < 200 && b.len() < 400);
+    style.words.truncate(200);
+    lock(&app.state::<App>().config).style = style;
+    save(&app);
+}
+
+fn pet_file(app: &AppHandle) -> Option<std::path::PathBuf> {
+    app.path().app_config_dir().ok().map(|d| d.join("pet"))
+}
+
+/// The user's own picture in place of Temuge, as a data address. The window makes a small PNG of it first.
+#[tauri::command(async)]
+fn pet(app: AppHandle) -> Option<String> {
+    std::fs::read_to_string(pet_file(&app)?).ok().filter(|t| t.starts_with("data:image/png;base64,"))
+}
+
+#[tauri::command(async)]
+fn set_pet(app: AppHandle, picture: &str) -> Result<(), String> {
+    let file = pet_file(&app).ok_or("picture")?;
+    if picture.is_empty() {
+        let _ = std::fs::remove_file(file);
+    } else if picture.starts_with("data:image/png;base64,") && picture.len() < 2_000_000 {
+        let _ = std::fs::create_dir_all(file.parent().ok_or("picture")?);
+        std::fs::write(file, picture).map_err(|_| "picture")?;
+    } else {
+        return Err("picture".into());
+    }
+    let _ = app.emit("look", ());
+    Ok(())
+}
+
+/// The user took hold of the bubble. Where they leave it is where it opens next time.
+#[tauri::command]
+fn bubble_drag(app: AppHandle) {
+    *lock(&app.state::<App>().dragging) = true;
+    if let Some(w) = app.get_webview_window("bubble") {
+        let _ = w.start_dragging();
+    }
 }
 
 #[tauri::command(async)]
@@ -386,7 +538,7 @@ fn main() {
         }))
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, Some(vec!["--hidden"])))
-        .invoke_handler(tauri::generate_handler![state, account, set_key, set_shortcut, set_options, bubble_click])
+        .invoke_handler(tauri::generate_handler![state, account, connect, plan, set_look, set_style, pet, set_pet, bubble_drag, set_key, set_shortcut, set_options, bubble_click])
         .setup(|app| {
             let handle = app.handle().clone();
             let config: Config = app
@@ -400,10 +552,21 @@ fn main() {
             let shortcut = config.shortcut.clone();
             app.manage(App {
                 config: Mutex::new(config),
-                account: Mutex::new(Account::load(key)),
+                account: Mutex::new(Account::new(key)),
                 phase: Mutex::new((0, Phase::Idle)),
                 last: Mutex::default(),
+                took: Mutex::default(),
+                dragging: Mutex::default(),
+                loaded: Mutex::default(),
                 problem: Mutex::default(),
+            });
+            let waiting = handle.clone();
+            std::thread::spawn(move || {
+                if let Some(saved) = Account::saved() {
+                    lock(&waiting.state::<App>().account).restore(saved);
+                }
+                *lock(&waiting.state::<App>().loaded) = true;
+                let _ = waiting.emit("account", ());
             });
             if let Err(e) = bind(&handle, &shortcut) {
                 *lock(&app.state::<App>().problem) = Some(e);
@@ -425,7 +588,7 @@ fn main() {
             let hidden = std::env::args().any(|a| a == "--hidden" || a == "--toggle");
             WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
                 .title("Zev Voice")
-                .inner_size(460.0, 720.0)
+                .inner_size(1060.0, 720.0)
                 .min_inner_size(380.0, 520.0)
                 .center()
                 .visible(!hidden)
@@ -455,6 +618,12 @@ fn main() {
             Ok(())
         })
         .on_window_event(|w, e| {
+            if let (tauri::WindowEvent::Moved(p), "bubble") = (e, w.label()) {
+                let state = w.state::<App>();
+                if *lock(&state.dragging) {
+                    lock(&state.config).place = Some((p.x, p.y));
+                }
+            }
             // Closing the window leaves the shortcut working. "Гарах" in the tray quits.
             if let (tauri::WindowEvent::CloseRequested { api, .. }, "main") = (e, w.label()) {
                 api.prevent_close();

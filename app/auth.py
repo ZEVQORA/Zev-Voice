@@ -16,7 +16,7 @@ import hashlib
 import logging
 from dataclasses import dataclass
 
-from . import errors
+from . import errors, plans
 from .errors import ApiError
 
 log = logging.getLogger("zev.auth")
@@ -27,6 +27,7 @@ ASYMMETRIC_ALGS = ["ES256", "RS256", "EdDSA"]
 @dataclass(frozen=True)
 class Principal:
     subject_hash: str  # sha256(sub)[:16]; never the raw id in logs
+    plan: str = "free"
 
 
 class NoAuth:
@@ -101,7 +102,7 @@ class SupabaseAuth:
             raise ApiError(401, errors.UNAUTHORIZED, "Invalid bearer token",
                            {"WWW-Authenticate": 'Bearer error="invalid_token"'})
         self._admit(claims)
-        return Principal(subject_hash=hashlib.sha256(sub.encode()).hexdigest()[:16])
+        return Principal(subject_hash=hashlib.sha256(sub.encode()).hexdigest()[:16], plan=plans.of(claims))
 
     def _admit(self, claims: dict) -> None:
         # Only signed-in end users. anon / service_role / missing role are refused.

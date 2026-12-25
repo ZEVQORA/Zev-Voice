@@ -24,7 +24,7 @@ final class ZevUi {
         this.c=c;
         if(onest==null) onest=new Typeface[]{face(c,"Regular"),face(c,"Medium"),face(c,"Bold")};
         regular=onest[0]; medium=onest[1]; bold=onest[2];
-        dark=(c.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)==Configuration.UI_MODE_NIGHT_YES;
+        dark=night(c);
         // Colours of the Zev Voice site (site/app/globals.css): navy, sky, ice.
         bg=dark?0xff031636:0xffd3e2f6; panel=dark?0xff0a2550:Color.WHITE;
         fg=dark?0xfff2f7ff:0xff022259; muted=dark?0xffa9c3e8:0xff33507f;
@@ -32,6 +32,11 @@ final class ZevUi {
         control=dark?0xff0d2a59:0xffb9cde9; soft=dark?0xff0f3266:0xffe8f1fe;
         accent=dark?0xff76c8fc:0xff022259; onAccent=dark?0xff022259:Color.WHITE;
         link=dark?0xff76c8fc:0xff0759c4;
+    }
+    /** The theme chosen in the settings, otherwise the phone's. */
+    static boolean night(Context c) {
+        Store s=new Store(c); if(s.flag("day",false)) return false; if(s.flag("night",false)) return true;
+        return (c.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)==Configuration.UI_MODE_NIGHT_YES;
     }
     private static Typeface face(Context c,String name) {
         try { return Typeface.createFromAsset(c.getAssets(),"fonts/Onest-"+name+".ttf"); }
