@@ -7,12 +7,17 @@ final class Wav {
 
     static byte[] pcm16Mono(byte[] pcm, int length) {
         if (length < 0 || length > pcm.length || length % 2 != 0) throw new IllegalArgumentException("pcm length");
-        byte[] out = new byte[44 + length];
-        put(out, 0, "RIFF"); le32(out, 4, 36 + length); put(out, 8, "WAVE");
+        byte[] out = java.util.Arrays.copyOf(header(length), 44 + length);
+        System.arraycopy(pcm, 0, out, 44, length);
+        return out;
+    }
+    /** -1: the length is not known yet, the sound follows until the end of the request. */
+    static byte[] header(int length) {
+        byte[] out = new byte[44];
+        put(out, 0, "RIFF"); le32(out, 4, length < 0 ? -1 : 36 + length); put(out, 8, "WAVE");
         put(out, 12, "fmt "); le32(out, 16, 16); le16(out, 20, 1); le16(out, 22, 1);
         le32(out, 24, RATE); le32(out, 28, RATE * 2); le16(out, 32, 2); le16(out, 34, 16);
         put(out, 36, "data"); le32(out, 40, length);
-        System.arraycopy(pcm, 0, out, 44, length);
         return out;
     }
 

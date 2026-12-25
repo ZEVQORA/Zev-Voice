@@ -125,10 +125,35 @@ public class ApiTest {
                 && "\"x\"".equals(Json.string(Json.object(((java.util.List<?>) Json.object(Json.parse("{\"a\":[{\"b\":\"\\\"x\\\"\"}]}")).get("a")).get(0)), "b")), "json escapes");
         System.out.println("ApiTest " + passed + "/" + passed);
     
-        cancellation(wav, ok);
+        cancellation(wav, ok); live(ok);
         account();
     }
 
+    /** The sound leaves while the user speaks; an old server gets the whole recording; a cancelled one is never complete. */
+    static void live(String ok) throws Exception {
+        AtomicReference<byte[]> got = new AtomicReference<>(); CountDownLatch[] first = {new CountDownLatch(1)}, ended = {new CountDownLatch(1)}; boolean[] streams = {true};
+        HttpServer s = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0); s.setExecutor(java.util.concurrent.Executors.newCachedThreadPool());
+        s.createContext("/v1/warm", x -> { byte[] b = (streams[0] ? "{\"stream\":true}" : "{\"error\":{}}").getBytes(); x.sendResponseHeaders(streams[0] ? 200 : 404, b.length); x.getResponseBody().write(b); x.close(); });
+        s.createContext("/v1/transcribe", x -> {
+            java.io.ByteArrayOutputStream all = new java.io.ByteArrayOutputStream(); byte[] buf = new byte[4096]; boolean whole = false;
+            try { for (int n; (n = x.getRequestBody().read(buf)) > 0; ) { all.write(buf, 0, n); if (all.size() > 1600) first[0].countDown(); } whole = true; } catch (java.io.IOException cut) { }
+            got.set(all.toByteArray()); ended[0].countDown(); if (!whole) return;
+            byte[] b = ok.getBytes(StandardCharsets.UTF_8); x.sendResponseHeaders(200, b.length); x.getResponseBody().write(b); x.close();
+        });
+        s.start();
+        try {
+            String url = "http://127.0.0.1:" + s.getAddress().getPort(); byte[] piece = new byte[1600]; java.util.Arrays.fill(piece, (byte) 7);
+            AsrClient client = new AsrClient(url, 2000, 3000, false, null); AsrClient.Live l = client.new Live(); l.add(piece, 1600); l.add(piece, 1600);
+            check(first[0].await(2, TimeUnit.SECONDS), "sound arrives before the recording ends");
+            AsrClient.Result r = l.finish(); String body = new String(got.get(), StandardCharsets.ISO_8859_1);
+            check(r != null && r.status == 200 && r.code == null && r.raw != null, "live recording is answered");
+            check(body.endsWith("--\r\n") && body.contains("name=\"style\"\r\n\r\nraw") && body.indexOf("RIFF\u00ff\u00ff\u00ff\u00ff") > 0 && body.chars().filter(c -> c == 7).count() == 3200, "live form is whole, length left open");
+            first[0] = new CountDownLatch(1); ended[0] = new CountDownLatch(1); got.set(null);
+            l = new AsrClient(url, 2000, 3000, false, null).new Live(); l.add(piece, 1600); l.add(piece, 1600); check(first[0].await(2, TimeUnit.SECONDS), "second recording started"); l.cancel();
+            check(ended[0].await(3, TimeUnit.SECONDS) && !new String(got.get(), StandardCharsets.ISO_8859_1).endsWith("--\r\n"), "cancelled recording never looks complete");
+            streams[0] = false; l = new AsrClient(url, 2000, 3000, false, null).new Live(); l.add(piece, 1600); check(l.finish() == null, "older server: the whole recording is sent as before");
+        } finally { s.stop(0); }
+    }
     static void cancellation(byte[] wav, String ok) throws Exception {
         CountDownLatch refreshing = new CountDownLatch(1), resume = new CountDownLatch(1);
         AtomicInteger uploads = new AtomicInteger();

@@ -46,7 +46,7 @@ public final class ZevKeyboard extends InputMethodService implements KeyboardVie
     private Runnable opening; // waits for the start cue to end before the microphone opens
     private final ExecutorService network = Executors.newSingleThreadExecutor(), disk = Executors.newSingleThreadExecutor();
     private static volatile Lexicon lexicon; // about 100k short strings: loaded once per process
-    private volatile AsrClient request;
+    private volatile AsrClient request; private AsrClient.Live live; // live: the recording on its way
     private byte[] lastAudio; // RAM only, kept for "Дахин илгээх"; cleared on cancel, insert and field change
     private boolean demoRun, stopping, debuggable, rewriting;
     private MockProvider.Case scenario = MockProvider.Case.OK;
@@ -173,7 +173,8 @@ public final class ZevKeyboard extends InputMethodService implements KeyboardVie
         if (opening != null) { handler.removeCallbacks(opening); opening = null; }
         recorder.stopAndDiscard();
         AsrClient pending = request; request = null;
-        if (pending != null) {
+        if (live != null) { live.cancel(); live = null; }
+        else if (pending != null) {
             pending.markCanceled();
             new Thread(pending::disconnectActive, "zev-cancel").start();
         }
@@ -406,7 +407,7 @@ public final class ZevKeyboard extends InputMethodService implements KeyboardVie
         if (!flow.start(ic)) return;
         demoRun = false; stopping = false; lastAudio = null;
         draw();
-        network.execute(client()::warm);
+        AsrClient client = client(); request = client; live = client.new Live(); // connects while the start sound plays
         sfx.play(sfx.start);
         opening = () -> { opening = null; record(); };
         if (sfx.on) handler.postDelayed(opening, Sfx.START_MS); else opening.run();
@@ -444,7 +445,9 @@ public final class ZevKeyboard extends InputMethodService implements KeyboardVie
         systemVoice.start(this, store.flag("speechEnglish", false) ? "en-US" : "mn-MN");
     }
     private void record() {
+        AsrClient.Live sending = live;
         recorder.start(new Recorder.Listener() {
+            public void sound(byte[] pcm, int length) { if (sending != null) sending.add(pcm, length); }
             public void level(float value, long elapsedMs) {
                 if (flow.state != DraftFlow.State.RECORDING || demoRun) return;
                 if (levels != null) levels.push(value);
@@ -455,26 +458,29 @@ public final class ZevKeyboard extends InputMethodService implements KeyboardVie
                 if (flow.state != DraftFlow.State.RECORDING || demoRun) return;
                 if (!valid()) { reset(null); return; }
                 byte[] speech = Wav.trim(wav);
-                if (speech == null) { stopping = false; if (flow.refuse(getCurrentInputConnection(), "empty_result")) draw(); return; }
+                if (speech == null) { dropLive(); stopping = false; if (flow.refuse(getCurrentInputConnection(), "empty_result")) draw(); return; }
                 long id = flow.process();
                 if (id < 0) return;
                 lastAudio = speech; stopping = false;
                 draw();
-                send(id, speech);
+                send(id, speech, sending); live = null;
             }
             public void failed(String code) {
                 if (flow.state != DraftFlow.State.RECORDING || demoRun) return;
-                stopping = false;
+                dropLive(); stopping = false;
                 if (flow.refuse(getCurrentInputConnection(), code)) draw();
             }
         });
     }
     private AsrClient client() { return new AsrClient(baseUrl(), 10_000, 30_000, debuggable, account); }
-    private void send(long id, byte[] wav) {
-        AsrClient client = client();
+    /** Nobody spoke, or the microphone failed: the server must not hear about it. */
+    private void dropLive() { AsrClient.Live l = live; live = null; request = null; if (l != null) l.cancel(); }
+    /** Most of the sound is already there when `sending` worked; otherwise the whole recording goes now. */
+    private void send(long id, byte[] wav, AsrClient.Live sending) {
+        AsrClient client = sending == null || request == null ? client() : request;
         request = client;
         network.execute(() -> {
-            AsrClient.Result r = client.transcribe(wav, null);
+            AsrClient.Result early = sending == null ? null : sending.finish(), r = early != null ? early : client.transcribe(wav, null);
             handler.post(() -> {
                 if (request != client) return;
                 request = null;
@@ -513,7 +519,7 @@ public final class ZevKeyboard extends InputMethodService implements KeyboardVie
         long id = flow.retry(getCurrentInputConnection());
         if (id < 0) return;
         draw();
-        send(id, wav);
+        send(id, wav, null);
     }
     private void openSetup(String focus) {
         cancel();

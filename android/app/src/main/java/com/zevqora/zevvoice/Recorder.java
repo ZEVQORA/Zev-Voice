@@ -14,6 +14,8 @@ import java.io.ByteArrayOutputStream;
  */
 final class Recorder {
     interface Listener {
+        /** The next piece, on the recording thread. */
+        void sound(byte[] pcm, int length);
         void level(float value, long elapsedMs);
         void finished(byte[] wav);
         void failed(String code);
@@ -24,7 +26,7 @@ final class Recorder {
         volatile boolean running = true, keep;
     }
     private final Handler main;
-    private Session session;
+    private volatile Session session;
 
     Recorder(Handler main) { this.main = main; }
 
@@ -73,6 +75,7 @@ final class Recorder {
                 int n = record.read(chunk, 0, chunk.length);
                 if (n < 0) { failure = "microphone_unavailable"; break; }
                 pcm.write(chunk, 0, n);
+                if (s == session) listener.sound(chunk, n);
                 float level = Wav.level(chunk, 0, n);
                 long elapsed = (System.nanoTime() - started) / 1_000_000;
                 main.post(() -> { if (s == session && s.running) listener.level(level, elapsed); });
