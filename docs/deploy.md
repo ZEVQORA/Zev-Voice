@@ -32,7 +32,7 @@ Root Directory **хоосон** (repo-гийн үндэс), framework FastAPI, `
 curl https://<api-хаяг>/readyz
 ```
 
-`"status":"ready"`, `"auth":"firebase"` гарна.
+`"status":"ready"`, `"auth":"firebase"` гарна. `/healthz`-ийн `version` нь `app/__init__.py`-тай ижил бол шинэ код гарсан гэсэн үг.
 
 ```bash
 curl -i -X POST https://<api-хаяг>/v1/text -H 'content-type: application/json' -d '{"text":"сайн уу","task":"natural"}'
@@ -42,15 +42,21 @@ curl -i -X POST https://<api-хаяг>/v1/text -H 'content-type: application/jso
 
 ## 3. Апптай холбох
 
-Хоёр нийтийн утга: API хаяг, Firebase Web API key.
+Хоёр нийтийн утга: API хаяг, Firebase Web API key. Түлхүүрийг нэг команд шалгаад дөрвөн апп бүгдэд нь тавина:
+
+```bash
+python scripts/web_key.py < key.txt
+```
+
+Түлхүүр Firestore эсвэл Gemini-д нээлттэй хэвээр бол татгалзаж, §1-ийн 4-р алхамыг хийхийг сануулна. Амжилттай бол `firebase/web-key.txt`, `ios/Support/App-Info.plist`-ийг commit хийнэ: GitHub дээр Windows, Linux, iPhone файл өөрөө угсрагдана. `key.txt`-ийг commit хийхгүй.
 
 - Android (тест APK):
 
 ```bash
-cd android && gradle :app:assembleDebug -PzevApiBaseUrlDebug=https://<api-хаяг> -PzevFirebaseKey=AIza…
+cd android && gradle :app:assembleDebug -PzevApiBaseUrlDebug=https://<api-хаяг>
 ```
 
-- iPhone: `ios/Support/App-Info.plist`-ийн `ZevAPIBaseURL`, `ZevFirebaseWebKey`, дараа нь [testflight.md](testflight.md).
+- iPhone: [iphone-free.md](iphone-free.md) эсвэл [testflight.md](testflight.md).
 
 Гарын үсэгтэй APK: [android/README.md](../android/README.md). Түлхүүр нь Хүслэнд байгаа.
 

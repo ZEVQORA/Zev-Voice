@@ -12,7 +12,7 @@
 xtool setup
 ```
 
-4. Дуу ажиллуулах бол `ios/Support/App-Info.plist`-ийн `ZevAPIBaseURL`, `ZevFirebaseWebKey`-г бөглө. Хоосон үед шивэлт бүрэн ажиллана.
+4. Дуу ажиллуулах бол `scripts/web_key.py`-г ажиллуул ([deploy.md](../docs/deploy.md) §3), тэр `ios/Support/App-Info.plist`-ийг бөглөнө. Хоосон үед шивэлт бүрэн ажиллана.
 5. Утсаа түгжээгүй байлгаад:
 
 ```bash

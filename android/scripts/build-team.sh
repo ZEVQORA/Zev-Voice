@@ -12,7 +12,8 @@ mkdir -p "$work/classes" "$work/dex"
 python3 - "$work/AndroidManifest.xml" <<'PY'
 import json,os,sys,re
 from pathlib import Path
-key=''
+saved=Path('../firebase/web-key.txt')
+key=saved.read_text().strip() if saved.exists() else ''
 if os.getenv('ZEV_FIREBASE_CLIENT_CONFIG'):
     cfg=json.loads(Path(os.environ['ZEV_FIREBASE_CLIENT_CONFIG']).read_text())
     if cfg.get("projectId")!='zev-voice' or not re.fullmatch(r'AIza[\w-]{35}',cfg.get('apiKey',''),re.ASCII):

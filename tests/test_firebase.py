@@ -82,7 +82,9 @@ def test_vercel_entrypoint(monkeypatch, quota):
     c = TestClient(importlib.import_module("index").app)
     assert c.get("/readyz").json()["auth"] == "firebase"
     for path in ("/v1/transcribe", "/v1/text"):
-        assert c.post(path, json={"text": "а", "task": "natural"}).status_code == 401
+        # Sign-in answers first, also when the fields are wrong.
+        for body in ({"text": "а", "task": "natural"}, {}, {"text": "а", "task": "x", "extra": 1}):
+            assert c.post(path, json=body).status_code == 401
 
 
 def bearer(uid="user123", **over):

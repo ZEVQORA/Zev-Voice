@@ -3,8 +3,8 @@
 # After "=": Cyrillic spellings that are turned back into the word (app/loanwords.py). List one only when it
 # cannot mean anything else: "баг" is also "team", so "bug" has none.
 ZEV
-Zev Voice
-ZEVQORA
+Zev Voice = зев войс, зэв войс
+ZEVQORA = зевкора
 Temuge
 GitHub = гитхаб, гит хаб
 GitLab = гитлаб

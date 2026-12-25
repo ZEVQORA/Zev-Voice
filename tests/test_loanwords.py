@@ -12,6 +12,7 @@ from app.loanwords import LANGUAGES, MAX_WORDS, SPELLINGS, WORDS, restore
     ("Бэкенд бэлэн. Фронтенд үлдсэн.", "Backend бэлэн. Frontend үлдсэн."),
     ("back end бэлэн, front-end үлдсэн", "backend бэлэн, frontend үлдсэн"),
     ("Файрбэйсийн тохиргоо", "Firebase-ийн тохиргоо"),
+    ("Би энэ зев войсыг ашиглаж байна", "Би энэ Zev Voice-ыг ашиглаж байна"),
 ])
 def test_english_words_get_their_spelling_back(heard, want):
     assert restore(heard) == want
@@ -19,7 +20,7 @@ def test_english_words_get_their_spelling_back(heard, want):
 
 @pytest.mark.parametrize("text", [
     "Энэ багийг өнөөдөр цуглуулна",  # "team", although it also sounds like "bug"
-    "Пушкиний ном", "Мержин гэдэг нэр", "Постоо шалгаарай", "Аав ээж хоёр 250,000 төгрөг өгөөгүй.",
+    "Зэв идсэн төмөр", "Пушкиний ном", "Мержин гэдэг нэр", "Постоо шалгаарай", "Аав ээж хоёр 250,000 төгрөг өгөөгүй.",
     "GitHub дээр push хийв", ""])
 def test_everything_else_stays(text):
     assert restore(text) == text
