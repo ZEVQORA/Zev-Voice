@@ -8,8 +8,10 @@ a timeout, so a stuck model cannot pile up unlimited threads.
 from __future__ import annotations
 
 import asyncio
+import contextvars
 import logging
 import time
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 
 from . import errors
@@ -49,6 +51,8 @@ class TranscriptionService:
         self.translator = translator
         self.latin = latin or UnavailableStage("cyrillic", "not configured")
         self._in_flight = 0
+        # asyncio's own pool has only a few threads on a small server; waiting requests would queue behind each other.
+        self._threads = ThreadPoolExecutor(max_workers=settings.max_concurrency, thread_name_prefix="zev")
 
     @property
     def mode(self) -> str:
@@ -140,7 +144,8 @@ class TranscriptionService:
         if self._in_flight >= self.settings.max_concurrency:
             raise ApiError(503, errors.BUSY, "Server is busy, retry shortly", {"Retry-After": "1"})
         self._in_flight += 1
-        task = asyncio.ensure_future(asyncio.to_thread(fn, *args))
+        context = contextvars.copy_context()  # telemetry follows the request into the thread
+        task = asyncio.ensure_future(asyncio.get_running_loop().run_in_executor(self._threads, lambda: context.run(fn, *args)))
 
         def _release(fut: asyncio.Future) -> None:
             # Runs on the event loop when the worker thread really ends.

@@ -152,7 +152,23 @@ def test_telemetry_is_metadata_only_and_sent_after_the_reply(stub, monkeypatch):
     assert trace == r.json()["request_id"] and event["status"] == "ok"
     assert (event["input_tokens"], event["output_tokens"], event["cost_usd"]) == (100, 20, 0.00008)
     assert "ууц" not in json.dumps(event, ensure_ascii=False)
-    assert set(event) == {"occurred_at", "provider", "model", "status", "latency_ms", "input_tokens", "output_tokens", "cost_usd"}
+    assert set(event) == {"occurred_at", "provider", "model", "operation", "status", "latency_ms", "input_tokens",
+                          "output_tokens", "cost_usd"}
+
+
+def test_every_call_of_one_request_has_its_own_span():
+    seen = []
+    z = telemetry.Zevqora("https://z.example/ingest", "t")
+    z._http = httpx.Client(transport=httpx.MockTransport(lambda r: seen.append(json.loads(r.content)) or httpx.Response(200)))
+    z.send([{"model": "a"}, {"model": "b"}], "rid")
+    assert [(e["trace_id"], e["span_id"]) for e in seen[0]["events"]] == [("rid", "rid-0"), ("rid", "rid-1")]
+
+
+def test_speech_is_priced_by_the_tokens_google_counted():
+    events = telemetry.begin()
+    telemetry.record("gemini-transcribe-1", "ok", 700, {"promptTokenCount": 1000, "candidatesTokenCount": 200}, 60)
+    telemetry.record("gemini-transcribe-1", "ok", 700, None, 60)
+    assert [e["cost_usd"] for e in events] == [0.00275, 0.0032]
 
 
 BASE = {"ZEV_ENV": "production", "ZEV_ENGINE": "gemini", "ZEV_GEMINI_TIER": "paid", "ZEV_TLS_MODE": "proxy",
