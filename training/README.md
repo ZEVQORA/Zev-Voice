@@ -1,6 +1,6 @@
 # ZEV Voice • small local ASR LoRA pilot
 
-Run in this directory on Windows x64, Python 3.12, with an RTX 4060 Laptop and a driver compatible with CUDA 13.2. Use a separate environment. Close GPU-heavy programs. The memory target is 8 GB. Windows, CUDA and peak VRAM remain unverified. Stop on OOM, do not redirect recordings to hosted compute. No account or API key is required.
+Run in this directory on Windows x64, Python 3.12, with an RTX 4060 Laptop and a driver compatible with CUDA 13.2. Use a separate environment. Close GPU-heavy programs. The memory target is 8 GB. Windows, CUDA and peak VRAM remain unverified. Stop on OOM. Recordings go to hosted compute only through `colab.ipynb`, and only from people who agreed to that. No account or API key is required.
 
 ## Setup in PowerShell
 
@@ -31,6 +31,10 @@ Stop on any error. The fetcher uses Windows curl, checks SHA-256 and writes loca
 ```
 
 This requires the fresh dataset below. It never substitutes public test examples. Verify result.json has nonzero delta_l2, finite loss after adapter reload and peak_allocated_bytes / peak_reserved_bytes within budget. These are PyTorch allocator figures, excluding other applications and driver overhead. The adapter.safetensors is a custom LoRA state for this script only. It is not loaded by the backend. Keep runs and data local. Never commit output, recordings, identifiers or consent forms.
+
+## Free GPU: colab.ipynb
+
+[Open it in Colab](https://colab.research.google.com/github/ZEVQORA/Zev-Voice/blob/main/training/colab.ipynb), choose T4, Run all. It trains Whisper turbo with LoRA on public FLEURS and measures the same clips before and after. Own recordings are off by default: switching them on copies them to Google's machine, so the speaker must have agreed to that. Checked end to end on CPU with whisper-tiny and two training steps of turbo. Not yet run on a T4: no quality result and no time.
 
 ## Evidence and scope
 
