@@ -21,6 +21,12 @@ public final class Shared {
     }
 
     public var learn: Bool { get { d?.bool(forKey: "learn") ?? false } set { d?.set(newValue, forKey: "learn") } }
+    /// The keyboard's switches in the app. Without `correct` nothing that was typed is ever changed.
+    public var correct: Bool { get { d?.object(forKey: "correct") as? Bool ?? true } set { d?.set(newValue, forKey: "correct") } }
+    public var suggest: Bool { get { d?.object(forKey: "suggest") as? Bool ?? true } set { d?.set(newValue, forKey: "suggest") } }
+    public var capitals: Bool { get { d?.object(forKey: "capitals") as? Bool ?? true } set { d?.set(newValue, forKey: "capitals") } }
+    /// 0 as the phone, 1 day, 2 night.
+    public var theme: Int { get { d?.integer(forKey: "theme") ?? 0 } set { d?.set(newValue, forKey: "theme") } }
     /// Raised by the app's "forget" button; the keyboard then empties its own store.
     public var wipes: Int { get { d?.integer(forKey: "wipes") ?? 0 } set { d?.set(newValue, forKey: "wipes") } }
 

@@ -39,7 +39,7 @@ public final class Lexicon: @unchecked Sendable {
         let s = typed.lowercased().replacingOccurrences(of: "'", with: "")
         guard Translit.latinWord(s) else { return [] }
         let known = chat[s]
-        if known == "=" { return [Word(text: typed, score: 200, english: true)] }
+        if known == "=" || chat[Lexicon.stem(s)] == "=" { return [Word(text: typed, score: 200, english: true)] }
         var found: [String: Double] = [:], order: [String] = []
         func put(_ w: String, _ score: Double) { if let had = found[w] { found[w] = Swift.max(had, score) } else { found[w] = score; order.append(w) } }
         if let known { put(known, language(known, previous) + 25) }
@@ -62,6 +62,12 @@ public final class Lexicon: @unchecked Sendable {
         if let e = en[typed.lowercased()] { out.append(Word(text: typed, score: Double(e) - Lexicon.english + (englishBefore ? Lexicon.context : previous != nil ? -Lexicon.context : 0), english: true)) }
         let ranked = out.enumerated().sorted { ($1.element.score, $0.offset) < ($0.element.score, $1.offset) }.map(\.element)
         return Array(ranked.prefix(limit))
+    }
+
+    /// "githubd", "slackaar": a name with a Mongolian ending stays a name.
+    private static func stem(_ s: String) -> String {
+        guard let r = s.range(of: "(?:[dt]|iin|iig|[td]?(?:aas|ees|oos)|aar|eer|oor|tai|tei|toi|ruu|luu|uud)$", options: .regularExpression) else { return s }
+        let w = String(s[..<r.lowerBound]); return w.count > 4 ? w : s
     }
 
     /// Whole text, word by word with context. English words, numbers and symbols stay as typed.

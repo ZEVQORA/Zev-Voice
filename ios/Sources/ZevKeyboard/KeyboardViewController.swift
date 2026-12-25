@@ -32,6 +32,8 @@ final class KeyboardViewController: UIInputViewController, @preconcurrency Edito
         super.viewWillAppear(animated)
         if own.integer(forKey: "wipes") != shared.wipes { own.set(shared.wipes, forKey: "wipes"); own.removeObject(forKey: "style"); typist.style = Style() }
         typist.learning = shared.learn
+        typist.convert = shared.correct && own.bool(forKey: "convert"); board.convertible = shared.correct
+        overrideUserInterfaceStyle = [.unspecified, .light, .dark][min(2, max(0, shared.theme))]
         board.page = typist.english ? .en : .mn; adapt()
     }
     override func viewWillDisappear(_ animated: Bool) {
@@ -50,7 +52,7 @@ final class KeyboardViewController: UIInputViewController, @preconcurrency Edito
     private func adapt() {
         let type = textDocumentProxy.keyboardType ?? .default
         typist.assist = ![.URL, .emailAddress, .numberPad, .decimalPad, .phonePad, .asciiCapableNumberPad].contains(type) && textDocumentProxy.isSecureTextEntry != true
-        typist.autoCapital = (textDocumentProxy.autocapitalizationType ?? .sentences) != UITextAutocapitalizationType.none
+        typist.autoCapital = shared.capitals && (textDocumentProxy.autocapitalizationType ?? .sentences) != UITextAutocapitalizationType.none
         if [.numberPad, .decimalPad, .asciiCapableNumberPad, .numbersAndPunctuation].contains(type), board.page == .mn || board.page == .en { board.page = .numbers }
         refresh()
     }
@@ -59,7 +61,7 @@ final class KeyboardViewController: UIInputViewController, @preconcurrency Edito
         if !board.capsLock && !shiftHeld { board.shift = typist.capital }
         board.english = typist.english; board.convert = typist.convert
         board.draft = draft.map { typist.dictated($0.text) }
-        board.suggestions = typist.suggestions(); board.relayout()
+        board.suggestions = shared.suggest ? typist.suggestions() : []; board.relayout()
     }
 
     // MARK: Editor

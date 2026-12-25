@@ -28,6 +28,8 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
     var enableInputClicksWhenVisible: Bool { true }
 
     var page = Keys.Page.mn, emojiSet = 0, shift = false, capsLock = false, english = false, convert = false, globe = false
+    /// False: automatic correction is off in the app.
+    var convertible = true
     var suggestions: [Typist.Suggestion] = [], draft: String?
     var mic: UIView? { didSet { if let mic { addSubview(mic) } } }
     private weak var delegate: KeyboardViewDelegate?
@@ -50,7 +52,7 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
         slots = []
         var left: CGFloat = 4; let right = bounds.width - 58
         mic?.frame = CGRect(x: bounds.width - 54, y: 3, width: 50, height: Self.strip - 6)
-        if english { slots.append((CGRect(x: left, y: 0, width: 66, height: Self.strip), convert ? "Кирилл" : "Латин", convert, { [weak self] in self?.delegate?.toggleConvert() })); left += 70 }
+        if english && convertible { slots.append((CGRect(x: left, y: 0, width: 66, height: Self.strip), convert ? "Кирилл" : "Латин", convert, { [weak self] in self?.delegate?.toggleConvert() })); left += 70 }
         if let draft {
             slots.append((CGRect(x: left, y: 0, width: right - left, height: Self.strip), "Оруулах: " + draft, true, { [weak self] in self?.delegate?.insertDraft() }))
         } else {
@@ -82,7 +84,7 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
     }
     override func draw(_ dirty: CGRect) {
         for (i, s) in slots.enumerated() {
-            let r = s.rect.insetBy(dx: 3, dy: 6), toggle = english && i == 0
+            let r = s.rect.insetBy(dx: 3, dy: 6), toggle = english && convertible && i == 0
             if toggle || draft != nil { fill(r, 14, s.primary ? Palette.accent : Palette.side); label(s.title, r.insetBy(dx: 6, dy: 0), toggle ? 13 : 16, s.primary ? Palette.onAccent : Palette.text, .medium); continue }
             if s.primary || i == pressedSlot { fill(r, 8, Palette.key) }
             label(s.title, r.insetBy(dx: 5, dy: 0), 17, Palette.text, s.primary ? .medium : .regular)
@@ -101,7 +103,7 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
             case .enter: symbol("return", r, 17)
             case .globe: symbol("globe", r, 18)
             case .emoji: k.text == "😊" ? symbol("face.smiling", r, 19) : label(k.text, r, 24, Palette.text)
-            case .language: label(page == .en || page != .mn && english ? "EN" : "МН", r, 15, Palette.text, .medium)
+            case .language: label(page == .en || page != .mn && english ? "МН" : "EN", r, 15, Palette.text, .medium)
             case .page: label(k.text == "АБВ" && english ? "ABC" : k.text, r, 15, Palette.text)
             }
         }

@@ -267,10 +267,18 @@ public final class SetupActivity extends Activity {
         else if (!account.configured()) add(a, body("Энэ хувилбарт нэвтрэлт тохируулаагүй.", 15), 5);
         else if (account.signedIn()) { add(a, body(account.email(), 16), 5); add(a, button("Гарах", false, () -> { account.signOut(); show(); }), 12); }
         else { add(a, body(account.waiting() ? account.email() + " хаяг руу холбоос илгээлээ. Түүнийг нээгээд энд буцаж ирээрэй." : "Дуугаар бичихэд л хэрэгтэй.", 15), 5); signIn(a); }
-        LinearLayout k = card(26); add(page, k, 14); k.addView(title("Гар", 20)); toggle(k, "Товч дарахад чичрэх", null, "haptics", true); toggle(k, "Товч болон ярианы дуу", null, "sounds", true);
+        LinearLayout k = card(26); add(page, k, 14); k.addView(title("Гар", 20));
+        toggle(k, "Автомат засвар", "EN гар дээр «Кирилл» сонгосон үед зай дарахад sain → сайн болгоно. Унтраавал бичсэн үгэнд чинь огт хүрэхгүй.", "correct", true);
+        toggle(k, "Үг санал болгох", null, "suggest", true); toggle(k, "Том үсгээр эхлүүлэх", null, "capitals", true); toggle(k, "Товч дарахад чичрэх", null, "haptics", true); toggle(k, "Товч болон ярианы дуу", null, "sounds", true);
         if ((getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) toggle(k, "QA жишээ товч (Mock)", null, "qa", false);
         add(k, button("Системийн гарын тохиргоо", false, () -> startActivity(new Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))), 10);
         add(k, button(microphone() ? "Микрофоны зөвшөөрөл" : "Микрофон зөвшөөрөх", false, () -> { if (microphone()) appSettings(); else { step = Step.MIC; single = true; show(); } }), 8);
+        LinearLayout look = card(26); add(page, look, 14); look.addView(title("Харагдац", 20)); LinearLayout row = new LinearLayout(this); add(look, row, 12);
+        String[] names = {"Утастай ижил", "Өдөр", "Шөнө"}; int now = store.flag("day", false) ? 1 : store.flag("night", false) ? 2 : 0;
+        for (int i = 0; i < 3; i++) {
+            int to = i; Button b = button(names[i], i == now, () -> { store.set("day", to == 1); store.set("night", to == 2); recreate(); }); b.setTextSize(14); b.setPadding(0, 0, 0, 0); b.setSelected(i == now);
+            LinearLayout.LayoutParams at = new LinearLayout.LayoutParams(0, ui.dp(50), i == 0 ? 1.5f : 1); if (i > 0) at.leftMargin = ui.dp(8); row.addView(b, at);
+        }
         LinearLayout p = card(26); add(page, p, 14); p.addView(title("Нууцлал", 20));
         add(p, body(systemVoice() ? "Zev Voice Beta нь утасны яриа таних үйлчилгээг ашиглана. Таны дууг уг үйлчилгээ сервертээ боловсруулж болно. Zev-д бичлэг илгээхгүй. Бичвэрийг зөвхөн «Оруулах» дарахад оруулна." : "Дуу зөвхөн Zev товч дарсан үед бичигдэж, Zev серверээр дамжин Google Gemini-д бичвэр болгуулахаар очно. «Цэгцлэх», «EN» дарвал тухайн бичвэр мөн адил очно. Апп, Zev сервер дуу, бичвэр хадгалахгүй. Чат руу өөрөө илгээхгүй.", 15), 6);
         add(p, body("Үгийн жагсаалт: FineWeb, FineWeb-2 (Hugging Face), ODC-BY 1.0. Фонт: Onest, SIL OFL 1.1.", 12), 12);

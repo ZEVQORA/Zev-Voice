@@ -99,9 +99,11 @@ struct Root: View {
     @EnvironmentObject private var m: Model
     @Environment(\.scenePhase) private var scene
     @AppStorage("welcomed") private var welcomed = false
+    @AppStorage("theme") private var theme = 0
     var body: some View {
         ZStack { Sky(); if welcomed || m.fromKeyboard { Main() } else { Welcome { withAnimation(.settle) { welcomed = true } } } }
             .onChange(of: scene) { _, now in if now == .background { m.cancel() } }
+            .preferredColorScheme(theme == 1 ? .light : theme == 2 ? .dark : nil)
     }
 }
 
@@ -262,11 +264,25 @@ private struct StyleTab: View {
 private struct SettingsTab: View {
     @EnvironmentObject private var m: Model
     @AppStorage("sounds") private var sounds = true
+    @AppStorage("theme") private var theme = 0
+    @State private var correct = true, suggest = true, capitals = true
+    private func option(_ name: String, _ on: Binding<Bool>) -> some View { Toggle(name, isOn: on).font(.zev(16, "Medium")).tint(Brand.blue) }
     var body: some View {
         if let email = m.email { Card { title("Бүртгэл", 20); words(email); Button("Гарах") { m.signOut() }.buttonStyle(Press(main: false)) } }
         Card {
-            title("Гар", 20); Toggle("Ярианы дуу", isOn: $sounds).font(.zev(16, "Medium")).tint(Brand.blue)
+            title("Гар", 20)
+            option("Автомат засвар", $correct).onChange(of: correct) { _, on in m.shared.correct = on }
+            words("EN гар дээр «Кирилл» сонгосон үед зай дарахад sain → сайн болгоно. Унтраавал бичсэн үгэнд чинь огт хүрэхгүй.", 13)
+            option("Үг санал болгох", $suggest).onChange(of: suggest) { _, on in m.shared.suggest = on }
+            option("Том үсгээр эхлүүлэх", $capitals).onChange(of: capitals) { _, on in m.shared.capitals = on }
+            option("Ярианы дуу", $sounds)
             Button("Тохиргоо нээх") { if let u = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(u) } }.buttonStyle(Press(main: false))
+        }
+        .onAppear { correct = m.shared.correct; suggest = m.shared.suggest; capitals = m.shared.capitals }
+        Card {
+            title("Харагдац", 20)
+            Picker("Харагдац", selection: $theme) { Text("Утастай ижил").tag(0); Text("Өдөр").tag(1); Text("Шөнө").tag(2) }.pickerStyle(.segmented)
+                .onChange(of: theme) { _, now in m.shared.theme = now }
         }
         Card {
             title("Нууцлал", 20)
