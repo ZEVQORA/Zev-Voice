@@ -265,7 +265,9 @@ private struct SettingsTab: View {
     @EnvironmentObject private var m: Model
     @AppStorage("sounds") private var sounds = true
     @AppStorage("theme") private var theme = 0
-    @State private var correct = true, suggest = true, capitals = true
+    @State private var correct = true
+    @State private var suggest = true
+    @State private var capitals = true
     private func option(_ name: String, _ on: Binding<Bool>) -> some View { Toggle(name, isOn: on).font(.zev(16, "Medium")).tint(Brand.blue) }
     var body: some View {
         if let email = m.email { Card { title("Бүртгэл", 20); words(email); Button("Гарах") { m.signOut() }.buttonStyle(Press(main: false)) } }
