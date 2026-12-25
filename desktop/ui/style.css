@@ -191,3 +191,11 @@ button:disabled { opacity: .5; cursor: default; }
 .small .pill b { font-size: 13px; line-height: 1.2; }
 .round svg { width: 14px; height: 14px; }
 @media (prefers-reduced-motion: reduce) { *, *::after { animation: none !important; transition: none !important; } }
+
+/* ---------- a Mac: no title bar, the sky goes to the edge ---------- */
+.grip { display: none; }
+.mac .grip { display: block; position: fixed; z-index: 5; inset: 0 0 auto; height: 40px; }
+.mac .side { position: relative; padding-top: 48px; margin: 8px 0 8px 8px; border-radius: 18px; }
+.mac .page { padding-top: 56px; } .mac .page#speak { padding-top: 40px; }
+.mac .bubble { place-items: start center; } .mac .pill { margin-top: 6px; transform-origin: 50% 0; }
+.mac .pill:not(.on) { transform: translateY(-46px) scale(.7); }

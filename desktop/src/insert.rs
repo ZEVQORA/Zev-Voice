@@ -80,6 +80,26 @@ fn put(text: &str) -> bool {
     clipboard(|c| c.set().exclude_from_history().text(text)).is_some()
 }
 
+/// Speech is private: clipboard managers are asked not to keep it.
+#[cfg(target_os = "macos")]
+fn put(text: &str) -> bool {
+    use arboard::SetExtApple;
+    clipboard(|c| c.set().exclude_from_history().text(text)).is_some()
+}
+
+/// The first time, the Mac asks the user to let Zev Voice press keys (Privacy & Security, Accessibility).
+/// Until then the text waits on the clipboard.
+#[cfg(target_os = "macos")]
+fn paste() -> Option<()> {
+    const V: u16 = 9; // the place of V on the keyboard, whatever the layout
+    let mut keys = Enigo::new(&Settings::default()).ok()?;
+    keys.key(Key::Meta, Press).ok()?;
+    let pressed = keys.raw(V, Click);
+    keys.key(Key::Meta, Release).ok()?;
+    pressed.ok()
+}
+
+#[cfg(not(target_os = "macos"))]
 fn paste() -> Option<()> {
     let mut keys = Enigo::new(&Settings::default()).ok()?;
     // V by its key code: "v" does not exist on a Cyrillic layout.
@@ -103,6 +123,23 @@ pub fn front_window() -> Option<u64> {
 fn keys_held() -> bool {
     use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_CONTROL, VK_LWIN, VK_MENU, VK_RWIN, VK_SHIFT};
     [VK_CONTROL, VK_MENU, VK_SHIFT, VK_LWIN, VK_RWIN].iter().any(|k| unsafe { GetAsyncKeyState(*k as i32) } < 0)
+}
+
+/// The program in front. A Mac does not tell which of its windows without one more permission.
+#[cfg(target_os = "macos")]
+pub fn front_window() -> Option<u64> {
+    let app = objc2_app_kit::NSWorkspace::sharedWorkspace().frontmostApplication()?;
+    u64::try_from(app.processIdentifier()).ok()
+}
+
+#[cfg(target_os = "macos")]
+fn keys_held() -> bool {
+    #[link(name = "CoreGraphics", kind = "framework")]
+    extern "C" {
+        fn CGEventSourceFlagsState(state: i32) -> u64;
+    }
+    const SHIFT_CONTROL_OPTION_COMMAND: u64 = 0x1e_0000;
+    unsafe { CGEventSourceFlagsState(0) & SHIFT_CONTROL_OPTION_COMMAND != 0 }
 }
 
 #[cfg(target_os = "linux")]

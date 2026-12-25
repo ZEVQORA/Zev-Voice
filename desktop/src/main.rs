@@ -1,5 +1,5 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
-//! Zev Voice for Windows and Linux. One shortcut starts listening, the same one stops,
+//! Zev Voice for Windows, Linux and Mac. One shortcut starts listening, the same one stops,
 //! and the text appears where the user was typing. Nothing is ever sent for the user.
 
 mod account;
@@ -79,7 +79,7 @@ fn built_in_key() -> &'static str {
     option_env!("ZEV_FIREBASE_KEY").unwrap_or("").trim()
 }
 
-// ---------- the small window at the bottom ----------
+// ---------- the small window: at the bottom, on a Mac at the top ----------
 
 fn bubble(app: &AppHandle, phase: &str, text: &str) {
     let sounds = lock(&app.state::<App>().config).sounds;
@@ -109,7 +109,12 @@ fn show_bubble(app: &AppHandle) {
     if let (Some(m), Ok(size)) = (monitor, w.outer_size()) {
         let area = m.work_area();
         let x = area.position.x + (area.size.width as i32 - size.width as i32) / 2;
-        let y = area.position.y + area.size.height as i32 - size.height as i32 - (24.0 * m.scale_factor()) as i32;
+        // On a Mac it comes down from under the menu bar, where the Dock is not in the way.
+        let y = if cfg!(target_os = "macos") {
+            area.position.y + (6.0 * m.scale_factor()) as i32
+        } else {
+            area.position.y + area.size.height as i32 - size.height as i32 - (24.0 * m.scale_factor()) as i32
+        };
         let _ = w.set_position(PhysicalPosition::new(x, y));
     }
     let _ = w.show();
@@ -590,8 +595,11 @@ fn main() {
                 .visible(false)
                 .build()?;
             let hidden = std::env::args().any(|a| a == "--hidden" || a == "--toggle");
-            WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
-                .title("Zev Voice")
+            let main = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()));
+            // The sky reaches the top edge; the three round buttons sit on it.
+            #[cfg(target_os = "macos")]
+            let main = main.title_bar_style(tauri::TitleBarStyle::Overlay).hidden_title(true);
+            main.title("Zev Voice")
                 .inner_size(1060.0, 720.0)
                 .min_inner_size(380.0, 520.0)
                 .center()
@@ -603,8 +611,12 @@ fn main() {
                 app,
                 &[&item("speak", "Ярих")?, &item("copy", "Сүүлийн бичвэрийг хуулах")?, &item("open", "Тохиргоо")?, &item("quit", "Гарах")?],
             )?;
-            TrayIconBuilder::with_id("zev")
-                .icon(app.default_window_icon().cloned().ok_or("no icon")?)
+            // The menu bar of a Mac colours the mark itself, light or dark.
+            #[cfg(target_os = "macos")]
+            let tray = TrayIconBuilder::with_id("zev").icon_templated(tauri::include_image!("icons/menubar.png"));
+            #[cfg(not(target_os = "macos"))]
+            let tray = TrayIconBuilder::with_id("zev").icon(app.default_window_icon().cloned().ok_or("no icon")?);
+            tray
                 .tooltip("Zev Voice")
                 .menu(&menu)
                 .on_menu_event(|app, e| match e.id().as_ref() {
@@ -634,8 +646,15 @@ fn main() {
                 let _ = w.hide();
             }
         })
-        .run(tauri::generate_context!())
-        .expect("Zev Voice could not start");
+        .build(tauri::generate_context!())
+        .expect("Zev Voice could not start")
+        .run(|_app, _event| {
+            // A click on the Dock brings the closed window back.
+            #[cfg(target_os = "macos")]
+            if let tauri::RunEvent::Reopen { has_visible_windows: false, .. } = _event {
+                open_main(_app);
+            }
+        });
 }
 
 #[cfg(test)]
