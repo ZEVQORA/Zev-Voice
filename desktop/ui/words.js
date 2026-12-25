@@ -1,6 +1,6 @@
 // Error codes from the app and the server, in plain words.
 const WORDS = {
-  not_configured: "Firebase түлхүүр оруулаагүй байна",
+  not_configured: "Сервертэй холбогдоогүй байна",
   unauthorized: "Эхлээд нэвтэрнэ үү",
   unconfirmed: "Имэйлээ баталгаажуулна уу",
   wrong_password: "Имэйл эсвэл нууц үг буруу байна",

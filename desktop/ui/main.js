@@ -69,9 +69,11 @@ const account = (action) => invoke("account", { action, email: $("email").value,
 /** The app gets the project's public key from our server by itself. */
 async function connect() {
   $("again").disabled = true;
+  $("linkTitle").textContent = "Холбогдож байна";
   $("linkText").textContent = "Zev Voice сервертэй холбогдож байна.";
   const ok = await invoke("connect").catch(() => false);
   $("again").disabled = false;
+  if (!ok) $("linkTitle").textContent = "Холбогдсонгүй";
   if (!ok) $("linkText").textContent = "Одоогоор холбогдсонгүй. Интернэтээ шалгаад дахин оролдоно уу.";
   await draw();
 }
