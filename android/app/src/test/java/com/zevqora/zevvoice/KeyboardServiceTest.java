@@ -141,11 +141,15 @@ public class KeyboardServiceTest {
     @Test @Config(qualifiers = "+night") public void voiceDark() throws Exception { set(ZevKeyboard.class, "voiceAllowed", true); DraftFlow flow = (DraftFlow) get("flow"); flow.bind(connection); flow.start(connection); draw(); speak(); shoot("voice-dark"); assertEquals("listening takes exactly the room of the keys", board.fullHeight(), root.getHeight()); }
     /** Sign-in screens. The stored session is made up; nothing goes over the network. */
     @Test public void account() throws Exception {
-        android.content.pm.PackageInfo p = Shadows.shadowOf(RuntimeEnvironment.getApplication().getPackageManager()).getInternalMutablePackageInfo(RuntimeEnvironment.getApplication().getPackageName());
-        p.applicationInfo.metaData.putString("ZEV_FIREBASE_KEY", "AIzaTest");
+        webKey("AIzaTest");
         android.content.Intent open = new android.content.Intent().putExtra(SetupActivity.EXTRA_FOCUS_ACCOUNT, true);
         SetupActivity a = Robolectric.buildActivity(SetupActivity.class, open).setup().get(); assertEquals(SetupActivity.Step.ACCOUNT, a.step); app(a, "app-account");
         press(a, "Нэвтрэх"); assertTrue(shows(a.getWindow().getDecorView(), SetupActivity.says("bad_email"))); app(a, "app-account-problem");
+    }
+    /** The key this build carries. Tests set it themselves, so they pass with and without firebase/web-key.txt. */
+    private static void webKey(String key) {
+        android.app.Application app = RuntimeEnvironment.getApplication();
+        Shadows.shadowOf(app.getPackageManager()).getInternalMutablePackageInfo(app.getPackageName()).applicationInfo.metaData.putString("ZEV_FIREBASE_KEY", key);
     }
     private static boolean shows(View v, String text) {
         if (v instanceof android.widget.TextView && text.contentEquals(((android.widget.TextView) v).getText())) return true;
@@ -154,6 +158,7 @@ public class KeyboardServiceTest {
     }
     /** First run: one screen per step, and it moves on by itself when the system grants what was asked. Then the three main screens. */
     @Test public void firstRun() throws Exception {
+        webKey("");
         org.robolectric.android.controller.ActivityController<SetupActivity> c = Robolectric.buildActivity(SetupActivity.class).setup(); SetupActivity a = c.get();
         assertEquals(SetupActivity.Step.WELCOME, a.step); app(a, "app-welcome"); press(a, "Эхлэх"); assertEquals(SetupActivity.Step.ENABLE, a.step); app(a, "app-enable");
         for (SetupActivity.Step s : new SetupActivity.Step[]{SetupActivity.Step.SELECT, SetupActivity.Step.MIC, SetupActivity.Step.TRY}) { next(a); if (s == SetupActivity.Step.MIC) app(a, "app-mic"); assertEquals(s, a.step); if (s == SetupActivity.Step.MIC) {

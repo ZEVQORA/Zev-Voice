@@ -10,7 +10,7 @@ import uuid
 from contextlib import asynccontextmanager
 from typing import Literal
 
-from fastapi import FastAPI, Request
+from fastapi import Depends, FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from starlette.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse
@@ -261,9 +261,9 @@ def create_app(
 
     @app.post("/v1/text", summary="Tidy, translate or convert a text the user chose",
               responses=openapi_spec.TEXT_RESPONSES)
-    async def text(request: Request, body: TextRequest) -> JSONResponse:
+    async def text(request: Request, body: TextRequest, authorization: str | None = Depends(admit)) -> JSONResponse:
+        # `admit` is a dependency so that sign-in and the rate limits answer before the fields are checked.
         started = time.perf_counter()
-        authorization = await admit(request)
         source = body.text.strip()
         if not source:
             raise ApiError(422, errors.INVALID_REQUEST, "text must not be blank")

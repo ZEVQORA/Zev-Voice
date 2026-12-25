@@ -1,7 +1,7 @@
 name: Desktop
 on:
   push:
-    paths: [desktop/**, .github/workflows/desktop.yml, "!**.md"]
+    paths: [desktop/**, firebase/web-key.txt, .github/workflows/desktop.yml, "!**.md"]
   workflow_dispatch:
 permissions: { contents: read }
 concurrency: { group: "desktop-${{ github.ref }}", cancel-in-progress: true }
@@ -15,8 +15,6 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     env:
-      # The restricted Firebase Web key, a repository variable. Without it the app asks for the key once.
-      ZEV_FIREBASE_KEY: ${{ vars.ZEV_FIREBASE_KEY }}
       APPIMAGE_EXTRACT_AND_RUN: 1
     steps:
       - uses: actions/checkout@v5

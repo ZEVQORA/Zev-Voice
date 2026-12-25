@@ -6,7 +6,9 @@ if (releaseApi && !releaseApi.startsWith('https://')) throw new GradleException(
 def debugApi = project.hasProperty('zevApiBaseUrlDebug') ? project.property('zevApiBaseUrlDebug').toString() : 'http://10.0.2.2:8000'
 
 // Sign-in for voice: the Firebase "Web API key". Public by design, and never the Gemini key.
-def firebaseKey = (project.findProperty('zevFirebaseKey') ?: '').toString()
+// firebase/web-key.txt holds it once scripts/web_key.py has checked its restriction; -PzevFirebaseKey wins.
+def keyFile = file('../../firebase/web-key.txt')
+def firebaseKey = (project.findProperty('zevFirebaseKey') ?: (keyFile.exists() ? keyFile.text.trim() : '')).toString()
 if (firebaseKey && !firebaseKey.startsWith('AIza')) throw new GradleException('zevFirebaseKey must be the Firebase Web API key (AIza...)')
 gradle.taskGraph.whenReady { graph ->
     if (releaseApi && !firebaseKey && graph.allTasks.any { it.name.endsWith('Release') }) throw new GradleException('A release with a server needs zevFirebaseKey')
