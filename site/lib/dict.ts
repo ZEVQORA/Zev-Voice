@@ -102,10 +102,15 @@ const mn = {
     ],
   },
   team: {
-    a: "Монголд",
-    b: "бүтээж байна.",
-    p: "Zev Voice-ийг ZEVQORA баг хийдэг. Монгол хүн монголоороо чөлөөтэй ярьж, англи үгээ хольсон ч зөв бичүүлдэг байх ёстой гэж бид боддог.",
-    role: { nero: "Гүйцэтгэх захирал. Бүтээгдэхүүн, яриа таних, сервер.", khuslen: "Технологийн захирал. Сайт, загвар, систем.", bat: "Маркетингийн захирал. Хэрэглэгч, түншлэл." },
+    a: "Монголд төрсөн",
+    b: "стартап.",
+    p: "Багаасаа найзууд, нэг ангийн гурван залуу ZEVQORA стартапыг үүсгэсэн. Монголоор ярихад зөв бичдэг гар бидэнд хэрэгтэй байсан. Тэгээд өөрсдөө бүтээж эхэлсэн.",
+    role: { nero: "Founder & CEO", khuslen: "Co-founder & CTO", bat: "Co-founder & CMO" },
+    does: {
+      nero: "8 настайгаасаа код бичсэн. NASA Space Apps, Ханжоу хотын AdventureX хакатонд багаараа оролцож, монгол бичгийн дүрслэлийн судалгаа GlyphProof-MN-ийг бичсэн. Zev Voice-ийн хиймэл оюун, сервер, аппыг хариуцдаг.",
+      khuslen: "Системийн найдвартай байдал, аюулгүй байдлыг хариуцдаг. Энэ сайтын дизайн, хөдөлгөөнийг бүтээсэн.",
+      bat: "Брэнд, контент, маркетингийг хариуцдаг. Дизайн, хөгжүүлэлтэд ч гар бие оролцдог.",
+    },
   },
   get: {
     a: "Zev Voice",
@@ -227,10 +232,15 @@ const en: Dict = {
     ],
   },
   team: {
-    a: "Built in",
-    b: "Mongolia.",
-    p: "Zev Voice is made by the ZEVQORA team. We think Mongolians should be able to speak freely in their own language, mix in English, and still get the right words.",
-    role: { nero: "CEO. Product, speech recognition, servers.", khuslen: "CTO. Website, design, systems.", bat: "CMO. Users and partnerships." },
+    a: "A startup born",
+    b: "in Mongolia.",
+    p: "Three childhood friends from the same class started ZEVQORA. We needed a keyboard that gets spoken Mongolian right. So we started building it.",
+    role: { nero: "Founder & CEO", khuslen: "Co-founder & CTO", bat: "Co-founder & CMO" },
+    does: {
+      nero: "Writing code since the age of eight. Joined NASA Space Apps and the AdventureX hackathon in Hangzhou with a team, and wrote GlyphProof-MN, research on how Mongolian script is drawn. Leads Zev Voice’s AI, servers and apps.",
+      khuslen: "Leads reliability and security. Designed this website and its motion.",
+      bat: "Leads brand, content and marketing, and works hands-on in design and engineering too.",
+    },
   },
   get: {
     a: "Download",

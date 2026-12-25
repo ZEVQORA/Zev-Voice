@@ -29,7 +29,7 @@ export const LEGAL: Record<Lang, Record<LegalPage, Doc>> = {
     terms: {
       title: "Үйлчилгээний нөхцөл",
       date: "Шинэчилсэн: 2026 оны 12 сарын 25",
-      lead: "Zev Voice-ийг ZEVQORA баг хөгжүүлдэг. Ашиглаж эхэлснээр та доорх нөхцөлийг зөвшөөрнө.",
+      lead: "Zev Voice-ийг ZEVQORA стартап хөгжүүлдэг. Ашиглаж эхэлснээр та доорх нөхцөлийг зөвшөөрнө.",
       parts: [
         ["Үйлчилгээ", "Zev Voice яриаг бичвэр болгоно, монгол, англиар бичихэд тусална. Одоогоор туршилтын хувилбар тул алдаа гарч, түр ажиллахгүй болж, боломж нь өөрчлөгдөж болно."],
         ["Бичвэрээ шалгаарай", "Яриа таних нь алдаж болно. Нэр, тоо, огноо, хаягийг илгээхээсээ өмнө заавал уншаарай. Zev Voice таны өмнөөс юу ч илгээхгүй, илгээх шийдвэр таных."],
@@ -65,7 +65,7 @@ export const LEGAL: Record<Lang, Record<LegalPage, Doc>> = {
     terms: {
       title: "Terms of service",
       date: "Updated December 25, 2026",
-      lead: "Zev Voice is made by the ZEVQORA team. By using it you agree to the terms below.",
+      lead: "Zev Voice is made by ZEVQORA, a startup. By using it you agree to the terms below.",
       parts: [
         ["The service", "Zev Voice turns speech into text and helps you write in Mongolian and English. It is a test version: it can make mistakes, stop for a while, and change."],
         ["Check your text", "Speech recognition can be wrong. Always read names, numbers, dates and addresses before you send them. Zev Voice never sends anything for you; that decision is yours."],
