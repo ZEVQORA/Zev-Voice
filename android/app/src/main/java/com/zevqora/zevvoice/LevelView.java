@@ -14,12 +14,12 @@ final class LevelView extends View {
     private final float[] target = new float[HALF], shown = new float[HALF];
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final RectF bar = new RectF();
-    private final boolean thinking;
+    private final boolean thinking; private final int color;
     private final long born = SystemClock.uptimeMillis();
     private long last;
 
     LevelView(ZevUi ui, boolean thinking) {
-        super(ui.c); this.thinking = thinking;
+        super(ui.c); this.thinking = thinking; this.color = ui.voice;
         setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
     }
     /** The newest sound is in the middle and travels outwards. */
@@ -28,6 +28,7 @@ final class LevelView extends View {
         target[0] = Math.max(0f, Math.min(1f, level)); invalidate();
     }
     @Override protected void onSizeChanged(int w, int h, int a, int b) {
+        if (color != ZevUi.BLUE) { paint.setColor(color); return; } // a theme with its own colour
         paint.setShader(new LinearGradient(0, 0, w, 0, new int[]{0xff5bb9fb, 0xff179bfc, 0xff0b74db}, null, Shader.TileMode.CLAMP));
     }
     @Override protected void onDraw(Canvas c) {

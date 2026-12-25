@@ -52,6 +52,7 @@ final class KeyboardView extends View {
     private List<Keys.Key> keys = Collections.emptyList();
     private List<Typist.Suggestion> suggestions = Collections.emptyList();
     Keys.Page page = Keys.Page.MN; int emoji;
+    int layout; // Keys.SPLIT, LEFT, RIGHT or 0
     boolean convertible = true; // false: automatic correction is off in the settings
     boolean shift, capsLock, english, convert, micOn, stripVisible, haptics = true, password;
 
@@ -83,6 +84,7 @@ final class KeyboardView extends View {
     void relayout() {
         String now = page + "/" + emoji; if (!now.equals(turnedTo)) { if (!turnedTo.isEmpty()) turned = SystemClock.uptimeMillis(); turnedTo = now; gone.clear(); }
         if (getWidth() > 0) keys = Keys.layout(page, emoji, getWidth(), stripHeight(), rowHeight());
+        if (layout != 0 && getWidth() > 0) keys = Keys.arrange(keys, layout, getWidth());
         buildStrip(); invalidate();
     }
     void show(List<Typist.Suggestion> s) { suggestions = s; buildStrip(); invalidate(); }
@@ -94,8 +96,8 @@ final class KeyboardView extends View {
         stripBoxes.clear(); stripActions.clear(); stripNames.clear();
         if (!stripVisible || getWidth() == 0) return;
         float h = d(STRIP), left = d(7), right = getWidth() - d(6);
-        if (english && convertible) { slot(left, left + d(64), h, listener::toggleConvert, convert ? "Кирилл болгож байна. Латинаар үлдээх" : "Латинаар үлдээж байна. Кирилл болгох"); left += d(68); }
-        if (micOn) { slot(right - d(48), right, h, listener::mic, "Ярьж бичих"); right -= d(50); }
+        if (english && convertible) { slot(left, left + d(64), h, () -> listener.toggleConvert(), convert ? "Кирилл болгож байна. Латинаар үлдээх" : "Латинаар үлдээж байна. Кирилл болгох"); left += d(68); }
+        if (micOn) { slot(right - d(48), right, h, () -> listener.mic(), "Ярьж бичих"); right -= d(50); }
         int n = suggestions.size(); String[] fresh = new String[n]; long[] when = new long[n];
         for (int i = 0; i < n; i++) { fresh[i] = suggestions.get(i).text; when[i] = i < words.length && words[i].equals(fresh[i]) ? wordsAt[i] : SystemClock.uptimeMillis(); }
         words = fresh; wordsAt = when;
@@ -109,13 +111,14 @@ final class KeyboardView extends View {
     private void drawStrip(Canvas c) {
         float mid = d(STRIP) / 2;
         box.set(d(4), d(4), getWidth() - d(4), d(STRIP - 3)); round(c, box, 18, ui.panel); // one white pill, as on the site
+        int toggle = english && convertible ? 1 : 0;
         for (int i = 0; i < stripBoxes.size(); i++) {
-            RectF r = stripBoxes.get(i); int s = i - (english ? 1 : 0) - (micOn ? 1 : 0);
-            if (english && i == 0) {
+            RectF r = stripBoxes.get(i); int s = i - toggle - (micOn ? 1 : 0);
+            if (toggle == 1 && i == 0) {
                 box.set(r.left + d(1), d(10), r.right - d(3), d(STRIP - 9)); round(c, box, 12, i == stripDown ? ui.control : convert ? ui.accent : ui.soft);
                 label(c, convert ? "Кирилл" : "Латин", r.centerX() - d(1), mid, 13, i != stripDown && convert ? ui.onAccent : ui.fg, medium, r.width() - d(12));
-            } else if (micOn && i == (english ? 1 : 0)) {
-                float press = i == stripDown ? .86f : 1; paint.setColor(ZevUi.BLUE);
+            } else if (micOn && i == toggle) {
+                float press = i == stripDown ? .86f : 1; paint.setColor(ui.voice);
                 if (i == stripDown) { paint.setAlpha(56); c.drawCircle(r.right - d(22), mid, d(23), paint); paint.setAlpha(255); }
                 c.drawCircle(r.right - d(22), mid, d(19.5f) * press, paint); paint.setColor(0xffffffff);
                 mark.draw(c, paint, r.right - d(22), mid, d(21) * press, at(opened + 60, 640, ZevUi.VOICE), at(opened + 130, 640, ZevUi.VOICE), at(opened + 200, 640, ZevUi.VOICE));
@@ -139,7 +142,8 @@ final class KeyboardView extends View {
     }
     private void body(Keys.Key k) { box.set(k.left + d(2.6f), k.top + d(4.5f), k.right - d(2.6f), k.bottom - d(4.5f)); }
     @Override protected void onDraw(Canvas c) {
-        c.drawColor(ui.bg); moving = false;
+        if (ui.skin == null || ui.skin.background() == null) c.drawColor(ui.bg); // otherwise the view behind draws the picture
+        moving = false;
         if (stripVisible) drawStrip(c);
         boolean tracking = false;
         for (int i = 0; i < touches.size(); i++) tracking |= touches.valueAt(i).dragging;
@@ -147,10 +151,11 @@ final class KeyboardView extends View {
             boolean down = false;
             for (int i = 0; i < touches.size(); i++) down |= touches.valueAt(i).key == k;
             boolean plain = k.kind == Keys.Kind.TEXT || k.kind == Keys.Kind.SPACE, active = k.kind == Keys.Kind.SHIFT && (shift || capsLock);
-            body(k); box.offset(0, d(1)); round(c, box, 8, ui.dark ? 0xff010b1f : 0xff9db4d6);          // hard lower edge
+            boolean bare = ui.skin != null && ui.skin.flat && k.kind == Keys.Kind.TEXT && !down; // only letters, no boxes
+            if (!bare && ui.edge != 0) { body(k); box.offset(0, d(1)); round(c, box, ui.radius, ui.edge); }          // hard lower edge
             body(k); if (down && !popup(k)) box.inset(d(1), d(1));
-            round(c, box, 8, down && !popup(k) ? (plain ? ui.control : ui.key) : plain || active ? ui.key : ui.control);
-            for (Gone g : gone) if (g.key == k) { float f = at(g.at, 260, ZevUi.OUT); if (f < 1) { paint.setColor(ZevUi.BLUE); paint.setAlpha(Math.round(70 * (1 - f))); c.drawRoundRect(box, d(8), d(8), paint); paint.setAlpha(255); } } // the touch melts away
+            if (!bare) round(c, box, ui.radius, down && !popup(k) ? (plain ? ui.control : ui.key) : plain || active ? ui.key : ui.control);
+            for (Gone g : gone) if (g.key == k) { float f = at(g.at, 260, ZevUi.OUT); if (f < 1) { paint.setColor(ui.voice); paint.setAlpha(Math.round(70 * (1 - f))); c.drawRoundRect(box, d(ui.radius), d(ui.radius), paint); paint.setAlpha(255); } } // the touch melts away
             if (tracking) continue; // spacebar trackpad: blank keys
             fade = at(turned + Math.round(70 * k.left / getWidth()), 240, ZevUi.OUT); lift = (1 - fade) * d(7); fade = .2f + .8f * fade; // letters roll in when the page or language turns
             float x = box.centerX(), y = box.centerY(), max = box.width() - d(2);
@@ -177,20 +182,20 @@ final class KeyboardView extends View {
         path.moveTo(x - w + d(4), y - d(3)); path.lineTo(x - w, y + d(1)); path.lineTo(x - w + d(4), y + d(5)); c.drawPath(path, paint); paint.setStyle(Paint.Style.FILL);
     }
     private void smile(Canvas c, float x, float y) {
-        stroke(); c.drawCircle(x, y, d(9), paint); box.set(x - d(5), y - d(4.5f), x + d(5), y + d(5)); c.drawArc(box, 20, 140, false, paint);
-        paint.setStyle(Paint.Style.FILL); c.drawCircle(x - d(3), y - d(2.5f), d(1.2f), paint); c.drawCircle(x + d(3), y - d(2.5f), d(1.2f), paint);
+        float fit = Math.min(1, box.width() * .42f / d(9)); c.save(); c.scale(fit, fit, x, y); stroke(); c.drawCircle(x, y, d(9), paint); box.set(x - d(5), y - d(4.5f), x + d(5), y + d(5)); c.drawArc(box, 20, 140, false, paint);
+        paint.setStyle(Paint.Style.FILL); c.drawCircle(x - d(3), y - d(2.5f), d(1.2f), paint); c.drawCircle(x + d(3), y - d(2.5f), d(1.2f), paint); c.restore();
     }
     private void arrow(Canvas c, float x, float y, boolean filled) {
-        float s = d(8.5f); path.reset(); path.moveTo(x, y - s); path.lineTo(x + s, y + d(.5f)); path.lineTo(x + s * .48f, y + d(.5f)); path.lineTo(x + s * .48f, y + s * .8f);
+        float s = Math.min(d(8.5f), box.width() * .42f); path.reset(); path.moveTo(x, y - s); path.lineTo(x + s, y + d(.5f)); path.lineTo(x + s * .48f, y + d(.5f)); path.lineTo(x + s * .48f, y + s * .8f);
         path.lineTo(x - s * .48f, y + s * .8f); path.lineTo(x - s * .48f, y + d(.5f)); path.lineTo(x - s, y + d(.5f)); path.close();
         paint.setColor(ui.fg); paint.setStrokeWidth(d(1.6f)); paint.setStrokeJoin(Paint.Join.ROUND);
         paint.setStyle(filled ? Paint.Style.FILL_AND_STROKE : Paint.Style.STROKE); c.drawPath(path, paint); paint.setStyle(Paint.Style.FILL);
         if (capsLock) c.drawRect(x - s * .5f, y + s * 1.12f, x + s * .5f, y + s * 1.32f, paint);
     }
     private void eraser(Canvas c, float x, float y) {
-        float w = d(10), h = d(7); path.reset(); path.moveTo(x - w, y); path.lineTo(x - w * .35f, y - h); path.lineTo(x + w, y - h); path.lineTo(x + w, y + h); path.lineTo(x - w * .35f, y + h); path.close();
+        float w = Math.min(d(10), box.width() * .42f), h = w * .7f; path.reset(); path.moveTo(x - w, y); path.lineTo(x - w * .35f, y - h); path.lineTo(x + w, y - h); path.lineTo(x + w, y + h); path.lineTo(x - w * .35f, y + h); path.close();
         paint.setColor(ui.fg); paint.setStyle(Paint.Style.STROKE); paint.setStrokeWidth(d(1.6f)); paint.setStrokeJoin(Paint.Join.ROUND); c.drawPath(path, paint);
-        float s = d(2.8f), m = x + d(2); c.drawLine(m - s, y - s, m + s, y + s, paint); c.drawLine(m - s, y + s, m + s, y - s, paint); paint.setStyle(Paint.Style.FILL);
+        float s = w * .28f, m = x + w * .2f; c.drawLine(m - s, y - s, m + s, y + s, paint); c.drawLine(m - s, y + s, m + s, y - s, paint); paint.setStyle(Paint.Style.FILL);
     }
     private boolean popup(Keys.Key k) { return k.kind == Keys.Kind.TEXT && !password && k.top < stripHeight() + 2.5f * rowHeight(); }
     private RectF choices(Touch t) {
@@ -209,13 +214,13 @@ final class KeyboardView extends View {
             c.restore();
         } else if (popup(k)) {
             float grow = d(8), w = k.width() + 2 * grow, left = Math.max(d(2), Math.min(getWidth() - d(2) - w, k.left - grow)), top = Math.max(0, k.top - d(48));
-            RectF r = new RectF(left, top, left + w, k.top + d(6)); body(k); round(c, box, 8, ui.key);
+            RectF r = new RectF(left, top, left + w, k.top + d(6)); body(k); round(c, box, ui.radius, ui.bubble);
             float up = at(t.since, 170, ZevUi.VOICE); c.save(); c.scale(.82f + .18f * up, .7f + .3f * up, (k.left + k.right) / 2, r.bottom); shadow(c, r);
             label(c, k.shown(shift || capsLock), r.centerX(), r.centerY() - d(1), 32, ui.fg, regular, w); c.restore();
         }
     }
     private void shadow(Canvas c, RectF r) {
-        paint.setShadowLayer(d(5), 0, d(2), 0x55000000); round(c, r, 13, ui.key); paint.clearShadowLayer();
+        paint.setShadowLayer(d(5), 0, d(2), 0x55000000); round(c, r, 13, ui.bubble); paint.clearShadowLayer();
     }
 
     // ---- fingers ----

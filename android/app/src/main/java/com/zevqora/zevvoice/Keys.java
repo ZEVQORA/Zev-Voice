@@ -62,6 +62,22 @@ final class Keys {
         row(out, bottom, new float[]{.13f, .11f, .1f, .4f, .09f, .17f}, width, top, 3, rowHeight);
         return out;
     }
+    static final int SPLIT = 1, LEFT = 2, RIGHT = 3;
+    /** Moves a finished layout: two halves for two thumbs, or everything towards one hand. Touches in the gap go to the nearest key. */
+    static List<Key> arrange(List<Key> keys, int how, float width) {
+        List<Key> out = new ArrayList<>(); float k = how == SPLIT ? .82f : .8f, gap = width * (1 - k), middle = width / 2;
+        for (Key a : keys) {
+            if (how == SPLIT && a.kind == Kind.SPACE) { // one under each thumb
+                add2(out, a, a.left * k, middle * k); add2(out, a, middle * k + gap, a.right * k + gap); continue;
+            }
+            float shift = how == RIGHT || how == SPLIT && (a.left + a.right) / 2 > middle ? gap : 0;
+            add2(out, a, a.left * k + shift, a.right * k + shift);
+        }
+        return out;
+    }
+    private static void add2(List<Key> out, Key from, float left, float right) {
+        Key k = new Key(from.kind, from.text, String.join(" ", from.more)); k.left = left; k.right = right; k.top = from.top; k.bottom = from.bottom; out.add(k);
+    }
     private static List<Key> emoji(int set, float width, float top, float h) {
         List<Key> out = new ArrayList<>();
         for (int r = 0; r < 3; r++) {

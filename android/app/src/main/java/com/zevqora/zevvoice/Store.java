@@ -24,6 +24,8 @@ final class Store {
 
     boolean flag(String name, boolean otherwise) { return prefs.getBoolean(name, otherwise); }
     void set(String name, boolean value) { prefs.edit().putBoolean(name, value).apply(); }
+    int number(String name, int otherwise) { return prefs.getInt(name, otherwise); }
+    void number(String name, int value, boolean now) { SharedPreferences.Editor e = prefs.edit().putInt(name, value); if (now) e.commit(); else e.apply(); }
     void remove(String name) { prefs.edit().remove(name).commit(); }
 
     private static SecretKey key() throws Exception {

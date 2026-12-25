@@ -167,6 +167,32 @@ public class KeyboardServiceTest {
         press(a, "Хэв маяг"); assertEquals(1, a.tab); app(a, "app-style"); press(a, "Тохиргоо"); app(a, "app-settings");
         assertNull("set-up is shown once", Robolectric.buildActivity(SetupActivity.class).setup().get().step);
     }
+    /** Every theme is readable, and so are letters on the worst spot of any picture. */
+    @Test public void looks() throws Exception {
+        Store s = new Store(service);
+        for (int i = 1; i < Skin.ALL.length; i++) {
+            Skin.Theme t = Skin.ALL[i]; int[][] pairs = {{t.fg, t.key}, {t.fg, t.side}, {t.fg, t.top}, {t.fg, t.bottom}, {t.on, t.accent}, {t.accent, t.key}};
+            for (int[] p : pairs) { float c = Skin.contrast(Skin.light(p[0]), Skin.light(p[1])); assertTrue(t.name + " " + Integer.toHexString(p[0]) + " on " + Integer.toHexString(p[1]) + " " + c, c >= 4.5f); }
+            s.number("theme", i, true); again(); type("сайн"); shoot("theme-" + i); field.setText("");
+        }
+        s.number("theme", 0, true); assertTrue(Skin.needed(0, true) > .5f && Skin.needed(0, false) > .5f && Skin.needed(.7f, true) == 0);
+        Bitmap sun = Bitmap.createBitmap(600, 900, Bitmap.Config.ARGB_8888); Canvas c = new Canvas(sun); android.graphics.Paint paint = new android.graphics.Paint();
+        paint.setShader(new android.graphics.LinearGradient(0, 0, 600, 900, new int[]{0xffff7a18, 0xffaf002d, 0xff319197}, null, android.graphics.Shader.TileMode.CLAMP)); c.drawPaint(paint); paint.setShader(null); paint.setColor(0xffffffff); c.drawCircle(420, 300, 120, paint);
+        Skin.keep(service, sun); again(); assertTrue("dark keys on a dark picture", Skin.of(service).darkKeys); type("маргааш"); shoot("photo-dark"); field.setText("");
+        s.number("solid", 0, true); assertTrue("letters stay readable", Skin.of(service).solid >= Skin.needed(.2f, true));
+        sun.eraseColor(0xfff4e9d8); Skin.keep(service, sun); s.set("flat", true); s.number("shape", 1, true); again(); assertFalse(Skin.of(service).darkKeys); type("би"); shoot("photo-light"); field.setText(""); s.set("flat", false);
+        Skin.forget(service); assertNull(Skin.of(service).photo);
+        for (int how : new int[]{Keys.SPLIT, Keys.LEFT, Keys.RIGHT}) { s.number("layout", how, true); again(); type("сайн уу"); assertEquals("Сайн уу", text()); shoot("layout-" + how); field.setText(""); }
+        s.number("theme", 7, true); SetupActivity a = Robolectric.buildActivity(SetupActivity.class).setup().get(); a.step = null; a.tab = 2; call(a, "show"); app(a, "app-look");
+        Field f = SetupActivity.class.getDeclaredField("preview"); f.setAccessible(true); View old = root; root = (View) ((View) f.get(a)).getParent(); shoot("app-look-card"); root = old;
+    }
+    /** Correction off on the English keyboard: the strip has no switch, so the words must not shift. */
+    @Test public void correctionOff() throws Exception {
+        new Store(service).set("correct", false); again(); tap(at(Keys.Kind.LANGUAGE, null)); type("sain"); shoot("en-correct-off");
+        Field f = KeyboardView.class.getDeclaredField("stripNames"); f.setAccessible(true); assertEquals("Ярьж бичих", ((java.util.List<?>) f.get(board)).get(0)); type(" bna "); assertEquals("Sain bna ", text());
+    }
+    private void again() throws Exception { service.onStartInputView(info(), false); if (get("root") != null) root = (View) get("root"); board = (KeyboardView) get("board"); layout(); }
+    private EditorInfo info() { EditorInfo i = new EditorInfo(); i.inputType = field.getInputType(); i.packageName = "chat"; i.fieldId = 1; return i; }
     /** The theme chosen in the settings wins over the phone's, in the app and on the keyboard. */
     @Test public void theme() throws Exception {
         android.app.Application app = RuntimeEnvironment.getApplication(); Store s = new Store(app); assertFalse(new ZevUi(app).dark);

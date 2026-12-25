@@ -61,7 +61,7 @@ public final class ZevKeyboard extends InputMethodService implements KeyboardVie
     private TextView label;
     private LevelView levels; private Orb orb;
     private boolean voiceAllowed;
-    private ZevUi ui;
+    private ZevUi ui; private String look = "";
     private Store store;
     private Account account;
     private final Typist typist = new Typist();
@@ -86,10 +86,11 @@ public final class ZevKeyboard extends InputMethodService implements KeyboardVie
         else registerReceiver(screenOff,filter);
     }
     @Override public View onCreateInputView() {
-        ui = new ZevUi(this);
+        look = Skin.signature(store); ui = new ZevUi(this).wear(Skin.of(this));
         root = new LinearLayout(this); root.setOrientation(LinearLayout.VERTICAL); root.setBackgroundColor(ui.bg);
+        if (ui.skin.background() != null) root.setBackground(ui.skin.background());
         panel = new LinearLayout(this); panel.setOrientation(LinearLayout.VERTICAL); panel.setPadding(dp(4),dp(4),dp(4),0);
-        board = new KeyboardView(this, ui, this);
+        board = new KeyboardView(this, ui, this); board.layout = store.number("layout", 0);
         root.addView(panel); root.addView(board, new LinearLayout.LayoutParams(-1,-2));
         if (Build.VERSION.SDK_INT >= 30) root.setOnApplyWindowInsetsListener((v, insets) -> {
             v.setPadding(0,0,0,insets.getInsets(WindowInsets.Type.navigationBars()).bottom); return insets;
@@ -103,7 +104,7 @@ public final class ZevKeyboard extends InputMethodService implements KeyboardVie
         super.onStartInputView(info,restarting);
         typist.learning = store.flag("learn", false);
         typist.correct = store.flag("correct", true); typist.capitals = store.flag("capitals", true); typist.suggest = store.flag("suggest", true);
-        if (ui != null && ui.dark != ZevUi.night(this)) setInputView(onCreateInputView()); // the theme was changed
+        if (ui != null && (!Skin.signature(store).equals(look) || ui.skin.theme == null && ui.skin.photo == null && ui.dark != ZevUi.night(this))) setInputView(onCreateInputView()); // the look was changed
         if (store.flag("wipe", false)) { store.remove("wipe"); store.remove("style"); typist.style = new Style(); }
         account = account(); board.appear();
         board.haptics = store.flag("haptics", true); sfx.on = store.flag("sounds", true);

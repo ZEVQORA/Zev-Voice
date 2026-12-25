@@ -404,6 +404,18 @@ fn connect(app: AppHandle) -> bool {
     net::web_key().is_some_and(|key| set_key(app.clone(), &key).is_ok())
 }
 
+/// Looks up the kept session. The window asks for it once it is open: telling the window from another thread
+/// while it is still being made could stop the app before it showed anything (Windows, 0.2.0).
+#[tauri::command(async)]
+fn restore(app: AppHandle) {
+    let saved = Account::saved();
+    let s = app.state::<App>();
+    if let Some(saved) = saved {
+        lock(&s.account).restore(saved);
+    }
+    *lock(&s.loaded) = true;
+}
+
 #[tauri::command(async)]
 fn plan(app: AppHandle) -> Option<Value> {
     let token = {
@@ -538,7 +550,7 @@ fn main() {
         }))
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, Some(vec!["--hidden"])))
-        .invoke_handler(tauri::generate_handler![state, account, connect, plan, set_look, set_style, pet, set_pet, bubble_drag, set_key, set_shortcut, set_options, bubble_click])
+        .invoke_handler(tauri::generate_handler![state, account, restore, connect, plan, set_look, set_style, pet, set_pet, bubble_drag, set_key, set_shortcut, set_options, bubble_click])
         .setup(|app| {
             let handle = app.handle().clone();
             let config: Config = app
@@ -559,14 +571,6 @@ fn main() {
                 dragging: Mutex::default(),
                 loaded: Mutex::default(),
                 problem: Mutex::default(),
-            });
-            let waiting = handle.clone();
-            std::thread::spawn(move || {
-                if let Some(saved) = Account::saved() {
-                    lock(&waiting.state::<App>().account).restore(saved);
-                }
-                *lock(&waiting.state::<App>().loaded) = true;
-                let _ = waiting.emit("account", ());
             });
             if let Err(e) = bind(&handle, &shortcut) {
                 *lock(&app.state::<App>().problem) = Some(e);

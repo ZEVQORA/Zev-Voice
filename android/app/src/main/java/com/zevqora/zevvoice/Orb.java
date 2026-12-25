@@ -16,7 +16,7 @@ final class Orb extends View {
     private final float[] shown = new float[3]; private float target, before; private long last;
 
     Orb(ZevUi ui, boolean thinking) {
-        super(ui.c); this.ui = ui; this.thinking = thinking; white.setColor(0xffffffff); ring.setColor(ZevUi.BLUE); ui.springy(this);
+        super(ui.c); this.ui = ui; this.thinking = thinking; white.setColor(0xffffffff); ring.setColor(ui.voice); ui.springy(this);
     }
     void push(float level) { before = target; target = Math.max(0f, Math.min(1f, level)); invalidate(); }
     @Override public CharSequence getAccessibilityClassName() { return android.widget.Button.class.getName(); }

@@ -197,9 +197,9 @@ listen("bubble", ({ payload: { phase } }) => {
   if (kind === "idle") draw();
 });
 listen("level", ({ payload }) => $("stage").dataset.phase === "listening" && wave.push(payload));
-listen("account", draw);
 $("change").onclick = choose;
 addEventListener("focus", draw);
 turn(side);
 friend();
 draw().then(() => now.configured || connect());
+invoke("restore").then(draw);
