@@ -5,22 +5,26 @@ import shutil
 from scripts.web_key import PROJECT_NUMBER, ROOT, problems, write
 
 KEY = "AIza" + "x" * 35  # not a real key
+DENIED = (403, '{"reason": "ACCESS_DENIED"}')  # what a restricted key gets, and also no key at all (2026-12-25)
 BLOCKED = (403, '{"reason": "API_KEY_SERVICE_BLOCKED"}')
+RULES = (404, '{"status": "NOT_FOUND"}')  # Firestore answers any key like this, even a made-up one
 
 
 def google(**answers):
     def ask(url, key, body=None):
         host = url.split("/")[2].split(".")[0]
-        return answers.get(host, {"identitytoolkit": (200, PROJECT_NUMBER), "securetoken": (400, "INVALID_REFRESH_TOKEN"),
-                                  "firestore": BLOCKED, "generativelanguage": BLOCKED}[host])
+        usual = {"identitytoolkit": (200, PROJECT_NUMBER), "securetoken": (400, "INVALID_REFRESH_TOKEN"), "firestore": RULES}
+        return answers.get(host, usual.get(host, DENIED)) if key else usual.get(host, DENIED)
     return ask
 
 
 def test_only_a_key_restricted_to_sign_in_passes():
     assert problems(KEY, google()) == []
-    assert "Firestore" in problems(KEY, google(firestore=(404, "NOT_FOUND")))[0]
-    # Refused for another reason today is not the same as restricted.
-    assert "Gemini" in problems(KEY, google(generativelanguage=(403, "SERVICE_DISABLED")))[0]
+    assert problems(KEY, google(generativelanguage=BLOCKED)) == []
+    assert "Gemini" in problems(KEY, google(generativelanguage=(200, '{"models": []}')))[0]
+    # Refused only because the service is off today: the key itself is still open.
+    assert "Gemini" in problems(KEY, google(generativelanguage=(403, '{"reason": "SERVICE_DISABLED"}')))[0]
+    assert "Firestore" in problems(KEY, google(firestore=(200, "{}")))[0]
     assert "zev-voice" in problems(KEY, google(identitytoolkit=(200, "another project")))[0]
     assert "Token Service" in problems(KEY, google(securetoken=BLOCKED))[0]
     assert problems("AQ.something-else", google())

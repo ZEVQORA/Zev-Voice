@@ -33,7 +33,7 @@ import android.widget.TextView;
 public final class SetupActivity extends Activity {
     static final String EXTRA_FOCUS_MIC = "com.zevqora.zevvoice.FOCUS_MIC";
     static final String EXTRA_FOCUS_ACCOUNT = "com.zevqora.zevvoice.FOCUS_ACCOUNT";
-    private static final int MIC_REQUEST = 7;
+    private static final int MIC_REQUEST = 7, PICTURE_REQUEST = 8;
     enum Step { WELCOME, ENABLE, SELECT, MIC, ACCOUNT, TRY }
     private static final String[] TABS = {"Нүүр", "Хэв маяг", "Тохиргоо"};
 
@@ -144,9 +144,10 @@ public final class SetupActivity extends Activity {
         b.setOnClickListener(v -> click.run()); ui.springy(b); return b;
     }
     private Button quiet(String caption, Runnable click) { Button b = button(caption, false, click); b.setBackground(ui.touch(0, 19, false)); b.setTextColor(ui.link); return b; }
-    private void toggle(LinearLayout host, String caption, String about, String name, boolean otherwise) {
+    private void toggle(LinearLayout host, String caption, String about, String name, boolean otherwise) { toggle(host, caption, about, name, otherwise, () -> {}); }
+    private void toggle(LinearLayout host, String caption, String about, String name, boolean otherwise, Runnable then) {
         Switch s = new Switch(this); s.setText(caption); s.setTextSize(16); s.setTypeface(ui.medium); s.setTextColor(ui.fg); s.setMinHeight(ui.dp(52));
-        s.setThumbTintList(tint(0xfff4f8ff, ui.dark ? ZevUi.BLUE : ui.link)); s.setTrackTintList(tint(0xff8299bd, ZevUi.BLUE)); s.setChecked(store.flag(name, otherwise)); s.setOnCheckedChangeListener((v, on) -> store.set(name, on));
+        s.setThumbTintList(tint(0xfff4f8ff, ui.dark ? ZevUi.BLUE : ui.link)); s.setTrackTintList(tint(0xff8299bd, ZevUi.BLUE)); s.setChecked(store.flag(name, otherwise)); s.setOnCheckedChangeListener((v, on) -> { store.set(name, on); then.run(); });
         add(host, s, 4); if (about != null) add(host, body(about, 13), 0);
     }
     private static android.content.res.ColorStateList tint(int off, int on) { return new android.content.res.ColorStateList(new int[][]{{android.R.attr.state_checked}, {}}, new int[]{on, off}); }
@@ -267,6 +268,7 @@ public final class SetupActivity extends Activity {
         else if (!account.configured()) add(a, body("Энэ хувилбарт нэвтрэлт тохируулаагүй.", 15), 5);
         else if (account.signedIn()) { add(a, body(account.email(), 16), 5); add(a, button("Гарах", false, () -> { account.signOut(); show(); }), 12); }
         else { add(a, body(account.waiting() ? account.email() + " хаяг руу холбоос илгээлээ. Түүнийг нээгээд энд буцаж ирээрэй." : "Дуугаар бичихэд л хэрэгтэй.", 15), 5); signIn(a); }
+        keyboardLook(page);
         LinearLayout k = card(26); add(page, k, 14); k.addView(title("Гар", 20));
         toggle(k, "Автомат засвар", "EN гар дээр «Кирилл» сонгосон үед зай дарахад sain → сайн болгоно. Унтраавал бичсэн үгэнд чинь огт хүрэхгүй.", "correct", true);
         toggle(k, "Үг санал болгох", null, "suggest", true); toggle(k, "Том үсгээр эхлүүлэх", null, "capitals", true); toggle(k, "Товч дарахад чичрэх", null, "haptics", true); toggle(k, "Товч болон ярианы дуу", null, "sounds", true);
@@ -282,6 +284,58 @@ public final class SetupActivity extends Activity {
         LinearLayout p = card(26); add(page, p, 14); p.addView(title("Нууцлал", 20));
         add(p, body(systemVoice() ? "Zev Voice Beta нь утасны яриа таних үйлчилгээг ашиглана. Таны дууг уг үйлчилгээ сервертээ боловсруулж болно. Zev-д бичлэг илгээхгүй. Бичвэрийг зөвхөн «Оруулах» дарахад оруулна." : "Дуу зөвхөн Zev товч дарсан үед бичигдэж, Zev серверээр дамжин Google Gemini-д бичвэр болгуулахаар очно. «Цэгцлэх», «EN» дарвал тухайн бичвэр мөн адил очно. Апп, Zev сервер дуу, бичвэр хадгалахгүй. Чат руу өөрөө илгээхгүй.", 15), 6);
         add(p, body("Үгийн жагсаалт: FineWeb, FineWeb-2 (Hugging Face), ODC-BY 1.0. Фонт: Onest, SIL OFL 1.1.", 12), 12);
+    }
+    /** The keyboard's own look, with the real keyboard drawn live above the choices. */
+    private void keyboardLook(LinearLayout page) {
+        LinearLayout c = card(26); add(page, c, 14); c.addView(title("Гарын загвар", 20)); preview = new FrameLayout(this); add(c, preview, 12); drawPreview();
+        android.widget.HorizontalScrollView side = new android.widget.HorizontalScrollView(this); side.setHorizontalScrollBarEnabled(false); LinearLayout row = new LinearLayout(this); side.addView(row); add(c, side, 14);
+        int photo = store.number("photo", 0), chosen = photo > 0 ? -1 : store.number("theme", 0);
+        row.addView(swatch("Зураг", null, chosen == -1, this::pickPicture));
+        for (int i = 0; i < Skin.ALL.length; i++) { int n = i; row.addView(swatch(Skin.ALL[i].name, Skin.ALL[i], i == chosen, () -> { if (store.number("photo", 0) > 0) Skin.forget(this); store.number("theme", n, true); show(); })); }
+        if (photo > 0) {
+            slider(c, "Зургийг бүдгэрүүлэх", "dim", 20, 70); slider(c, "Товчны тод байдал", "solid", 60, 100);
+            add(c, button("Өөр зураг сонгох", false, this::pickPicture), 10); add(c, body("Зураг зөвхөн энэ утсанд хадгалагдана. Үсэг үргэлж уншигдахаар товчны тод байдалд доод хязгаартай.", 13), 6);
+        }
+        add(c, body("Товчны хэлбэр", 14), 14); choice(c, Skin.SHAPES, "shape");
+        toggle(c, "Хүрээгүй товч", null, "flat", false, this::drawPreview);
+        add(c, body("Байрлал", 14), 8); choice(c, new String[]{"Энгийн", "Хуваасан", "Зүүн", "Баруун"}, "layout");
+    }
+    private FrameLayout preview;
+    private void drawPreview() {
+        if (preview == null) return; preview.removeAllViews(); ZevUi look = new ZevUi(this).wear(Skin.of(this));
+        KeyboardView k = new KeyboardView(this, look, null); k.stripVisible = k.micOn = true; k.layout = store.number("layout", 0);
+        k.show(java.util.Arrays.asList(new Typist.Suggestion("сайн", false), new Typist.Suggestion("байна", false), new Typist.Suggestion("уу", false)));
+        android.graphics.drawable.Drawable back = look.skin.background(); k.setBackground(back != null ? back : new android.graphics.drawable.ColorDrawable(look.bg));
+        k.setEnabled(false); k.setOnTouchListener((v, e) -> true); k.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+        k.setClipToOutline(true); k.setOutlineProvider(new android.view.ViewOutlineProvider() { @Override public void getOutline(View v, android.graphics.Outline o) { o.setRoundRect(0, 0, v.getWidth(), v.getHeight(), ui.dp(18)); } });
+        preview.addView(k, new FrameLayout.LayoutParams(-1, -2));
+    }
+    private View swatch(String name, Skin.Theme t, boolean on, Runnable click) {
+        LinearLayout v = stack(); v.setGravity(Gravity.CENTER_HORIZONTAL); v.setPadding(0, 0, ui.dp(10), 0); TextView dot = ui.text(t == null ? "+" : "Аа", 17, t == null ? ui.fg : t.fg, true); dot.setGravity(Gravity.CENTER);
+        android.graphics.drawable.GradientDrawable g = t == null ? ui.shape(ui.soft, 18, true) : new android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TL_BR, new int[]{t.top, t.bottom});
+        g.setCornerRadius(ui.dp(18)); if (on) g.setStroke(ui.dp(3), ZevUi.BLUE); dot.setBackground(g); v.addView(dot, new LinearLayout.LayoutParams(ui.dp(62), ui.dp(62)));
+        TextView s = ui.text(name, 12, ui.fg, on); s.setGravity(Gravity.CENTER); add(v, s, 5); v.setContentDescription(name + (on ? ", сонгосон" : "")); v.setClickable(true); v.setOnClickListener(x -> click.run()); ui.springy(v); return v;
+    }
+    private void choice(LinearLayout host, String[] names, String key) {
+        LinearLayout row = new LinearLayout(this); add(host, row, 6); int now = store.number(key, 0);
+        for (int i = 0; i < names.length; i++) {
+            int to = i; Button b = button(names[i], i == now, () -> { store.number(key, to, true); show(); }); b.setTextSize(13); b.setPadding(0, 0, 0, 0); b.setSelected(i == now); b.setSingleLine(true);
+            LinearLayout.LayoutParams at = new LinearLayout.LayoutParams(0, ui.dp(46), 1); if (i > 0) at.leftMargin = ui.dp(6); row.addView(b, at);
+        }
+    }
+    private void slider(LinearLayout host, String caption, String key, int otherwise, int max) {
+        add(host, body(caption, 14), 12); android.widget.SeekBar s = new android.widget.SeekBar(this); s.setMax(max); s.setProgress(store.number(key, otherwise)); s.setContentDescription(caption); s.setMinimumHeight(ui.dp(44));
+        s.setProgressTintList(android.content.res.ColorStateList.valueOf(ZevUi.BLUE)); s.setThumbTintList(android.content.res.ColorStateList.valueOf(ZevUi.BLUE)); add(host, s, 0);
+        s.setOnSeekBarChangeListener(new android.widget.SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(android.widget.SeekBar b, int v, boolean byUser) { if (byUser) { store.number(key, v, false); drawPreview(); } }
+            @Override public void onStartTrackingTouch(android.widget.SeekBar b) {} @Override public void onStopTrackingTouch(android.widget.SeekBar b) {}
+        });
+    }
+    /** The phone's own picker: the app sees only the picture that was chosen, so it needs no permission. */
+    private void pickPicture() { startActivityForResult(new Intent(Intent.ACTION_GET_CONTENT).addCategory(Intent.CATEGORY_OPENABLE).setType("image/*"), PICTURE_REQUEST); }
+    @SuppressWarnings("deprecation") @Override protected void onActivityResult(int request, int result, Intent data) {
+        super.onActivityResult(request, result, data); if (request != PICTURE_REQUEST || result != RESULT_OK || data == null || data.getData() == null) return;
+        Uri from = data.getData(); network.execute(() -> { boolean ok; try { Skin.keep(this, from); ok = true; } catch (java.io.IOException | RuntimeException e) { ok = false; } boolean kept = ok; runOnUiThread(() -> { if (isDestroyed()) return; if (kept) show(); else toast("Энэ зургийг нээж чадсангүй"); }); });
     }
     private void toast(String s) { android.widget.Toast.makeText(this, s, android.widget.Toast.LENGTH_SHORT).show(); }
 

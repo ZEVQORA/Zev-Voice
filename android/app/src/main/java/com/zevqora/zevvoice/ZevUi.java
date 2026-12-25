@@ -11,8 +11,10 @@ import android.widget.TextView;
 
 final class ZevUi {
     final Context c;
-    final boolean dark;
-    final int bg, panel, fg, muted, line, key, control, accent, onAccent, soft, link;
+    boolean dark;
+    int bg, panel, fg, muted, line, key, control, accent, onAccent, soft, link;
+    /** Only the keyboard uses these: the lower edge of a key, a key's opaque bubble, the voice key, corner and look. */
+    int edge, bubble, voice=BLUE; float radius=8; Skin skin;
     /** The voice key and level bars. Too light for text on white; use link for that. */
     static final int BLUE=0xff179bfc;
     /** The site's two curves: OUT settles softly, VOICE overshoots a little and springs back. */
@@ -32,6 +34,24 @@ final class ZevUi {
         control=dark?0xff0d2a59:0xffb9cde9; soft=dark?0xff0f3266:0xffe8f1fe;
         accent=dark?0xff76c8fc:0xff022259; onAccent=dark?0xff022259:Color.WHITE;
         link=dark?0xff76c8fc:0xff0759c4;
+        edge=dark?0xff010b1f:0xff9db4d6; bubble=key;
+    }
+    /** The look the user chose for the keyboard. The app's own screens keep the brand's colours. */
+    ZevUi wear(Skin s) {
+        skin=s; radius=s.radius;
+        if(s.theme!=null) {
+            Skin.Theme t=s.theme; dark=t.dark; bg=t.bottom; key=bubble=t.key; control=t.side; panel=t.key; soft=t.side; fg=t.fg; muted=t.fg; link=t.accent;
+            accent=t.accent; onAccent=t.on; voice=t.voice; line=mix(t.fg,t.key,.18f); edge=mix(0xff000000,t.bottom,dark?.5f:.22f);
+        }
+        if(s.photo!=null) {
+            int see=Math.round(255*s.solid)<<24, more=Math.round(255*Math.min(1,s.solid+.16f))<<24; dark=s.darkKeys; int base=dark?0x000000:0xffffff;
+            fg=muted=link=dark?0xffffffff:0xff022259; key=see|base; control=more|base; panel=more|base; soft=(dark?0x38ffffff:0x24022259); line=dark?0x40ffffff:0x40022259;
+            bubble=dark?0xff20242c:0xffffffff; bg=dark?0xff20242c:0xffd3e2f6; edge=0; accent=dark?0xffffffff:0xff022259; onAccent=dark?0xff022259:0xffffffff;
+        }
+        return this;
+    }
+    private static int mix(int a,int b,float k) {
+        int out=0xff; for(int s=16;s>=0;s-=8) out=out<<8|Math.round((a>>s&255)*k+(b>>s&255)*(1-k)); return out;
     }
     /** The theme chosen in the settings, otherwise the phone's. */
     static boolean night(Context c) {

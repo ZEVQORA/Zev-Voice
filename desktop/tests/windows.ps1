@@ -44,8 +44,16 @@ if ($typed -cne $want) { throw "Wrong text in the box: $typed" }
 Start-Process $Setup -ArgumentList '/S' -Wait
 $exe = "$env:LOCALAPPDATA\Zev Voice\zev-voice.exe"
 if (-not (Test-Path $exe)) { throw 'Not installed' }
-$app = Start-Process $exe -PassThru
-Start-Sleep 8
+# Open it again and again: a window that sometimes never comes is worse than one that never does.
+foreach ($n in 1..8) {
+  $app = Start-Process $exe -PassThru
+  $until = (Get-Date).AddSeconds(15)
+  do { Start-Sleep -Milliseconds 300; $app.Refresh() } while (-not $app.HasExited -and $app.MainWindowHandle -eq 0 -and (Get-Date) -lt $until)
+  if ($app.HasExited) { throw "The app closed by itself (start $n)" }
+  if ($app.MainWindowHandle -eq 0) { Shot 'app'; throw "The window did not open (start $n)" }
+  if ($n -lt 8) { Stop-Process $app.Id; $app.WaitForExit(); Start-Sleep -Milliseconds 500 }
+}
+Start-Sleep 6
 Shot 'app'
 if ($app.HasExited) { throw 'The app closed by itself' }
 [System.Windows.Forms.SendKeys]::SendWait('^%z')
