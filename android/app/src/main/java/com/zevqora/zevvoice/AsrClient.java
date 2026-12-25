@@ -11,6 +11,11 @@ import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.FutureTask;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 /**
  * POST {base}/v1/transcribe and /v1/text per docs/api-contract.md.
@@ -50,14 +55,66 @@ final class AsrClient {
         this.connectMs = connectMs; this.readMs = readMs; this.allowMock = allowMock;
     }
 
-    /** Opens the connection (and wakes a sleeping server) while the user is still talking. */
-    void warm() {
-        HttpURLConnection c = null;
-        try {
-            c = (HttpURLConnection) new URL(base + "/healthz").openConnection();
-            c.setConnectTimeout(connectMs); c.setReadTimeout(readMs); c.setInstanceFollowRedirects(false);
-            if (c.getResponseCode() == 200) read(c.getInputStream()); // read to the end so the socket is reused
-        } catch (IOException | RuntimeException ignored) { }
+    /**
+     * Sends the sound while the user is still speaking, so that almost nothing is left to send after the last word.
+     * The form gets its end only from finish(): a cancelled recording never looks complete to the server.
+     */
+    final class Live {
+        private final byte[] end = new byte[0];
+        private final LinkedBlockingQueue<byte[]> pieces = new LinkedBlockingQueue<>();
+        private final FutureTask<Result> work = new FutureTask<>(this::run);
+
+        Live() { new Thread(work, "zev-live").start(); }
+        void add(byte[] pcm, int length) { if (length > 0) pieces.add(java.util.Arrays.copyOf(pcm, length)); }
+        /** Ends the recording and waits for the answer. Null: this way did not work, send the whole recording as usual. */
+        Result finish() {
+            pieces.add(end);
+            try { return work.get(readMs + connectMs, TimeUnit.MILLISECONDS); }
+            catch (InterruptedException | ExecutionException | TimeoutException e) { return null; }
+        }
+        void cancel() { markCanceled(); work.cancel(true); new Thread(AsrClient.this::disconnectActive, "zev-cancel").start(); }
+
+        private Result run() throws InterruptedException {
+            HttpURLConnection c = null; boolean whole = false, asked = false;
+            try {
+                String token = account == null ? null : account.token();
+                if (canceled || account != null && token == null) return null;
+                if (!streams(token) || canceled) return null; // an older server: the connection is open now, which already helps
+                String boundary = "zev" + UUID.randomUUID().toString().replace("-", "");
+                byte[] form = multipart(boundary, Wav.header(-1)); int tail = ("\r\n--" + boundary + "--\r\n").length();
+                active = c = open("/v1/transcribe", token); c.setDoOutput(true); c.setRequestMethod("POST");
+                c.setRequestProperty("Content-Type", "multipart/form-data; boundary=" + boundary); c.setChunkedStreamingMode(4096);
+                OutputStream out = c.getOutputStream(); out.write(form, 0, form.length - tail); // not in a try: closing it would end the form
+                for (byte[] piece; (piece = pieces.take()) != end; ) { if (canceled) return null; out.write(piece); out.flush(); }
+                if (canceled) return null;
+                out.write(form, form.length - tail, tail); out.close(); asked = true;
+                int status = c.getResponseCode(); InputStream in = status >= 400 ? c.getErrorStream() : c.getInputStream();
+                String text = in == null ? "" : read(in); whole = true;
+                Result r = parse(status, text, allowMock);
+                return status >= 400 && AGAIN.contains(String.valueOf(r.code)) ? null : r;
+            } catch (SocketTimeoutException e) {
+                return asked ? new Result(0, null, null, "timeout") : null;
+            } catch (IOException | RuntimeException e) {
+                return null;
+            } finally {
+                if (c != null) { active = null; if (!whole) c.disconnect(); }
+            }
+        }
+    }
+    private static final List<String> AGAIN = List.of("unauthorized", "invalid_request", "audio_too_long", "audio_empty", "unsupported_audio_format");
+
+    /** Wakes the server, its sign-in keys and its connections. True when it takes sound of unknown length. */
+    private boolean streams(String token) throws IOException {
+        HttpURLConnection c = open("/v1/warm", token); active = c;
+        if (c.getResponseCode() != 200) { InputStream in = c.getErrorStream(); if (in != null) read(in); return false; } // read to the end so the socket is reused
+        Map<String, Object> body = Json.object(Json.parse(read(c.getInputStream())));
+        return body != null && Boolean.TRUE.equals(body.get("stream"));
+    }
+    private HttpURLConnection open(String path, String token) throws IOException {
+        HttpURLConnection c = (HttpURLConnection) new URL(base + path).openConnection();
+        c.setConnectTimeout(connectMs); c.setReadTimeout(readMs); c.setUseCaches(false); c.setInstanceFollowRedirects(false);
+        if (token != null) c.setRequestProperty("Authorization", "Bearer " + token);
+        c.setRequestProperty("Accept", "application/json"); return c;
     }
 
     /** Called on the UI thread before any asynchronous disconnect. This client is per request. */
@@ -88,18 +145,11 @@ final class AsrClient {
             String token = account == null ? null : account.token();
             if (canceled) return canceledResult();
             if (account != null && token == null) return new Result(401, null, null, "unauthorized");
-            c = (HttpURLConnection) new URL(base + path).openConnection();
-            active = c;
+            active = c = open(path, token);
             if (canceled) return canceledResult();
-            c.setConnectTimeout(connectMs);
-            c.setReadTimeout(readMs);
-            c.setUseCaches(false);
-            c.setInstanceFollowRedirects(false);
             c.setDoOutput(true);
             c.setRequestMethod("POST");
             c.setRequestProperty("Content-Type", type);
-            if (token != null) c.setRequestProperty("Authorization", "Bearer " + token);
-            c.setRequestProperty("Accept", "application/json");
             if (requestId != null) c.setRequestProperty("X-Request-ID", requestId);
             c.setFixedLengthStreamingMode(body.length);
             if (canceled) return canceledResult();

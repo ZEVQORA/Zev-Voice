@@ -1,0 +1,83 @@
+import type { Lang } from "./dict";
+
+/**
+ * Terms and privacy. Every sentence describes what the code does today; change the text together with the code
+ * (app/, firebase/firestore.rules, android/, desktop/). A lawyer has not read it yet: needed before any payment.
+ */
+export type LegalPage = "terms" | "privacy";
+type Doc = { title: string; date: string; lead: string; parts: string[][]; ask: string };
+
+export const LEGAL: Record<Lang, Record<LegalPage, Doc>> = {
+  mn: {
+    privacy: {
+      title: "Нууцлалын бодлого",
+      date: "Шинэчилсэн: 2026 оны 12 сарын 25",
+      lead: "Товчдоо: бид таны дууг ч, бичвэрийг ч хадгалахгүй. Дууг бичвэр болгохын тулд Google рүү илгээдэг. Яг юу хаашаа явдгийг доор бичлээ.",
+      parts: [
+        ["Дуу ба бичвэр", "Windows, Linux дээр микрофон таныг товчлуур дарахад л асна. Дуу шифрлэгдсэн холболтоор манай сервер рүү, тэндээс Google-ийн Gemini рүү очиж, бичвэр болоод танд буцаж ирнэ. Бид дуу, бичвэрийг өгөгдлийн сан, лог, файлын алинд ч хадгалахгүй.", "Бичвэрээ цэгцлэх, орчуулах гэж дарвал тэр бичвэр мөн адил замаар явна.", "Android бета хувилбар утасны өөрийнх нь яриа таних үйлчилгээг ашиглана. Тэр үйлчилгээ дууг хэрхэн боловсруулахыг утас үйлдвэрлэгч эсвэл Google-ийн нөхцөл тодорхойлно."],
+        ["Туршилтын хугацаанд", "Одоогоор бид Gemini-ийн үнэгүй үйлчилгээг ашиглаж байна. Google энэ үйлчилгээгээр ирсэн дуу, бичвэрийг бүтээгдэхүүнээ сайжруулахад ашиглаж, хүн үзэж болно. Тиймээс нууц үг, эрүүл мэнд, санхүү, бусдын хувийн мэдээллийг бүү яриарай."],
+        ["Бүртгэл", "Бүртгүүлэхэд имэйл, нууц үг хэрэгтэй. Үүнийг Google-ийн Firebase хариуцдаг. Нууц үгийг тань бид харахгүй."],
+        ["Өдрийн хэмжээ", "Өдөр бүр хэдэн удаа, нийт хэдэн секунд ярьсныг бүртгэлтэй тань хамт тоолно. Энэ бол зөвхөн тоо. Төлөвлөгөөний хязгаарыг мөрдөхөд хэрэгтэй."],
+        ["Техникийн бүртгэл", "Хурд, зардлыг хянахын тулд ашигласан загвар, хариу өгсөн хугацаа, зардал, амжилттай болсон эсэхийг тэмдэглэнэ. Энд дуу, бичвэр ордоггүй. Сервер байрлуулагч Vercel холболтын IP хаяг, цагийг өөрийн журмаар бүртгэж болно."],
+        ["Төхөөрөмж дээр үлддэг зүйл", "Гараар шивсэн зүйл төхөөрөмжөөс тань гарахгүй. Хэв маяг сурах тохиргоо анхнаасаа унтраалттай. Асаавал сурсан зүйл нь зөвхөн таны төхөөрөмж дээр хадгалагдана. Нууц үгийн талбарт юу ч сурахгүй."],
+        ["Энэ сайт", "Сайт зар сурталчилгаа, хэрэглэгч мөшгөх хэрэгсэл ашиглахгүй. Сонгосон хэл болон танилцуулгыг үзсэн эсэхийг таны хөтчид л хадгална. Temuge-тэй бичсэн чат хаашаа ч явахгүй."],
+        ["Таны эрх", "Бүртгэл, түүнтэй холбоотой тоог харах, засуулах, устгуулах бол бидэнд бичээрэй. Бид таны мэдээллийг зарахгүй, дуу бичвэрээр тань загвар сургахгүй."],
+        ["Өөрчлөлт", "Ажиллагаа өөрчлөгдвөл энэ хуудсыг шинэчилж, огноог нь солино."],
+      ],
+      ask: "Асуух зүйл байвал",
+    },
+    terms: {
+      title: "Үйлчилгээний нөхцөл",
+      date: "Шинэчилсэн: 2026 оны 12 сарын 25",
+      lead: "Zev Voice-ийг ZEVQORA стартап хөгжүүлдэг. Ашиглаж эхэлснээр та доорх нөхцөлийг зөвшөөрнө.",
+      parts: [
+        ["Үйлчилгээ", "Zev Voice яриаг бичвэр болгоно, монгол, англиар бичихэд тусална. Одоогоор туршилтын хувилбар тул алдаа гарч, түр ажиллахгүй болж, боломж нь өөрчлөгдөж болно."],
+        ["Бичвэрээ шалгаарай", "Яриа таних нь алдаж болно. Нэр, тоо, огноо, хаягийг илгээхээсээ өмнө заавал уншаарай. Zev Voice таны өмнөөс юу ч илгээхгүй, илгээх шийдвэр таных."],
+        ["Таны бичвэр", "Таны ярьсан, бичсэн бүхэн таных. Бид түүнд эрх шаардахгүй."],
+        ["Бүртгэл", "Өөрийн имэйлээр бүртгүүлж, нууц үгээ хамгаалаарай. Нэг бүртгэлийг олон хүнд бүү дамжуулаарай."],
+        ["Хориотой зүйл", "Хууль зөрчих, бусдыг зөвшөөрөлгүй бичих, хязгаарыг тойрох, системд халдах, үйлчилгээг дахин зарахад ашиглаж болохгүй. Ингэвэл бүртгэлийг хааж болно."],
+        ["Төлөвлөгөө ба төлбөр", "Free үнэгүй, өдрийн хязгаартай. Plus, Pro-гийн төлбөр хараахан нээгдээгүй. Нээгдэхэд үнэ, хугацаа, буцаалтын нөхцөлийг төлөхөөс тань өмнө харуулна. Таны зөвшөөрөлгүйгээр төлбөр авахгүй."],
+        ["Хариуцлага", "Үйлчилгээг байгаагаар нь үзүүлнэ. Тасралтгүй, алдаагүй ажиллана гэж амлахгүй. Эмнэлэг, хууль, аюулгүй байдлын зэрэг алдаа нь ноцтой үр дагавартай газар дангаар нь бүү ашиглаарай."],
+        ["Зогсоох", "Та хүссэн үедээ аппыг устгаж, бүртгэлээ хаалгаж болно."],
+        ["Өөрчлөлт", "Нөхцөл өөрчлөгдвөл энэ хуудсанд шинэ огноотой нь тавина."],
+      ],
+      ask: "Асуух зүйл байвал",
+    },
+  },
+  en: {
+    privacy: {
+      title: "Privacy policy",
+      date: "Updated December 25, 2026",
+      lead: "In short: we keep neither your voice nor your text. To turn speech into text, we send it to Google. Here is exactly what goes where.",
+      parts: [
+        ["Voice and text", "On Windows and Linux the microphone opens only when you press the shortcut. The sound travels over an encrypted connection to our server, from there to Google Gemini, becomes text and comes back to you. We store neither sound nor text in a database, a log or a file.", "If you ask for a text to be tidied or translated, that text takes the same route.", "The Android beta uses your phone’s own speech service. How it handles sound is set by the terms of your phone’s maker or Google."],
+        ["During the test period", "For now we use the free tier of Gemini. Google may use sound and text sent through it to improve its products, and people may review it. So please do not dictate passwords, health or financial details, or other people’s private information."],
+        ["Account", "Signing up needs an email and a password. Google Firebase handles them. We never see your password."],
+        ["Daily use", "We count how many times and for how many seconds you speak each day, together with your account. These are numbers only. They are needed to apply the limits of your plan."],
+        ["Technical records", "To watch speed and cost we record the model used, the response time, the cost and whether it worked. No sound or text goes into them. Our host, Vercel, may record connection IP addresses and times under its own policy."],
+        ["What stays on your device", "What you type by hand never leaves your device. Learning your style is off until you turn it on, and what it learns is stored only on your device. It learns nothing from password fields."],
+        ["This website", "The site uses no advertising and no trackers. Your language choice and whether you have seen the intro are kept only in your browser. Your chat with Temuge goes nowhere."],
+        ["Your rights", "Write to us to see, correct or delete your account and the numbers attached to it. We do not sell your data and do not train models on your voice or text."],
+        ["Changes", "When the way it works changes, we update this page and its date."],
+      ],
+      ask: "Questions",
+    },
+    terms: {
+      title: "Terms of service",
+      date: "Updated December 25, 2026",
+      lead: "Zev Voice is made by ZEVQORA, a startup. By using it you agree to the terms below.",
+      parts: [
+        ["The service", "Zev Voice turns speech into text and helps you write in Mongolian and English. It is a test version: it can make mistakes, stop for a while, and change."],
+        ["Check your text", "Speech recognition can be wrong. Always read names, numbers, dates and addresses before you send them. Zev Voice never sends anything for you; that decision is yours."],
+        ["Your text", "Everything you say and write is yours. We claim no rights to it."],
+        ["Account", "Sign up with your own email and protect your password. Do not share one account among several people."],
+        ["Not allowed", "Do not use it to break the law, record others without consent, get around limits, attack the system or resell the service. We may close accounts that do."],
+        ["Plans and payment", "Free costs nothing and has a daily limit. Payment for Plus and Pro is not open yet. When it opens, you will see the price, the period and the refund terms before you pay. We never charge you without your consent."],
+        ["Responsibility", "The service is provided as it is. We do not promise that it always works or never errs. Do not rely on it alone where a mistake has serious consequences, such as medicine, law or safety."],
+        ["Stopping", "You can delete the app and ask us to close your account at any time."],
+        ["Changes", "When the terms change, we publish them here with a new date."],
+      ],
+      ask: "Questions",
+    },
+  },
+};

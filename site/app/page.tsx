@@ -11,7 +11,9 @@ import FinalWord from "@/components/scenes/FinalWord";
 import Control from "@/components/scenes/Control";
 import MeetTemuge from "@/components/scenes/MeetTemuge";
 import Devices from "@/components/scenes/Devices";
+import Pricing from "@/components/scenes/Pricing";
 import Faq from "@/components/scenes/Faq";
+import Team from "@/components/scenes/Team";
 import Download from "@/components/scenes/Download";
 import TemugeChat from "@/components/TemugeChat";
 
@@ -28,7 +30,9 @@ export default function Page() {
         <Control />
         <MeetTemuge />
         <Devices />
+        <Pricing />
         <Faq />
+        <Team />
         <Download />
       </main>
       <ProgressWave />
