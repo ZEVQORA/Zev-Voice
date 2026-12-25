@@ -88,3 +88,13 @@ gcloud auth print-access-token | python scripts/set_plan.py someone@example.com 
 
 Хязгаар: хүн бүр өдөрт 300 хүсэлт, 30 минут; нийт 20,000 хүсэлт, 10 цаг. Дээд тал нь өдөрт ойролцоогоор $4. `firebase/firestore.rules`-ийн `userLimit`, `totalLimit`-ээс өөрчилнө.
 Vercel-ийн үнэгүй Hobby багцыг арилжааны зорилгоор ашиглаж болох эсэхийг [нөхцлөөс](https://vercel.com/legal/terms) шалга.
+
+## Имэйл (Firebase)
+
+Firebase Console → **Security → Authentication → Templates**:
+
+1. **Email address verification**: Sender name `Zev Voice`, Reply to `zevqora.ai@gmail.com`, Subject `Zev Voice: имэйлээ баталгаажуулна уу`. Их биеийг Firebase өөрчлүүлдэггүй (спамаас сэргийлдэг).
+2. Мөн цонхонд **Customize action URL** → `https://zev-voice.vercel.app/auth`. Энэ нь бүх захидалд үйлчилнэ. Хуудас нь `site/app/auth`.
+3. **Password reset**: ижил нэр, Subject `Zev Voice: нууц үгээ солих`, Message талбарт `firebase/emails/reset-password.html`-ийг бүтнээр нь хуулна.
+
+Баталгаажуулах захидлыг бүтнээр нь өөрсдийн загвараар явуулах бол өөрийн домэйн, имэйл илгээх үйлчилгээ хэрэгтэй.
