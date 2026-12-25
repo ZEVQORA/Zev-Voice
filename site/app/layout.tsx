@@ -17,7 +17,7 @@ export const viewport: Viewport = { width: "device-width", initialScale: 1, view
 const boot = `(function(){var h=document.documentElement;try{
 if(matchMedia('(prefers-reduced-motion: reduce)').matches)h.setAttribute('data-reduced','');
 var seen=localStorage.getItem('zev-seen');
-h.dataset.intro=(seen||h.hasAttribute('data-reduced')||scrollY>10||location.hash)?'done':'play';
+h.dataset.intro=(seen||h.hasAttribute('data-reduced')||scrollY>10||location.hash||location.pathname!=='/')?'done':'play';
 if(localStorage.getItem('zev-lang')==='en')h.setAttribute('data-lang-wait','');
 }catch(e){h.dataset.intro='done'}})()`;
 

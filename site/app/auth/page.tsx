@@ -1,0 +1,10 @@
+import type { Metadata } from "next";
+import EmailAction from "@/components/EmailAction";
+import { LangProvider } from "@/lib/i18n";
+
+// The address holds a one-time code: no search engine and no other site may see it.
+export const metadata: Metadata = { title: "Zev Voice", robots: { index: false, follow: false }, referrer: "no-referrer" };
+
+export default function Page() {
+  return <LangProvider><EmailAction /></LangProvider>;
+}

@@ -30,6 +30,12 @@ def test_only_a_key_restricted_to_sign_in_passes():
     assert problems("AQ.something-else", google())
 
 
+def test_the_site_finishes_email_links_with_the_same_key():
+    assert f'const KEY = "{(ROOT / "app/web-key.txt").read_text().strip()}"' in (ROOT / "site/lib/auth.ts").read_text(encoding="utf-8")
+    email = (ROOT / "firebase/emails/reset-password.html").read_text(encoding="utf-8")
+    assert email.count("%LINK%") == 3 and "%EMAIL%" in email
+
+
 def test_the_key_reaches_every_app(tmp_path):
     for d in ("app", "ios/Support"):
         (tmp_path / d).mkdir(parents=True)
