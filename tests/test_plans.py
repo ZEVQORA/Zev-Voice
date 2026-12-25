@@ -21,6 +21,12 @@ def test_the_database_rules_hold_the_same_numbers():
     assert found == [(v["requests"], v["seconds"] * 1000) for v in (plans.LIMITS[p] for p in ("pro", "plus", "free"))]
 
 
+def test_the_site_promises_the_same_minutes():
+    site = (Path(__file__).resolve().parents[1] / "site/lib/plans.ts").read_text(encoding="utf-8")
+    found = {name: int(minutes) * 60 for name, minutes in re.findall(r'id: "(\w+)", name: "\w+", minutes: (\d+)', site)}
+    assert found == {name: limit["seconds"] for name, limit in plans.LIMITS.items()}
+
+
 def test_set_plan_changes_only_the_plan():
     import json
 

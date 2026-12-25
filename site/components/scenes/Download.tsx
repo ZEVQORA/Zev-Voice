@@ -70,7 +70,7 @@ export default function Download() {
           ))}
         </div>
         <div className="apk-info" id="desk-info">
-          <strong>Windows, Linux · v0.1 Beta · 3–5 MB</strong>
+          <strong>Windows, Linux · v{desktopBeta.version} Beta · 3–5 MB</strong>
           <p>{t.get.keys}</p>
           <p>{t.get.first}</p>
         </div>

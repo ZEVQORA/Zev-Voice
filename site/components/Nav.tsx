@@ -8,7 +8,7 @@ import { Mark, Wordmark } from "./Logo";
 import { T } from "./Type";
 
 const spring = { type: "spring", stiffness: 420, damping: 34 } as const;
-const LINKS = [["features", "features"], ["devices", "devices"], ["faq", "faq"]] as const;
+const LINKS = [["features", "features"], ["devices", "devices"], ["price", "price"], ["faq", "faq"]] as const;
 
 export function LangSwitch({ id = "nav" }: { id?: string }) {
   const { lang, setLang, t } = useLang();

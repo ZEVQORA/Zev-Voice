@@ -3,13 +3,13 @@ export type Lang = "mn" | "en";
 const mn = {
   meta: {
     title: "Zev Voice. Чөлөөтэй ярь. Хялбар бич.",
-    desc: "Монгол, англиар шивж эсвэл яриад, бичвэрээ гар дээрээ хянаж, засаад оруулаарай.",
+    desc: "Монгол, англиар ярихад бичвэр болно. Хянаж, засаад оруулаарай. Android, Windows, Linux дээр.",
   },
-  nav: { features: "Боломжууд", devices: "Төхөөрөмж", faq: "Асуулт", download: "Татах", menu: "Цэс", close: "Хаах", skip: "Үндсэн хэсэг рүү", lang: "Хэл сонгох" },
+  nav: { features: "Боломжууд", devices: "Төхөөрөмж", price: "Үнэ", faq: "Асуулт", download: "Татах", menu: "Цэс", close: "Хаах", skip: "Үндсэн хэсэг рүү", lang: "Хэл сонгох" },
   hero: {
     a: "Чөлөөтэй ярь.",
     b: "Хялбар бич.",
-    p: "Монгол, англиар шивж эсвэл яриад, бичвэрээ гар дээрээ хянаж, засаад оруулаарай.",
+    p: "Монгол, англиар ярихад бичвэр болно. Хянаж, засаад оруулаарай. Android, Windows, Linux дээр.",
     get: "Татах",
     alt: "Нүдний шил зүүсэн цагаан үүлэн дүр Temuge алган дээрээ Zev Voice-ийн тэмдгийг хөвүүлж байна",
   },
@@ -78,16 +78,27 @@ const mn = {
     },
     ui: { rec: "Бичиж байна", edit: "Бичвэр", copy: "Хуулах", copied: "Хуулсан", say: "Өнөөдөр гоё өдөр байна.", note: "Тэмдэглэл", listening: "Сонсож байна", ready: "Ноорог", field: "Мессеж бичих" },
   },
+  price: {
+    a: "Хэр их ярина,",
+    b: "тэр хэрээр.",
+    p: "Гурван төлөвлөгөө нэг л зүйлээр ялгаатай: өдөрт хэдэн минут ярих вэ. Гараар шивэх нь хязгааргүй.",
+    min: "минут", hour: "цаг", day: "яриа, өдөр бүр",
+    who: { free: "Мессеж, богино тэмдэглэлд.", plus: "Өдөр бүр имэйл, баримт бичдэг хүнд.", pro: "Өдөржин ярьж ажилладаг хүнд." },
+    free: "0₮", month: "сард", soon: "Удахгүй", start: "Үнэгүй эхлэх", buy: "{plan} авах",
+    closed: "Plus, Pro-гийн төлбөр хараахан нээгдээгүй. Одоогоор Free-ээр ашиглаарай.",
+  },
   faq: {
     h: "Асуулт, хариулт",
     getNow: "Android 8 болон түүнээс хойших хувилбарт «Татах» → «APK татах» гэж сонгоорой. Дуу таних боломж утаснаас хамаарна. Windows, Linux хувилбар мөн тэнд бий.",
     items: [
       ["Zev Voice гэж юу вэ?", "Яриаг бичвэр болгодог бүтээгдэхүүн. Та ярина, гарсан бичвэрээ хянаж засна, дараа нь хүссэн газраа ашиглана."],
-      ["Монгол, англи үг хольж ярьж болох уу?", "Android бета хувилбар нэг удаад нэг хэлээр танина. Монгол хэл анхдагч. Англиар ярих бол аппын тохиргооноос сонгоорой."],
+      ["Монгол, англи үг хольж ярьж болох уу?", "Windows, Linux дээр болно. Android бета хувилбар нэг удаад нэг хэлээр танина. Монгол хэл анхдагч. Англиар ярих бол аппын тохиргооноос сонгоорой."],
       ["Бичвэр өөрөө илгээгдчих үү?", "Үгүй. Та баталсны дараа бичвэр зөвхөн талбарт орно. Илгээх товчийг та өөрөө дарна."],
       ["Микрофон хэзээ асдаг вэ?", "Zev Voice дээр микрофоны товчийг дарахад л асна. Энэ сайт таны микрофоныг ашиглахгүй."],
       ["iPhone дээр ялгаатай юу?", "Тийм. iPhone дээр бичлэг, засвар, хуулалт Zev Voice апп дотор явагдана. Гар нь монгол, англи бичвэрт зориулагдсан."],
       ["Хэзээ татаж болох вэ?", "Тун удахгүй. Татах холбоос бэлэн болмогц энэ хуудсанд нэмэгдэнэ."],
+      ["Үнэтэй юу?", "Free үнэгүй: Windows, Linux дээр өдөрт 30 минут ярина. Илүү их ярих хүнд Plus, Pro гарна. Төлбөр хараахан нээгдээгүй."],
+      ["Миний дуу хаашаа явдаг вэ?", "Windows, Linux дээр дуу манай серверээр дамжин Google-ийн Gemini рүү очиж бичвэр болно. Бид дууг ч, бичвэрийг ч хадгалахгүй. Туршилтын хугацаанд нууц зүйл битгий яриарай. Android бета утасны өөрийнх нь яриа таних үйлчилгээг ашиглана."],
     ],
   },
   get: {
@@ -111,13 +122,13 @@ export type Dict = typeof mn;
 const en: Dict = {
   meta: {
     title: "Zev Voice. Speak freely. Write easily.",
-    desc: "Type or speak in Mongolian or English. Review and edit your words right on your keyboard.",
+    desc: "Speak Mongolian or English and it becomes text. Check it, fix it, insert it. For Android, Windows and Linux.",
   },
-  nav: { features: "Features", devices: "Devices", faq: "Questions", download: "Download", menu: "Menu", close: "Close", skip: "Skip to content", lang: "Choose language" },
+  nav: { features: "Features", devices: "Devices", price: "Pricing", faq: "Questions", download: "Download", menu: "Menu", close: "Close", skip: "Skip to content", lang: "Choose language" },
   hero: {
     a: "Speak freely.",
     b: "Write easily.",
-    p: "Type or speak in Mongolian or English. Review and edit your words right on your keyboard.",
+    p: "Speak Mongolian or English and it becomes text. Check it, fix it, insert it. For Android, Windows and Linux.",
     get: "Download",
     alt: "Temuge, a white cloud character with glasses, floating the Zev Voice mark above an open palm",
   },
@@ -186,16 +197,27 @@ const en: Dict = {
     },
     ui: { rec: "Recording", edit: "Transcript", copy: "Copy", copied: "Copied", say: "Өнөөдөр гоё өдөр байна.", note: "Notes", listening: "Listening", ready: "Draft", field: "Message" },
   },
+  price: {
+    a: "Pay for how much",
+    b: "you speak.",
+    p: "The three plans differ in one thing only: how long you can speak each day. Typing has no limit.",
+    min: "minutes", hour: "hours", day: "of speech, every day",
+    who: { free: "For messages and short notes.", plus: "For daily email and documents.", pro: "For people who work by voice all day." },
+    free: "0₮", month: "a month", soon: "Coming soon", start: "Start for free", buy: "Get {plan}",
+    closed: "Payment for Plus and Pro is not open yet. For now, use Free.",
+  },
   faq: {
     h: "Questions, answered",
     getNow: "For Android 8 or later, choose Download, then Download APK. Dictation support varies by device. The Windows and Linux versions are there too.",
     items: [
       ["What is Zev Voice?", "It turns speech into text. You speak, review and edit what comes out, then use it wherever you like."],
-      ["Can I mix Mongolian and English?", "The Android beta recognizes one language at a time. It defaults to Mongolian. Switch to English in the app settings."],
+      ["Can I mix Mongolian and English?", "Yes, on Windows and Linux. The Android beta recognizes one language at a time. It defaults to Mongolian. Switch to English in the app settings."],
       ["Will it send messages by itself?", "No. After you confirm, text only enters the field. You press send yourself."],
       ["When is the microphone on?", "Only when you tap the microphone in Zev Voice. This website never uses your microphone."],
       ["Is it different on iPhone?", "Yes. On iPhone, recording, editing and copying happen inside the Zev Voice app. The keyboard is for Mongolian and English typing."],
       ["When can I download it?", "Coming soon. The download links will be added to this page as soon as they are ready."],
+      ["Does it cost anything?", "Free costs nothing: 30 minutes of speech a day on Windows and Linux. Plus and Pro are for people who speak more. Payment is not open yet."],
+      ["Where does my voice go?", "On Windows and Linux, sound goes through our server to Google Gemini, which turns it into text. We keep neither the sound nor the text. During the test period, please do not dictate anything confidential. The Android beta uses your phone’s own speech service."],
     ],
   },
   get: {
