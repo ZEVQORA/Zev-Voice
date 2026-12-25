@@ -8,7 +8,7 @@ enum Palette {
         return UIColor { $0.userInterfaceStyle == .dark ? c(dark) : c(light) }
     }
     /// Colours of the Zev Voice site: navy, sky, ice. The same values as ZevUi.java.
-    static let accent = pair(0x022259, 0x76C8FC), onAccent = pair(0xFFFFFF, 0x022259), voice = pair(0x179BFC, 0x179BFC)
+    static let accent = pair(0x022259, 0x76C8FC), onAccent = pair(0xFFFFFF, 0x022259), voice = pair(0x179BFC, 0x179BFC), listening = pair(0x022259, 0x0A6FD8)
     static let key = pair(0xFFFFFF, 0x17386B), side = pair(0xB9CDE9, 0x0D2A59), text = pair(0x022259, 0xF2F7FF), edge = pair(0x9DB4D6, 0x010B1F), back = pair(0xD3E2F6, 0x031636)
 }
 
@@ -19,6 +19,7 @@ enum Palette {
     func pick(_ text: String)
     func toggleConvert()
     func insertDraft()
+    func cancelVoice()
 }
 
 /// Draws the keys and turns fingers into key presses. Knows nothing about the text field.
@@ -31,6 +32,9 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
     /// False: automatic correction is off in the app.
     var convertible = true
     var suggestions: [Typist.Suggestion] = [], draft: String?
+    /// While the app listens for this keyboard the strip shows the sound instead of words.
+    struct Voice: Equatable { var levels: [Float], note: String }
+    var voice: Voice?
     var mic: UIView? { didSet { if let mic { addSubview(mic) } } }
     private weak var delegate: KeyboardViewDelegate?
     private var keys: [Keys.Key] = [], slots: [(rect: CGRect, title: String, primary: Bool, run: () -> Void)] = [], pressedSlot: Int?
@@ -52,8 +56,11 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
         slots = []
         var left: CGFloat = 4; let right = bounds.width - 58
         mic?.frame = CGRect(x: bounds.width - 54, y: 3, width: 50, height: Self.strip - 6)
-        if english && convertible { slots.append((CGRect(x: left, y: 0, width: 66, height: Self.strip), convert ? "Кирилл" : "Латин", convert, { [weak self] in self?.delegate?.toggleConvert() })); left += 70 }
-        if let draft {
+        if voice != nil {
+            slots.append((CGRect(x: left, y: 0, width: 50, height: Self.strip), "Болих", false, { [weak self] in self?.delegate?.cancelVoice() }))
+        } else if english && convertible { slots.append((CGRect(x: left, y: 0, width: 66, height: Self.strip), convert ? "Кирилл" : "Латин", convert, { [weak self] in self?.delegate?.toggleConvert() })); left += 70 }
+        if voice != nil {
+        } else if let draft {
             slots.append((CGRect(x: left, y: 0, width: right - left, height: Self.strip), "Оруулах: " + draft, true, { [weak self] in self?.delegate?.insertDraft() }))
         } else {
             let w = (right - left) / CGFloat(max(1, suggestions.count))
@@ -82,8 +89,23 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
         guard let i = UIImage(systemName: name, withConfiguration: UIImage.SymbolConfiguration(pointSize: size, weight: .regular))?.withTintColor(Palette.text, renderingMode: .alwaysOriginal) else { return }
         i.draw(at: CGPoint(x: r.midX - i.size.width / 2, y: r.midY - i.size.height / 2))
     }
+    /// The newest sound is in the middle and travels outwards, as in the app.
+    private func drawVoice(_ v: Voice) {
+        let close = CGRect(x: 7, y: 6, width: 44, height: Self.strip - 12)
+        fill(close, 16, pressedSlot == 0 ? Palette.key : Palette.side); symbol("xmark", close, 15)
+        let room = CGRect(x: 58, y: 0, width: bounds.width - 58 - 60, height: Self.strip)
+        if v.levels.isEmpty { label(v.note, room, 16, Palette.text, .medium); return }
+        label(v.note, CGRect(x: room.maxX - 56, y: 0, width: 56, height: Self.strip), 13, Palette.text, .medium)
+        let middle = room.minX + (room.width - 60) / 2, step: CGFloat = 6.5
+        for (n, l) in v.levels.enumerated() {
+            let x = CGFloat(n) * step; if x > (room.width - 60) / 2 - 4 { break }
+            let h = max(4, CGFloat(l) * (1 - CGFloat(n) / 22) * (Self.strip - 12))
+            for side in n == 0 ? [0] : [-x, x] { fill(CGRect(x: middle + side - 1.75, y: (Self.strip - h) / 2, width: 3.5, height: h), 1.75, Palette.voice) }
+        }
+    }
     override func draw(_ dirty: CGRect) {
-        for (i, s) in slots.enumerated() {
+        if let voice { drawVoice(voice) }
+        for (i, s) in slots.enumerated() where voice == nil {
             let r = s.rect.insetBy(dx: 3, dy: 6), toggle = english && convertible && i == 0
             if toggle || draft != nil { fill(r, 14, s.primary ? Palette.accent : Palette.side); label(s.title, r.insetBy(dx: 6, dy: 0), toggle ? 13 : 16, s.primary ? Palette.onAccent : Palette.text, .medium); continue }
             if s.primary || i == pressedSlot { fill(r, 8, Palette.key) }

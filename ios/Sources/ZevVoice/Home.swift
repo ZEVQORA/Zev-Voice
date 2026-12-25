@@ -132,7 +132,7 @@ private struct Welcome: View {
     @ViewBuilder private var content: some View {
         switch step {
         case 1:
-            title("Zev гараа асаая", 27); words("Нээгдэх тохиргооноос Keyboards → Zev Voice-ыг асаагаад буцаж ирээрэй. «Full Access» хэрэггүй.")
+            title("Zev гараа асаая", 27); words("Нээгдэх тохиргооноос Keyboards → Zev Voice-ыг асаагаад буцаж ирээрэй. Чатаасаа гаралгүй ярих бол «Allow Full Access»-ыг бас асаана. Гар өөрөө интернэт ашиглахгүй.")
             Button("Тохиргоо нээх") { if let u = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(u) } }.buttonStyle(Press())
             Button("Асаасан, үргэлжлүүлэх", action: next).buttonStyle(Press(main: false))
         case 2:
@@ -142,7 +142,7 @@ private struct Welcome: View {
             title("Имэйлээр нэвтэрье", 27); words("Дуугаар бичихэд л хэрэгтэй. Гар нэвтрэхгүйгээр ажиллана."); SignIn()
             Button("Одоо биш", action: next).buttonStyle(Press(main: false)).onChange(of: m.email) { _, now in if now != nil { next() } }
         default:
-            title("Бэлэн боллоо", 27); words("Энд ярьж бичээд чат руугаа буцна. Гарын дээрх «Оруулах»-ыг дарахад бичвэр орно.")
+            title("Бэлэн боллоо", 27); words("Гарын дээрх цэнхэр товчийг дараад ярь. Анх удаа энэ апп нээгдэнэ, чат руугаа буцаад үргэлжлүүлээрэй.")
             Button("Нээх", action: next).buttonStyle(Press())
         }
     }
@@ -215,7 +215,8 @@ private struct Wave: View {
 private struct Speak: View {
     @EnvironmentObject private var m: Model
     var body: some View {
-        if m.phase == .idle && m.text.isEmpty { HStack { Slogan(size: 30); Temuge().frame(height: 150) }.padding(.leading, 6) }
+        if m.lending { Lending() }
+        if !m.lending && m.phase == .idle && m.text.isEmpty { HStack { Slogan(size: 30); Temuge().frame(height: 150) }.padding(.leading, 6) }
         Card {
             if m.email == nil {
                 title("Дуугаар бичих", 20)
@@ -230,9 +231,9 @@ private struct Speak: View {
                     if m.ready { words("Бэлэн. Чат руугаа буцаад гарын дээрх «Оруулах»-ыг дар.", 15) }
                 }
                 if !m.problem.isEmpty { Text(m.problem).font(.zev(15, "Medium")).foregroundStyle(Brand.link) }
-                if m.phase != .working { orb }
-                if m.phase == .recording { Button("Цуцлах") { m.cancel() }.buttonStyle(Press(main: false)) }
-                else if m.phase == .idle && m.text.isEmpty { words("Товчийг дарж ярь. Дахин дарахад дуусна.", 15).frame(maxWidth: .infinity) }
+                if m.phase != .working && !m.lending { orb }
+                if m.phase == .recording && !m.lending { Button("Цуцлах") { m.cancel() }.buttonStyle(Press(main: false)) }
+                else if m.phase == .idle && m.text.isEmpty && !m.lending { words("Товчийг дарж ярь. Дахин дарахад дуусна.", 15).frame(maxWidth: .infinity) }
             }
         }
     }
@@ -245,6 +246,25 @@ private struct Speak: View {
                 .background { Circle().fill(Brand.blue.opacity(0.2)).padding(-8 - loud * 14) }
         }.buttonStyle(.plain).animation(.easeOut(duration: 0.12), value: loud).animation(.voice, value: on)
             .frame(maxWidth: .infinity).padding(.vertical, 18).accessibilityLabel(on ? "Дуусгах" : "Ярих")
+    }
+}
+
+/// The microphone is open for the keyboard: say so plainly, show the way back, and let the user close it.
+private struct Lending: View {
+    @EnvironmentObject private var m: Model
+    @Environment(\.accessibilityReduceMotion) private var still
+    @State private var gone = false
+    var body: some View {
+        Card {
+            Temuge(pose: "listen").frame(height: 140).frame(maxWidth: .infinity)
+            title("Чат руугаа буцаад ярь", 25)
+            words("Дэлгэцийн доод ирмэгийг баруун тийш гүйлгэ. Дараа нь гар дээрээ л дарж ярина, апп дахин нээгдэхгүй.")
+            Capsule().fill(Brand.field).frame(height: 10).overlay(alignment: .leading) {
+                GeometryReader { g in Capsule().fill(Brand.blue).frame(width: 92).offset(x: gone && !still ? g.size.width - 92 : 0) }
+            }.accessibilityHidden(true).onAppear { if !still { withAnimation(.easeInOut(duration: 1.3).repeatForever(autoreverses: false)) { gone = true } } }
+            words("Микрофон нээлттэй, дэлгэцийн дээр улбар шар цэг харагдана. Гар дээр дарсан үед л дуу бичнэ. 5 минут ашиглахгүй бол өөрөө унтарна.", 13)
+            Button("Микрофоныг унтраах") { m.stopLending() }.buttonStyle(Press(main: false))
+        }
     }
 }
 
