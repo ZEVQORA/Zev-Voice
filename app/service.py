@@ -18,6 +18,7 @@ from .config import Settings
 from .engines.base import FOREIGN_LETTER, Recognizer, TextStage, UnavailableStage
 from .errors import ApiError
 from .loanwords import restore
+from .numbers import write_digits
 
 log = logging.getLogger("zev.service")
 
@@ -72,7 +73,7 @@ class TranscriptionService:
             ))
 
         raw = "" if scenario == "empty_result" else self.recognizer.transcribe(clip)
-        raw = restore(raw.strip())
+        raw = write_digits(restore(raw.strip()))
         if not raw:
             warnings.append(warning("no_speech_recognized", "The recognizer returned no text."))
             return TranscriptionResult(raw_text="", final_text=None, warnings=warnings)
@@ -83,6 +84,7 @@ class TranscriptionService:
         text: str | None = raw
         if style == "natural":
             text = self._apply(self.polisher, text, "polish", warnings, force_off=scenario == "stage_unavailable")
+            text = text and write_digits(text)
         if output_language == "en" and text is not None:
             text = self._apply(self.translator, text, "translation", warnings,
                                force_off=scenario == "stage_unavailable")

@@ -1,7 +1,14 @@
 <!doctype html>
 <html lang="mn"><meta charset="utf-8"><title>Zev Voice</title><link rel="stylesheet" href="style.css">
 <body class="main">
-<header class="top"><img class="mark" src="gen/icon.svg" alt=""><div><h1>Zev Voice</h1><p>Ярь. Бичвэр болно.</p></div><img class="temuge" decoding="sync" src="gen/temuge_wink.webp" alt=""></header>
+<header class="stage" id="stage" data-phase="idle">
+  <div class="brand"><img src="gen/icon.svg" alt=""><h1>Zev Voice</h1></div>
+  <img class="temuge" id="temuge" decoding="sync" src="gen/temuge_wink.webp" alt="">
+  <canvas class="wave" id="wave" aria-hidden="true"></canvas>
+  <h2 class="say" id="say" aria-live="polite">Ярь. Бичвэр болно.</h2>
+  <div class="keys" id="keys" hidden></div>
+  <p class="facts" id="facts" hidden></p>
+</header>
 
 <form class="card" id="key" hidden>
   <h2>Түлхүүр оруулах</h2><p>Багаас өгсөн Firebase Web түлхүүрийг нэг удаа оруулна.</p>
@@ -23,16 +30,15 @@
 </section>
 
 <section class="card" id="use" hidden>
-  <h2>Хаана ч дараад ярь</h2><p id="how">Дахин дарахад бичвэр курсор дээр орно. Удаан дарж байгаад ярьж бас болно. Esc дарвал болино.</p>
-  <div class="keys" id="keys"></div>
-  <textarea id="tryout" placeholder="Энд дараад туршаад үзээрэй" aria-label="Туршилт"></textarea><p class="note" role="status"></p>
+  <textarea id="tryout" aria-label="Туршилт"></textarea>
+  <p id="how">Дахин дарахад бичвэр курсор дээр орно. Удаан дарж байгаад ярьж бас болно. Esc дарвал болино.</p><p class="note" role="status"></p>
 </section>
 
 <section class="card" id="options" hidden>
-  <h2>Бичвэр</h2>
-  <div class="modes" id="modes"><button value="raw">Яг хэлснээр</button><button value="tidy">Цэгцэлсэн</button><button value="english">Англиар</button></div>
+  <div class="modes" id="modes" role="group" aria-label="Бичвэр"><button value="raw">Яг хэлснээр</button><button value="tidy">Цэгцэлсэн</button><button value="english">Англиар</button></div>
+  <p class="example" id="example"></p>
   <label class="switch">Дуут дохио<input type="checkbox" id="sounds"></label>
   <label class="switch">Компьютер асахад нээх<input type="checkbox" id="autostart"></label>
 </section>
 <footer class="card foot" id="foot" hidden><span id="who"></span><button class="link" id="out">Бүртгэлээс гарах</button></footer>
-<script src="words.js"></script><script src="main.js"></script>
+<script src="words.js"></script><script src="wave.js"></script><script src="main.js"></script>

@@ -27,13 +27,13 @@ def test_only_a_key_restricted_to_sign_in_passes():
 
 
 def test_the_key_reaches_every_app(tmp_path):
-    for d in ("firebase", "ios/Support"):
+    for d in ("app", "ios/Support"):
         (tmp_path / d).mkdir(parents=True)
     shutil.copy(ROOT / "ios/Support/App-Info.plist", tmp_path / "ios/Support")
     write(KEY, tmp_path)
     write(KEY, tmp_path)  # a second run changes nothing
-    assert (tmp_path / "firebase/web-key.txt").read_text() == KEY + "\n"
+    assert (tmp_path / "app/web-key.txt").read_text() == KEY + "\n"
     plist = (tmp_path / "ios/Support/App-Info.plist").read_text()
     assert plist.count(KEY) == 1 and "https://zev-voice-api-lovat.vercel.app" in plist
     for app in ("desktop/build.rs", "android/app/build.gradle", "android/scripts/build-team.sh"):
-        assert "firebase/web-key.txt" in (ROOT / app).read_text(encoding="utf-8")
+        assert "app/web-key.txt" in (ROOT / app).read_text(encoding="utf-8")

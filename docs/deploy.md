@@ -48,7 +48,7 @@ curl -i -X POST https://<api-хаяг>/v1/text -H 'content-type: application/jso
 python scripts/web_key.py < key.txt
 ```
 
-Түлхүүр Firestore эсвэл Gemini-д нээлттэй хэвээр бол татгалзаж, §1-ийн 4-р алхамыг хийхийг сануулна. Амжилттай бол `firebase/web-key.txt`, `ios/Support/App-Info.plist`-ийг commit хийнэ: GitHub дээр Windows, Linux, iPhone файл өөрөө угсрагдана. `key.txt`-ийг commit хийхгүй.
+Түлхүүр Firestore эсвэл Gemini-д нээлттэй хэвээр бол татгалзаж, §1-ийн 4-р алхамыг хийхийг сануулна. Амжилттай бол `app/web-key.txt`, `ios/Support/App-Info.plist`-ийг commit хийнэ: GitHub дээр Windows, Linux, iPhone файл өөрөө угсрагдана. `key.txt`-ийг commit хийхгүй.
 
 - Android (тест APK):
 

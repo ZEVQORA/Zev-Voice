@@ -1,7 +1,8 @@
-"""FastAPI application: /healthz, /readyz, /v1/transcribe, /v1/text."""
+"""FastAPI application: /healthz, /readyz, /v1/config, /v1/account, /v1/warm, /v1/transcribe, /v1/text."""
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import re
 import threading
@@ -17,7 +18,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 from starlette.background import BackgroundTask
 
-from . import __version__, errors, openapi_spec, telemetry
+from . import __version__, errors, openapi_spec, plans, telemetry
 from .audio import decode_audio
 from .auth import FirebaseAuth, NoAuth, SupabaseAuth
 from .config import Settings
@@ -117,6 +118,7 @@ def create_app(
         else:
             raise RuntimeError("auth disabled outside development")
     user_limiter = RateLimiter(settings.rate_limit_per_minute, settings.rate_limit_burst_10s)
+    warm_limiter = RateLimiter(settings.rate_limit_per_minute, settings.rate_limit_burst_10s)
     ip_limiter = RateLimiter(settings.rate_limit_per_minute * 3, settings.rate_limit_burst_10s * 3)
     if recognizer is None or polisher is None or translator is None:
         r, p, t = build_engines(settings)
@@ -131,15 +133,19 @@ def create_app(
         quota = FirestoreQuota(settings.firebase_project_id)
     zevqora = telemetry.Zevqora(settings.zevqora_url, settings.zevqora_token) if settings.zevqora_token else None
 
-    async def admit(request: Request) -> str | None:
+    async def check_in(request: Request, limiter: RateLimiter) -> str | None:
         """Rate limits and sign-in. Returns the Authorization header for the quota check."""
         client_ip = request.client.host if request.client else "unknown"
         ip_limiter.check("ip:" + client_ip)
         authorization = request.headers.get("authorization")
         # JWKS refresh is blocking network I/O: keep it off the event loop.
         principal = await run_in_threadpool(auth.verify, authorization)
-        user_limiter.check(("sub:" + principal.subject_hash) if principal else ("ip:" + client_ip))
+        limiter.check(("sub:" + principal.subject_hash) if principal else ("ip:" + client_ip))
+        request.state.plan = principal.plan if principal else "free"
         return authorization
+
+    async def admit(request: Request) -> str | None:
+        return await check_in(request, user_limiter)
 
     async def spend(authorization: str | None, seconds: float) -> None:
         """Counted after the input is known to be valid and before the paid call."""
@@ -202,6 +208,40 @@ def create_app(
             "components": components,
         }
         return JSONResponse(body, status_code=200 if ready else 503)
+
+    @app.get("/v1/config", summary="What an app needs before sign-in", responses=openapi_spec.CONFIG_RESPONSES)
+    async def config(request: Request) -> dict:
+        """The Firebase web key is public by design; it only names the project. Apps fetch it here, so nobody types it."""
+        ip_limiter.check("ip:" + (request.client.host if request.client else "unknown"))
+        return {"request_id": errors.request_id_of(request), "firebase_web_key": settings.firebase_web_key}
+
+    @app.get("/v1/account", summary="The user's plan and today's use", responses=openapi_spec.ACCOUNT_RESPONSES)
+    async def account(request: Request) -> dict:
+        authorization, used = await check_in(request, warm_limiter), None
+        if hasattr(quota, "used"):
+            try:
+                used = await run_in_threadpool(quota.used, authorization)
+            except Exception as exc:
+                log.info("usage_unreadable type=%s", type(exc).__name__)
+        plan = request.state.plan
+        return {"request_id": errors.request_id_of(request), "plan": plan, "limit": plans.LIMITS[plan], "used": used}
+
+    @app.get("/v1/warm", summary="Get ready while the user is still speaking", responses=openapi_spec.WARM_RESPONSES)
+    async def warm(request: Request) -> dict:
+        """Apps call this when the microphone opens: it wakes the server, loads the sign-in keys and opens the
+        connections, so that none of it is left for after the last word. It never fails because of them."""
+        authorization = await check_in(request, warm_limiter)
+
+        def quietly(work, *args) -> None:
+            try:
+                work(*args)
+            except Exception as exc:
+                log.info("warm_failed type=%s", type(exc).__name__)
+
+        jobs = [(w, *a) for w, *a in ((getattr(recognizer, "warm", None),),
+                                      (getattr(quota, "warm", None), authorization)) if w]
+        await asyncio.gather(*(run_in_threadpool(quietly, *job) for job in jobs))
+        return {"request_id": errors.request_id_of(request), "stream": True}
 
     @app.post("/v1/transcribe", summary="Audio (WAV PCM16) to text",
               openapi_extra={"requestBody": openapi_spec.TRANSCRIBE_REQUEST},

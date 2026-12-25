@@ -24,7 +24,7 @@
 
 ## Build
 
-GitHub Actions-ийн **Desktop** ажил `desktop/**` өөрчлөгдөх бүрд хоёр системийн файлыг гаргана (`ZevVoice-windows`, `ZevVoice-linux`). `firebase/web-key.txt` байвал Firebase Web түлхүүр апп дотор нь орно. Байхгүй бол апп анх нээхэд нэг удаа асууна. Файлыг гараар бичихгүй: `scripts/web_key.py` түлхүүрийн хязгаарлалтыг шалгаад өөрөө бичнэ ([deploy.md](../docs/deploy.md) §3).
+GitHub Actions-ийн **Desktop** ажил `desktop/**` өөрчлөгдөх бүрд хоёр системийн файлыг гаргана (`ZevVoice-windows`, `ZevVoice-linux`). `app/web-key.txt` байвал Firebase Web түлхүүр апп дотор нь орно. Байхгүй бол апп анх нээхэд нэг удаа асууна. Файлыг гараар бичихгүй: `scripts/web_key.py` түлхүүрийн хязгаарлалтыг шалгаад өөрөө бичнэ ([deploy.md](../docs/deploy.md) §3).
 
 ```bash
 cd desktop && cargo test && cargo run

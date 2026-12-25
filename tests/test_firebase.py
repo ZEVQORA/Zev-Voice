@@ -11,6 +11,7 @@ import pytest
 from cryptography.hazmat.primitives.asymmetric import rsa
 from fastapi.testclient import TestClient
 
+from app import plans
 from app.auth import FirebaseAuth
 from app.config import ConfigError, Settings
 from app.errors import ApiError
@@ -81,6 +82,8 @@ def test_vercel_entrypoint(monkeypatch, quota):
         return
     c = TestClient(importlib.import_module("index").app)
     assert c.get("/readyz").json()["auth"] == "firebase"
+    assert c.get("/v1/warm").status_code == c.get("/v1/account").status_code == 401
+    assert "firebase_web_key" in c.get("/v1/config").json()
     for path in ("/v1/transcribe", "/v1/text"):
         # Sign-in answers first, also when the fields are wrong.
         for body in ({"text": "а", "task": "natural"}, {}, {"text": "а", "task": "x", "extra": 1}):
@@ -163,6 +166,19 @@ class TestRules:
         self.put(f"voice_usage/user123/days/{self.day}", requests=299, ms=1_799_000)
         self.quota.consume(bearer(), 1)
         assert self.refused(bearer(), 0) == 429
+
+    @pytest.mark.parametrize("plan", ["plus", "pro"])
+    def test_plans(self, plan):
+        soon, limit = int(time.time()) + 600, plans.LIMITS[plan]
+        self.put(f"voice_usage/user123/days/{self.day}", requests=300, ms=1_800_000)
+        for claims in ({}, {"plan": plan}, {"plan": plan, "until": 1}, {"plan": "gold", "until": soon}):
+            assert self.refused(bearer(**claims)) == 429
+        self.quota.consume(bearer(plan=plan, until=soon), 1)
+        assert self.quota.used(bearer()) == {"requests": 301, "seconds": 1801}
+        self.put(f"voice_usage/user123/days/{self.day}", requests=limit["requests"], ms=0)
+        assert self.refused(bearer(plan=plan, until=soon)) == 429
+        self.put(f"voice_usage/user123/days/{self.day}", requests=1, ms=limit["seconds"] * 1000)
+        assert self.refused(bearer(plan=plan, until=soon)) == 429
 
     def test_who(self):
         assert self.refused(bearer(email_verified=False)) == 429  # auth.py answers 403 before this point

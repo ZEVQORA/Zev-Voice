@@ -10,8 +10,8 @@ from __future__ import annotations
 from ..audio import AudioClip
 from .base import ComponentStatus
 
-MOCK_RAW_TEXT_MN = "[MOCK] сайн байна уу маргааш арван цагт уулзъя"
-MOCK_NATURAL_TEXT_MN = "[MOCK] Сайн байна уу. Маргааш 10 цагт уулзъя."
+MOCK_RAW_TEXT_MN = "[MOCK] сайн байна уу маргааш 10:00 цагт уулзъя"
+MOCK_NATURAL_TEXT_MN = "[MOCK] Сайн байна уу. Маргааш 10:00 цагт уулзъя."
 MOCK_TEXT_EN = "[MOCK] Hi. Let's meet tomorrow at 10."
 
 _DETAIL = "development fixture; does not process audio"

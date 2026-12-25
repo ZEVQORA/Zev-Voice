@@ -1,6 +1,9 @@
 //! HTTPS calls. Nothing said or typed is ever logged.
 
+use crate::mic;
 use serde_json::Value;
+use std::io::{Cursor, Read};
+use std::sync::mpsc::{channel, Receiver, Sender};
 use std::{sync::LazyLock, time::Duration};
 use ureq::tls::{RootCerts, TlsConfig};
 
@@ -32,7 +35,11 @@ fn send(url: &str, headers: &[(&str, &str)], body: &[u8]) -> Result<(u16, Value)
     for (name, value) in headers {
         request = request.header(*name, *value);
     }
-    let mut response = request.send(body).map_err(|e| match e {
+    read(request.send(body))
+}
+
+fn read(answer: Result<ureq::http::Response<ureq::Body>, ureq::Error>) -> Result<(u16, Value), &'static str> {
+    let mut response = answer.map_err(|e| match e {
         ureq::Error::Timeout(_) => "timeout",
         _ => "no_network",
     })?;
@@ -57,8 +64,8 @@ pub enum Mode {
     English,
 }
 
-fn multipart(wav: &[u8], mode: Mode) -> Vec<u8> {
-    let mut out = Vec::with_capacity(wav.len() + 512);
+fn form_start(mode: Mode) -> Vec<u8> {
+    let mut out = Vec::new();
     for (name, value) in [
         ("output_language", if mode == Mode::English { "en" } else { "mn" }),
         ("style", if mode == Mode::Tidy { "natural" } else { "raw" }),
@@ -66,9 +73,15 @@ fn multipart(wav: &[u8], mode: Mode) -> Vec<u8> {
         out.extend(format!("--{BOUNDARY}\r\nContent-Disposition: form-data; name=\"{name}\"\r\n\r\n{value}\r\n").bytes());
     }
     out.extend(format!("--{BOUNDARY}\r\nContent-Disposition: form-data; name=\"audio\"; filename=\"speech.wav\"\r\nContent-Type: audio/wav\r\n\r\n").bytes());
-    out.extend_from_slice(wav);
-    out.extend(format!("\r\n--{BOUNDARY}--\r\n").bytes());
     out
+}
+
+fn form_end() -> Vec<u8> {
+    format!("\r\n--{BOUNDARY}--\r\n").into_bytes()
+}
+
+fn multipart(wav: &[u8], mode: Mode) -> Vec<u8> {
+    [&form_start(mode), wav, &form_end()].concat()
 }
 
 #[derive(Debug, PartialEq)]
@@ -107,6 +120,90 @@ pub fn transcribe(wav: &[u8], mode: Mode, token: &str) -> Result<Heard, String> 
     parse(status, &body)
 }
 
+/// Sound on its way to the server while the user still speaks, so that almost nothing is left to send after
+/// the last word. Dropping it breaks the request off: the server counts and keeps nothing of it.
+pub struct Upload {
+    go: Sender<()>,
+    answer: Receiver<Option<Result<Heard, String>>>,
+}
+
+struct Live {
+    now: Cursor<Vec<u8>>,
+    pieces: Receiver<Vec<u8>>,
+    /// The end of the form, sent only after `go`. Without `go` the user cancelled.
+    end: Option<Vec<u8>>,
+    go: Receiver<()>,
+}
+
+impl Read for Live {
+    fn read(&mut self, out: &mut [u8]) -> std::io::Result<usize> {
+        loop {
+            let n = self.now.read(out)?;
+            if n > 0 {
+                return Ok(n);
+            }
+            self.now = Cursor::new(match self.pieces.recv() {
+                Ok(piece) => piece,
+                Err(_) => {
+                    let Some(end) = self.end.take() else { return Ok(0) };
+                    self.go.recv().map_err(|_| std::io::Error::other("cancelled"))?;
+                    end
+                }
+            });
+        }
+    }
+}
+
+impl Upload {
+    /// Gets everything ready at once: the sign-in token, the connection and the server itself.
+    /// The sender takes the sound as 16-bit PCM and must be dropped when the recording ends.
+    pub fn start(mode: Mode, token: impl FnOnce() -> Result<String, &'static str> + Send + 'static) -> (Self, Sender<Vec<u8>>) {
+        let (sound, pieces) = channel();
+        let (go, told) = channel();
+        let (done, answer) = channel();
+        std::thread::spawn(move || {
+            let _ = done.send(live(mode, token, pieces, told));
+        });
+        (Self { go, answer }, sound)
+    }
+    /// None: this way did not work, send the whole recording as usual.
+    pub fn finish(self) -> Option<Result<Heard, String>> {
+        let _ = self.go.send(());
+        self.answer.recv_timeout(Duration::from_secs(30)).unwrap_or(None)
+    }
+}
+
+fn live(
+    mode: Mode,
+    token: impl FnOnce() -> Result<String, &'static str>,
+    pieces: Receiver<Vec<u8>>,
+    go: Receiver<()>,
+) -> Option<Result<Heard, String>> {
+    let base = test_address("ZEV_API_BASE_URL").unwrap_or(API.into());
+    let bearer = format!("Bearer {}", token().ok()?);
+    let (status, ready) = read(AGENT.get(format!("{base}/v1/warm")).header("Authorization", &bearer).call()).ok()?;
+    if status != 200 || ready["stream"] != true {
+        return None; // an older server: the connection is open now, which already helps
+    }
+    let now = Cursor::new([form_start(mode), mic::wav_header(u32::MAX)].concat());
+    let mut sound = Live { now, pieces, end: Some(form_end()), go };
+    let request = AGENT
+        .post(format!("{base}/v1/transcribe"))
+        .config()
+        .timeout_global(Some(Duration::from_secs(70)))
+        .timeout_recv_response(Some(Duration::from_secs(25)))
+        .build()
+        .header("Content-Type", format!("multipart/form-data; boundary={BOUNDARY}"))
+        .header("Authorization", &bearer);
+    let (status, body) = match read(request.send(ureq::SendBody::from_reader(&mut sound))) {
+        Ok(answer) => answer,
+        Err("timeout") => return Some(Err("timeout".into())),
+        Err(_) => return None,
+    };
+    let again = ["unauthorized", "invalid_request", "audio_too_long", "audio_empty", "unsupported_audio_format"];
+    Some(parse(status, &body)).filter(|r| !matches!(r, Err(code) if again.contains(&code.as_str())))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -130,5 +227,79 @@ mod tests {
         assert_eq!(parse(429, &json!({"error":{"code":"quota_exceeded"}})), Err("quota_exceeded".into()));
         assert_eq!(parse(403, &json!({"error":{"code":"forbidden"}})), Err("unauthorized".into()));
         assert_eq!(parse(502, &Value::Null), Err("engine_error".into()));
+    }
+
+    /// A small server on this computer: answers /v1/warm, then reads the sound as it comes.
+    fn server(stream: bool) -> (String, std::thread::JoinHandle<Vec<u8>>) {
+        use std::io::{BufRead, BufReader, Write};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = format!("http://{}", listener.local_addr().unwrap());
+        let work = std::thread::spawn(move || {
+            let (socket, _) = listener.accept().unwrap();
+            socket.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+            let (mut r, mut w) = (BufReader::new(socket.try_clone().unwrap()), socket);
+            let headers = |r: &mut BufReader<std::net::TcpStream>| {
+                let mut all = String::new();
+                while !all.ends_with("\r\n\r\n") {
+                    if r.read_line(&mut all).unwrap() == 0 {
+                        break;
+                    }
+                }
+                all
+            };
+            let mut say = |body: &str| write!(w, "HTTP/1.1 200 OK\r\nContent-Length: {}\r\n\r\n{body}", body.len()).unwrap();
+            assert!(headers(&mut r).starts_with("GET /v1/warm"));
+            say(&json!({"stream": stream}).to_string());
+            let mut got = Vec::new();
+            if !stream || !headers(&mut r).to_lowercase().contains("transfer-encoding: chunked") {
+                return got;
+            }
+            loop {
+                let mut line = String::new();
+                if r.read_line(&mut line).unwrap_or(0) == 0 {
+                    return got; // broken off
+                }
+                let size = usize::from_str_radix(line.trim(), 16).unwrap();
+                let mut piece = vec![0; size + 2];
+                r.read_exact(&mut piece).unwrap();
+                got.extend(&piece[..size]);
+                if size == 0 {
+                    break;
+                }
+            }
+            say(r#"{"mode":"asr","raw_text":"сайн уу","final_text":"Сайн уу"}"#);
+            got
+        });
+        (address, work)
+    }
+
+    #[test]
+    fn sound_leaves_while_the_user_speaks() {
+        // One test: the address is an environment variable, which all threads share.
+        let speak = |stream: bool, cancel: bool| {
+            let (address, work) = server(stream);
+            std::env::set_var("ZEV_API_BASE_URL", &address);
+            let (upload, sound) = Upload::start(Mode::Raw, || Ok("t".into()));
+            for _ in 0..3 {
+                let _ = sound.send(mic::pcm(&[0.5; 800]));
+                std::thread::sleep(Duration::from_millis(20));
+            }
+            drop(sound);
+            let answer = if cancel {
+                drop(upload);
+                None
+            } else {
+                upload.finish()
+            };
+            (answer, work.join().unwrap())
+        };
+        let (answer, got) = speak(true, false);
+        assert_eq!(answer, Some(Ok(Heard { text: "Сайн уу".into(), fallback: false })));
+        let whole = [mic::wav_header(u32::MAX), mic::pcm(&[0.5; 2400])].concat();
+        assert_eq!(got, multipart(&whole, Mode::Raw));
+        let (_, got) = speak(true, true);
+        assert!(!got.ends_with(&form_end()), "a cancelled recording never looks complete");
+        assert_eq!(speak(false, false).0, None);
+        std::env::remove_var("ZEV_API_BASE_URL");
     }
 }

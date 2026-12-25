@@ -27,7 +27,7 @@ fn main() {
         }
     }
     // The public web key, once scripts/web_key.py has checked its restriction. Without it the app asks for the key once.
-    let key = "../firebase/web-key.txt";
+    let key = "../app/web-key.txt";
     println!("cargo:rerun-if-changed={key}");
     println!("cargo:rustc-env=ZEV_FIREBASE_KEY={}", fs::read_to_string(key).unwrap_or_default().trim());
     tauri_build::build()

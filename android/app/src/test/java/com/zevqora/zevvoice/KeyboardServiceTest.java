@@ -146,7 +146,7 @@ public class KeyboardServiceTest {
         SetupActivity a = Robolectric.buildActivity(SetupActivity.class, open).setup().get(); assertEquals(SetupActivity.Step.ACCOUNT, a.step); app(a, "app-account");
         press(a, "Нэвтрэх"); assertTrue(shows(a.getWindow().getDecorView(), SetupActivity.says("bad_email"))); app(a, "app-account-problem");
     }
-    /** The key this build carries. Tests set it themselves, so they pass with and without firebase/web-key.txt. */
+    /** The key this build carries. Tests set it themselves, so they pass with and without app/web-key.txt. */
     private static void webKey(String key) {
         android.app.Application app = RuntimeEnvironment.getApplication();
         Shadows.shadowOf(app.getPackageManager()).getInternalMutablePackageInfo(app.getPackageName()).applicationInfo.metaData.putString("ZEV_FIREBASE_KEY", key);

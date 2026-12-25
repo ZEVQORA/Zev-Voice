@@ -1,7 +1,7 @@
 name: Desktop
 on:
   push:
-    paths: [desktop/**, firebase/web-key.txt, .github/workflows/desktop.yml, "!**.md"]
+    paths: [desktop/**, app/web-key.txt, .github/workflows/desktop.yml, "!**.md"]
   workflow_dispatch:
 permissions: { contents: read }
 concurrency: { group: "desktop-${{ github.ref }}", cancel-in-progress: true }

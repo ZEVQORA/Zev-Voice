@@ -32,17 +32,19 @@ struct Config {
     sounds: bool,
     /// The Firebase Web key when the build has none. It is public: it only names the project.
     key: String,
+    /// How many words were written so far. Only the number: the words themselves are never kept.
+    words: u64,
 }
 
 impl Default for Config {
     fn default() -> Self {
-        Self { shortcut: SHORTCUT.into(), mode: Mode::Raw, sounds: true, key: String::new() }
+        Self { shortcut: SHORTCUT.into(), mode: Mode::Raw, sounds: true, key: String::new(), words: 0 }
     }
 }
 
 enum Phase {
     Idle,
-    Listening { sound: mic::Recording, since: Instant, holding: bool },
+    Listening { sound: mic::Recording, upload: net::Upload, since: Instant, holding: bool },
     Writing,
 }
 
@@ -51,6 +53,8 @@ struct App {
     account: Mutex<Account>,
     phase: Mutex<(u64, Phase)>,
     last: Mutex<String>,
+    /// From the end of speaking to the text in place, in milliseconds.
+    took: Mutex<Option<u64>>,
     problem: Mutex<Option<String>>,
 }
 
@@ -66,7 +70,8 @@ fn built_in_key() -> &'static str {
 
 fn bubble(app: &AppHandle, phase: &str, text: &str) {
     let sounds = lock(&app.state::<App>().config).sounds;
-    let _ = app.emit_to("bubble", "bubble", json!({"phase": phase, "text": text, "sounds": sounds}));
+    let took = *lock(&app.state::<App>().took);
+    let _ = app.emit("bubble", json!({"phase": phase, "text": text, "sounds": sounds, "took": took}));
 }
 
 fn show_bubble(app: &AppHandle) {
@@ -158,16 +163,24 @@ fn start(app: &AppHandle) {
         drop(phase);
         return fail(app, id, if !configured { "not_configured" } else if known { "unconfirmed" } else { "unauthorized" });
     }
+    let mode = lock(&state.config).mode;
+    let signed = app.clone();
+    let (upload, pieces) = net::Upload::start(mode, move || lock(&signed.state::<App>().account).token());
     let (levels, full) = (app.clone(), app.clone());
     let sound = mic::start(
         move |v| {
-            let _ = levels.emit_to("bubble", "level", v);
+            let _ = levels.emit("level", v);
+        },
+        move |sound| {
+            if !sound.is_empty() {
+                let _ = pieces.send(mic::pcm(sound));
+            }
         },
         move || spawn(&full, finish),
     );
     match sound {
         Ok(sound) => {
-            phase.1 = Phase::Listening { sound, since: Instant::now(), holding: true };
+            phase.1 = Phase::Listening { sound, upload, since: Instant::now(), holding: true };
             drop(phase);
             bubble(app, "listening", "");
             listen_for_escape(app, true);
@@ -182,10 +195,11 @@ fn start(app: &AppHandle) {
 fn finish(app: &AppHandle) {
     let state = app.state::<App>();
     let window = insert::front_window();
-    let (id, sound) = {
+    let stopped = Instant::now();
+    let (id, sound, upload) = {
         let mut phase = lock(&state.phase);
         match std::mem::replace(&mut phase.1, Phase::Writing) {
-            Phase::Listening { sound, .. } => (phase.0, sound),
+            Phase::Listening { sound, upload, .. } => (phase.0, sound, upload),
             other => {
                 phase.1 = other;
                 return;
@@ -198,7 +212,7 @@ fn finish(app: &AppHandle) {
         if mic::silent(&s) {
             return Err("silent".into());
         }
-        recognize(&state, &mic::wav(&s), mode)
+        upload.finish().unwrap_or_else(|| recognize(&state, &mic::wav(&s), mode))
     });
     // Cancelled while waiting: whatever came back is thrown away.
     {
@@ -214,7 +228,13 @@ fn finish(app: &AppHandle) {
         Ok(heard) => {
             *lock(&state.last) = heard.text.clone();
             // The space keeps the next spoken sentence apart from this one.
-            match insert::insert(&format!("{} ", heard.text), window) {
+            let outcome = insert::insert(&format!("{} ", heard.text), window);
+            *lock(&state.took) = Some(stopped.elapsed().as_millis() as u64);
+            if outcome != Outcome::Failed {
+                lock(&state.config).words += heard.text.split_whitespace().count() as u64;
+                save(app);
+            }
+            match outcome {
                 Outcome::Pasted if heard.fallback && mode != Mode::Raw => bubble(app, "raw", &heard.text),
                 Outcome::Pasted => bubble(app, "done", &heard.text),
                 Outcome::Copied => bubble(app, "copied", &heard.text),
@@ -295,7 +315,7 @@ fn state(app: AppHandle) -> Value {
         "configured": account.configured(), "email": account.email(), "ready": account.ready(),
         "shortcut": config.shortcut, "mode": config.mode, "sounds": config.sounds,
         "autostart": app.autolaunch().is_enabled().unwrap_or(false),
-        "wayland": insert::wayland(), "problem": *lock(&s.problem), "version": env!("CARGO_PKG_VERSION"),
+        "wayland": insert::wayland(), "problem": *lock(&s.problem), "words": config.words, "took": *lock(&s.took), "version": env!("CARGO_PKG_VERSION"),
     })
 }
 
@@ -403,6 +423,7 @@ fn main() {
                 account: Mutex::new(Account::load(key)),
                 phase: Mutex::new((0, Phase::Idle)),
                 last: Mutex::default(),
+                took: Mutex::default(),
                 problem: Mutex::default(),
             });
             if let Err(e) = bind(&handle, &shortcut) {

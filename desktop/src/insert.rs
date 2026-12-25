@@ -52,12 +52,15 @@ pub fn insert(text: &str, window: Option<u64>) -> Outcome {
     if paste().is_none() {
         return Outcome::Copied;
     }
-    // The other program reads the clipboard a moment later.
-    sleep(Duration::from_millis(600));
+    // The other program reads the clipboard a moment later. Nobody has to wait for the old text to come back.
     if let Some(old) = before {
-        if clipboard(|c| c.get_text()).as_deref() == Some(text) {
-            copy(&old);
-        }
+        let text = text.to_owned();
+        std::thread::spawn(move || {
+            sleep(Duration::from_millis(600));
+            if clipboard(|c| c.get_text()) == Some(text) {
+                copy(&old);
+            }
+        });
     }
     Outcome::Pasted
 }
@@ -142,6 +145,7 @@ mod tests {
     fn types_into_the_window_in_front() {
         assert!(copy("old"));
         assert_eq!(insert("GitHub дээр push хийлээ, 5% өслөө", front_window()), Outcome::Pasted);
+        sleep(Duration::from_millis(900));
         assert_eq!(clipboard(|c| c.get_text()).as_deref(), Some("old"));
         assert_eq!(insert("өөр цонх", Some(1)), Outcome::Copied);
     }

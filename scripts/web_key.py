@@ -1,7 +1,7 @@
 """Check the Firebase Web API key and, when it is restricted to sign-in, put it in every app.
 
     python scripts/web_key.py --check < key.txt    # only says whether the key is safe to ship
-    python scripts/web_key.py < key.txt            # also writes firebase/web-key.txt and the iPhone settings
+    python scripts/web_key.py < key.txt            # also writes app/web-key.txt and the iPhone settings
 
 The key is public by design, but anyone can read it out of an app. So it must open sign-in and nothing else.
 The key itself is never printed.
@@ -56,7 +56,7 @@ def problems(key: str, ask=ask) -> list[str]:
 
 
 def write(key: str, root: Path = ROOT) -> None:
-    (root / "firebase/web-key.txt").write_text(key + "\n", encoding="utf-8")
+    (root / "app/web-key.txt").write_text(key + "\n", encoding="utf-8")
     plist = root / "ios/Support/App-Info.plist"
     text = plist.read_text(encoding="utf-8")
     for name, value in (("ZevAPIBaseURL", API), ("ZevFirebaseWebKey", key)):
@@ -76,7 +76,7 @@ def main() -> int:
     print("OK   the key signs in to zev-voice and is closed for", ", ".join(MUST_BE_BLOCKED))
     if "--check" not in sys.argv:
         write(key)
-        print("Written: firebase/web-key.txt, ios/Support/App-Info.plist. Commit both to build the apps with the key.")
+        print("Written: app/web-key.txt, ios/Support/App-Info.plist. Commit both to build the apps with the key.")
     return 0
 
 

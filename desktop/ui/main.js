@@ -1,6 +1,12 @@
-const { invoke } = window.__TAURI__.core;
-const $ = (id) => document.getElementById(id);
+const { invoke } = window.__TAURI__.core, { listen } = window.__TAURI__.event;
+const $ = (id) => document.getElementById(id), wave = voiceWave($("wave"), "#179bfc", 31);
+for (const face of ["listen", "think", "happy"]) new Image().src = `gen/temuge_${face}.webp`;
 let now;
+const EXAMPLE = {
+  raw: "«ааа маргааш гурван цагт» → ааа маргааш 3:00 цагт",
+  tidy: "«ааа маргааш гурван цагт» → Маргааш 3:00 цагт.",
+  english: "«маргааш гурван цагт» → Tomorrow at 3:00.",
+};
 
 const note = (card, text, bad) => { const n = $(card).querySelector(".note"); n.textContent = text; n.classList.toggle("bad", !!bad); };
 
@@ -16,6 +22,12 @@ async function draw() {
   $("sounds").checked = now.sounds;
   $("autostart").checked = now.autostart;
   for (const b of $("modes").children) b.setAttribute("aria-pressed", b.value === now.mode);
+  $("example").textContent = EXAMPLE[now.mode];
+  $("keys").hidden = !signed;
+  $("facts").hidden = !signed || !now.words;
+  $("facts").textContent = [now.took && `Сүүлд ${seconds(now.took)}-д бичсэн`, `нийт ${String(now.words).replace(/\B(?=(\d{3})+$)/g, "'")} үг`].filter(Boolean).join(" · ").replace(/^н/, "Н");
+  $("tryout").placeholder = now.words ? "Энд дараад туршаад үзээрэй" : "Энд дар. Дараа нь товчоо дараад «Сайн уу, Тэмүгэ» гэж хэлээрэй";
+  if ($("stage").dataset.phase === "idle") $("say").textContent = signed ? "Хаана ч дараад ярь" : "Ярь. Бичвэр болно.";
   $("keys").replaceChildren(...now.shortcut.split("+").map((k) => Object.assign(document.createElement("kbd"), { textContent: k })),
     Object.assign(document.createElement("button"), { className: "plain", textContent: "Солих", onclick: choose }));
   if (now.problem) note("use", say(now.problem) + ". Өөр товч сонгоно уу", true);
@@ -66,5 +78,19 @@ function choose() {
   addEventListener("keydown", read, true);
   addEventListener("blur", stop);
 }
+/** The window follows what the shortcut does, wherever it was pressed. */
+const STAGE = {
+  listening: ["listen", "Сонсож байна", "live"], writing: ["think", "Бичиж байна", "think"],
+  done: ["happy", "Орууллаа", "idle"], raw: ["happy", "Орууллаа", "idle"], copied: ["happy", "Хууллаа", "idle"],
+};
+listen("bubble", ({ payload: { phase } }) => {
+  const [face, title, look] = STAGE[phase] || ["wink", null, "idle"];
+  $("stage").dataset.phase = title ? phase : "idle";
+  $("temuge").src = `gen/temuge_${face}.webp`;
+  wave.mode(look);
+  if (title) $("say").textContent = title;
+  if (look === "idle") draw();
+});
+listen("level", ({ payload }) => $("stage").dataset.phase === "listening" && wave.push(payload));
 addEventListener("focus", draw);
 draw();
