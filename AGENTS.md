@@ -17,7 +17,7 @@ Mongolian-first keyboard with voice typing. Speak or type, check the text, inser
 | `benchmark/`, `training/`, `tools/` | Measurements, own-model work, word list builder | Not deployed |
 | `docs/` | `deploy.md`, `api-contract.md`, `gemini-provider.md` | User-facing docs are in Mongolian |
 
-Voice: phone → `POST /v1/transcribe` (WAV + Firebase ID token) → `gemini-transcribe-1` → text → the user edits → insert.
+Voice: phone → `POST /v1/transcribe` (WAV + Firebase ID token) → `gemini-transcribe-1` → text → straight into the field at the cursor, with a button that takes exactly that back.
 Tidy, translate, hard Latin text: `POST /v1/text` → `gemini-3.1-flash-lite`, checked by `gemini_text.check`.
 Typing, Latin ↔ Cyrillic and the learned style run on the phone, offline and free.
 

@@ -62,6 +62,8 @@ struct App {
     account: Mutex<Account>,
     phase: Mutex<(u64, Phase)>,
     last: Mutex<String>,
+    /// The window the last text went into, while it can be taken back.
+    pasted: Mutex<Option<u64>>,
     /// From the end of speaking to the text in place, in milliseconds.
     took: Mutex<Option<u64>>,
     /// The user holds the bubble and moves it.
@@ -283,6 +285,7 @@ fn finish(app: &AppHandle) {
             // The space keeps the next spoken sentence apart from this one.
             let outcome = insert::insert(&format!("{} ", heard.text), window);
             *lock(&state.took) = Some(stopped.elapsed().as_millis() as u64);
+            *lock(&state.pasted) = window.filter(|_| outcome == Outcome::Pasted);
             if outcome != Outcome::Failed {
                 lock(&state.config).words += heard.text.split_whitespace().count() as u64;
                 save(app);
@@ -293,7 +296,8 @@ fn finish(app: &AppHandle) {
                 Outcome::Copied => bubble(app, "copied", &heard.text),
                 Outcome::Failed => return fail(app, id, "clipboard"),
             }
-            hide_later(app, id, Duration::from_millis(1800));
+            // Long enough to see the text and press "Устгах".
+            hide_later(app, id, Duration::from_millis(if outcome == Outcome::Pasted { 5000 } else { 2500 }));
         }
     }
 }
@@ -537,6 +541,17 @@ fn set_options(app: AppHandle, mode: Mode, sounds: bool, autostart: bool) -> Res
     Ok(())
 }
 
+/// The text went straight in. This takes it out again.
+#[tauri::command(async)]
+fn take_back(app: AppHandle) {
+    let window = lock(&app.state::<App>().pasted).take();
+    if window.is_some_and(insert::undo) {
+        hide(&app);
+    } else {
+        bubble(&app, "error", "undo");
+    }
+}
+
 #[tauri::command]
 fn bubble_click(app: AppHandle, stop: bool) {
     spawn(&app, if stop { toggle } else { cancel });
@@ -555,7 +570,7 @@ fn main() {
         }))
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, Some(vec!["--hidden"])))
-        .invoke_handler(tauri::generate_handler![state, account, restore, connect, plan, set_look, set_style, pet, set_pet, bubble_drag, set_key, set_shortcut, set_options, bubble_click])
+        .invoke_handler(tauri::generate_handler![state, account, restore, connect, plan, set_look, set_style, pet, set_pet, bubble_drag, set_key, set_shortcut, set_options, bubble_click, take_back])
         .setup(|app| {
             let handle = app.handle().clone();
             let config: Config = app
@@ -573,6 +588,7 @@ fn main() {
                 phase: Mutex::new((0, Phase::Idle)),
                 last: Mutex::default(),
                 took: Mutex::default(),
+                pasted: Mutex::default(),
                 dragging: Mutex::default(),
                 loaded: Mutex::default(),
                 problem: Mutex::default(),

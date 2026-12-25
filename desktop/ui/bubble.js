@@ -52,4 +52,5 @@ listen("bubble", ({ payload: { phase, text, sounds, took } }) => {
 });
 listen("level", ({ payload }) => $("pill").dataset.phase === "listening" && wave.push(payload));
 $("stop").onclick = () => invoke("bubble_click", { stop: true });
+$("undo").onclick = () => invoke("take_back");
 $("cancel").onclick = () => invoke("bubble_click", { stop: false });

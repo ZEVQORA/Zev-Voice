@@ -15,6 +15,8 @@ final class KeyboardViewController: UIInputViewController, @preconcurrency Edito
     private let mic = Mic()
     /// What this keyboard asked for, and whether the user pressed "done" here: only then the text goes in by itself.
     private var asked: String?, finished = false, clock: Timer?
+    /// The dictation just put into the field, while it can still be taken back.
+    private var said: String?
     private let typist = Typist(), shared = Shared(isExtension: true), own = UserDefaults.standard
     private lazy var board = KeyboardView(delegate: self)
     private var height: NSLayoutConstraint?, lastSpace = 0.0, lastShift = 0.0, shiftHeld = false
@@ -67,6 +69,8 @@ final class KeyboardViewController: UIInputViewController, @preconcurrency Edito
     private func refresh() {
         if !board.capsLock && !shiftHeld { board.shift = typist.capital }
         board.english = typist.english; board.convert = typist.convert
+        if said != nil && !standing { said = nil } // sent, or the cursor went elsewhere
+        board.said = said != nil
         board.draft = draft.map { typist.dictated($0.text) }
         board.suggestions = shared.suggest ? typist.suggestions() : []; board.relayout()
     }
@@ -118,6 +122,7 @@ final class KeyboardViewController: UIInputViewController, @preconcurrency Edito
     // MARK: keys
     func press(_ key: Keys.Key, _ text: String) {
         let now = ProcessInfo.processInfo.systemUptime
+        if [.text, .space, .enter, .delete].contains(key.kind) { said = nil } // typing on means the text is fine
         switch key.kind {
         case .shift:
             if board.capsLock { board.capsLock = false; board.shift = false; shiftHeld = true }
@@ -157,8 +162,20 @@ final class KeyboardViewController: UIInputViewController, @preconcurrency Edito
     func insertDraft() {
         guard let d = draft else { return }
         let gap = before.last.map { $0.isWhitespace ? "" : " " } ?? ""
-        textDocumentProxy.insertText(gap + typist.dictated(d.text)); own.set(d.id, forKey: "used"); refresh()
+        let text = gap + typist.dictated(d.text)
+        textDocumentProxy.insertText(text); own.set(d.id, forKey: "used"); said = text; refresh()
     }
+    /// Only while it stands right before the cursor. iOS may show the keyboard just the last part of a long text.
+    private var standing: Bool {
+        guard let said, let before = textDocumentProxy.documentContextBeforeInput, !before.isEmpty else { return false }
+        return before.hasSuffix(said) || before.count >= 20 && said.hasSuffix(before)
+    }
+    /// Takes away exactly what was dictated. Anything else in the field stays.
+    func takeBack() {
+        if standing, let said { for _ in said { textDocumentProxy.deleteBackward() } }
+        said = nil; refresh()
+    }
+    func keepSaid() { said = nil; refresh() }
 }
 
 @MainActor final class Mic: ObservableObject {

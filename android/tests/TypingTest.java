@@ -73,7 +73,7 @@ public class TypingTest {
         check(words.read("khun", null, false, again, 1).get(0).text.equals("хүн"), "habit helps reading");
 
         // Dictation follows the script already in the field.
-        f.s = "za tegeed "; check(t.dictateInLatin(), "Latin chat"); f.s = "за тэгээд "; check(!t.dictateInLatin(), "Cyrillic chat"); f.s = ""; check(t.dictateInLatin(), "empty: EN keyboard");
+        f.s = "za tegeed "; check(t.dictateInLatin(), "Latin chat"); f.s = "за тэгээд "; check(!t.dictateInLatin(), "Cyrillic chat"); f.s = "За GitHub руу push request."; check(!t.dictateInLatin(), "English words in Cyrillic text"); f.s = ""; check(t.dictateInLatin(), "empty: EN keyboard");
 
         // Geometry: every point hits a key, no overlaps, thumbs-size targets on a small phone.
         for (Keys.Page p : Keys.Page.values()) for (float w : new float[]{320, 360, 411, 800}) for (int e = 0; e < (p == Keys.Page.EMOJI ? Keys.EMOJI.length : 1); e++) {

@@ -141,12 +141,13 @@ final class Typist {
         note();
     }
 
-    /** Latin or Cyrillic for dictated text: follow what is already in the field, otherwise the open keyboard. */
+    /** Latin only for someone who writes Mongolian in Latin: the EN keyboard is open and the field holds no Cyrillic word.
+     *  English words in a Cyrillic sentence ("GitHub руу push.") do not count as Latin Mongolian. */
     boolean dictateInLatin() {
         String b = editor == null ? "" : editor.before(LOOK);
         int latin = 0, cyr = 0;
         for (int i = 0; i < b.length(); i++) { char c = b.charAt(i); if (Translit.cyrillic(c)) cyr++; else if (Character.isLetter(c)) latin++; }
-        return latin + cyr < 3 ? english && !(convert && correct) : latin > cyr;
+        return english && (latin + cyr < 3 ? !(convert && correct) : cyr < 2);
     }
     String dictated(String text) { return style.finish(Translit.toLatin(text, style)); }
 

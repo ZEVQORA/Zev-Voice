@@ -271,7 +271,7 @@ public final class SetupActivity extends Activity {
         keyboardLook(page);
         LinearLayout k = card(26); add(page, k, 14); k.addView(title("Гар", 20));
         toggle(k, "Автомат засвар", "EN гар дээр «Кирилл» сонгосон үед зай дарахад sain → сайн болгоно. Унтраавал бичсэн үгэнд чинь огт хүрэхгүй.", "correct", true);
-        toggle(k, "Үг санал болгох", null, "suggest", true); toggle(k, "Том үсгээр эхлүүлэх", null, "capitals", true); toggle(k, "Товч дарахад чичрэх", null, "haptics", true); toggle(k, "Товч болон ярианы дуу", null, "sounds", true);
+        toggle(k, "Ярьсныг шууд оруулах", "Бичвэр курсор дээр шууд орно. Гар дээрх «Устгах»-аар буцааж болно. Унтраавал эхлээд үзүүлнэ.", "direct", true); toggle(k, "Үг санал болгох", null, "suggest", true); toggle(k, "Том үсгээр эхлүүлэх", null, "capitals", true); toggle(k, "Товч дарахад чичрэх", null, "haptics", true); toggle(k, "Товч болон ярианы дуу", null, "sounds", true);
         if ((getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) toggle(k, "QA жишээ товч (Mock)", null, "qa", false);
         add(k, button("Системийн гарын тохиргоо", false, () -> startActivity(new Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))), 10);
         add(k, button(microphone() ? "Микрофоны зөвшөөрөл" : "Микрофон зөвшөөрөх", false, () -> { if (microphone()) appSettings(); else { step = Step.MIC; single = true; show(); } }), 8);

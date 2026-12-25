@@ -20,6 +20,8 @@ enum Palette {
     func toggleConvert()
     func insertDraft()
     func cancelVoice()
+    func takeBack()
+    func keepSaid()
 }
 
 /// Draws the keys and turns fingers into key presses. Knows nothing about the text field.
@@ -35,6 +37,8 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
     /// While the app listens for this keyboard the strip shows the sound instead of words.
     struct Voice: Equatable { var levels: [Float], note: String }
     var voice: Voice?
+    /// A dictation was just put into the field: the strip offers to take it back.
+    var said = false
     var mic: UIView? { didSet { if let mic { addSubview(mic) } } }
     private weak var delegate: KeyboardViewDelegate?
     private var keys: [Keys.Key] = [], slots: [(rect: CGRect, title: String, primary: Bool, run: () -> Void)] = [], pressedSlot: Int?
@@ -60,6 +64,10 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
             slots.append((CGRect(x: left, y: 0, width: 50, height: Self.strip), "Болих", false, { [weak self] in self?.delegate?.cancelVoice() }))
         } else if english && convertible { slots.append((CGRect(x: left, y: 0, width: 66, height: Self.strip), convert ? "Кирилл" : "Латин", convert, { [weak self] in self?.delegate?.toggleConvert() })); left += 70 }
         if voice != nil {
+        } else if said {
+            let w = right - left
+            slots.append((CGRect(x: left, y: 0, width: w * 0.62, height: Self.strip), "Устгах", true, { [weak self] in self?.delegate?.takeBack() }))
+            slots.append((CGRect(x: left + w * 0.62, y: 0, width: w * 0.38, height: Self.strip), "Үлдээх", false, { [weak self] in self?.delegate?.keepSaid() }))
         } else if let draft {
             slots.append((CGRect(x: left, y: 0, width: right - left, height: Self.strip), "Оруулах: " + draft, true, { [weak self] in self?.delegate?.insertDraft() }))
         } else {
@@ -107,7 +115,7 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
         if let voice { drawVoice(voice) }
         for (i, s) in slots.enumerated() where voice == nil {
             let r = s.rect.insetBy(dx: 3, dy: 6), toggle = english && convertible && i == 0
-            if toggle || draft != nil { fill(r, 14, s.primary ? Palette.accent : Palette.side); label(s.title, r.insetBy(dx: 6, dy: 0), toggle ? 13 : 16, s.primary ? Palette.onAccent : Palette.text, .medium); continue }
+            if toggle || draft != nil || said { fill(r, 14, s.primary ? Palette.accent : Palette.side); label(s.title, r.insetBy(dx: 6, dy: 0), toggle ? 13 : 16, s.primary ? Palette.onAccent : Palette.text, .medium); continue }
             if s.primary || i == pressedSlot { fill(r, 8, Palette.key) }
             label(s.title, r.insetBy(dx: 5, dy: 0), 17, Palette.text, s.primary ? .medium : .regular)
         }

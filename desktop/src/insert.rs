@@ -99,6 +99,27 @@ fn paste() -> Option<()> {
     pressed.ok()
 }
 
+/// Takes the last paste back with the program's own "undo", only while the same window is still in front.
+pub fn undo(window: u64) -> bool {
+    if wayland() || front_window() != Some(window) || keys_held() {
+        return false;
+    }
+    let press = || -> Option<()> {
+        let mut keys = Enigo::new(&Settings::default()).ok()?;
+        let hold = if cfg!(target_os = "macos") { Key::Meta } else { Key::Control };
+        keys.key(hold, Press).ok()?;
+        #[cfg(target_os = "macos")]
+        let pressed = keys.raw(6, Click); // the place of Z
+        #[cfg(windows)]
+        let pressed = keys.key(Key::Z, Click);
+        #[cfg(target_os = "linux")]
+        let pressed = keys.key(Key::Unicode('z'), Click);
+        keys.key(hold, Release).ok()?;
+        pressed.ok()
+    };
+    press().is_some()
+}
+
 #[cfg(not(target_os = "macos"))]
 fn paste() -> Option<()> {
     let mut keys = Enigo::new(&Settings::default()).ok()?;
