@@ -34,7 +34,7 @@ service cloud.firestore {
     function userLimit() {
       return plan() == 'pro' ? {'requests': 4500, 'ms': 32400000}
         : plan() == 'plus' ? {'requests': 1800, 'ms': 7200000}
-        : {'requests': 900, 'ms': 1800000};
+        : {'requests': 900, 'ms': 900000};
     }
     function dailyLimit() { return {'requests': 20, 'ms': 60000}; }
     // Spending ceiling for everybody: 600 minutes a day, about $2.4 of gemini-transcribe-1.

@@ -13,9 +13,9 @@ from __future__ import annotations
 
 import time
 
-# Somebody who uses all of it still costs less than they pay: docs/payments.md, tests/test_plans.py.
+# Speaking all of it still costs less than they pay, also with words shown live: docs/payments.md, tests/test_plans.py.
 LIMITS = {
-    "free": {"requests": 900, "seconds": 1_800},
+    "free": {"requests": 900, "seconds": 900},
     "plus": {"requests": 1_800, "seconds": 7_200},
     "pro": {"requests": 4_500, "seconds": 32_400},
 }

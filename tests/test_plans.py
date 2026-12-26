@@ -23,9 +23,9 @@ def test_the_database_rules_hold_the_same_numbers():
 
 def test_what_the_apps_draw():
     now = 1798700000.0  # 2026-12-31 in Ulaanbaatar
-    none, some = {"requests": 0, "seconds": 0}, {"requests": 90, "seconds": 900}
-    assert plans.usage("free", some, none, now) == {"plan": "free", "share": 0.5, "left_seconds": 900, "today_seconds": 60, "resets": "2027-01-01"}
-    over = plans.usage("free", {"requests": 95, "seconds": 1810}, {"requests": 3, "seconds": 45}, now - 40 * 86400)
+    none, some = {"requests": 0, "seconds": 0}, {"requests": 90, "seconds": 450}
+    assert plans.usage("free", some, none, now) == {"plan": "free", "share": 0.5, "left_seconds": 450, "today_seconds": 60, "resets": "2027-01-01"}
+    over = plans.usage("free", {"requests": 95, "seconds": 910}, {"requests": 3, "seconds": 45}, now - 40 * 86400)
     assert (over["share"], over["left_seconds"], over["today_seconds"], over["resets"]) == (1, 0, 15, "2026-12-01")
     texts = plans.usage("plus", {"requests": 1800, "seconds": 5}, {"requests": 20, "seconds": 0}, now)
     assert (texts["share"], texts["left_seconds"], texts["today_seconds"]) == (1, 0, 0)
@@ -38,13 +38,18 @@ def test_the_site_promises_the_same_minutes():
 
 
 def test_nobody_costs_more_than_they_pay():
-    """The most a person can use, in tögrög a month: $0.0040 a minute of speech, $0.0001 a text, 3'625₮ a dollar."""
-    minute, text, days = 0.0040 * 3625, 0.0001 * 3625, 31
-    for plan, price in (("plus", 3_000), ("pro", 10_000)):
+    """Every minute of the month and of its days spoken, in tögrög: $0.0064 with words shown live, $0.0040 without, 3'630₮ a
+    dollar. A text is $0.0001. Live and every text at once can cost Plus a little more than its price: docs/payments.md."""
+    live, minute, text, days = 0.0064 * 3630, 0.0040 * 3630, 0.0001 * 3630, 31
+    site = (Path(__file__).resolve().parents[1] / "site/lib/plans.ts").read_text(encoding="utf-8")
+    prices = {name: int(price) for name, price in re.findall(r'id: "(plus|pro)".*?price: (\d+)', site)}
+    assert prices == {"plus": 3_900, "pro": 14_900}
+    for plan, price in prices.items():
         limit = plans.LIMITS[plan]
         seconds = limit["seconds"] + 30 + days * plans.DAILY["seconds"]  # 30: the last words of the month go in whole
         texts = limit["requests"] + days * plans.DAILY["requests"] - seconds / 30  # speech needs a request per 30 seconds
-        assert seconds / 60 * minute + texts * text <= price * 0.99, plan  # QPay keeps 1%
+        assert seconds / 60 * live <= price * 0.99, plan  # QPay keeps 1%
+        assert seconds / 60 * minute + texts * text <= price * 0.99, plan
     ordered = [plans.LIMITS[p] for p in ("free", "plus", "pro")]
     assert all(a[k] < b[k] for a, b in zip(ordered, ordered[1:]) for k in a)
 
@@ -79,14 +84,14 @@ def test_every_answer_says_what_is_left():
 
     class Quota:
         def used(self, authorization):
-            return {"requests": 1, "seconds": 900}, {"requests": 1, "seconds": 0}
+            return {"requests": 1, "seconds": 450}, {"requests": 1, "seconds": 0}
 
         def consume(self, authorization, seconds):
-            return {"requests": 2, "seconds": 900 + round(seconds)}, {"requests": 2, "seconds": round(seconds)}
+            return {"requests": 2, "seconds": 450 + round(seconds)}, {"requests": 2, "seconds": round(seconds)}
 
     c = TestClient(create_app(Settings(env="development", engine="asr"), recognizer=FakeRecognizer(), quota=Quota()))
     assert c.get("/v1/warm").json()["usage"]["share"] == 0.5
     account = c.get("/v1/account").json()
-    assert account["used"]["seconds"] == 900 and account["usage"]["left_seconds"] == 900
+    assert account["used"]["seconds"] == 450 and account["usage"]["left_seconds"] == 450
     r = c.post("/v1/transcribe", files={"audio": ("a.wav", make_wav(10.0), "audio/wav")}).json()
-    assert r["usage"]["left_seconds"] == 900 - round(r["audio"]["duration_seconds"]) and r["usage"]["plan"] == "free"
+    assert r["usage"]["left_seconds"] == 450 - round(r["audio"]["duration_seconds"]) and r["usage"]["plan"] == "free"
