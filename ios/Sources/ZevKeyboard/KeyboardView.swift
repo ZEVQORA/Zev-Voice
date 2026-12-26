@@ -169,6 +169,7 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
         return elements
     }
     private func rect(_ k: Keys.Key) -> CGRect { CGRect(x: k.x, y: k.y, width: k.width, height: k.height) }
+    private var gap: CGFloat { page == .mn ? 2.5 : 3 }
     /// The part of it that people see.
     private func seen(_ k: Keys.Key) -> CGRect { CGRect(x: k.x + k.before, y: k.y, width: k.width - k.before - k.after, height: k.height) }
     private var upper: Bool { shift || capsLock }
@@ -241,7 +242,7 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
     private func drawKeys(_ dirty: CGRect) {
         let blank = fingers.values.contains { $0.dragging }, tall = bounds.height > 220
         for k in keys where rect(k).intersects(dirty) {
-            let r = seen(k).insetBy(dx: 3, dy: tall ? 5.5 : 3), down = fingers.values.contains { $0.key == k } && !pops(k), plain = k.kind == .text || k.kind == .space
+            let r = seen(k).insetBy(dx: gap, dy: tall ? 5.5 : 3), down = fingers.values.contains { $0.key == k } && !pops(k), plain = k.kind == .text || k.kind == .space
             fill(r, 8.5, down ? paint.down : plain || k.kind == .shift && upper ? paint.key : paint.side)
             if blank && k.kind != .space { continue }
             switch k.kind {
@@ -264,7 +265,7 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
     }
     /// The pressed letter grows out of its key, as on Apple's keyboard. It has a view of its own: a tap draws only that.
     func pop(_ key: Keys.Key, choices open: CGRect? = nil, choice: Int = 0) -> PopView {
-        let k = seen(key).insetBy(dx: 3, dy: bounds.height > 220 ? 5.5 : 3)
+        let k = seen(key).insetBy(dx: gap, dy: bounds.height > 220 ? 5.5 : 3)
         let head = open ?? CGRect(x: min(max(1, k.midX - k.width / 2 - 11), bounds.width - 1 - k.width - 22), y: max(0, k.minY - 57), width: k.width + 22, height: min(52, k.minY - 5))
         return PopView(key: open == nil ? k : nil, head: head, letters: open == nil ? [shown(key)] : key.more.map { upper ? $0.uppercased() : $0 }, choice: open == nil ? nil : choice, paint: paint)
     }

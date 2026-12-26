@@ -238,7 +238,12 @@ private struct Speak: View {
                 else if m.phase == .idle && m.text.isEmpty && !m.lending { words("Товчийг дарж ярь. Дахин дарахад дуусна.", 15).frame(maxWidth: .infinity) }
             }
         }
+        NewVersion()
         if m.email != nil { Month() }
+        Card {
+            title("«Зэв ээ» гээд гуйгаарай", 20)
+            words("«Зэв ээ, илүү зөөлөн болго»\n«Зэв ээ, англиар орчуул»\n«Зэв ээ, буцаа» · «бүгдийг устга» · «латинаар болго»\n«Зэв ээ, миний дугаар бол 9911 2233 гэж сана»", 15)
+        }
     }
     /// The round voice button from the site. Navy while listening.
     private var orb: some View {
@@ -262,7 +267,7 @@ private struct NewVersion: View {
                 words("App Store-д ортол iPhone аппыг компьютераас шинэчилнэ. Одоогийнхоо дээр суулгавал тохиргоо чинь үлдэнэ.", 14)
                 Link(destination: URL(string: "https://zev-voice.vercel.app/iphone")!) { Text("Хэрхэн шинэчлэх вэ") }.buttonStyle(Press(main: true))
             }
-        }
+        } else { Color.clear.frame(height: 0).task { await m.lookForNew() } }
     }
 }
 
@@ -282,7 +287,7 @@ private struct Month: View {
             }.accessibilityHidden(true).animation(.voice, value: m.usage)
             words(m.usage?.line ?? "Интернэтэд холбогдоход харагдана.", 14)
         }
-        .onAppear { m.refreshUsage(); Task { await m.share(); await m.lookForNew() } }.onChange(of: scene) { _, now in if now == .active { m.refreshUsage(); Task { await m.share() } } }
+        .onAppear { m.refreshUsage(); Task { await m.share() } }.onChange(of: scene) { _, now in if now == .active { m.refreshUsage(); Task { await m.share() } } }
     }
 }
 

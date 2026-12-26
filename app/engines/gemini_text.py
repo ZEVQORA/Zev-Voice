@@ -61,7 +61,8 @@ _NUMBER = re.compile(r"(\d+(?:[.,:'’]\d+)*)(?:\s*(мянг|сая|тэрбум
 _SCALE = {"мянг": 1000, "thousand": 1000, "k": 1000, "сая": 10**6, "million": 10**6, "тэрбум": 10**9, "billion": 10**9}
 # Certainty ("байх", "магад") and conditions ("бол", "ирвэл"): dropping one turns a maybe into a promise.
 _HEDGE = re.compile(r"\b(?:байх(?:аа)?|магад(?:гүй)?|бололтой|биз|шиг|хэрэв)\b", re.I)
-_CONDITION = re.compile(r"\bбол\b|\b(?!заавал\b)\w{2,}[вб][аэоө]л\b", re.I)
+# "энэ асуудлыг бол" is a filler: after an object "бол" is no condition.
+_CONDITION = re.compile(r"(?<!ыг )(?<!йг )\bбол\b|\b(?!заавал\b)\w{2,}[вб][аэоө]л\b", re.I)
 _STUTTER = re.compile(r"\b(\w+)(?:[\s,.…-]+\1\b)+", re.I)
 _WORD = re.compile(r"\w+")
 

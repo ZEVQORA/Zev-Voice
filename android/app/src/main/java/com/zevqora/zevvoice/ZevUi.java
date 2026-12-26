@@ -39,6 +39,11 @@ final class ZevUi {
     /** The look the user chose for the keyboard. The app's own screens keep the brand's colours. */
     ZevUi wear(Skin s) {
         skin=s; radius=s.radius;
+        if(s.make!=Keys.ZEV && s.theme==null && s.photo==null) {
+            boolean phone=s.make==Keys.IPHONE; edge=0; fg=muted=dark?0xffffffff:0xff000000; line=dark?0xff4a4a4d:0xffb4b8c0;
+            bg=phone?(dark?0xff202022:0xffd1d4db):(dark?0xff17181b:0xffeceef2); key=dark?(phone?0xff5a5a5e:0xff3b3d42):0xffffffff; control=phone?(dark?0xff3c3c3f:0xffb0b5bf):(dark?0xff282a2e:0xffd9dde4);
+            bubble=dark?(phone?0xff5a5a5e:0xff3b3d42):0xffffffff; panel=bg; soft=key; accent=dark?0xffffffff:0xff1c1c1e; onAccent=dark?0xff1c1c1e:0xffffffff; link=dark?0xff8ec5ff:0xff0759c4;
+        }
         if(s.theme!=null) {
             Skin.Theme t=s.theme; dark=t.dark; bg=t.bottom; key=bubble=t.key; control=t.side; panel=t.key; soft=t.side; fg=t.fg; muted=t.fg; link=t.accent;
             accent=t.accent; onAccent=t.on; voice=t.voice; line=mix(t.fg,t.key,.18f); edge=mix(0xff000000,t.bottom,dark?.5f:.22f);

@@ -93,13 +93,15 @@ public class TypingTest {
 
         // Geometry: every point hits a key, no overlaps, thumbs-size targets on a small phone.
         for (Keys.Page p : Keys.Page.values()) for (float w : new float[]{320, 360, 411, 800}) for (int e = 0; e < (p == Keys.Page.EMOJI ? Keys.EMOJI.length : 1); e++) {
-            List<Keys.Key> keys = Keys.layout(p, e, w, 46, 54);
+          for (int make = 0; make < 3; make++) {
+            List<Keys.Key> keys = Keys.layout(p, e, w, 46, 54, make); Keys.Key like = null;
+            for (Keys.Key k : keys) if ((p == Keys.Page.MN || p == Keys.Page.EN) && k.kind == Keys.Kind.TEXT && Character.isLetter(k.text.charAt(0))) { if (like == null) like = k; check(Math.abs(k.seen() - like.seen()) < .01f, p + " letters are drawn equally wide: " + k.text); }
             for (float x = 1; x < w; x += 7) for (float y = 47; y < 46 + 4 * 54; y += 9) {
                 int n = 0; for (Keys.Key k : keys) if (k.has(x, y)) n++;
                 check(n == 1, p + " " + w + " at " + x + "," + y + " hits " + n);
             }
             for (Keys.Key k : keys) check(k.width() >= w / 12.1f, p + " " + w + " narrow key " + k.text + " " + k.width());
-        }
+        } }
         // Silence is cut, speech is kept.
         byte[] pcm = new byte[Wav.RATE * 2 * 3]; for (int i = Wav.RATE; i < 2 * Wav.RATE; i++) { short v = (short) (6000 * Math.sin(i * .2)); pcm[2 * i] = (byte) v; pcm[2 * i + 1] = (byte) (v >> 8); }
         double kept = (Wav.trim(Wav.pcm16Mono(pcm, pcm.length)).length - 44) / 2.0 / Wav.RATE; check(kept > 1.5 && kept < 1.7, "trimmed to speech plus margins " + kept);

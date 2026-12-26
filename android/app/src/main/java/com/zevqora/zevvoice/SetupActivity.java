@@ -256,6 +256,7 @@ public final class SetupActivity extends Activity {
             for (int i = 0; i < 4; i++) { Step s = Step.values()[i + 1]; if (!done(s)) add(left, button(names[i], left.getChildCount() == 1, () -> { step = s; single = true; show(); }), 10); }
         }
         if (!systemVoice() && account.configured() && account.signedIn()) month(page);
+        LinearLayout zev = card(26); add(page, zev, 14); zev.addView(title("«Зэв ээ» гээд гуйгаарай", 20)); add(zev, body("«Зэв ээ, илүү зөөлөн болго»\n«Зэв ээ, англиар орчуул»\n«Зэв ээ, буцаа» · «бүгдийг устга» · «латинаар болго»\n«Зэв ээ, миний дугаар бол 9911 2233 гэж сана»", 15), 6);
         LinearLayout note = card(26); add(page, note, 14); note.addView(title("Тэмдэглэл", 20)); add(note, body("Ярьж эсвэл бичээд хуулна. Энд хадгалагдахгүй.", 14), 3);
         EditText text = pad("Энд дарж ярь эсвэл бич…", 5); add(note, text, 12);
         LinearLayout row = new LinearLayout(this); add(note, row, 10);
@@ -385,6 +386,7 @@ public final class SetupActivity extends Activity {
     /** The keyboard's own look, with the real keyboard drawn live above the choices. */
     private void keyboardLook(LinearLayout page) {
         LinearLayout c = card(26); add(page, c, 14); c.addView(title("Гарын загвар", 20)); preview = new FrameLayout(this); add(c, preview, 12); drawPreview();
+        add(c, body("Гар нь аль гар шиг байх вэ?", 14), 14); choice(c, Skin.MAKES, "make");
         android.widget.HorizontalScrollView side = new android.widget.HorizontalScrollView(this); side.setHorizontalScrollBarEnabled(false); LinearLayout row = new LinearLayout(this); side.addView(row); add(c, side, 14);
         int photo = store.number("photo", 0), chosen = photo > 0 ? -1 : store.number("theme", 0);
         row.addView(swatch("Зураг", null, chosen == -1, this::pickPicture));
