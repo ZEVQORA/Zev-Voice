@@ -4,6 +4,7 @@
 param([string]$Setup)
 $ErrorActionPreference = 'Stop'
 Set-Location "$PSScriptRoot\.."
+. "$PSScriptRoot\windows-seen.ps1"
 $version = [regex]::Match((Get-Content Cargo.toml -Raw), '(?m)^version = "(.+?)"').Groups[1].Value
 $t = Join-Path $env:TEMP 'zev-update'; $site = "$t\site"
 New-Item -ItemType Directory -Force $site | Out-Null
@@ -36,8 +37,7 @@ try {
   while ((Installed) -ne $version -and (Get-Date) -lt $until) { Start-Sleep 1 }
   if ((Installed) -ne $version) { Get-Content "$t\site.log"; throw "Still $(Installed)" }
   Start-Sleep 10
-  $now = Get-Process zev-voice -ErrorAction SilentlyContinue
-  if (-not $now) { throw 'It did not start again' }
-  if ($now.MainWindowHandle -ne 0) { throw 'It opened its window in front of the user' }
+  if (-not (Get-Process zev-voice -ErrorAction SilentlyContinue)) { throw 'It did not start again' }
+  if ([Seen]::Count()) { throw 'It opened its window in front of the user' }
   "Updated itself from 0.0.1 to $version and started again, unseen"
 } finally { Stop-App; Stop-Process $server.Id }
