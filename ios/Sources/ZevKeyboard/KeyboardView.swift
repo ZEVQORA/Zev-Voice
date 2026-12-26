@@ -20,9 +20,11 @@ struct Palette {
                                voice: color(0x0A7CFF), accent: pair(0x0759C4, 1, 0x0A6FD8, 1), onAccent: color(0xFFFFFF))
     /// Keys on the user's own picture.
     static func photo(dark: Bool, solid: Double) -> Palette {
-        let base: UInt32 = dark ? 0x000000 : 0xffffff, ink = color(dark ? 0xffffff : 0x022259)
-        return Palette(key: color(base, solid), side: color(base, min(1, solid + 0.16)), down: color(dark ? 0x4a4f5a : 0xb9cde9), text: ink, quiet: ink, line: ink.withAlphaComponent(0.25),
-                       bubble: color(dark ? 0x20242c : 0xffffff), voice: color(0x0A7CFF), accent: ink, onAccent: color(dark ? 0x022259 : 0xffffff))
+        let base: UInt32 = dark ? 0x000000 : 0xffffff, light: UInt32 = 0xffffff, navy: UInt32 = 0x022259
+        let ink = color(dark ? light : navy), paper = color(dark ? navy : light), see = CGFloat(solid), more: CGFloat = min(1, see + 0.16)
+        let down: UInt32 = dark ? 0x4a4f5a : 0xb9cde9, bubble: UInt32 = dark ? 0x20242c : 0xffffff
+        return Palette(key: color(base, see), side: color(base, more), down: color(down), text: ink, quiet: ink, line: ink.withAlphaComponent(0.25),
+                       bubble: color(bubble), voice: color(0x0A7CFF), accent: ink, onAccent: paper)
     }
     static func of(_ t: Theme?) -> Palette {
         guard let t else { return apple }
@@ -35,8 +37,9 @@ struct Palette {
             }
             return out
         }
-        return Palette(back: [color(t.top), color(t.bottom)], key: color(t.key), side: color(t.side), down: color(mix(t.text, t.key, 0.22)), text: color(t.text), quiet: color(t.text),
-                       line: color(t.text, 0.2), bubble: color(t.dark ? mix(0xFFFFFF, t.key, 0.14) : t.key), voice: color(t.voice), accent: color(t.accent), onAccent: color(t.on))
+        let down = color(mix(t.text, t.key, 0.22)), bubble = color(t.dark ? mix(0xFFFFFF, t.key, 0.14) : t.key), text = color(t.text)
+        return Palette(back: [color(t.top), color(t.bottom)], key: color(t.key), side: color(t.side), down: down, text: text, quiet: text,
+                       line: color(t.text, 0.2), bubble: bubble, voice: color(t.voice), accent: color(t.accent), onAccent: color(t.on))
     }
 }
 
