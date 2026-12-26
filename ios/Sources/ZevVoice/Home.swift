@@ -238,10 +238,10 @@ private struct Speak: View {
                 else if m.phase == .idle && m.text.isEmpty && !m.lending { words("Товчийг дарж ярь. Дахин дарахад дуусна.", 15).frame(maxWidth: .infinity) }
             }
         }
-        if !m.answer.isEmpty {
+        if !m.reply.isEmpty {
             Card {
-                title("Зэв", 20); words(m.answer, 17)
-                Button("Хаах") { m.answer = "" }.buttonStyle(Press(main: false))
+                title("Зэв", 20); words(m.reply, 17)
+                Button("Хаах") { m.reply = "" }.buttonStyle(Press(main: false))
             }
         }
         NewVersion()
