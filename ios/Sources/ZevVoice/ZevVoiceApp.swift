@@ -149,6 +149,15 @@ final class Recorder {
         }
     }
     func signOut() { shared.sync = false; shared.common = nil; run { [self] in await backend.signOut(); usage = nil; shared.usage = nil; await look() } }
+    /// A newer version on our site.
+    @Published private(set) var newer: String?
+    func lookForNew() async {
+        let mine = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"
+        newer = await Backend.newer(than: mine)
+    }
+    /// What Zev said back, here in the app. Nothing of it is stored.
+    @Published var reply = ""
+    private var talk: [Backend.Turn] = [], talked = Date.distantPast
     /// Grows when another device changed the lists, so that the page shows them.
     @Published private(set) var lists = 0
     /// Takes over what the other devices changed, and gives them what changed here. False: it did not work.
@@ -182,7 +191,7 @@ final class Recorder {
             guard await AVAudioApplication.requestRecordPermission() else { problem = "Тохиргооноос микрофоныг зөвшөөрнө үү"; return }
             if Sfx.shared.on { Sfx.shared.play("voice_start"); try await Task.sleep(for: .milliseconds(150)) } // the cue ends before the microphone opens
             guard opening else { return } // the app went to the background meanwhile
-            try recorder.start(dictation()); before = text; text = ""; ready = false; seconds = 0; phase = .recording
+            try recorder.start(dictation()); before = text; text = ""; reply = ""; ready = false; seconds = 0; phase = .recording
             levels = [Float](repeating: 0, count: 20); let began = Date()
             clock = Task {
                 while !Task.isCancelled {
@@ -218,7 +227,13 @@ final class Recorder {
         run { [self] in
             do {
                 let h = try await speech.answer()
-                if !h.cut, let told = Speech.told(h.text) { text = try await backend.edit(before, told, manner: manner).text } // "Зэв ээ, ...": about the text that was here
+                if !h.cut, let told = Speech.told(h.text), let order = Order.of(told), obey(order) {}
+                else if !h.cut, let told = Speech.told(h.text) {
+                    if Date().timeIntervalSince(talked) > 300 { talk = [] }
+                    let made = try await backend.edit(before, told, manner: manner, talk: talk)
+                    if made.answer { reply = made.text; text = before; talk = Array((talk + [Backend.Turn(told, made.text)]).suffix(4)); talked = Date(); await heard(); Sfx.shared.play("voice_ready"); return }
+                    text = made.text
+                } // "Зэв ээ, ...": about the text that was here
                 else { let short = shared.snippets; text = short.fill(shared.words.apply(short.mark(h.text))); if h.cut { problem = "Хязгаар дууслаа. Энд хүртэл бичлээ" } }
                 await heard(); offer(); Sfx.shared.play("voice_ready")
             } catch {
@@ -226,6 +241,21 @@ final class Recorder {
                 throw error
             }
         }
+    }
+    /// What needs no server, here in the app. False: this one does.
+    private func obey(_ order: Order) -> Bool {
+        switch order {
+        case .undo: text = before
+        case .clear: text = ""
+        case .latin: text = Translit.toLatin(before, nil)
+        case .cyrillic: return false
+        case .remember(let say, let write):
+            var short = shared.snippets
+            guard short.add(say, write) else { return false }
+            shared.snippets = short; text = before; problem = "Санлаа: \(say)"; lists += 1
+            Task { await share() }
+        }
+        return true
     }
     // MARK: speaking from the keyboard
 

@@ -29,7 +29,8 @@ public final class Lexicon: @unchecked Sendable {
     private static func before(_ a: String, _ b: String) -> Bool { a.utf8.lexicographicallyPrecedes(b.utf8) }
 
     private func language(_ word: String, _ previous: String?) -> Double {
-        var s = Double(mn[word] ?? 40)
+        // "шүү дээ" is as common as its rarer word.
+        var s = Double(mn[word] ?? word.split(separator: " ").map { mn[String($0)] ?? 40 }.min() ?? 40)
         if let previous, let own = mn[previous], let pair = pairs[previous + "\t" + word] { s = max(s, Double(pair - own) + Lexicon.scale - 12) }
         return s
     }
@@ -83,6 +84,15 @@ public final class Lexicon: @unchecked Sendable {
             out += Lexicon.caseLike(w, r.text); previous = r.text.split(separator: " ").last.map(String.init); english = false
         }
         return out
+    }
+    /// Mongolian typed in Latin letters, in Cyrillic. Nil: it is English or Cyrillic already. At least half of the words
+    /// have to be Mongolian ones. Same as Lexicon.java.
+    public func mongolian(_ text: String) -> String? {
+        func words(_ s: String) -> [Substring] { s.split { !$0.isLetter } }
+        let typed = words(text); if typed.contains(where: { Translit.hasCyrillic(String($0)) }) { return nil }
+        let made = toCyrillic(text), latin = typed.filter { $0.count > 1 }.count
+        let now = words(made).filter { $0.count > 1 && Translit.hasCyrillic(String($0)) }.count
+        return now > 0 && now * 2 >= latin ? made : nil
     }
     static func caseLike(_ typed: String, _ word: String) -> String {
         guard let f = typed.first, f.isUppercase, !word.isEmpty else { return word }

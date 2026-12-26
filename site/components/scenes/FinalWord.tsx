@@ -1,4 +1,5 @@
 "use client";
+import { sfx } from "@/lib/sfx";
 import { useEffect, useRef } from "react";
 import { useLang } from "@/lib/i18n";
 import { gsap, isReduced } from "@/lib/motion";
@@ -24,6 +25,8 @@ export default function FinalWord() {
         .fromTo(cur, { ...from, opacity: 0 }, { opacity: 1, duration: 0.3 }, 0.4)
         .to(cur, { x: () => at(slot, -0.06).x, y: () => at(slot).y, duration: 0.95 }, 0.5)
         .to(cur, { scale: 0.86, duration: 0.1 }, 1.45)
+        .call(() => sfx.play("tick", 0), [], 1.46).call(() => sfx.play("swipe"), [], 1.58).call(() => sfx.play("down"), [], 2.5)
+        .call(() => sfx.play("pop", 3), [], 3.02).call(() => sfx.play("pop", 6), [], 4.68).call(() => sfx.play("whoosh"), [], 4.86).call(() => sfx.play("bim", 5), [], 5.5)
         .to(cur, { x: () => at(slot, 1.08).x, duration: 0.5, ease: "power2.inOut" }, 1.55)
         .fromTo(sel, { scaleX: 0 }, { scaleX: 1, duration: 0.5, ease: "power2.inOut" }, 1.55)
         .to(cur, { scale: 1, duration: 0.15 }, 2.08)

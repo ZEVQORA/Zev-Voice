@@ -1,4 +1,5 @@
 "use client";
+import { sfx } from "@/lib/sfx";
 import { useRef, useState } from "react";
 import { useLang } from "@/lib/i18n";
 import { clamp, easeInOut, isReduced, live, ScrollTrigger, scrollToY, smooth, useGSAP, whileVisible } from "@/lib/motion";
@@ -15,14 +16,16 @@ export default function Team() {
   const [who, setWho] = useState(0);
   useGSAP(() => {
     const sec = root.current!, svg = sec.querySelector("svg.tm-wave")!, lines = [...svg.querySelectorAll("path")];
-    const loud = TEAM.map((_, i) => (i ? 0.25 : 1)); let current = 0;
+    const loud = TEAM.map((_, i) => (i ? 0.25 : 1)); let current = 0, joined = 1;
     if (isReduced()) return;
     /** On a phone the introduction scrolls away first and only the names stay. */
     const st = ScrollTrigger.create({ trigger: sec, start: "top top", end: "bottom bottom" });
     const stop = whileVisible(sec, (time, dt) => {
       const p = clamp((scrollY - st.start - before(sec)) / Math.max(1, st.end - st.start - before(sec))), n = Math.min(TEAM.length - 1, Math.floor(p / 0.27));
-      if (n !== current) { current = n; setWho(n); }
+      if (n !== current) { current = n; setWho(n); sfx.play("pop", n * 2); sfx.play("swipe"); }
       const W = svg.clientWidth, H = svg.clientHeight, one = easeInOut(smooth(0.8, 0.98, p)), push = 1 + Math.min(1.2, Math.abs(live.vel ?? 0) * 0.02);
+      if (one >= 0.98 && joined < 0.98) { sfx.play("boom"); sfx.play("bim", 7, 0.1); }
+      joined = one;
       lines.forEach((line, i) => {
         loud[i] += ((i === n ? 1 : 0.22) - loud[i]) * (1 - Math.exp(-dt / 220));
         const own = loud[i] * (1 - one) + 0.55 * one, k = (Math.PI * 2 * (1.6 + i * 0.75 * (1 - one))) / W, ph = time * (1.5 + i * 0.35 * (1 - one)) + i * 2.1 * (1 - one);

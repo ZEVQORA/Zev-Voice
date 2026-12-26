@@ -53,12 +53,20 @@ class Manner(BaseModel):
     emoji: list[Annotated[str, Field(pattern=r"^[^\w\s\x00-\x7f]{1,8}$")]] = Field(default=[], max_length=4)
 
 
+class Turn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    asked: str = Field(min_length=1, max_length=500)
+    answered: str = Field(min_length=1, max_length=1500)
+
+
 class TextRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     text: str = Field(max_length=MAX_TEXT_CHARS)
     task: Literal[TEXT_TASKS]
     instruction: str | None = Field(default=None, min_length=1, max_length=500)
     manner: Manner | None = None
+    #: The app can show an answer beside the field. What was said before comes from its memory; nothing is kept here.
+    talk: list[Turn] | None = Field(default=None, max_length=4)
 
 
 Pair = Annotated[list[Annotated[str, Field(min_length=1, max_length=1000)]], Field(min_length=2, max_length=2)]
@@ -488,10 +496,11 @@ def create_app(
             raise ApiError(422, errors.INVALID_REQUEST, "instruction goes with task=edit, and only with it")
         usage = await spend(request, authorization, 0)
         calls = telemetry.begin()
-        result = await (service.edit(source, told, body.manner.model_dump() if body.manner else None) if told else service.rewrite(source, body.task))
+        result = await (service.edit(source, told, body.manner.model_dump() if body.manner else None,
+                                      [t.model_dump() for t in body.talk] if body.talk is not None else None) if told else service.rewrite(source, body.task))
         return reply(request, {
             "raw_text": source, "final_text": result.final_text, "task": body.task,
-            "new_text": result.new_text,
+            "new_text": result.new_text, "answer": result.answer,
             "warnings": result.warnings, "usage": usage, "processing_ms": int((time.perf_counter() - started) * 1000),
         }, calls)
 

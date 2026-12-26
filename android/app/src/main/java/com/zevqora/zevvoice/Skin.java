@@ -41,27 +41,30 @@ final class Skin {
         new Theme("Туйлын туяа", true, 0x0b1f3a, 0x0c4a4a, 0x16385a, 0x0f2b48, 0xeafff8, 0x6ff0c8, 0x05302a, 0x12b39a),
         new Theme("Шөнийн хот", true, 0x1b1035, 0x43164f, 0x33205c, 0x261747, 0xfff0fb, 0xff9ddb, 0x3a0a36, 0xe0459b),
     };
+    /** Laid out and coloured like the keyboards people know, with our own drawings and the phone's own font. */
+    static final String[] MAKES = {"Zev", "iPhone шиг", "Samsung шиг"};
     static final String[] SHAPES = {"Энгийн", "Дугуй", "Хурц"};
     private static final float[] RADIUS = {8, 17, 3};
     private static final int WIDE = 1080, HIGH = 820;
 
-    final Theme theme; final Bitmap photo; final boolean flat; final float radius;
+    final Theme theme; final Bitmap photo; final boolean flat; final float radius; final int make;
     /** 0 to 1: how much the picture is dimmed, and how solid the keys on it are. */
     final float dim, solid; final boolean darkKeys;
 
-    private Skin(Theme theme, Bitmap photo, int shape, boolean flat, float dim, float solid, boolean darkKeys) {
+    private Skin(Theme theme, Bitmap photo, int shape, boolean flat, float dim, float solid, boolean darkKeys, int make) {
+        this.make = Math.max(0, Math.min(2, make));
         this.theme = theme; this.photo = photo; this.flat = flat; this.radius = RADIUS[Math.max(0, Math.min(2, shape))]; this.dim = dim; this.darkKeys = darkKeys;
         this.solid = photo == null ? 1 : Math.max(solid, needed(dim, darkKeys));
     }
     /** Changes whenever the keyboard has to be drawn anew. */
     static String signature(Store s) {
-        return s.number("theme", 0) + "/" + s.number("photo", 0) + "/" + s.number("shape", 0) + "/" + s.flag("flat", false) + "/" + s.number("dim", 20) + "/" + s.number("solid", 60) + "/" + s.number("layout", 0);
+        return s.number("theme", 0) + "/" + s.number("photo", 0) + "/" + s.number("shape", 0) + "/" + s.flag("flat", false) + "/" + s.number("dim", 20) + "/" + s.number("solid", 60) + "/" + s.number("layout", 0) + "/" + s.number("make", 0);
     }
     static Skin of(Context c) {
         Store s = new Store(c); Bitmap photo = null;
         if (s.number("photo", 0) > 0) photo = BitmapFactory.decodeFile(file(c).getPath());
         int n = s.number("theme", 0);
-        return new Skin(n > 0 && n < ALL.length ? ALL[n] : null, photo, s.number("shape", 0), s.flag("flat", false), s.number("dim", 20) / 100f, s.number("solid", 60) / 100f, photo != null && s.flag("photoDark", true));
+        return new Skin(n > 0 && n < ALL.length ? ALL[n] : null, photo, s.number("shape", 0), s.flag("flat", false), s.number("dim", 20) / 100f, s.number("solid", 60) / 100f, photo != null && s.flag("photoDark", true), s.number("make", 0));
     }
 
     // ---- reading on a picture ----

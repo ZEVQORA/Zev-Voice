@@ -168,6 +168,7 @@ public class KeyboardServiceTest {
             if (path.equals("/v1/text") && !down[0]) asked[0] = body;
             byte[] b = (down[0] ? "{\"error\":{\"code\":\"busy\"}}" : path.equals("/v1/transcribe") ? "{\"mode\":\"asr\",\"raw_text\":\"" + heard[0] + "\",\"final_text\":\"" + heard[0] + "\",\"warnings\":[]}"
                     : path.equals("/v1/text") && body.contains("\"text\":\"\"") ? "{\"raw_text\":\"\",\"final_text\":null,\"warnings\":[{\"code\":\"no_selection\",\"message\":\"\"}]}"
+                    : path.equals("/v1/text") && body.contains("өндөр уул") ? "{\"raw_text\":\"\",\"final_text\":\"Монголын хамгийн өндөр уул бол Алтай Таван Богд уулын Хүйтэн оргил. Далайн түвшнээс дээш 4374 метр өндөр.\",\"new_text\":true,\"answer\":true,\"warnings\":[]}"
                     : path.equals("/v1/text") && body.contains("gentle") ? "{\"raw_text\":\"\",\"final_text\":\"За okay, миний яриаг ойлгож байна уу?\",\"new_text\":false,\"warnings\":[]}"
                     : path.equals("/v1/text") ? "{\"raw_text\":\"\",\"final_text\":\"See you tomorrow.\",\"new_text\":false,\"warnings\":[]}" : "{\"stream\":false}").getBytes(utf);
             x.getOutputStream().write(("HTTP/1.1 " + (down[0] ? 503 : 200) + " X\r\nContent-Length: " + b.length + "\r\nConnection: close\r\n\r\n").getBytes(utf)); x.getOutputStream().write(b);
@@ -186,6 +187,17 @@ public class KeyboardServiceTest {
             field.setText(latin); select(25, 25); heard[0] = "Zev ээ can you make it more gentle?"; say(url, "", null); assertEquals(((DraftFlow) get("flow")).errorCode + " / " + asked[0] + " / " + (((Typist) get("typist")).words == null), "Za okay, minii yariag oilgoj baina uu?", text());
             assertTrue(asked[0], asked[0].contains("миний яриаг ойлгож")); call("takeBack"); assertEquals(latin, text());
             field.setText(""); say(url, "", null); assertEquals("", text()); assertEquals("no_selection", ((DraftFlow) get("flow")).errorCode); ((DraftFlow) get("flow")).cancel(); ((DraftFlow) get("flow")).bind(connection);
+            // What needs no server. Each can be taken back.
+            asked[0] = ""; field.setText(latin); select(latin.length(), latin.length()); heard[0] = "Зэв ээ, бүгдийг устга."; say(url, "", null); assertEquals("", text()); shoot("zev-erased"); call("takeBack"); assertEquals(latin, text());
+            heard[0] = "Зэв ээ, кирилл болго"; say(url, "", null); assertEquals("За okay, миний яриаг ойлгож байна уу", text()); call("takeBack"); assertEquals(latin, text());
+            field.setText("маргааш уулзъя"); select(0, 14); heard[0] = "зэв ээ латинаар бич"; say(url, "маргааш уулзъя", null); assertEquals("margaash uulzya", text());
+            last = (DraftFlow.Said) get("said"); heard[0] = "Зэв ээ, буцаа!"; say(url, "", last); assertEquals("маргааш уулзъя", text());
+            select(0, 7); heard[0] = "Зэв ээ, үүнийг устга"; say(url, "маргааш", null); assertEquals(" уулзъя", text()); call("takeBack"); assertEquals("маргааш уулзъя", text());
+            assertEquals("the server was not asked", "", asked[0]);
+            // Zev's own answer is shown and goes nowhere by itself.
+            field.setText("за "); select(3, 3); heard[0] = "Зэв ээ, Монголын хамгийн өндөр уул юу вэ?"; say(url, "", null); assertEquals("за ", text()); assertTrue(asked[0], asked[0].endsWith("\"talk\":[]}")); shoot("zev-answer");
+            heard[0] = "Зэв ээ, тэр уул хаана вэ?"; say(url, "", null); assertTrue(asked[0], asked[0].contains("\"talk\":[{\"asked\":\"Монголын хамгийн өндөр уул юу вэ?\",\"answered\":\"Монголын хамгийн өндөр уул бол"));
+            call("putAnswer"); assertTrue(text(), text().startsWith("за Монголын хамгийн")); call("takeBack"); assertEquals("за ", text()); assertNull(get("answer"));
             call("keep"); field.setText(""); heard[0] = "алдагдах ёсгүй"; down[0] = true; say(url, "", null); assertEquals("", text()); assertEquals("busy", ((DraftFlow) get("flow")).errorCode); shoot("zev-retry");
             down[0] = false; call("retry"); settled(); assertEquals("Алдагдах ёсгүй".toLowerCase(), text().toLowerCase());
         } finally { s.close(); }
@@ -270,6 +282,24 @@ public class KeyboardServiceTest {
         app(a, "app-try"); press(a, "Бэлэн боллоо"); assertNull(a.step); app(a, "app-home");
         press(a, "Хэв маяг"); assertEquals(1, a.tab); app(a, "app-style"); press(a, "Тохиргоо"); app(a, "app-settings");
         assertNull("set-up is shown once", Robolectric.buildActivity(SetupActivity.class).setup().get().step);
+    }
+    /** Like an iPhone's or a Samsung's keyboard, by day and night. */
+    @Test public void makes() throws Exception { likeOthers(""); }
+    @Test @Config(qualifiers = "+night") public void makesDark() throws Exception { likeOthers("-dark"); }
+    private void likeOthers(String when) throws Exception {
+        Store s = new Store(service);
+        for (int i = 1; i < 3; i++) {
+            s.number("make", i, true); again(); ZevUi look = (ZevUi) get("ui"); for (int[] p : new int[][]{{look.fg, look.key}, {look.fg, look.control}, {look.fg, look.bg}, {look.onAccent, look.accent}}) assertTrue(i + when, Skin.contrast(Skin.light(p[0]), Skin.light(p[1])) >= 4.5f);
+            set(ZevKeyboard.class, "voiceAllowed", true); type("маргааш "); shoot("make-" + i + when); board.page = Keys.Page.EN; board.relayout(); shoot("make-" + i + "-en" + when); board.page = Keys.Page.NUMBERS; board.relayout(); shoot("make-" + i + "-numbers" + when); field.setText("");
+        }
+        s.number("make", 0, true);
+    }
+    /** A new version: only ours, only newer, only with a fingerprint. */
+    @Test public void updates() throws Exception {
+        String sha = "ab".repeat(32), good = "{\"version\":\"9.1\",\"code\":99,\"url\":\"/downloads/Zev-Voice-9.1-Android.apk\",\"sha256\":\"" + sha + "\"}"; Updater u = Updater.read(good, 16);
+        assertEquals("https://zev-voice.vercel.app/downloads/Zev-Voice-9.1-Android.apk", u.url); assertEquals(sha, u.sha256); assertNull(Updater.read(good, 99));
+        for (String bad : new String[]{good.replace("/downloads", "https://evil.mn/downloads"), good.replace("-Android.apk", ".exe"), good.replace(sha, "ab"), good.replace("9.1\",\"code", "x\",\"code"), "{}", "[]"}) assertNull(bad, Updater.read(bad, 16));
+        SetupActivity a = Robolectric.buildActivity(SetupActivity.class).setup().get(); a.step = null; a.tab = 0; java.lang.reflect.Field f = SetupActivity.class.getDeclaredField("updates"); f.setAccessible(true); f.set(a, u); call(a, "show"); app(a, "app-update");
     }
     /** Every theme is readable, and so are letters on the worst spot of any picture. */
     @Test public void looks() throws Exception {

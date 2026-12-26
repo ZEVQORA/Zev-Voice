@@ -1,4 +1,6 @@
 "use client";
+import { sfx } from "@/lib/sfx";
+import Zevqora from "./Zevqora";
 import { useEffect, useRef, useState } from "react";
 import { gsap, live } from "@/lib/motion";
 import { barPath, MARK_H, MARK_W, STROKES } from "@/lib/logo";
@@ -10,6 +12,7 @@ export default function Intro() {
   const svg = useRef<SVGSVGElement>(null);
   const box = useRef<HTMLDivElement>(null);
   const root = useRef<HTMLDivElement>(null);
+  const by = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const html = document.documentElement;
@@ -45,15 +48,18 @@ export default function Intro() {
       .to(s, { form: 1, duration: 0.5, ease: "back.out(1.25)" }, 0.55)
       .to(s, { tail: 1, duration: 0.42, ease: "power3.out" }, 0.64)
       .to(s, { sheen: 1.25, duration: 0.42, ease: "power1.inOut" }, 0.92)
+      .fromTo(by.current, { opacity: 0, y: 14 }, { opacity: 1, y: 0, duration: 0.4, ease: "power3.out" }, 0.62)
+      .to(by.current, { opacity: 0, duration: 0.25, ease: "power2.in" }, 1.72)
+      .add(() => sfx.play("rise"), 0.12).add(() => { sfx.play("boom"); sfx.play("bim", 5, 0.1); }, 0.66).add(() => sfx.play("whoosh"), 1.7)
       .add(() => {
         const a = box.current!.getBoundingClientRect(), b = document.getElementById("nav-mark")!.getBoundingClientRect();
         gsap.to(box.current, { x: b.left + b.width / 2 - (a.left + a.width / 2), duration: 0.62, ease: "power2.inOut" });
         gsap.to(box.current, { y: b.top + b.height / 2 - (a.top + a.height / 2), duration: 0.62, ease: "power3.in" });
         gsap.to(box.current, { scale: b.height / a.height, duration: 0.62, ease: "power2.inOut" });
-      }, 1.18)
-      .add(open, 1.42)
-      .to(s, { veil: 0, duration: 0.95, ease: "power2.inOut" }, 1.3)
-      .to(root.current, { opacity: 0, duration: 0.12, ease: "none" }, 1.8);
+      }, 1.7)
+      .add(open, 1.94)
+      .to(s, { veil: 0, duration: 0.95, ease: "power2.inOut" }, 1.82)
+      .to(root.current, { opacity: 0, duration: 0.12, ease: "none" }, 2.32);
     const skip = () => { open(); tl.timeScale(4); };
     const off = () => ["pointerdown", "wheel", "keydown", "touchstart"].forEach((e) => removeEventListener(e, skip));
     ["pointerdown", "wheel", "keydown", "touchstart"].forEach((e) => addEventListener(e, skip, { passive: true }));
@@ -73,6 +79,7 @@ export default function Intro() {
           <g clipPath="url(#sc)"><rect id="sheen" y="-20" width={MARK_W * 0.42} height={MARK_H + 40} fill="url(#sg)" transform="skewX(-14)" /></g>
         </svg>
       </div>
+      <div ref={by} className="intro-by"><Zevqora size={40} /></div>
     </div>
   );
 }

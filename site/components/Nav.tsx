@@ -1,4 +1,5 @@
 "use client";
+import { sfx } from "@/lib/sfx";
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
 import { useLang } from "@/lib/i18n";
@@ -15,7 +16,7 @@ export function LangSwitch({ id = "nav" }: { id?: string }) {
   return (
     <div className="lang" role="group" aria-label={t.nav.lang}>
       {(["mn", "en"] as Lang[]).map((l) => (
-        <button key={l} type="button" lang={l} aria-pressed={lang === l} aria-label={l === "mn" ? "Монгол" : "English"} onClick={() => lang !== l && setLang(l)}>
+        <button key={l} type="button" lang={l} aria-pressed={lang === l} aria-label={l === "mn" ? "Монгол" : "English"} onClick={() => { if (lang !== l) { sfx.play("swipe"); sfx.play("bim", l === "mn" ? 2 : 4, 0.1); setLang(l); } }}>
           {lang === l && <motion.span layoutId={`lang-${id}`} className="lang-dot" transition={spring} />}
           <span>{l.toUpperCase()}</span>
         </button>

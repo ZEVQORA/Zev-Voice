@@ -15,6 +15,7 @@ import math
 import re
 import sys
 from concurrent.futures import ProcessPoolExecutor
+from pathlib import Path
 
 HF = "https://huggingface.co/datasets/HuggingFaceFW/"
 MN = HF + "fineweb-2/resolve/af9c13333eb981300149d5ca60a8e9d659b276b9/data/khk_Cyrl/train/000_00000.parquet"
@@ -23,6 +24,21 @@ WORD = {"mn": re.compile(r"[а-яёөү]+"), "en": re.compile(r"[a-z]+(?:'[a-z]+
 # Machine-translated advertising that dominates parts of the crawl.
 SPAM = re.compile("бутлуур|бутлагч|тээрэм|бетон зуурмаг|казино|покер|слот|бооцоо|крипто|порно|виагра|биткойн", re.I)
 MN_WORDS, MN_PAIRS, EN_WORDS = 50_000, 40_000, 12_000
+
+
+EVERYDAY = Path(__file__).with_name("everyday.tsv")
+
+
+def everyday(mn: dict[str, int]) -> dict[str, int]:
+    """Spoken words by hand. The rarest words make room, so that the phones' list does not grow."""
+    own = dict(line.split("\t") for line in EVERYDAY.read_text(encoding="utf-8").splitlines() if line and line[0] != "#")
+    out = dict(mn)
+    for word, score in own.items():
+        out[word] = max(out.get(word, 0), int(score))
+    rare = sorted((w for w in mn if w not in own), key=lambda w: out[w])
+    for word in rare[:max(0, len(out) - len(mn))]:
+        del out[word]
+    return dict(sorted(out.items(), key=lambda x: -x[1]))
 
 
 def groups(url: str) -> int:
@@ -70,7 +86,8 @@ def main(out: str) -> None:
     words, docs, pairs = total["mn"]
     size = sum(words.values())
     vowel = re.compile("[аэиоуөүяёюеы]")
-    mn = dict(scored(words, size, lambda w, n: docs[w] >= 6 and len(w) <= 24 and (vowel.search(w) or w in "лчдгш"), MN_WORDS))
+    mn = dict(scored(words, size, lambda w, n: docs[w] >= 6 and len(w) <= 24 and (vowel.search(w) or w in ("л", "ч", "д", "г", "ш", "нь")), MN_WORDS))
+    mn = everyday(mn)
     en_words, en_docs, _ = total["en"]
     with open(out, "w", encoding="utf-8", newline="\n") as f:
         f.writelines(f"m\t{w}\t{s}\n" for w, s in mn.items())

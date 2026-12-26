@@ -15,7 +15,7 @@ listen("look", look);
 document.documentElement.classList.toggle("mac", /Mac/.test(navigator.userAgent));
 look();
 // Anywhere but the buttons: take the bubble and put it where you like.
-$("pill").onmousedown = (e) => { if (e.button === 0 && !e.target.closest("button")) invoke("bubble_drag"); };
+$("pill").onmousedown = (e) => { if (e.button === 0 && !e.target.closest("button, .answer p")) invoke("bubble_drag"); };
 
 const LOOK = {
   listening: ["listen", "Сонсож байна", "start"],
@@ -29,6 +29,10 @@ const LOOK = {
   speak_latin: ["wink", "Одоо ярихад латинаар гарна", null],
   speak_cyrillic: ["wink", "Одоо ярихад кириллээр гарна", null],
   look: ["happy", "Засчихлаа. Тоо, утгаа шалгаарай", "ready"],
+  undone: ["happy", "Буцаалаа", null],
+  erased: ["happy", "Устгалаа", null],
+  kept: ["happy", "Саналаа", "ready"],
+  answer: ["happy", "Зэв", "ready"],
   copied: ["wink", `Хууллаа. ${/Mac/.test(navigator.userAgent) ? "⌘V" : "Ctrl+V"} дарж оруулна уу`, "ready"],
   error: ["wink", "", null],
 };
@@ -45,9 +49,11 @@ listen("bubble", ({ payload: { phase, text, sounds, took, usage, again } }) => {
   $("title").textContent = phase === "error" ? say(text) : phase === "listening" && text === "edit" ? "Юу хийх вэ? Хэл" : title + left;
   $("pill").classList.toggle("ask", phase === "listening" && text === "edit");
   $("pill").classList.toggle("said", phase === "writing" && $("pill").classList.contains("said"));
+  $("answer").hidden = phase !== "answer";
+  if (phase === "answer") { $("answertext").textContent = text; $("answertext").scrollTop = 0; }
   $("again").hidden = !again;
-  $("undo").textContent = ["changed", "look", "cyrillic", "latin"].includes(phase) ? "Буцаах" : "Устгах";
-  $("text").textContent = PUT.includes(phase) ? text : "";
+  $("undo").textContent = ["changed", "look", "cyrillic", "latin", "erased"].includes(phase) ? "Буцаах" : "Устгах";
+  $("text").textContent = PUT.includes(phase) || phase === "kept" ? text : "";
   $("clock").textContent = ["done", "changed"].includes(phase) && took ? seconds(took) : "";
   wave.mode({ listening: "live", writing: "think" }[phase] || "idle");
   if (!["listening", "writing"].includes(phase)) wave.stop();
@@ -74,5 +80,7 @@ listen("said", ({ payload }) => {
 listen("level", ({ payload }) => $("pill").dataset.phase === "listening" && wave.push(payload));
 $("stop").onclick = () => invoke("bubble_click", { stop: true });
 $("again").onclick = () => invoke("bubble_again");
+$("putin").onclick = () => invoke("answer_click", { putIn: true });
+$("close").onclick = () => invoke("answer_click", { putIn: false });
 $("undo").onclick = () => invoke("take_back");
 $("cancel").onclick = () => invoke("bubble_click", { stop: false });

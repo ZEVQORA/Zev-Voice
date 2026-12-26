@@ -45,6 +45,7 @@ public struct BackendError: Error, Equatable {
         case "not_configured": return "Сервер тохируулаагүй байна"
         case "no_selection": return "Эхлээд бичвэрээ сонгоорой"
         case "selection_long": return "Хэт урт. 2000 тэмдэгт хүртэл сонгоорой"
+        case "selection_changed": return "Өөр талбарт шилжсэн байна. Юу ч өөрчлөөгүй"
         case "edit_failed": return "Болсонгүй. Өөрөөр хэлээд үзээрэй"
         case "busy": return "Сервер завгүй. Түр хүлээнэ үү"
         case "timeout": return "Хугацаа хэтэрлээ. Дахин оролдоно уу"
@@ -148,7 +149,7 @@ public actor Backend {
         return try await task.value
     }
 
-    public struct Text: Sendable { public let raw: String; public let final: String?; var warnings: [String] = [], new = false }
+    public struct Text: Sendable { public let raw: String; public let final: String?; var warnings: [String] = [], new = false, answer = false }
     /// `words`: the user's own names, one a line. A hint for this one request.
     public func transcribe(_ wav: Data, words: String = "") async throws -> Text {
         do { return try await transcribe(wav, hint: words) }
@@ -181,23 +182,36 @@ public actor Backend {
     public func rewrite(_ text: String, _ task: String) async throws -> Text {
         try await api("text", JSONSerialization.data(withJSONObject: ["text": text, "task": task]), "application/json")
     }
-    public struct Edited: Sendable { public let text: String; public let look, new: Bool }
+    public struct Edited: Sendable {
+        public let text: String
+        public let look: Bool
+        public let new: Bool
+        /// Zev's own answer to the person: shown, never put into the field by itself.
+        public let answer: Bool
+        public init(text: String, look: Bool, new: Bool, answer: Bool = false) { self.text = text; self.look = look; self.new = new; self.answer = answer }
+    }
+    /// What the person and Zev said to each other before.
+    public struct Turn: Codable, Equatable, Sendable {
+        public let asked: String
+        public let answered: String
+        public init(_ asked: String, _ answered: String) { self.asked = String(asked.prefix(500)); self.answered = answered }
+    }
     /// Does what the user said with a text they chose: changes, translates or answers it, or writes a new one when it is empty.
     /// `look`: a number or a "not" changed, the user should read it again. `new`: not a change of the text but a new one.
-    public func edit(_ text: String, _ told: String, manner: Manner? = nil) async throws -> Edited {
+    public func edit(_ text: String, _ told: String, manner: Manner? = nil, talk: [Turn]? = nil) async throws -> Edited {
         let t = text.trimmingCharacters(in: .whitespacesAndNewlines); if t.unicodeScalars.count > 2000 { throw BackendError("selection_long") }
-        struct Ask: Encodable { let text, task, instruction: String; let manner: Manner? }
-        let r = try await api("text", JSONEncoder().encode(Ask(text: t, task: "edit", instruction: told, manner: manner)), "application/json")
+        struct Ask: Encodable { let text, task, instruction: String; let manner: Manner?; let talk: [Turn]? }
+        let r = try await api("text", JSONEncoder().encode(Ask(text: t, task: "edit", instruction: told, manner: manner, talk: talk)), "application/json")
         guard let out = r.final, !out.isEmpty else { throw BackendError(r.warnings.contains("no_selection") ? "no_selection" : "edit_failed") }
-        return Edited(text: out, look: r.warnings.contains("check_meaning"), new: r.new)
+        return Edited(text: out, look: r.warnings.contains("check_meaning"), new: r.new, answer: r.answer)
     }
     private func api(_ path: String, _ body: Data, _ type: String) async throws -> Text {
         guard config.ready else { throw BackendError("not_configured") }
         let access = try await token()
         let (s, d) = try await post(config.api + "/v1/" + path, body, ["Content-Type": type, "Authorization": "Bearer " + access])
-        struct Good: Decodable { let raw_text: String?; let final_text: String?; let usage: Usage?; struct W: Decodable { let code: String }; let warnings: [W]?; let new_text: Bool? }
+        struct Good: Decodable { let raw_text: String?; let final_text: String?; let usage: Usage?; struct W: Decodable { let code: String }; let warnings: [W]?; let new_text: Bool?; let answer: Bool? }
         struct Bad: Decodable { struct E: Decodable { let code: String }; let error: E }
-        if s == 200, let r = try? JSONDecoder().decode(Good.self, from: d) { usage = r.usage ?? usage; return Text(raw: r.raw_text ?? "", final: r.final_text, warnings: r.warnings?.map(\.code) ?? [], new: r.new_text ?? false) }
+        if s == 200, let r = try? JSONDecoder().decode(Good.self, from: d) { usage = r.usage ?? usage; return Text(raw: r.raw_text ?? "", final: r.final_text, warnings: r.warnings?.map(\.code) ?? [], new: r.new_text ?? false, answer: r.answer ?? false) }
         if s == 401 || s == 403 { throw BackendError("unauthorized") }
         throw BackendError((try? JSONDecoder().decode(Bad.self, from: d))?.error.code ?? "engine_error")
     }
@@ -217,6 +231,18 @@ public actor Backend {
         guard let (d, a) = try? await URLSession.shared.data(for: r) else { throw BackendError("no_network") }
         guard (a as? HTTPURLResponse)?.statusCode == 200 else { throw BackendError("engine_error") }
         return d
+    }
+    /// A version on our site that is newer than `mine`. Nothing is said about who asks. Apple lets no app outside the App
+    /// Store install itself, so the user is only told and shown how.
+    public nonisolated static func newer(than mine: String) async -> String? {
+        guard let u = URL(string: "https://zev-voice.vercel.app/updates/iphone.json"),
+              let (d, a) = try? await URLSession.shared.data(for: URLRequest(url: u, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 10)), (a as? HTTPURLResponse)?.statusCode == 200 else { return nil }
+        return newer(d, than: mine)
+    }
+    nonisolated static func newer(_ json: Data, than mine: String) -> String? {
+        struct New: Decodable { let version: String }
+        guard let v = try? JSONDecoder().decode(New.self, from: json).version, v.count < 12, v.allSatisfy({ $0.isNumber || $0 == "." }) else { return nil }
+        return v.compare(mine, options: .numeric) == .orderedDescending ? v : nil
     }
     /// Asks how full the month is. Nil when it cannot be known now.
     public func month() async -> Usage? {

@@ -34,6 +34,13 @@ def said(text):
     ("natural", "би маргааш ирнэ", "Хүндэт захирал аа, би маргааш заавал хүрэлцэн ирэх болно.", "new_words"),
     ("natural", "бид маргааш уулзаж ярилцана шүү дээ", "Бид маргааш хурал зохион байгуулна шүү дээ.", "new_words"),
     ("natural", "тэгээд ч юмуу дараа нь болно", "Тэгээд ч юм уу дараа нь болно.", None),
+    ("natural", "дансанд ороогүй байх", "Дансанд ороогүй.", "certainty"),
+    ("natural", "тэр магадгүй ирнэ", "Тэр магадгүй ирнэ.", None),
+    ("natural", "тохирохгүй бол маргааш больё", "Тохирохгүй, маргааш больё.", "condition"),
+    ("natural", "бороо орвол явахгүй", "Бороо орно, явахгүй.", "condition"),
+    ("natural", "би энэ асуудлыг бол өөрөө шийднэ", "Би энэ асуудлыг өөрөө шийднэ.", None),
+    ("natural", "ааа чи чи ирвэл ирвэл хэлээрэй", "Чи ирвэл хэлээрэй.", None),
+    ("natural", "би бол бол заавал ирнэ байх", "Би бол заавал ирнэ байх.", None),
     ("translate", "15 хүн ирнэ", "15 people are coming.", None),
     ("translate", "250 мянган төгрөг", "250,000 tugriks", None),
     ("translate", "10:30-д 2 сая", "2 million at 10:30", None),
@@ -302,6 +309,26 @@ def test_a_reply_or_a_new_text_by_voice(stub):
     stub.reply = edited("NEEDS_TEXT", "")
     assert [w["code"] for w in ask("", "англиар болго")["warnings"]] == ["no_selection"]
     assert c.post("/v1/text", json={"text": "", "task": "natural"}).status_code == 422
+
+
+def test_talking_to_zev(stub):
+    editor = GeminiTextStage("edit", KEY, model="m", base_url=f"http://127.0.0.1:{stub.server_port}")
+    c = app_with(stub, editor=editor, settings=Settings(env="development", engine="asr", rate_limit_burst_10s=20))
+    ask = lambda **kw: c.post("/v1/text", json={"text": "", "task": "edit", "instruction": "хамгийн өндөр уул юу вэ?"} | kw)
+    kinds = lambda: stub.seen[-1][2]["generationConfig"]["responseSchema"]["properties"]["kind"]["enum"]
+    stub.reply = edited("ANSWER", "Хүйтэн оргил, 4374 метр.")
+    body = ask(talk=[]).json()
+    assert (body["final_text"], body["answer"], body["warnings"]) == ("Хүйтэн оргил, 4374 метр.", True, []), "its own numbers are its own"
+    assert "ANSWER" in kinds()
+    ask(instruction="тэр хаана байдаг вэ?", talk=[{"asked": "хамгийн өндөр уул?", "answered": "Хүйтэн оргил."}])
+    sent = stub.seen[-1][2]["contents"][0]["parts"][0]["text"]
+    assert sent.index("хамгийн өндөр уул?") < sent.index("Хүйтэн оргил.") < sent.index("тэр хаана байдаг вэ?")
+    stub.reply = edited("WRITE", "Маргааш уулзъя.")
+    assert ask(instruction="маргааш уулзъя гэж бич", talk=[]).json()["answer"] is False
+    ask()
+    assert "ANSWER" not in kinds(), "an older app would put an answer into the chat"
+    turn = {"asked": "а", "answered": "б"}
+    assert ask(talk=[turn] * 5).status_code == 422
 
 
 def test_a_missing_text_is_never_made_up(monkeypatch):

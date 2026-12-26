@@ -1,4 +1,5 @@
 "use client";
+import { sfx } from "@/lib/sfx";
 import { AnimatePresence, motion } from "motion/react";
 import { useState } from "react";
 import { useLang } from "@/lib/i18n";
@@ -16,7 +17,7 @@ export default function Faq() {
       <div className="fq-list">
         {t.faq.items.map(([q, a], i) => (
           <div key={i} className="fq-item" data-open={open === i ? "" : undefined}>
-            <h3><button type="button" id={`q${i}`} aria-expanded={open === i} aria-controls={`a${i}`} onClick={() => setOpen(open === i ? null : i)}>
+            <h3><button type="button" id={`q${i}`} aria-expanded={open === i} aria-controls={`a${i}`} onClick={() => { if (open === i) sfx.play("down"); else sfx.play("pop", i); setOpen(open === i ? null : i); }}>
               <T>{q}</T>
               <span className="fq-ic" aria-hidden><i /><i /><i /></span>
             </button></h3>

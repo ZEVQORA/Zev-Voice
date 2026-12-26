@@ -62,6 +62,7 @@ final class Lexicon {
 
     private double language(String word, String previous) {
         Integer own = mn.get(word); double s = own == null ? 40 : own;
+        if (own == null && word.indexOf(' ') > 0) { s = 999; for (String w : word.split(" ")) s = Math.min(s, mn.getOrDefault(w, 40)); } // "шүү дээ" is as common as its rarer word
         if (previous != null) {
             Integer pair = pairs.get(previous + "\t" + word), before = mn.get(previous);
             if (pair != null && before != null) s = Math.max(s, pair - before + SCALE - 12);

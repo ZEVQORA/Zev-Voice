@@ -1,3 +1,4 @@
+import SwiftUI
 import UIKit
 @testable import ZevCore
 
@@ -37,8 +38,10 @@ MainActor.assumeIsolated {
                     k.wave.color = k.paint.voice; k.wave.pretend((0..<30).map { (i: Int) -> Double in let t = Double(i), a = sin(t * 0.9), b = cos(t * 0.37); return 0.45 + 0.4 * a * b })
                     c.cgContext.saveGState(); c.cgContext.translateBy(x: k.wave.frame.minX, y: k.wave.frame.minY); k.wave.layer.render(in: c.cgContext); c.cgContext.restoreGState()
                 }
-                // The voice button is SwiftUI and lives in the controller: a plain circle shows where it stands.
-                k.paint.voice.setFill(); UIBezierPath(ovalIn: CGRect(x: k.bounds.width - 45, y: 3, width: 38, height: 38)).fill()
+                // The voice button is SwiftUI and stands on top of the keyboard.
+                let mic = Mic(); mic.paint = k.paint; mic.open = k.opens; mic.face = k.voice?.sound == true || k.voice?.said == true ? .listening : .ready
+                let button = ImageRenderer(content: MicLink(mic: mic).frame(width: 160, height: 44)); button.scale = 3
+                button.uiImage?.draw(in: CGRect(x: k.bounds.width - 160, y: 0, width: 160, height: 44))
                 if let p = pressed {
                     let above = CGRect(x: 60.0, y: max(0.0, p.y - 50.0), width: 40.0 * Double(p.more.count), height: 50.0)
                     let v = long ? k.pop(p, choices: above) : k.pop(p)
@@ -55,6 +58,9 @@ MainActor.assumeIsolated {
     for (look, style, back) in [("light", UIUserInterfaceStyle.light, UIColor(red: 0.82, green: 0.83, blue: 0.86, alpha: 1)), ("dark", .dark, UIColor(white: 0.13, alpha: 1))] {
         for (name, width, set) in scenes { save("\(name)-\(look)", board(width, style, set), style, back) }
         save("pressed-\(look)", board(393, style, scenes[0].2), style, back, pressed: key("р"))
+        let answer = AnswerCard(text: "Монголын хамгийн өндөр уул бол Алтай Таван Богд уулын Хүйтэн оргил. Далайн түвшнээс дээш 4374 метр өндөр.", paint: .apple, put: {}, close: {})
+        let shown = ImageRenderer(content: answer.frame(width: 393, height: 214).environment(\.colorScheme, style == .dark ? .dark : .light)); shown.scale = 3
+        if let png = shown.uiImage?.pngData() { try! png.write(to: URL(fileURLWithPath: "\(folder)/answer-\(look).png")) }
         save("top-\(look)", board(393, style, scenes[0].2), style, back, pressed: key("ф"))
     }
     if CommandLine.arguments.count > 2, let photo = UIImage(contentsOfFile: CommandLine.arguments[2]) {

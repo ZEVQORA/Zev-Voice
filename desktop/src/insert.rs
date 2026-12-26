@@ -192,6 +192,11 @@ pub fn field(window: Option<u64>) -> Option<String> {
     selected(window)
 }
 
+/// Deletes what is selected. Ctrl+Z brings it back, as after any other key.
+pub fn erase(window: Option<u64>) -> bool {
+    !wayland() && window.is_some() && front_window() == window && chord(&[], Key::Backspace).is_some()
+}
+
 /// Nothing stays selected after a change that did not come.
 pub fn let_go() {
     let _ = chord(&[], Key::RightArrow);

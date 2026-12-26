@@ -14,9 +14,12 @@ final class Keys {
         final Kind kind; final String text; final String[] more;
         /** Touch area; keys share borders, so no tap falls between two keys. */
         float left, top, right, bottom;
+        /** Room at the sides that types this key but is not drawn. */
+        float before, after;
         Key(Kind kind, String text, String more) { this.kind = kind; this.text = text; this.more = more.isEmpty() ? new String[0] : more.split(" "); }
         boolean has(float x, float y) { return x >= left && x < right && y >= top && y < bottom; }
         float width() { return right - left; }
+        float seen() { return right - after - left - before; }
         String shown(boolean upper) { return upper ? text.toUpperCase(Locale.ROOT) : text; }
     }
 
@@ -36,30 +39,37 @@ final class Keys {
             "q 1","w 2","e 3 é","r 4","t 5","y 6","u 7 ü ү","i 8","o 9 ö ө","p 0","a á","s ş","c ç","n ñ",
             ". , ? ! … :","? ¿","! ¡","- – —","' ’ ‘","\" « » “ ”","₮ $ € ¥","0 °"};
 
-    static List<Key> layout(Page page, int set, float width, float top, float rowHeight) {
-        String[] rows = page == Page.MN ? MN : page == Page.EN ? EN : page == Page.NUMBERS ? NUMBERS : MORE;
-        List<Key> out = new ArrayList<>();
+    /** Whose keyboard it looks and is laid out like. */
+    static final int ZEV = 0, IPHONE = 1, SAMSUNG = 2;
+    private static final String DIGITS = "1234567890";
+    private static final String[] SAMSUNG_NUMBERS = {DIGITS,"+×÷=/_<>[]","!@#₮%^&*()","-'\":;,?"}, SAMSUNG_MORE = {DIGITS,"`~\\|{}€£¥$","°•○●□■♤♡◇♧","☆▪¤《》¡¿"};
+
+    static List<Key> layout(Page page, int set, float width, float top, float rowHeight) { return layout(page, set, width, top, rowHeight, ZEV); }
+    /** `rowHeight` is that of four rows; more rows share the same room. */
+    static List<Key> layout(Page page, int set, float width, float top, float rowHeight, int make) {
+        List<Key> out = new ArrayList<>(); boolean samsung = make == SAMSUNG, letters = page == Page.MN || page == Page.EN;
         if (page == Page.EMOJI) return emoji(set, width, top, rowHeight);
-        float unit = width / Math.max(10, rows[0].length());
-        for (int r = 0; r < 3; r++) {
-            String row = rows[r];
-            boolean last = r == 2;
-            float side = last ? Math.max(unit, (width - row.length() * (page == Page.NUMBERS || page == Page.MORE ? unit * 1.4f : unit)) / 2) : 0;
-            float each = last ? (width - 2 * side) / row.length() : unit;
-            float x = last ? side : (width - each * row.length()) / 2;
-            if (last) add(out, page == Page.MN || page == Page.EN ? new Key(Kind.SHIFT, "⇧", "") : new Key(Kind.PAGE, page == Page.NUMBERS ? "#+=" : "123", ""), 0, side, top, r, rowHeight);
-            for (int i = 0; i < row.length(); i++) {
-                String t = row.substring(i, i + 1);
-                // The outer keys of a short row take the empty margin, as people expect at the screen edge.
-                float a = !last && i == 0 ? 0 : x + i * each, b = !last && i == row.length() - 1 ? width : x + (i + 1) * each;
-                add(out, new Key(Kind.TEXT, t, more(t)), a, b, top, r, rowHeight);
+        String[] own = page == Page.MN ? MN : EN, rows = letters ? samsung ? new String[]{DIGITS, own[0], own[1], own[2]} : own : page == Page.NUMBERS ? samsung ? SAMSUNG_NUMBERS : NUMBERS : samsung ? SAMSUNG_MORE : MORE;
+        int end = rows.length - 1; float h = rowHeight * 4 / (rows.length + 1);
+        // Mongolian has ten letters beside shift and delete, so twelve keys make a full row and every letter is as wide as the others.
+        float unit = page == Page.MN ? width / 12 : width / 10;
+        for (int r = 0; r <= end; r++) {
+            String row = rows[r]; int n = row.length(); boolean last = r == end, digits = samsung && r == 0;
+            float side = last ? Math.max(unit, (width - n * (letters ? unit : samsung ? unit : unit * 1.4f)) / 2) : 0;
+            float each = last ? (width - 2 * side) / n : digits ? width / 10 : unit, x = last ? side : (width - each * n) / 2;
+            if (last) add(out, letters ? new Key(Kind.SHIFT, "⇧", "") : new Key(Kind.PAGE, page == Page.NUMBERS ? "#+=" : "123", ""), 0, side, top, r, h);
+            for (int i = 0; i < n; i++) {
+                String t = row.substring(i, i + 1); Key k = new Key(Kind.TEXT, t, digits ? "" : more(t));
+                // The outer keys of a short row take the empty margin when touched, but look like the others.
+                boolean first = !last && i == 0, final_ = !last && i == n - 1; k.before = first ? x : 0; k.after = final_ ? x : 0;
+                add(out, k, first ? 0 : x + i * each, final_ ? width : x + (i + 1) * each, top, r, h);
             }
-            if (last) add(out, new Key(Kind.DELETE, "⌫", ""), width - side, width, top, r, rowHeight);
+            if (last) add(out, new Key(Kind.DELETE, "⌫", ""), width - side, width, top, r, h);
         }
-        boolean letters = page == Page.MN || page == Page.EN;
-        Key[] bottom = {new Key(Kind.PAGE, letters ? "123" : "АБВ", ""), new Key(Kind.LANGUAGE, "🌐", ""), new Key(Kind.EMOJI, "😊", ""),
-                new Key(Kind.SPACE, " ", ""), new Key(Kind.TEXT, ".", more(".")), new Key(Kind.RETURN, "\n", "")};
-        row(out, bottom, new float[]{.13f, .11f, .1f, .4f, .09f, .17f}, width, top, 3, rowHeight);
+        Key pages = new Key(Kind.PAGE, letters ? "123" : "АБВ", ""), language = new Key(Kind.LANGUAGE, "🌐", ""), smile = new Key(Kind.EMOJI, "😊", ""), space = new Key(Kind.SPACE, " ", ""), dot = new Key(Kind.TEXT, ".", more(".")), enter = new Key(Kind.RETURN, "\n", "");
+        if (make == IPHONE) row(out, new Key[]{pages, smile, language, space, enter}, new float[]{.125f, .115f, .115f, .42f, .225f}, width, top, rows.length, h);
+        else if (samsung) row(out, new Key[]{pages, smile, language, new Key(Kind.TEXT, ",", more(",")), space, dot, enter}, new float[]{.14f, .1f, .11f, .09f, .33f, .09f, .14f}, width, top, rows.length, h);
+        else row(out, new Key[]{pages, language, smile, space, dot, enter}, new float[]{.13f, .11f, .1f, .4f, .09f, .17f}, width, top, rows.length, h);
         return out;
     }
     static final int SPLIT = 1, LEFT = 2, RIGHT = 3;
@@ -76,7 +86,7 @@ final class Keys {
         return out;
     }
     private static void add2(List<Key> out, Key from, float left, float right) {
-        Key k = new Key(from.kind, from.text, String.join(" ", from.more)); k.left = left; k.right = right; k.top = from.top; k.bottom = from.bottom; out.add(k);
+        Key k = new Key(from.kind, from.text, String.join(" ", from.more)); k.left = left; k.right = right; k.top = from.top; k.bottom = from.bottom; float s = (right - left) / from.width(); k.before = from.before * s; k.after = from.after * s; out.add(k);
     }
     private static List<Key> emoji(int set, float width, float top, float h) {
         List<Key> out = new ArrayList<>();

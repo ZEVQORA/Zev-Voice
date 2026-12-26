@@ -24,6 +24,9 @@ final class Store {
 
     boolean flag(String name, boolean otherwise) { return prefs.getBoolean(name, otherwise); }
     void set(String name, boolean value) { prefs.edit().putBoolean(name, value).apply(); }
+    /** Nothing private: that goes into `secret`. */
+    String text(String name) { return prefs.getString(name, ""); }
+    void text(String name, String value) { prefs.edit().putString(name, value).apply(); }
     int number(String name, int otherwise) { return prefs.getInt(name, otherwise); }
     void number(String name, int value, boolean now) { SharedPreferences.Editor e = prefs.edit().putInt(name, value); if (now) e.commit(); else e.apply(); }
     /** The month's use, kept only so that the screen has something to show at once. */

@@ -15,6 +15,7 @@ import Pricing from "@/components/scenes/Pricing";
 import Faq from "@/components/scenes/Faq";
 import Team from "@/components/scenes/Team";
 import Download from "@/components/scenes/Download";
+import Sound from "@/components/Sound";
 import TemugeChat from "@/components/TemugeChat";
 
 export default function Page() {
@@ -36,6 +37,7 @@ export default function Page() {
         <Download />
       </main>
       <ProgressWave />
+      <Sound />
       <TemugeChat />
       <Intro />
     </BackendProvider></LangProvider>

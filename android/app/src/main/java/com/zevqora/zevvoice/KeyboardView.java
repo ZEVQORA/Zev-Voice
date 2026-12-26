@@ -43,6 +43,8 @@ final class KeyboardView extends View {
     private final RectF box = new RectF(); private final Path path = new Path();
     private final Mark mark = new Mark();
     private final Typeface regular, medium;
+    /** Whose keyboard it looks like, Keys.ZEV and so on. */
+    private final int make;
     // Motion: when each thing last changed. Presses act at once; only the drawing follows.
     private long opened, turned; private boolean moving; private float fade = 1, lift;
     private String turnedTo = ""; private String[] words = {}; private long[] wordsAt = {};
@@ -62,13 +64,16 @@ final class KeyboardView extends View {
     private int stripDown = -1, hovered = -1;
 
     KeyboardView(Context c, ZevUi ui, Listener listener) {
-        super(c); this.ui = ui; this.listener = listener; regular = ui.regular; medium = ui.medium;
+        super(c); this.ui = ui; this.listener = listener; make = ui.skin == null ? Keys.ZEV : ui.skin.make;
+        // The makers' own fonts belong to them: these two use the one that comes with the phone.
+        regular = make == Keys.ZEV ? ui.regular : Typeface.create("sans-serif", Typeface.NORMAL); medium = make == Keys.ZEV ? ui.medium : Typeface.create("sans-serif-medium", Typeface.NORMAL);
         text.setTextAlign(Paint.Align.CENTER);
         setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_YES);
     }
     private float d(float v) { return v * getResources().getDisplayMetrics().density; }
     private boolean landscape() { return getResources().getConfiguration().screenWidthDp > getResources().getConfiguration().screenHeightDp; }
-    private float rowHeight() { return d(landscape() ? 42 : 54); }
+    /** Of four rows. Samsung's has a row of numbers more, in a little more room. */
+    private float rowHeight() { return d(landscape() ? 42 : 54) * (make == Keys.SAMSUNG ? 1.13f : 1); }
     private float stripHeight() { return stripVisible ? d(STRIP) : d(6); }
 
     /** The full height with the top strip; the voice stage takes the same room, so nothing jumps. */
@@ -83,7 +88,7 @@ final class KeyboardView extends View {
     @Override protected void onSizeChanged(int w, int h, int a, int b) { relayout(); }
     void relayout() {
         String now = page + "/" + emoji; if (!now.equals(turnedTo)) { if (!turnedTo.isEmpty()) turned = SystemClock.uptimeMillis(); turnedTo = now; gone.clear(); }
-        if (getWidth() > 0) keys = Keys.layout(page, emoji, getWidth(), stripHeight(), rowHeight());
+        if (getWidth() > 0) keys = Keys.layout(page, emoji, getWidth(), stripHeight(), rowHeight(), make);
         if (layout != 0 && getWidth() > 0) keys = Keys.arrange(keys, layout, getWidth());
         buildStrip(); invalidate();
     }
@@ -110,7 +115,7 @@ final class KeyboardView extends View {
 
     private void drawStrip(Canvas c) {
         float mid = d(STRIP) / 2;
-        box.set(d(4), d(4), getWidth() - d(4), d(STRIP - 3)); round(c, box, 18, ui.panel); // one white pill, as on the site
+        box.set(d(4), d(4), getWidth() - d(4), d(STRIP - 3)); if (make == Keys.ZEV) round(c, box, 18, ui.panel); // one white pill, as on the site
         int toggle = english && convertible ? 1 : 0;
         for (int i = 0; i < stripBoxes.size(); i++) {
             RectF r = stripBoxes.get(i); int s = i - toggle - (micOn ? 1 : 0);
@@ -140,7 +145,10 @@ final class KeyboardView extends View {
         if (text.measureText(s) > max * 1.05f) { while (s.length() > 2 && text.measureText(s + "…") > max) s = s.substring(0, s.length() - 1); s += "…"; }
         c.drawText(s, x, y + lift - (text.ascent() + text.descent()) / 2, text);
     }
-    private void body(Keys.Key k) { box.set(k.left + d(2.6f), k.top + d(4.5f), k.right - d(2.6f), k.bottom - d(4.5f)); }
+    private void body(Keys.Key k) {
+        float x = d(make == Keys.IPHONE && page != Keys.Page.MN ? 3 : make == Keys.SAMSUNG ? 2.2f : 2.6f), y = d(make == Keys.IPHONE ? 5.5f : make == Keys.SAMSUNG ? 3.4f : 4.5f);
+        box.set(k.left + k.before + x, k.top + y, k.right - k.after - x, k.bottom - y);
+    }
     @Override protected void onDraw(Canvas c) {
         if (ui.skin == null || ui.skin.background() == null) c.drawColor(ui.bg); // otherwise the view behind draws the picture
         moving = false;
@@ -160,11 +168,11 @@ final class KeyboardView extends View {
             fade = at(turned + Math.round(70 * k.left / getWidth()), 240, ZevUi.OUT); lift = (1 - fade) * d(7); fade = .2f + .8f * fade; // letters roll in when the page or language turns
             float x = box.centerX(), y = box.centerY(), max = box.width() - d(2);
             switch (k.kind) {
-                case TEXT: label(c, k.shown(shift || capsLock), x, y - d(shift || capsLock ? 0 : 1), page == Keys.Page.MN ? 21 : 23, ui.fg, regular, max + d(3)); break;
+                case TEXT: label(c, k.shown(shift || capsLock), x, y - d(shift || capsLock ? 0 : 1), page == Keys.Page.MN ? 21 : make == Keys.SAMSUNG ? 21 : 23, ui.fg, regular, max + d(3)); break;
                 case SPACE: label(c, page == Keys.Page.MN ? "Монгол" : page == Keys.Page.EN ? "English" : "зай", x, y, 15, ui.fg, regular, max); break;
                 case RETURN: enter(c, x, y); break;
                 case EMOJI: if (k.text.equals("😊")) smile(c, x, y); else label(c, k.text, x, y, 24, ui.fg, regular, max); break;
-                case PAGE: label(c, k.text.equals("АБВ") && english ? "ABC" : k.text, x, y, 15, ui.fg, regular, max); break;
+                case PAGE: label(c, k.text.equals("АБВ") ? english ? "ABC" : k.text : make != Keys.SAMSUNG ? k.text : k.text.equals("#+=") ? "1/2" : page == Keys.Page.MORE ? "2/2" : "!#1", x, y, 15, ui.fg, regular, max); break;
                 case LANGUAGE: label(c, latin() ? "МН" : "EN", x, y, 15, ui.fg, medium, max); break;
                 case SHIFT: arrow(c, x, y, active); break;
                 case DELETE: eraser(c, x, y);
@@ -197,7 +205,7 @@ final class KeyboardView extends View {
         paint.setColor(ui.fg); paint.setStyle(Paint.Style.STROKE); paint.setStrokeWidth(d(1.6f)); paint.setStrokeJoin(Paint.Join.ROUND); c.drawPath(path, paint);
         float s = w * .28f, m = x + w * .2f; c.drawLine(m - s, y - s, m + s, y + s, paint); c.drawLine(m - s, y + s, m + s, y - s, paint); paint.setStyle(Paint.Style.FILL);
     }
-    private boolean popup(Keys.Key k) { return k.kind == Keys.Kind.TEXT && !password && k.top < stripHeight() + 2.5f * rowHeight(); }
+    private boolean popup(Keys.Key k) { return k.kind == Keys.Kind.TEXT && !password && k.bottom < getHeight() - d(4) - (k.bottom - k.top) / 2; }
     private RectF choices(Touch t) {
         float w = d(38), total = w * t.key.more.length, left = Math.max(d(4), Math.min(getWidth() - d(4) - total, (t.key.left + t.key.right) / 2 - w / 2));
         float bottom = t.key.top + d(1), top = Math.max(0, bottom - d(50)); return new RectF(left, top, left + total, bottom);
@@ -213,7 +221,7 @@ final class KeyboardView extends View {
             }
             c.restore();
         } else if (popup(k)) {
-            float grow = d(8), w = k.width() + 2 * grow, left = Math.max(d(2), Math.min(getWidth() - d(2) - w, k.left - grow)), top = Math.max(0, k.top - d(48));
+            float grow = d(8), w = k.seen() + 2 * grow, left = Math.max(d(2), Math.min(getWidth() - d(2) - w, k.left + k.before - grow)), top = Math.max(0, k.top - d(48));
             RectF r = new RectF(left, top, left + w, k.top + d(6)); body(k); round(c, box, ui.radius, ui.bubble);
             float up = at(t.since, 170, ZevUi.VOICE); c.save(); c.scale(.82f + .18f * up, .7f + .3f * up, (k.left + k.right) / 2, r.bottom); shadow(c, r);
             label(c, k.shown(shift || capsLock), r.centerX(), r.centerY() - d(1), 32, ui.fg, regular, w); c.restore();

@@ -1,8 +1,10 @@
 "use client";
+import Zevqora from "../Zevqora";
+import { sfx } from "@/lib/sfx";
 import { useRef } from "react";
 import { useLang } from "@/lib/i18n";
 import { SENTENCE } from "@/lib/dict";
-import { clamp, easeInOut, gsap, isReduced, lerp, live, ScrollTrigger, scrollToId, smooth, useGSAP, whileVisible } from "@/lib/motion";
+import { clamp, crossed, easeInOut, gsap, isReduced, lerp, live, ScrollTrigger, scrollToId, smooth, useGSAP, whileVisible } from "@/lib/motion";
 import { barPath, MARK_H, MARK_PATH, MARK_W, STROKES } from "@/lib/logo";
 import { SKIES, storySky } from "@/lib/sky";
 import Temuge from "../Temuge";
@@ -55,8 +57,19 @@ export default function Story() {
       .to({}, { duration: 0.01 }, 55.99);
 
     const inTo = (el: HTMLElement, on: boolean) => { if (on !== el.hasAttribute("data-in")) el.toggleAttribute("data-in", on); };
+    let was = -1;
     const frame = (time: number) => {
       const p = tl.scrollTrigger!.progress, T = p * 56;
+      if (was >= 0 && was !== T) {
+        if (crossed(was, T, 3.5)) sfx.play("whoosh");            // the mark leaves the hand
+        if (crossed(was, T, 17.5)) { sfx.play("boom"); }          // it bursts into a wave
+        if (crossed(was, T, 25)) sfx.play("bim", 2);
+        if (crossed(was, T, 34.2) && T > was) sfx.play("rise");   // and becomes words
+        const letter = Math.floor((T - 37.4) / 0.16);
+        if (letter !== Math.floor((was - 37.4) / 0.16) && letter >= 0 && letter < N) sfx.play("tick", letter);
+        if (crossed(was, T, 44)) sfx.play("bim", 5);
+      }
+      was = T;
       const vw = innerWidth, vh = stage.clientHeight;
       // sky for this moment
       const s = storySky.state;
@@ -133,6 +146,9 @@ export default function Story() {
 
         <div className="hero">
           <div className="hero-copy">
+            <button type="button" className="hero-by" onClick={() => scrollToId("team")} aria-label={t.hero.by.join("ZEVQORA").trim()}>
+              {t.hero.by[0] && <T>{t.hero.by[0]}</T>}<Zevqora size={46} />{t.hero.by[1] && <T>{t.hero.by[1]}</T>}
+            </button>
             <Head as="h1" lines={[t.hero.a, t.hero.b]} accent={1} className="h-xl" manual />
             <div className="hero-sub">
               <T as="p" className="lead">{t.hero.p}</T>

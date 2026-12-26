@@ -29,6 +29,18 @@ def test_every_download_is_there_and_unchanged():
     assert names == set(re.findall(r'file\("([^"]+)"', (SITE / "next.config.ts").read_text(encoding="utf-8")))
 
 
+def test_installed_phones_are_told_about_the_same_files():
+    """What Updater.java and the iPhone app read. A wrong fingerprint here would stop every update."""
+    for name, module in (("android", "android.ts"), ("iphone", "iphone.ts")):
+        new = json.loads((SITE / f"public/updates/{name}.json").read_text(encoding="utf-8"))
+        text = (SITE / "lib" / module).read_text(encoding="utf-8")
+        assert all(f'{k}: "{new[k]}"' in text for k in ("version", "url", "sha256")), name
+        assert hashlib.sha256((SITE / "public" / new["url"][1:]).read_bytes()).hexdigest() == new["sha256"]
+        assert re.fullmatch(r"/downloads/Zev-Voice-[0-9.]+-(Android\.apk|iPhone\.ipa)", new["url"])
+    code = json.loads((SITE / "public/updates/android.json").read_text(encoding="utf-8"))["code"]
+    assert isinstance(code, int) and code >= 15
+
+
 def check(file: bytes, signature: str, version: str) -> None:
     """What the installed app does before it lets a file in (minisign, as in tauri-plugin-updater)."""
     pubkey = json.loads((ROOT / "desktop/tauri.conf.json").read_text(encoding="utf-8"))["plugins"]["updater"]["pubkey"]

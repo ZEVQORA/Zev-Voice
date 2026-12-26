@@ -21,7 +21,9 @@ log = logging.getLogger("zev.engine.gemini_live")
 MODEL = "gemini-transcribe-live-1"
 URL = ("wss://generativelanguage.googleapis.com/ws/"
        "google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent")
-WORDS = ("GitHub", "Google Drive", "ChatGPT", "Claude Code", "Vercel", "Figma", "Firebase", "Slack", "Zoom", "Instagram",
+# "анда" and "бро" were heard as "андаа" and "хандаа" without a hint (docs/gemini-provider.md).
+SPOKEN = ("анда", "бро")
+WORDS = (*SPOKEN, "GitHub", "Google Drive", "ChatGPT", "Claude Code", "Vercel", "Figma", "Firebase", "Slack", "Zoom", "Instagram",
          "Facebook", "Messenger", "push", "pull request", "merge", "main branch", "deploy", "review", "commit", "fix", "bug",
          "feature", "sprint", "backend", "frontend", "API key", "budget", "deadline", "meeting", "error", "app", "link",
          "share", "script", "server", "Docker", "Linux", "Windows", "Python", "refactor")

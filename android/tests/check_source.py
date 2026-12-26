@@ -5,8 +5,11 @@ source = Path(__file__).resolve().parents[1] / 'app/src/main'
 A = '{http://schemas.android.com/apk/res/android}'
 manifest = ET.parse(source/'AndroidManifest.xml')
 perms = {n.get(A+'name') for n in manifest.getroot() if n.tag.startswith('uses-permission')}
-assert perms == {'android.permission.RECORD_AUDIO', 'android.permission.INTERNET'}, perms
-print('PASS only RECORD_AUDIO and INTERNET permissions')
+assert perms == {'android.permission.' + p for p in ('RECORD_AUDIO', 'INTERNET', 'REQUEST_INSTALL_PACKAGES', 'UPDATE_PACKAGES_WITHOUT_USER_ACTION')}, perms
+updater = (source/'java/com/zevqora/zevvoice/Updater.java').read_text(encoding='utf-8')
+others = ''.join(p.read_text(encoding='utf-8') for p in (source/'java/com/zevqora/zevvoice').glob('*.java') if p.name != 'Updater.java')
+assert 'PackageInstaller' not in others and 'setAppPackageName(c.getPackageName())' in updater and 'equals(sha256)' in updater and 'https://zev-voice.vercel.app' in updater
+print('PASS only the microphone, the internet and updating this app itself')
 net = ET.parse(source/'res/xml/network_security_config.xml').getroot()
 assert net.find('base-config').get('cleartextTrafficPermitted') == 'false'
 assert {d.text for d in net.iter('domain')} == {'10.0.2.2', '127.0.0.1', 'localhost'}
