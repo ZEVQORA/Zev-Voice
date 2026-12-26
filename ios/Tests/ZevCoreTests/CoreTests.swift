@@ -128,6 +128,23 @@ final class CoreTests: XCTestCase {
         let none = LiveLine(words: "", request: { nil }, answered: { _ in "x" }, show: { _ in })
         none.hear([1, 2, 3]); let nothing = await none.finish(); XCTAssertNil(nothing, "not signed in: the ordinary way")
     }
+    func testNewer() {
+        func new(_ v: String, _ mine: String) -> String? { Backend.newer(Data("{\"version\":\"\(v)\"}".utf8), than: mine) }
+        XCTAssertEqual(new("0.14", "0.13"), "0.14"); XCTAssertEqual(new("0.14", "0.9"), "0.14"); XCTAssertEqual(new("1.0", "0.14"), "1.0")
+        XCTAssertNil(new("0.14", "0.14")); XCTAssertNil(new("0.13", "0.14")); XCTAssertNil(new("evil", "0.1")); XCTAssertNil(Backend.newer(Data(), than: "0.1"))
+    }
+    func testLatinMongolian() {
+        XCTAssertEqual(Self.words.mongolian("sain uu, margaash uulzy"), "сайн уу, маргааш уулзъя")
+        XCTAssertNil(Self.words.mongolian("Can you send me the file before noon")); XCTAssertNil(Self.words.mongolian("Маргааш GitHub дээр"))
+    }
+    func testOrders() throws {
+        for line in try String(contentsOf: Self.shared.appendingPathComponent("orders.tsv"), encoding: .utf8).split(separator: "\n") where !line.hasPrefix("#") {
+            let p = line.split(separator: "\t").map(String.init)
+            let want: [String: Order] = ["undo": .undo, "clear": .clear, "latin": .latin, "cyrillic": .cyrillic, "remember": p.count > 3 ? .remember(say: p[2], write: p[3]) : .undo]
+            XCTAssertEqual(Order.of(p[0]), want[p[1]], p[0])
+        }
+        XCTAssertNil(Order.of("")); XCTAssertNil(Order.of("сана"))
+    }
     func testManner() throws {
         XCTAssertEqual(Style.forms, Set(try String(contentsOf: Self.shared.appendingPathComponent("forms.txt"), encoding: .utf8).split(whereSeparator: \.isWhitespace).map(String.init)))
         func list(_ s: Substring) -> [String] { s.split(separator: " ").map(String.init) }

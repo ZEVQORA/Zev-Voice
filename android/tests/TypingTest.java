@@ -39,6 +39,10 @@ public class TypingTest {
             String[] p = line.split("\t", -1); Style one = new Style(); for (String m : p[0].split(" \\| ")) one.observeMessage(m); String forms = p[4].isEmpty() ? "[]" : "[\"" + p[4].replace(" ", "\",\"") + "\"]", emoji = p[5].isEmpty() ? "[]" : "[\"" + p[5].replace(" ", "\",\"") + "\"]";
             same("{\"small\":" + p[1].equals("1") + ",\"open\":" + p[2].equals("1") + ",\"length\":" + p[3] + ",\"forms\":" + forms + ",\"emoji\":" + emoji + "}", Style.decode(one.encode()).manner(), "manner of " + p[0]);
         }
+        for (String line : Files.readAllLines(Paths.get("../shared/orders.tsv"), StandardCharsets.UTF_8)) if (!line.startsWith("#")) {
+            String[] p = line.split("\t"); Orders o = Orders.of(p[0]); same(p[1].equals("-") ? null : p[1], o == null ? null : o.kind.name().toLowerCase(java.util.Locale.ROOT), "order " + p[0]); if (p.length > 2) { same(p[2], o.say, "said for short"); same(p[3], o.write, "the whole text"); }
+        }
+        same(null, Orders.of(""), "nothing asked"); same(null, Orders.of("сана"), "nothing to remember");
         Style young = new Style(); same(null, young.manner(), "nothing is known"); young.start = 1; check(young.manner().contains("бна") && young.finish("Маргааш уулзъя.").equals("маргааш уулзъя"), "an age to begin with"); young.start = 4; same("Маргааш уулзъя.", young.finish("Маргааш уулзъя."), "another age");
         for (Snippets x : new Snippets[]{s, Snippets.decode(s.encode())}) for (String line : Files.readAllLines(Paths.get("../shared/snippets.tsv"), StandardCharsets.UTF_8)) if (!line.startsWith("#")) { String[] p = line.split("\t"); same(p[1].replace("\\n", "\n"), x.fill(x.mark(p[0])), "snippet " + p[0]); }
 

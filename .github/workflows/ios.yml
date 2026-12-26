@@ -39,7 +39,7 @@ jobs:
           grep -c 'warning:' build.log || true
           p=build/Build/Products/Debug-iphonesimulator
           xcrun -sdk iphonesimulator swiftc -swift-version 5 -target "$(uname -m)-apple-ios17.0-simulator" -I "$p" -L "$p" -lZevCore \
-            Tests/Pictures/main.swift Sources/ZevKeyboard/KeyboardView.swift -o build/pictures
+            Tests/Pictures/main.swift Sources/ZevKeyboard/KeyboardView.swift Sources/ZevKeyboard/MicButton.swift -o build/pictures
       - name: Open it and take pictures
         run: |
           id=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print([x['udid'] for k in sorted(d) if 'iOS' in k for x in d[k] if x['name'].startswith('iPhone')][-1])")

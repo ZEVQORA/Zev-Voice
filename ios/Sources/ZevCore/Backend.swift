@@ -45,6 +45,7 @@ public struct BackendError: Error, Equatable {
         case "not_configured": return "Сервер тохируулаагүй байна"
         case "no_selection": return "Эхлээд бичвэрээ сонгоорой"
         case "selection_long": return "Хэт урт. 2000 тэмдэгт хүртэл сонгоорой"
+        case "selection_changed": return "Өөр талбарт шилжсэн байна. Юу ч өөрчлөөгүй"
         case "edit_failed": return "Болсонгүй. Өөрөөр хэлээд үзээрэй"
         case "busy": return "Сервер завгүй. Түр хүлээнэ үү"
         case "timeout": return "Хугацаа хэтэрлээ. Дахин оролдоно уу"
@@ -181,7 +182,12 @@ public actor Backend {
     public func rewrite(_ text: String, _ task: String) async throws -> Text {
         try await api("text", JSONSerialization.data(withJSONObject: ["text": text, "task": task]), "application/json")
     }
-    public struct Edited: Sendable { public let text: String; public let look, new: Bool }
+    public struct Edited: Sendable {
+        public let text: String
+        public let look: Bool
+        public let new: Bool
+        public init(text: String, look: Bool, new: Bool) { self.text = text; self.look = look; self.new = new }
+    }
     /// Does what the user said with a text they chose: changes, translates or answers it, or writes a new one when it is empty.
     /// `look`: a number or a "not" changed, the user should read it again. `new`: not a change of the text but a new one.
     public func edit(_ text: String, _ told: String, manner: Manner? = nil) async throws -> Edited {
@@ -217,6 +223,18 @@ public actor Backend {
         guard let (d, a) = try? await URLSession.shared.data(for: r) else { throw BackendError("no_network") }
         guard (a as? HTTPURLResponse)?.statusCode == 200 else { throw BackendError("engine_error") }
         return d
+    }
+    /// A version on our site that is newer than `mine`. Nothing is said about who asks. Apple lets no app outside the App
+    /// Store install itself, so the user is only told and shown how.
+    public nonisolated static func newer(than mine: String) async -> String? {
+        guard let u = URL(string: "https://zev-voice.vercel.app/updates/iphone.json"),
+              let (d, a) = try? await URLSession.shared.data(for: URLRequest(url: u, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 10)), (a as? HTTPURLResponse)?.statusCode == 200 else { return nil }
+        return newer(d, than: mine)
+    }
+    nonisolated static func newer(_ json: Data, than mine: String) -> String? {
+        struct New: Decodable { let version: String }
+        guard let v = try? JSONDecoder().decode(New.self, from: json).version, v.count < 12, v.allSatisfy({ $0.isNumber || $0 == "." }) else { return nil }
+        return v.compare(mine, options: .numeric) == .orderedDescending ? v : nil
     }
     /// Asks how full the month is. Nil when it cannot be known now.
     public func month() async -> Usage? {

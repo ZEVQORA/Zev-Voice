@@ -84,6 +84,15 @@ public final class Lexicon: @unchecked Sendable {
         }
         return out
     }
+    /// Mongolian typed in Latin letters, in Cyrillic. Nil: it is English or Cyrillic already. At least half of the words
+    /// have to be Mongolian ones. Same as Lexicon.java.
+    public func mongolian(_ text: String) -> String? {
+        func words(_ s: String) -> [Substring] { s.split { !$0.isLetter } }
+        let typed = words(text); if typed.contains(where: { Translit.hasCyrillic(String($0)) }) { return nil }
+        let made = toCyrillic(text), latin = typed.filter { $0.count > 1 }.count
+        let now = words(made).filter { $0.count > 1 && Translit.hasCyrillic(String($0)) }.count
+        return now > 0 && now * 2 >= latin ? made : nil
+    }
     static func caseLike(_ typed: String, _ word: String) -> String {
         guard let f = typed.first, f.isUppercase, !word.isEmpty else { return word }
         if typed.count > 1 && typed == typed.uppercased() { return word.uppercased() }

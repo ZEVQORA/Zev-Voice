@@ -252,6 +252,20 @@ private struct Speak: View {
     }
 }
 
+/// A newer version is on our site. Apple lets no app outside the App Store install itself, so this shows the way.
+private struct NewVersion: View {
+    @EnvironmentObject private var m: Model
+    var body: some View {
+        if let v = m.newer {
+            Card {
+                title("Шинэ хувилбар \(v)", 20)
+                words("App Store-д ортол iPhone аппыг компьютераас шинэчилнэ. Одоогийнхоо дээр суулгавал тохиргоо чинь үлдэнэ.", 14)
+                Link(destination: URL(string: "https://zev-voice.vercel.app/iphone")!) { Text("Хэрхэн шинэчлэх вэ") }.buttonStyle(Press(main: true))
+            }
+        }
+    }
+}
+
 /// How full the month is. Always on the first screen, so that it never ends by surprise.
 private struct Month: View {
     @EnvironmentObject private var m: Model
@@ -268,7 +282,7 @@ private struct Month: View {
             }.accessibilityHidden(true).animation(.voice, value: m.usage)
             words(m.usage?.line ?? "Интернэтэд холбогдоход харагдана.", 14)
         }
-        .onAppear { m.refreshUsage(); Task { await m.share() } }.onChange(of: scene) { _, now in if now == .active { m.refreshUsage(); Task { await m.share() } } }
+        .onAppear { m.refreshUsage(); Task { await m.share(); await m.lookForNew() } }.onChange(of: scene) { _, now in if now == .active { m.refreshUsage(); Task { await m.share() } } }
     }
 }
 
