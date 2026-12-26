@@ -10,10 +10,10 @@ import { Head, T } from "../Type";
 type OS = "android" | "computer" | "ios";
 const spring = { type: "spring", stiffness: 260, damping: 30 } as const;
 const morph = { type: "spring", stiffness: 170, damping: 24, mass: 0.9 } as const;
-const MN = ["фцужэнгшүзкъ", "йыбөахролдпе", "ячёсмитьвющ"], EN = ["qwertyuiop", "asdfghjkl", "zxcvbnm"];
+const MN = ["фцужэнгшүзкъ", "йыбөахролдпе", "ячёсмитьвющ"], MN_IOS = ["фцужэнгшүзк", "йыбөахролдп", "ячесмитьвю"], EN = ["qwertyuiop", "asdfghjkl", "zxcvbnm"];
 
-const Keys = ({ rows, tag, space, ios = false }: { rows: string[]; tag: string; space: string; ios?: boolean }) => (
-  <div className={`mk ${ios ? "mk-ios" : ""}`} aria-hidden>
+const Keys = ({ rows, tag, space }: { rows: string[]; tag: string; space: string }) => (
+  <div className="mk" aria-hidden>
     {rows.map((r) => <div key={r}>{r.split("").map((c) => <i key={c}>{c}</i>)}</div>)}
     <div><i className="f">{tag}</i><i className="sp">{space}</i><i className="f">.</i></div>
   </div>
@@ -42,10 +42,11 @@ function ComputerScreen({ s }: { s: number }) {
     </div>
   );
 }
-function AndroidScreen({ s }: { s: number }) {
+/** Both phones speak right in the keyboard; only the keyboard looks like its phone. */
+function PhoneScreen({ s, ios = false }: { s: number; ios?: boolean }) {
   const { t } = useLang(); const u = t.dev.ui;
   return (
-    <div className="as">
+    <div className={`as ${ios ? "as-ios" : ""}`}>
       <StatusBar />
       <div className="as-page"><b>{u.note}</b>
         <div className="as-field">{s === 0 ? <span className="ph">{u.field}</span> : <Said s={s} />}<i className="caret" /></div>
@@ -56,35 +57,11 @@ function AndroidScreen({ s }: { s: number }) {
           {s > 0 && <span className="as-in"><Check />{u.in}<b data-press={s === 3 ? "" : undefined}>{u.undo}</b></span>}
           <span className={`as-btn ${s === 0 ? "hot" : ""}`}><Mark /></span>
         </div>
-        {s === 0 ? <Wave /> : <Keys rows={MN} tag="МН" space="Монгол" />}
+        {s === 0 ? <Wave /> : <Keys rows={ios ? MN_IOS : MN} tag={ios ? "EN" : "МН"} space="Монгол" />}
       </div>
     </div>
   );
 }
-function IosScreen({ s }: { s: number }) {
-  const { t } = useLang(); const u = t.dev.ui;
-  const [en, setEn] = useState(false);
-  useEffect(() => { if (s !== 3 || isReduced()) return; const id = setInterval(() => setEn((v) => !v), 1700); return () => clearInterval(id); }, [s]);
-  if (s === 3) return (
-    <div className="is is-kb"><StatusBar />
-      <div className="is-note"><b>{u.note}</b><p>{en ? <>Өнөөдөр гоё өдөр байна. Let’s go</> : <>Өнөөдөр гоё өдөр байна.</>}<i className="caret" /></p></div>
-      <div className="is-keys"><Keys ios rows={en ? EN : MN} tag={en ? "EN" : "МН"} space={en ? "English" : "Монгол"} /></div>
-    </div>
-  );
-  return (
-    <div className="is"><StatusBar />
-      <div className="is-top"><Mark /><b>Zev Voice</b></div>
-      <div className="is-body">
-        <p className="is-cap">{s === 0 ? u.rec : u.edit}</p>
-        {s === 0 ? <Wave n={31} /> : <p className="is-text">{s === 1 ? <>{u.say.split(" ")[0]} <mark>{u.say.split(" ")[1]}</mark> {u.say.split(" ").slice(2).join(" ")}<i className="caret" /></> : u.say}</p>}
-      </div>
-      <div className="is-dock">
-        {s === 0 ? <span className="is-rec"><i /></span> : <span className={`is-copy ${s === 2 ? "done" : ""}`}>{s === 2 ? <><Check />{u.copied}</> : u.copy}</span>}
-      </div>
-    </div>
-  );
-}
-
 export default function Devices() {
   const { t, lang } = useLang();
   const [os, setOs] = useState<OS>("android");
@@ -146,7 +123,7 @@ export default function Devices() {
           <motion.div className="dv-screen" initial={false} animate={{ borderRadius: C ? 15 : A ? 32 : 45 }} transition={morph}>
             <AnimatePresence initial={false}>
               <motion.div key={os + lang} className="dv-pane" initial={{ clipPath: A ? "inset(0 100% 0 0)" : "inset(0 0 0 100%)" }} animate={{ clipPath: "inset(0 0% 0 0%)", zIndex: 1 }} exit={{ zIndex: 0, scale: 0.94, opacity: 0.4 }} transition={{ duration: 0.75, ease: [0.7, 0, 0.15, 1] }}>
-                {A ? <AndroidScreen s={s} /> : C ? <ComputerScreen s={s} /> : <IosScreen s={Math.min(s, 3)} />}
+                {C ? <ComputerScreen s={s} /> : <PhoneScreen s={s} ios={!A} />}
               </motion.div>
             </AnimatePresence>
             <motion.span className="dv-cam" initial={false} animate={{ width: C ? 7 : A ? 13 : 96, height: C ? 7 : A ? 13 : 27, borderRadius: 14, y: C ? -8 : A ? 12 : 10 }} transition={morph} />

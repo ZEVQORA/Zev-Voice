@@ -440,7 +440,8 @@ private struct LookPreview: View {
             }
             c.fill(Path(ellipseIn: CGRect(x: size.width - 39, y: 5, width: 32, height: 32)), with: .color(l.voice))
             c.draw(Text(Image(systemName: "mic.fill")).font(.system(size: 14)).foregroundStyle(.white), at: CGPoint(x: size.width - 23, y: 21))
-            for k in Keys.layout(.mn, width: size.width, top: 40, row: (size.height - 44) / 4) {
+            let wide = Double(size.width), row: Double = (Double(size.height) - 44.0) / 4.0
+            for k in Keys.layout(.mn, width: wide, top: 40.0, row: row) {
                 let r = CGRect(x: k.x, y: k.y, width: k.width, height: k.height).insetBy(dx: 2.5, dy: 4)
                 c.fill(Path(roundedRect: r, cornerRadius: 7), with: .color(k.kind == .text || k.kind == .space ? l.key : l.side))
                 let name: String? = switch k.kind { case .shift: "shift"; case .delete: "delete.left"; case .enter: "return"; case .emoji: "face.smiling"; default: nil }

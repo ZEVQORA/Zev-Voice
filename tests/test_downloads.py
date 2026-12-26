@@ -19,9 +19,9 @@ def updates() -> dict:
 
 
 def test_every_download_is_there_and_unchanged():
-    text = "".join((SITE / "lib" / f).read_text(encoding="utf-8") for f in ("android.ts", "desktop.ts"))
+    text = "".join((SITE / "lib" / f).read_text(encoding="utf-8") for f in ("android.ts", "desktop.ts", "iphone.ts"))
     offered = re.findall(r'url: "(/downloads/[^"]+)",\s*sha256: "([0-9a-f]{64})"', text)
-    assert len(offered) == 4
+    assert len(offered) == 5
     for url, digest in offered:
         assert hashlib.sha256((SITE / "public" / url[1:]).read_bytes()).hexdigest() == digest, url
     names = {url.rsplit("/", 1)[1] for url, _ in offered} | {p["url"].rsplit("/", 1)[1] for p in updates()["platforms"].values()}
