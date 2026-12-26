@@ -609,14 +609,37 @@ public final class ZevKeyboard extends InputMethodService implements KeyboardVie
     }
     private AsrClient client() { return new AsrClient(baseUrl(), 10_000, 30_000, debuggable, account); }
     private void dropSpeech() { Speech s = speech; speech = null; if (s != null) s.cancel(); }
+    /** All that is written in the field. It goes nowhere unless the user asks to change it. */
+    private String field() {
+        InputConnection ic = getCurrentInputConnection(); if (ic == null || !selection().isEmpty()) return "";
+        CharSequence b = ic.getTextBeforeCursor(2100, 0), a = ic.getTextAfterCursor(2100, 0); String all = (b == null ? "" : b.toString()) + (a == null ? "" : a);
+        return all.trim().isEmpty() ? "" : all;
+    }
+    /** The changed text in place of everything in the field, if it still says the same. */
+    private boolean replaceField(InputConnection ic, String text, String was) {
+        if (!was.equals(field())) { toast("Болсонгүй. Бичвэр хэвээр"); return true; }
+        CharSequence b = ic.getTextBeforeCursor(2100, 0); int before = b == null ? 0 : b.length();
+        ic.beginBatchEdit(); ic.deleteSurroundingText(before, was.length() - before); boolean done = ic.commitText(text, 1); ic.endBatchEdit();
+        if (done) { said = new DraftFlow.Said("", text, text, "", was); typist.forget(); } return done;
+    }
+    /** Latin Mongolian goes as Cyrillic and comes back in its own letters. */
+    private AsrClient.Result edit(AsrClient client, String text, String told) {
+        if (text.codePointCount(0, text.length()) > 2000) return new AsrClient.Result(0, null, null, "selection_long");
+        Lexicon known = typist.words; String latin = known == null || text.isEmpty() ? null : known.mongolian(text.trim());
+        AsrClient.Result r = client.edit(latin == null ? text.trim() : latin, told);
+        boolean cyrillic = told.toLowerCase(Locale.ROOT).matches("(?s).*(кирил|cyril|kiril).*");
+        return latin == null || r.cleaned == null || r.fresh || cyrillic ? r : new AsrClient.Result(r.status, r.raw, Translit.toLatin(r.cleaned, typist.style), r.code);
+    }
     /** Waits for the text off the main thread. When it is meant for Zev, asks the server to do it. */
     private void send(long id, Speech speaking) {
-        Ask about = ask; DraftFlow.Said before = earlier; String selection = chosen; AsrClient client = client();
+        Ask about = ask; DraftFlow.Said before = earlier; String selection = chosen; AsrClient client = client(); String field = field();
         network.execute(() -> {
             AsrClient.Result heard = speaking.answer(); String told = heard.raw == null ? null : about != null ? heard.raw : Speech.told(heard.raw);
             String text = about != null ? about.text : !selection.isEmpty() ? selection : before != null ? before.text : "";
-            boolean longer = text.codePointCount(0, text.length()) > 2000;
-            AsrClient.Result made = told == null ? null : longer ? new AsrClient.Result(0, null, null, "selection_long") : client.edit(text.trim(), told);
+            AsrClient.Result first = told == null ? null : edit(client, text, told);
+            // "Make it gentler" with nothing chosen: "it" is what stands in the field.
+            boolean whole = first != null && text.isEmpty() && !field.isEmpty() && "no_selection".equals(first.code);
+            AsrClient.Result made = whole ? edit(client, field, told) : first; String over = whole && !made.fresh ? field : text;
             store.usage(speaking.usage()); store.usage(client.usage);
             handler.post(() -> {
                 if (speech != speaking || !flow.current(id)) return;
@@ -627,7 +650,7 @@ public final class ZevKeyboard extends InputMethodService implements KeyboardVie
                 } else if (made.cleaned == null) { if (flow.fail(id, made.code == null ? "edit_failed" : made.code)) draw(); }
                 else if (flow.told(id, ic, made.cleaned)) {
                     if (!store.flag("direct", true)) { if ("check_meaning".equals(made.code)) flow.warning = "Тоо, утгаа шалгаарай"; }
-                    else if (flow.insert(ic, value -> place(ic, value, text, before))) { dropSpeech(); if ("check_meaning".equals(made.code)) toast("Тоо, утгаа шалгаарай"); }
+                    else if (flow.insert(ic, value -> whole && !over.isEmpty() ? replaceField(ic, value, over) : place(ic, value, over, before))) { dropSpeech(); if ("check_meaning".equals(made.code)) toast("Тоо, утгаа шалгаарай"); }
                     draw(); sfx.play(sfx.ready);
                 }
             });

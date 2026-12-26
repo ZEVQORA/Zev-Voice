@@ -303,6 +303,15 @@ pub fn to_latin(text: &str) -> String {
     }).collect()
 }
 
+/// Mongolian typed in Latin letters, in Cyrillic: the server changes that without spoiling words. None: it is English, or
+/// Cyrillic already. At least half of the words have to be Mongolian ones.
+pub fn mongolian(text: &str) -> Option<String> {
+    let new = to_cyrillic(text);
+    let words = |t: &str, yes: fn(char) -> bool| t.split(|c: char| !c.is_alphabetic()).filter(|w| w.chars().count() > 1 && w.chars().any(yes)).count();
+    let (latin, was, now) = (words(text, |c| c.is_ascii_alphabetic()), words(text, cyrillic), words(&new, cyrillic));
+    (was == 0 && now > 0 && now * 2 >= latin).then_some(new)
+}
+
 /// Whichever it is not yet, and whether it is Cyrillic now. English words among Cyrillic ones do not count as Latin.
 pub fn turned(text: &str) -> Option<(String, bool)> {
     let (cyr, all) = text.chars().filter(|c| c.is_alphabetic()).fold((0, 0), |(c, n), x| (c + cyrillic(x) as usize, n + 1));
@@ -325,6 +334,16 @@ mod tests {
         for line in include_str!("../../shared/translit.tsv").lines().filter(|l| !l.starts_with('#')) {
             let p: Vec<&str> = line.split('\t').collect();
             assert_eq!(if p[0] == "read" { to_cyrillic(p[1]) } else { to_latin(p[1]) }, p[2], "{line}");
+        }
+    }
+
+    #[test]
+    fn english_is_not_taken_for_mongolian() {
+        for (text, new) in [("Za okay, minii yariag oilgoj baina uu?", "За okay, миний яриаг ойлгож байна уу?"), ("margaash uulzy", "маргааш уулзъя"), ("GitHub deer push hiisen", "GitHub дээр push хийсэн")] {
+            assert_eq!(mongolian(text).as_deref(), Some(new));
+        }
+        for text in ["Let's deploy it now and continue tomorrow.", "Can you send me the file before the meeting?", "I will be late, sorry about that.", "Маргааш GitHub дээр push хийнэ", "10:30", "OK"] {
+            assert_eq!(mongolian(text), None, "{text}");
         }
     }
 

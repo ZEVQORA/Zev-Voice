@@ -373,12 +373,31 @@ fn write(app: &AppHandle, id: u64, speech: Kept, window: Option<u64>, chosen: Op
 /// Does what the user said with the selected text: changes it in its place, or writes something new, such as a reply.
 fn change(app: &AppHandle, id: u64, speech: Kept, how: &str, chosen: Option<String>, window: Option<u64>) {
     let state = app.state::<App>();
-    let old = chosen.unwrap_or_default();
-    let result = if old.trim().chars().count() > 2000 {
-        Err("selection_long".into())
-    } else {
-        with_token(&state, |token| net::edit(old.trim(), how, token))
+    let ask = |old: &str| -> Result<net::Edited, String> {
+        if old.trim().chars().count() > insert::LONGEST {
+            return Err("selection_long".into());
+        }
+        let latin = letters::mongolian(old.trim());
+        let mut new = with_token(&state, |token| net::edit(latin.as_deref().unwrap_or(old.trim()), how, token))?;
+        let how = how.to_lowercase();
+        if latin.is_some() && !new.new && !["кирил", "cyril", "kiril"].iter().any(|w| how.contains(w)) {
+            new.text = letters::to_latin(&new.text); // in the letters it was written in
+        }
+        Ok(new)
     };
+    let mut old = chosen.unwrap_or_default();
+    let mut result = ask(&old);
+    // "Make it gentler" with nothing selected: "it" is what stands in the field.
+    let whole = old.is_empty() && matches!(&result, Err(code) if code == "no_selection");
+    if whole {
+        if let Some(all) = insert::field(window) {
+            result = ask(&all);
+            old = all;
+            if !matches!(&result, Ok(new) if !new.new) && old.trim().chars().count() <= insert::LONGEST {
+                insert::let_go();
+            }
+        }
+    }
     settle(app, id, |app| match result {
         Err(code) => {
             if ["no_network", "timeout", "busy", "engine_not_ready"].contains(&code.as_str()) {

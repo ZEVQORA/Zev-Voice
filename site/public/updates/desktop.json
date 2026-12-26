@@ -1,22 +1,22 @@
 {
-  "version": "0.6.0",
-  "pub_date": "2026-12-26T08:38:31Z",
+  "version": "0.6.1",
+  "pub_date": "2026-12-26T10:21:39Z",
   "platforms": {
     "windows-x86_64": {
-      "url": "https://zev-voice.vercel.app/downloads/Zev-Voice-0.6.0-Windows-Setup.exe",
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRcWlHSFpTK2E1cmdtd0FWSnlSYWFJQXZad2VnaWNybldsaWJ3Y01xSlNSOE1nVi9KVi84b0NCc3IvQkRLNTJQK2pzb1BvVlVjb2FSby9kUEZEc2hLUFpLMHVSQW1OalFNPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4Mjc0MzEwCWZpbGU6WmV2LVZvaWNlLTAuNi4wLVdpbmRvd3MtU2V0dXAuZXhlCXZlcnNpb246MC42LjAKbzVPNmIxSDJKQ0dNWmFqeWdhY1hnZ0h0TFN2REdrQ0t0ME8rekZpVmNxeWhyOStUNDNKL3Z0S2pONzkzdS9uMTVmNGUvWWNsODd2NzhJbWl1OXZ0Q0E9PQo="
+      "url": "https://zev-voice.vercel.app/downloads/Zev-Voice-0.6.1-Windows-Setup.exe",
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRcWlHSFpTK2E1cnV4T3RCQTQ1eUkycEZ1QWliQjlmNmJMVHhyeVZTL0ZZdzJoSHBsckY1Q0tmTTNHVFpaSlZ3RWVrLy9XS1NRUkh5elZxdHZOYUF1MnlJa2NGQitRWVF3PQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4MjgwNDk3CWZpbGU6WmV2LVZvaWNlLTAuNi4xLVdpbmRvd3MtU2V0dXAuZXhlCXZlcnNpb246MC42LjEKYit5TkkvU3BVQnM3OTh0RmJkNEFpV3Z2Nytndk1TU2VwdTlhK2cyeVNQYzZJcUM5ZzJiRmlEMmVMOTl5N0RocjBOQzYwRnFCeUlvNnpUQ2l4M2ZVRFE9PQo="
     },
     "linux-x86_64-deb": {
-      "url": "https://zev-voice.vercel.app/downloads/Zev-Voice-0.6.0-Linux.deb",
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRcWlHSFpTK2E1cnRXdEVMdWxZRFlaSUFzczQ2L1BSamswZVN5TDllYWtKQkJqU0wyRXZRVDJZRkZDaE12R2RNMG9EWWN5QUNYTjJ5QnBGbW1pQVBEZEpBczJMMUVXY1FrPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4Mjc0MzExCWZpbGU6WmV2LVZvaWNlLTAuNi4wLUxpbnV4LmRlYgl2ZXJzaW9uOjAuNi4wCkVlVGIxalJJRlNqYWFrL1drN3BoV3M3TExZUUw2ZXd1TEV0REpJa3ZDSGJKMnRESktEaTd4eDFwdWNOUWpoZXVoSC9KNktOZzRsdXZON2t1YUJUekNRPT0K"
+      "url": "https://zev-voice.vercel.app/downloads/Zev-Voice-0.6.1-Linux.deb",
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRcWlHSFpTK2E1cnQyWk54d2dXc044ZDhmWldtZU1CcFpQc3VXSjhzTkVWZEM0MERoK3R0NTJEVnYrTlB6SWV2cnV5Qk9QeExzZVBnVUVodlZpek1XQ1BET09hVFVOdkFrPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4MjgwNDk4CWZpbGU6WmV2LVZvaWNlLTAuNi4xLUxpbnV4LmRlYgl2ZXJzaW9uOjAuNi4xCmt0R1lEUkFMb1d4QkxldU5zZmJiekRCcytiSzhOT0dNVDNhSnBZR2JtV0YvSVNsSW00SnBOVWhLc1dFOWVYcmo4dStOREFoQjFPekNMOWtTVkI0a0R3PT0K"
     },
     "darwin-aarch64": {
-      "url": "https://zev-voice.vercel.app/downloads/Zev-Voice-0.6.0-Mac.app.tar.gz",
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRcWlHSFpTK2E1cm1sQ0wxRW5CSjU3dDE4a09VVVBFWkpVVS9ZSjdEWFJsT1ZaZFVtb0p5enpLOTRsV05FWTlBMjYrTkk0c3pzVzBLdjRoQTN0Q2ZrcFU4WGV4K0I5RVE4PQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4Mjc0MzExCWZpbGU6WmV2LVZvaWNlLTAuNi4wLU1hYy5hcHAudGFyLmd6CXZlcnNpb246MC42LjAKRDMrUjNZTVhwdW1IYjFDRmV6YVJHb05Xb1FMaWpVVXovTHl3dzBhUStBSXpWMjhQc2phWWYyZkduTlRWQ1NGSFRqR0szZ2d3QmhqT2dUUDBaWjVYRHc9PQo="
+      "url": "https://zev-voice.vercel.app/downloads/Zev-Voice-0.6.1-Mac.app.tar.gz",
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRcWlHSFpTK2E1cmxFZGlNVm4xNHRuYVdTSUlVeHY3RjBMQVg1L2xNb3BlekNhS2hZZU5IRmg0a1lieXEydDFMVlJPbXVYa0lzZDdONUFtb1hXNnJmWDhOdlgyQkV4aFFRPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4MjgwNDk5CWZpbGU6WmV2LVZvaWNlLTAuNi4xLU1hYy5hcHAudGFyLmd6CXZlcnNpb246MC42LjEKQy9ROEFEdktveWNEdnl1NE5mV09sNE9mbDFOWUlNaGRUOFR1OXRXdWJmVlZTTTJ4TG9uSmJWdzBUUXFJbFlUY2YzWko0dUhGamNjaTBSVHVxL1ZUQ2c9PQo="
     },
     "darwin-x86_64": {
-      "url": "https://zev-voice.vercel.app/downloads/Zev-Voice-0.6.0-Mac.app.tar.gz",
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRcWlHSFpTK2E1cm1sQ0wxRW5CSjU3dDE4a09VVVBFWkpVVS9ZSjdEWFJsT1ZaZFVtb0p5enpLOTRsV05FWTlBMjYrTkk0c3pzVzBLdjRoQTN0Q2ZrcFU4WGV4K0I5RVE4PQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4Mjc0MzExCWZpbGU6WmV2LVZvaWNlLTAuNi4wLU1hYy5hcHAudGFyLmd6CXZlcnNpb246MC42LjAKRDMrUjNZTVhwdW1IYjFDRmV6YVJHb05Xb1FMaWpVVXovTHl3dzBhUStBSXpWMjhQc2phWWYyZkduTlRWQ1NGSFRqR0szZ2d3QmhqT2dUUDBaWjVYRHc9PQo="
+      "url": "https://zev-voice.vercel.app/downloads/Zev-Voice-0.6.1-Mac.app.tar.gz",
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRcWlHSFpTK2E1cmxFZGlNVm4xNHRuYVdTSUlVeHY3RjBMQVg1L2xNb3BlekNhS2hZZU5IRmg0a1lieXEydDFMVlJPbXVYa0lzZDdONUFtb1hXNnJmWDhOdlgyQkV4aFFRPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4MjgwNDk5CWZpbGU6WmV2LVZvaWNlLTAuNi4xLU1hYy5hcHAudGFyLmd6CXZlcnNpb246MC42LjEKQy9ROEFEdktveWNEdnl1NE5mV09sNE9mbDFOWUlNaGRUOFR1OXRXdWJmVlZTTTJ4TG9uSmJWdzBUUXFJbFlUY2YzWko0dUhGamNjaTBSVHVxL1ZUQ2c9PQo="
     }
   }
 }

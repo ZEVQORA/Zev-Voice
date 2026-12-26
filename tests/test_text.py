@@ -302,3 +302,12 @@ def test_a_reply_or_a_new_text_by_voice(stub):
     stub.reply = edited("NEEDS_TEXT", "")
     assert [w["code"] for w in ask("", "англиар болго")["warnings"]] == ["no_selection"]
     assert c.post("/v1/text", json={"text": "", "task": "natural"}).status_code == 422
+
+
+def test_a_missing_text_is_never_made_up(monkeypatch):
+    """Whatever kind the model answers, there is nothing to edit without a text."""
+    from app.engines.gemini_text import GeminiTextStage, NeedsText
+    stage = GeminiTextStage("edit", "key", model="stub")
+    monkeypatch.setattr(stage, "_ask", lambda *a: '{"kind": "EDIT", "result": "Танд хэрхэн туслах вэ?"}')
+    with pytest.raises(NeedsText):
+        stage.edit("", "Can you make it more gentle?")
