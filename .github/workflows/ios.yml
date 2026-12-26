@@ -30,6 +30,9 @@ jobs:
             -derivedDataPath build ARCHS="$(uname -m)" CODE_SIGNING_ALLOWED=NO build > build.log 2>&1 || {
             grep -E 'error:' build.log | sort -u | head -40 | sed 's/^/::error::/'; tail -40 build.log; exit 1; }
           grep -c 'warning:' build.log || true
+          p=build/Build/Products/Debug-iphonesimulator
+          xcrun -sdk iphonesimulator swiftc -swift-version 5 -target "$(uname -m)-apple-ios17.0-simulator" -I "$p" -L "$p" -lZevCore \
+            Tests/Pictures/main.swift Sources/ZevKeyboard/KeyboardView.swift -o build/pictures
       - name: Open it and take pictures
         run: |
           id=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print([x['udid'] for k in sorted(d) if 'iOS' in k for x in d[k] if x['name'].startswith('iPhone')][-1])")
@@ -39,9 +42,6 @@ jobs:
           sleep 12; mkdir -p shots; xcrun simctl io "$id" screenshot shots/light.png
           xcrun simctl spawn "$id" launchctl list | grep -q com.zevqora.zevvoice || { echo "::error::The app closed by itself"; exit 1; }
           xcrun simctl ui "$id" appearance dark; sleep 4; xcrun simctl io "$id" screenshot shots/dark.png
-          p=build/Build/Products/Debug-iphonesimulator
-          xcrun -sdk iphonesimulator swiftc -swift-version 5 -target "$(uname -m)-apple-ios17.0-simulator" -I "$p" -L "$p" -lZevCore \
-            Tests/Pictures/main.swift Sources/ZevKeyboard/KeyboardView.swift -o build/pictures
           xcrun simctl spawn "$id" "$PWD/build/pictures" "$PWD/shots" "$PWD/../android/app/src/main/res/drawable-nodpi/sky_day.webp" && ls shots
       - uses: actions/upload-artifact@v4
         if: always()

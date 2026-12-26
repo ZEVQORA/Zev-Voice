@@ -39,7 +39,8 @@ MainActor.assumeIsolated {
                 // The voice button is SwiftUI and lives in the controller: a plain circle shows where it stands.
                 k.paint.voice.setFill(); UIBezierPath(ovalIn: CGRect(x: k.bounds.width - 45, y: 3, width: 38, height: 38)).fill()
                 if let p = pressed {
-                    let v = long ? k.pop(p, choices: CGRect(x: 60, y: max(0, p.y - 50), width: 40 * CGFloat(p.more.count), height: 50)) : k.pop(p)
+                    let above = CGRect(x: 60.0, y: max(0.0, p.y - 50.0), width: 40.0 * Double(p.more.count), height: 50.0)
+                    let v = long ? k.pop(p, choices: above) : k.pop(p)
                     c.cgContext.translateBy(x: v.frame.minX, y: v.frame.minY); v.draw(v.bounds)
                 }
             }
