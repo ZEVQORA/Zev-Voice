@@ -33,6 +33,10 @@ public class TypingTest {
             same(p[2], p[0].equals("read") ? words.toCyrillic(p[1], null) : Translit.toLatin(p[1], null), p[0] + " " + p[1]);
         }
 
+        Snippets s = new Snippets(); for (String[] p : new String[][]{{"миний хаяг", "СБД, 1-р хороо, 5-р байр"}, {"Миний хаяг  хот", "Дархан, 7-р баг"}, {"данс", "x"}, {"гарын үсэг", "Хүндэтгэсэн,\nНэро"}, {"данс", " 5001234567 "}}) check(s.add(p[0], p[1]), "a snippet is taken");
+        check(!s.add("", "x") && !s.add("...", "x") && !s.add("a", " ") && s.all.size() == 4, "a useless one is not");
+        for (Snippets x : new Snippets[]{s, Snippets.decode(s.encode())}) for (String line : Files.readAllLines(Paths.get("../shared/snippets.tsv"), StandardCharsets.UTF_8)) if (!line.startsWith("#")) { String[] p = line.split("\t"); same(p[1].replace("\\n", "\n"), x.fill(x.mark(p[0])), "snippet " + p[0]); }
+
         same("сайн уу, маргааш уулзъя", words.mongolian("sain uu, margaash uulzy"), "Latin Mongolian is read"); same(null, words.mongolian("Can you send me the file before the meeting?"), "English stays English");
         same(null, words.mongolian("Маргааш GitHub дээр"), "Cyrillic already");
 

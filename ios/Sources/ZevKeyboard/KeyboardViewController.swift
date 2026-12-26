@@ -68,12 +68,13 @@ final class KeyboardViewController: UIInputViewController, @preconcurrency Edito
         if own.integer(forKey: "wipes") != shared.wipes { own.set(shared.wipes, forKey: "wipes"); own.removeObject(forKey: "style"); typist.style = Style() }
         typist.learning = shared.learn
         typist.convert = shared.correct && own.bool(forKey: "convert"); board.convertible = shared.correct
-        dress()
+        dress(); board.touched = hasFullAccess && shared.haptics ? { [weak self] in self?.tap.impactOccurred(intensity: 0.7); self?.tap.prepare() } : nil; if board.touched != nil { tap.prepare() }
         board.page = typist.english ? .en : .mn; adapt()
         asked = own.string(forKey: "asked"); finished = false; lookAtCopy(); prepareEar(); watch()
         clock?.invalidate(); clock = Timer.scheduledTimer(withTimeInterval: 0.12, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.watch() } }
     }
     private var worn = -1
+    private let tap = UIImpactFeedbackGenerator(style: .light)
     /// The look chosen in the app. A picture that cannot be read leaves the chosen theme.
     private func dress() {
         let n = shared.photo
@@ -387,7 +388,8 @@ final class KeyboardViewController: UIInputViewController, @preconcurrency Edito
         watch(); refresh()
     }
     private func put(_ text: String) {
-        said = Said(text: typist.dictated(shared.words.apply(text)), gap: before.last.map { $0.isWhitespace ? "" : " " } ?? "")
+        let short = shared.snippets
+        said = Said(text: short.fill(typist.dictated(shared.words.apply(short.mark(text)))), gap: before.last.map { $0.isWhitespace ? "" : " " } ?? "")
         textDocumentProxy.insertText(said!.whole); refresh()
     }
     /// Only while it stands right before the cursor. iOS may show the keyboard just the last part of a long text.

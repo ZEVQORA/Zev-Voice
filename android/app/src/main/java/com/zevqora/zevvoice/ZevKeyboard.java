@@ -52,7 +52,9 @@ public final class ZevKeyboard extends InputMethodService implements KeyboardVie
     private static final class Ask { final String text; Ask(String text) { this.text = text; } }
     private Ask ask; private String chosen = ""; private DraftFlow.Said earlier; // what "Зэв ээ, ..." may be about
     private boolean selecting; private long clipSeen; private String copied; // copied: null, or the label of a fresh copy
-    private Words words = new Words();
+    private Words words = new Words(); private Snippets snippets = new Snippets();
+    /** What the app in front is for, when the user wants the text to fit it. */
+    private Apps.Kind place = Apps.Kind.OTHER;
     private DraftFlow.Said said; // the dictation just put into the field, while it can still be taken back
     private boolean demoRun, stopping, debuggable, rewriting;
     private MockProvider.Case scenario = MockProvider.Case.OK;
@@ -112,7 +114,7 @@ public final class ZevKeyboard extends InputMethodService implements KeyboardVie
         typist.correct = store.flag("correct", true); typist.capitals = store.flag("capitals", true); typist.suggest = store.flag("suggest", true);
         if (ui != null && (!Skin.signature(store).equals(look) || ui.skin.theme == null && ui.skin.photo == null && ui.dark != ZevUi.night(this))) setInputView(onCreateInputView()); // the look was changed
         if (store.flag("wipe", false)) { store.remove("wipe"); store.remove("style"); typist.style = new Style(); }
-        account = account(); words = Words.decode(store.secret("words")); board.appear();
+        account = account(); words = Words.decode(store.secret("words")); snippets = Snippets.decode(store.secret("snippets")); place = place(info); board.appear();
         board.haptics = store.flag("haptics", true); sfx.on = store.flag("sounds", true);
         reset(info);
     }
@@ -435,8 +437,14 @@ public final class ZevKeyboard extends InputMethodService implements KeyboardVie
 
     /** The answer is here. It goes in at the cursor, unless the user wants to look first or it looks wrong. Never sends.
      *  Everyone who calls this has just checked valid(). */
+    private Apps.Kind place(EditorInfo info) {
+        if (info == null || !store.flag("fit", false)) return Apps.Kind.OTHER;
+        try { return Apps.kind(getAssets().open("apps.tsv"), info.packageName); } catch (java.io.IOException e) { return Apps.Kind.OTHER; }
+    }
     private void arrived() {
         inMyStyle();
+        if (place == Apps.Kind.CHAT && flow.draft.endsWith(".") && !flow.draft.endsWith("..")) flow.draft = flow.draft.substring(0, flow.draft.length() - 1);
+        flow.fill(snippets);
         if (flow.state == DraftFlow.State.READY && !flow.doubtful && !demoRun && store.flag("direct", true)) {
             InputConnection ic = getCurrentInputConnection(); CharSequence b = ic.getTextBeforeCursor(1,0);
             DraftFlow.Said now = new DraftFlow.Said(b != null && b.length() == 1 && !Character.isWhitespace(b.charAt(0)) ? " " : "", flow.draft, flow.original, flow.styled);
@@ -543,8 +551,8 @@ public final class ZevKeyboard extends InputMethodService implements KeyboardVie
         if (!flow.start(ic)) return;
         dropSpeech(); demoRun = false; stopping = false; ask = about; chosen = selection; earlier = before;
         draw();
-        Account a = account; String base = baseUrl(), names = words.names();
-        speech = new Speech(() -> { AsrClient c = new AsrClient(base, 10_000, 30_000, debuggable, a); c.words = names; return c; }); // connects while the start sound plays
+        Account a = account; String base = baseUrl(), names = words.names(); boolean tidy = place == Apps.Kind.WORK && about == null;
+        speech = new Speech(() -> { AsrClient c = new AsrClient(base, 10_000, 30_000, debuggable, a); c.words = names; c.tidy = tidy; return c; }); // connects while the start sound plays
         sfx.play(sfx.start);
         opening = () -> { opening = null; record(); };
         if (sfx.on) handler.postDelayed(opening, Sfx.START_MS); else opening.run();
@@ -646,7 +654,7 @@ public final class ZevKeyboard extends InputMethodService implements KeyboardVie
                 if (!valid()) { reset(null); return; }
                 InputConnection ic = getCurrentInputConnection();
                 if (made == null) {
-                    if (flow.receive(id, ic, words.apply(heard.raw), words.apply(heard.cleaned), heard.code)) { boolean good = flow.state == DraftFlow.State.READY; arrived(); if (good) { sfx.play(sfx.ready); if (label != null && flow.warning.isEmpty()) Reveal.show(label, flow.draft); } }
+                    if (flow.receive(id, ic, words.apply(snippets.mark(heard.raw)), words.apply(snippets.mark(heard.cleaned)), heard.code)) { boolean good = flow.state == DraftFlow.State.READY; arrived(); if (good) { sfx.play(sfx.ready); if (label != null && flow.warning.isEmpty()) Reveal.show(label, flow.draft); } }
                 } else if (made.cleaned == null) { if (flow.fail(id, made.code == null ? "edit_failed" : made.code)) draw(); }
                 else if (flow.told(id, ic, made.cleaned)) {
                     if (!store.flag("direct", true)) { if ("check_meaning".equals(made.code)) flow.warning = "Тоо, утгаа шалгаарай"; }

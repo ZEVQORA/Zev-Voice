@@ -301,6 +301,7 @@ private struct StyleTab: View {
             words("Үгийн хэлбэр, тоо л утсанд үлдэнэ. Чатын бичвэр хадгалахгүй, бусдын мессежийг уншихгүй.", 13)
             Button("Сурсныг арилгах") { m.shared.wipes += 1 }.buttonStyle(Press(main: false)); words("Гар дараа нээгдэхэд арилна.", 13)
         }.onAppear { learn = m.shared.learn }
+        SnippetsCard()
         MyWords()
     }
 }
@@ -327,6 +328,26 @@ private struct MyWords: View {
     }
 }
 
+/// Said for short, written in full.
+private struct SnippetsCard: View {
+    @EnvironmentObject private var m: Model
+    @State private var all = Snippets()
+    @State private var say = ""
+    @State private var full = ""
+    var body: some View {
+        Card {
+            title("Товч үг", 25); words("Богинохон хэлэхэд бүтэн бичвэр орно: «миний хаяг» гэхэд хаяг чинь. Зөвхөн энэ утсанд үлдэнэ.")
+            TextField("Ингэж хэлнэ: миний хаяг", text: $say).font(.zev(17)).autocorrectionDisabled().textInputAutocapitalization(.never).padding(15).background(Brand.field, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            TextField("Энэ орно: Сүхбаатар дүүрэг, 1-р хороо…", text: $full, axis: .vertical).lineLimit(1...5).font(.zev(17)).padding(15).background(Brand.field, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            Button("Нэмэх") { if all.add(say, full) { m.shared.snippets = all; say = ""; full = "" } }.buttonStyle(Press(main: true)).disabled(say.isEmpty || full.isEmpty)
+            ForEach(all.all, id: \.self) { one in
+                Button { all.remove(one); m.shared.snippets = all } label: { HStack { Text("\(one.say) → \(one.write)").lineLimit(1); Spacer(); Image(systemName: "xmark") } }
+                    .font(.zev(16, "Medium")).foregroundStyle(Brand.ink).padding(.vertical, 8).accessibilityHint("Арилгах")
+            }
+        }.onAppear { all = m.shared.snippets }
+    }
+}
+
 private struct SettingsTab: View {
     @EnvironmentObject private var m: Model
     @AppStorage("sounds") private var sounds = true
@@ -340,6 +361,7 @@ private struct SettingsTab: View {
     @State private var suggest = true
     @State private var capitals = true
     @State private var copied = true
+    @State private var haptics = true
     private func forgetPhoto() { m.shared.photo = 0; photo = nil; photoNote = ""; if let f = m.shared.photoFile { try? FileManager.default.removeItem(at: f) } }
     /// Copies the chosen picture, cut to the keyboard's shape, and looks whether it is dark.
     private func keep(_ item: PhotosPickerItem) async {
@@ -393,10 +415,11 @@ private struct SettingsTab: View {
             option("Том үсгээр эхлүүлэх", $capitals).onChange(of: capitals) { _, on in m.shared.capitals = on }
             option("Хуулсан мессежид хариу бичих", $copied).onChange(of: copied) { _, on in m.shared.copied = on }
             words("Мессеж хуулаад гараа нээхэд товч гарна. Түүнийг дарсны дараа л уншина.", 13)
+            option("Товч дарахад чичрэх", $haptics).onChange(of: haptics) { _, on in m.shared.haptics = on }
             option("Ярианы дуу", $sounds)
             Button("Тохиргоо нээх") { if let u = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(u) } }.buttonStyle(Press(main: false))
         }
-        .onAppear { look = m.shared.look; solid = m.shared.solid; photo = m.shared.photo > 0 ? m.shared.photoFile.flatMap { UIImage(contentsOfFile: $0.path) } : nil; correct = m.shared.correct; suggest = m.shared.suggest; capitals = m.shared.capitals; copied = m.shared.copied }
+        .onAppear { look = m.shared.look; solid = m.shared.solid; photo = m.shared.photo > 0 ? m.shared.photoFile.flatMap { UIImage(contentsOfFile: $0.path) } : nil; correct = m.shared.correct; suggest = m.shared.suggest; capitals = m.shared.capitals; haptics = m.shared.haptics; copied = m.shared.copied }
         Card {
             title("Аппын харагдац", 20)
             Picker("Харагдац", selection: $theme) { Text("Утастай ижил").tag(0); Text("Өдөр").tag(1); Text("Шөнө").tag(2) }.pickerStyle(.segmented)

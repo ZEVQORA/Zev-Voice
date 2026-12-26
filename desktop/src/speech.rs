@@ -68,6 +68,10 @@ impl Speech {
         Open { sound: Vec::new(), pieces: Some(pieces), upload: Some(upload) }
     }
 
+    pub fn mode(&self) -> Mode {
+        self.mode
+    }
+
     /// New sound from the microphone.
     pub fn hear(&self, sound: &[f32]) {
         if sound.is_empty() {

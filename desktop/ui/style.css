@@ -140,6 +140,7 @@ button:disabled { opacity: .5; cursor: default; }
 #sample { margin-top: 14px; }
 .pair { display: flex; gap: 10px; align-items: center; margin-top: 14px; }
 .pair input:not([type=checkbox]) { margin: 0; flex: 1; min-width: 0; }
+.short { display: grid; gap: 10px; margin-top: 14px; } .short input:not([type=checkbox]), .short textarea { margin: 0; } .short textarea { min-height: 76px; } .short .go { justify-self: start; }
 .pair i { font-style: normal; color: var(--soft); }
 .pair .go { flex: none; padding: 13px 20px; }
 .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }

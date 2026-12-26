@@ -301,6 +301,26 @@ pub fn front_window() -> Option<u64> {
     (!w.is_null()).then_some(w as usize as u64)
 }
 
+/// The name of the program that window belongs to. Not its title.
+#[cfg(windows)]
+pub fn front_app(window: Option<u64>) -> Option<String> {
+    use windows_sys::Win32::Foundation::CloseHandle;
+    use windows_sys::Win32::System::Threading::{OpenProcess, QueryFullProcessImageNameW, PROCESS_QUERY_LIMITED_INFORMATION};
+    let (mut process, mut path, mut size) = (0u32, [0u16; 520], 520u32);
+    let known = unsafe {
+        windows_sys::Win32::UI::WindowsAndMessaging::GetWindowThreadProcessId(window? as usize as _, &mut process);
+        let handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, process);
+        if handle.is_null() {
+            return None;
+        }
+        let known = QueryFullProcessImageNameW(handle, 0, path.as_mut_ptr(), &mut size);
+        CloseHandle(handle);
+        known
+    };
+    let path = String::from_utf16_lossy(&path[..size as usize]);
+    path.rsplit('\\').next().filter(|_| known != 0).map(str::to_owned)
+}
+
 #[cfg(windows)]
 fn keys_held() -> bool {
     use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_CONTROL, VK_LWIN, VK_MENU, VK_RWIN, VK_SHIFT};
@@ -312,6 +332,12 @@ fn keys_held() -> bool {
 pub fn front_window() -> Option<u64> {
     let app = objc2_app_kit::NSWorkspace::sharedWorkspace().frontmostApplication()?;
     u64::try_from(app.processIdentifier()).ok()
+}
+
+#[cfg(target_os = "macos")]
+pub fn front_app(_: Option<u64>) -> Option<String> {
+    let app = objc2_app_kit::NSWorkspace::sharedWorkspace().frontmostApplication()?;
+    app.bundleIdentifier().or_else(|| app.localizedName()).map(|n| n.to_string())
 }
 
 #[cfg(target_os = "macos")]
@@ -341,6 +367,16 @@ pub fn front_window() -> Option<u64> {
         let active = reply.value32().and_then(|mut v| v.next()).filter(|w| *w != 0);
         // No window manager: ask who has the keyboard.
         active.or_else(|| Some(c.get_input_focus().ok()?.reply().ok()?.focus).filter(|w| *w > 1)).map(u64::from)
+    })
+}
+
+#[cfg(target_os = "linux")]
+pub fn front_app(window: Option<u64>) -> Option<String> {
+    use x11rb::protocol::xproto::{AtomEnum, ConnectionExt};
+    let window = window? as u32;
+    x11(|c, _| {
+        let class = c.get_property(false, window, AtomEnum::WM_CLASS, AtomEnum::STRING, 0, 64).ok()?.reply().ok()?.value;
+        String::from_utf8_lossy(&class).split('\0').find(|n| !n.is_empty()).map(str::to_owned)
     })
 }
 

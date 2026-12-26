@@ -3,10 +3,12 @@
 //! and the text appears where the user was typing. Nothing is ever sent for the user.
 
 mod account;
+mod apps;
 mod insert;
 mod letters;
 mod mic;
 mod net;
+mod snippets;
 mod speech;
 mod style;
 mod update;
@@ -262,7 +264,9 @@ fn start(app: &AppHandle, edit: bool) {
     }
     let (mode, words) = {
         let c = lock(&state.config);
-        (if edit { Mode::Raw } else { c.mode }, c.style.names())
+        // Mail and documents get the tidied text, unless the user speaks English there anyway.
+        let work = c.style.fit && c.mode == Mode::Raw && insert::front_app(insert::front_window()).is_some_and(|a| apps::kind(&a) == apps::Kind::Work);
+        (if edit { Mode::Raw } else if work { Mode::Tidy } else { c.mode }, c.style.names())
     };
     let signed = app.clone();
     let speech = Speech::start(mode, words, Arc::new(move || lock(&signed.state::<App>().account).token()), asker(app, mode));
@@ -306,7 +310,7 @@ fn finish(app: &AppHandle) {
     };
     listen_for_enter(app, false);
     bubble(app, "writing", "");
-    let mode = if edit { Mode::Raw } else { lock(&state.config).mode };
+    let mode = speech.mode();
     let recorded = sound.finish();
     speech.end();
     // The selected text is read while the server still listens to how it should change.
@@ -358,9 +362,11 @@ fn write(app: &AppHandle, id: u64, speech: Kept, window: Option<u64>, chosen: Op
     settle(app, id, |app| {
         if speech.mode != Mode::English {
             let c = lock(&state.config);
-            heard.text = c.style.apply(&heard.text);
-            if c.script == "latin" || c.script == "keyboard" && insert::latin_keyboard(window) == Some(true) {
-                heard.text = letters::to_latin(&heard.text);
+            let latin = c.script == "latin" || c.script == "keyboard" && insert::latin_keyboard(window) == Some(true);
+            let place = if c.style.fit { insert::front_app(window).map_or(apps::Kind::Other, |a| apps::kind(&a)) } else { apps::Kind::Other };
+            heard.text = c.style.apply(&heard.text, place, latin);
+            if insert::terminal(window) {
+                heard.text = insert::one_line(&heard.text); // a snippet can have several lines
             }
         }
         // The space keeps the next spoken sentence apart from this one.
@@ -709,6 +715,7 @@ fn set_look(app: AppHandle, theme: &str, color: &str, small: bool, home: bool) {
 fn set_style(app: AppHandle, mut style: style::Style) {
     style.words.retain(|(a, b)| !a.trim().is_empty() && !b.trim().is_empty() && a.len() < 200 && b.len() < 400);
     style.words.truncate(200);
+    style.snippets = snippets::clean(style.snippets);
     lock(&app.state::<App>().config).style = style;
     save(&app);
 }

@@ -60,6 +60,15 @@ final class CoreTests: XCTestCase {
         XCTAssertGreaterThan(Picture.needed(dim: 0, dark: true), 0.5); XCTAssertGreaterThan(Picture.needed(dim: 0, dark: false), 0.5); XCTAssertEqual(Picture.needed(dim: 0.7, dark: true), 0)
         XCTAssertLessThan(Picture.needed(dark: true), 0.6); XCTAssertLessThan(Picture.needed(dark: false), 0.6)
     }
+    func testSnippets() throws {
+        var s = Snippets()
+        for (a, b) in [("миний хаяг", "СБД, 1-р хороо, 5-р байр"), ("Миний хаяг  хот", "Дархан, 7-р баг"), ("данс", "x"), ("гарын үсэг", "Хүндэтгэсэн,\nНэро"), ("данс", " 5001234567 ")] { XCTAssertTrue(s.add(a, b)) }
+        XCTAssertFalse(s.add("", "x")); XCTAssertFalse(s.add("...", "x")); XCTAssertFalse(s.add("a", " ")); XCTAssertEqual(s.all.count, 4)
+        for line in try String(contentsOf: Self.shared.appendingPathComponent("snippets.tsv"), encoding: .utf8).split(separator: "\n") where !line.hasPrefix("#") {
+            let p = line.components(separatedBy: "\t"); XCTAssertEqual(s.fill(s.mark(p[0])), p[1].replacingOccurrences(of: "\\n", with: "\n"), p[0])
+        }
+        XCTAssertEqual(try JSONDecoder().decode(Snippets.self, from: JSONEncoder().encode(s)), s)
+    }
     func testFlow() {
         var f = Flow(), last = [Double](), jump = 0.0
         // Loudness comes twelve times a second, as rough as it gets; the screen asks sixty times.

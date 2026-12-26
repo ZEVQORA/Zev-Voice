@@ -1,6 +1,6 @@
 [package]
 name = "zev-voice"
-version = "0.6.1"
+version = "0.7.0"
 description = "Zev Voice for Windows, Linux and Mac: press one shortcut, speak, the text appears where you type"
 edition = "2021"
 rust-version = "1.90"
@@ -25,7 +25,7 @@ tauri-plugin-updater = { version = "2.14.1", default-features = false, features 
 
 [target.'cfg(windows)'.dependencies]
 keyring = { version = "3", features = ["windows-native"] }
-windows-sys = { version = "0.61", features = ["Win32_UI_WindowsAndMessaging", "Win32_UI_Input_KeyboardAndMouse", "Win32_Foundation"] }
+windows-sys = { version = "0.61", features = ["Win32_UI_WindowsAndMessaging", "Win32_UI_Input_KeyboardAndMouse", "Win32_Foundation", "Win32_System_Threading"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 keyring = { version = "3", default-features = false, features = ["async-secret-service", "tokio", "crypto-rust"] }

@@ -45,6 +45,9 @@ async function draw() {
   $("scripts").lastElementChild.hidden = !now.follows;
   $("scripthint").textContent = { latin: "Маргааш уулзъя → Margaash uulzya", keyboard: "Гар чинь EN бол латинаар, МН бол кириллээр гарна" }[now.script] || "Маргааш уулзъя";
   for (const k of document.querySelectorAll("[data-short]")) k.textContent = now.shortcut.split("+").map(sign).join(mac ? "" : " + ");
+  $("shorts").replaceChildren(...now.style.snippets.map(([a, b], i) => Object.assign(document.createElement("button"), {
+    textContent: `${a} → ${b.length > 40 ? b.slice(0, 40) + "…" : b}  ×`, title: "Арилгах", onclick: () => style({ snippets: now.style.snippets.filter((_, k) => k !== i) }) })));
+  $("fit").checked = now.style.fit;
   $("facts").hidden = !signed || !now.words;
   $("facts").textContent = now.took ? `Сүүлд ${seconds(now.took)}-д бичлээ` : `Нийт ${many(now.words)} үг бичсэн`;
   $("words").textContent = `${many(now.words)} үг`;
@@ -186,6 +189,12 @@ $("pair").onsubmit = (e) => {
   const [a, b] = [$("heard").value.trim(), $("write").value.trim()];
   style({ words: [...now.style.words.filter(([h]) => h.toLowerCase() !== a.toLowerCase()), [a, b]] });
   e.target.reset(); $("heard").focus();
+};
+$("fit").onchange = (e) => style({ fit: e.target.checked });
+$("short").onsubmit = (e) => {
+  e.preventDefault();
+  style({ snippets: [...now.style.snippets, [$("say").value, $("full").value]] });
+  e.target.reset(); $("say").focus();
 };
 /** Looks at the user's own messages here in the window. Only two answers are kept, never the messages. */
 $("learn").onclick = async () => {

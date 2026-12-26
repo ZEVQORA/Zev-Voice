@@ -202,6 +202,15 @@ public class KeyboardServiceTest {
         set(ZevKeyboard.class, "voiceAllowed", true); draw(); assertNotNull(get("copied")); shoot("zev-copied");
         type("за"); assertNull("not while the user writes", get("copied")); field.setText(""); draw(); new Store(service).set("copied", false); draw(); assertNull("can be turned off", get("copied")); new Store(service).set("copied", true);
     }
+    @Test public void shortWordsAndTheAppInFront() throws Exception {
+        Snippets s = new Snippets(); s.add("миний хаяг", "СБД, 5-р байр.\nКод 12."); Store store = new Store(service); store.secret("snippets", s.encode()); set(ZevKeyboard.class, "snippets", s); set(ZevKeyboard.class, "voiceAllowed", true);
+        field.setText(""); hear(s.mark("Миний хаяг.")); assertEquals("nothing but the snippet, as it was written", "СБД, 5-р байр.\nКод 12.", text());
+        field.setText(""); hear(s.mark("Үүнийг миний хаяг руу явуул.")); assertEquals("Үүнийг СБД, 5-р байр.\nКод 12. руу явуул.", text());
+        java.lang.reflect.Method place = ZevKeyboard.class.getDeclaredMethod("place", EditorInfo.class); place.setAccessible(true); EditorInfo chat = new EditorInfo(); chat.packageName = "com.facebook.orca"; EditorInfo mail = new EditorInfo(); mail.packageName = "com.google.android.gm";
+        assertEquals("off until the user wants it", Apps.Kind.OTHER, place.invoke(service, chat)); store.set("fit", true); assertEquals(Apps.Kind.CHAT, place.invoke(service, chat)); assertEquals(Apps.Kind.WORK, place.invoke(service, mail));
+        set(ZevKeyboard.class, "place", Apps.Kind.CHAT); field.setText(""); hear("Маргааш уулзъя."); assertEquals("Маргааш уулзъя", text());
+        SetupActivity a = Robolectric.buildActivity(SetupActivity.class).setup().get(); a.step = null; a.tab = 1; call(a, "show"); app(a, "app-snippets");
+    }
     @Test public void myWords() throws Exception {
         Words w = new Words(); w.add("клауд", "Claude"); w.add("", "Тэнүүн"); new Store(service).secret("words", w.encode()); SetupActivity a = Robolectric.buildActivity(SetupActivity.class).setup().get(); a.step = null; a.tab = 1; call(a, "show"); app(a, "app-words");
     }

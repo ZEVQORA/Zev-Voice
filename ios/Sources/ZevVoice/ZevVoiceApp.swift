@@ -195,7 +195,7 @@ final class Recorder {
             do {
                 let h = try await speech.answer()
                 if !h.cut, let told = Speech.told(h.text) { text = try await backend.edit(before, told).text } // "Зэв ээ, ...": about the text that was here
-                else { text = shared.words.apply(h.text); if h.cut { problem = "Хязгаар дууслаа. Энд хүртэл бичлээ" } }
+                else { let short = shared.snippets; text = short.fill(shared.words.apply(short.mark(h.text))); if h.cut { problem = "Хязгаар дууслаа. Энд хүртэл бичлээ" } }
                 await heard(); offer(); Sfx.shared.play("voice_ready")
             } catch {
                 text = before; if Speech.retryable((error as? BackendError)?.code ?? "engine_error") { lost = speech }

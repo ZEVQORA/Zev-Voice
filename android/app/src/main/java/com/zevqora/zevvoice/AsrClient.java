@@ -51,6 +51,8 @@ final class AsrClient {
     private volatile boolean canceled;
     /** The user's own names, one a line: a hint. Sent only to a server that says it takes them. */
     String words = "";
+    /** Mail and documents: the text comes back tidied as well. */
+    boolean tidy;
     private static volatile boolean takesWords;
     private String hint() { return takesWords ? words : ""; }
     /** What the last answer said about the month. Null until one did. */
@@ -90,7 +92,7 @@ final class AsrClient {
                 if (canceled || account != null && token == null) return null;
                 if (!streams(token) || canceled) return null; // an older server: the connection is open now, which already helps
                 String boundary = "zev" + UUID.randomUUID().toString().replace("-", "");
-                byte[] form = multipart(boundary, Wav.header(-1), hint()); int tail = ("\r\n--" + boundary + "--\r\n").length();
+                byte[] form = multipart(boundary, Wav.header(-1), hint(), tidy); int tail = ("\r\n--" + boundary + "--\r\n").length();
                 active = c = open("/v1/transcribe", token); c.setDoOutput(true); c.setRequestMethod("POST");
                 c.setRequestProperty("Content-Type", "multipart/form-data; boundary=" + boundary); c.setChunkedStreamingMode(4096);
                 OutputStream out = c.getOutputStream(); out.write(form, 0, form.length - tail); // not in a try: closing it would end the form
@@ -149,7 +151,7 @@ final class AsrClient {
     Result transcribe(byte[] wav, String requestId) {
         if (canceled) return canceledResult();
         String boundary = "zev" + UUID.randomUUID().toString().replace("-", "");
-        return post("/v1/transcribe", "multipart/form-data; boundary=" + boundary, multipart(boundary, wav, hint()), requestId);
+        return post("/v1/transcribe", "multipart/form-data; boundary=" + boundary, multipart(boundary, wav, hint(), tidy), requestId);
     }
     /** task: natural or translate. cleaned is null when the server refused or could not do it. */
     Result rewrite(String text, String task) {
@@ -210,10 +212,11 @@ final class AsrClient {
     }
 
     static byte[] multipart(String boundary, byte[] wav) { return multipart(boundary, wav, ""); }
-    static byte[] multipart(String boundary, byte[] wav, String words) {
+    static byte[] multipart(String boundary, byte[] wav, String words) { return multipart(boundary, wav, words, false); }
+    static byte[] multipart(String boundary, byte[] wav, String words, boolean tidy) {
         ByteArrayOutputStream b = new ByteArrayOutputStream(wav.length + 512);
         field(b, boundary, "output_language", "mn");
-        field(b, boundary, "style", "raw");
+        field(b, boundary, "style", tidy ? "natural" : "raw");
         if (!words.isEmpty()) field(b, boundary, "words", words);
         ascii(b, "--" + boundary + "\r\nContent-Disposition: form-data; name=\"audio\"; filename=\"speech.wav\"\r\n"
                 + "Content-Type: audio/wav\r\n\r\n");

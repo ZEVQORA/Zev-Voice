@@ -276,6 +276,7 @@ public final class SetupActivity extends Activity {
         add(c, body("Монгол үгийг латинаар хэрхэн бичдэгийг тань сурна: kh эсвэл h, bna эсвэл baina. Дараа нь ярьсан үг чинь яг таны бичдэгээр гарна.", 16), 8);
         toggle(c, "Хэв маягийг минь сур", "Утсан дотор шифрлэж хадгална. Чатын бичвэр хадгалахгүй, бусдын мессежийг уншихгүй. Нууц үг, incognito талбарт ажиллахгүй.", "learn", false);
         add(c, button("Сурсныг арилгах", false, () -> { store.remove("style"); store.set("wipe", true); toast("Арилгалаа"); }), 16);
+        mySnippets(page);
         myWords(page);
     }
     /** Names and terms: the recognizer gets them as a hint, and what it still hears wrong is written the user's way. */
@@ -292,6 +293,24 @@ public final class SetupActivity extends Activity {
         add(c, button("Нэмэх", true, () -> { Words w = Words.decode(store.secret("words")); if (!w.add(heard.getText().toString(), write.getText().toString())) { toast("Зөв бичлэгээ бичээрэй"); return; } if (!store.secret("words", w.encode())) toast("Хадгалж чадсангүй"); write.setText(""); heard.setText(""); write.requestFocus(); draw[0].run(); }), 10);
         add(c, list, 6); draw[0].run();
     }
+    /** Said for short, written in full. Kept on the phone, encrypted, and never sent to the recognizer. */
+    private void mySnippets(LinearLayout page) {
+        LinearLayout c = card(26); add(page, c, 14); c.addView(title("Товч үг", 25));
+        add(c, body("Богинохон хэлэхэд бүтэн бичвэр орно: «миний хаяг» гэхэд хаяг чинь. Зөвхөн энэ утсанд шифрлэж хадгална.", 16), 8);
+        EditText say = field("Ингэж хэлнэ: миний хаяг"), full = field("Энэ орно: Сүхбаатар дүүрэг, 1-р хороо…"); add(c, say, 14); add(c, full, 8);
+        say.setSingleLine(true); say.setInputType(InputType.TYPE_CLASS_TEXT); full.setSingleLine(false); full.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE); full.setMaxLines(5);
+        LinearLayout list = stack(); Runnable[] draw = new Runnable[1];
+        draw[0] = () -> {
+            list.removeAllViews();
+            for (String[] p : Snippets.decode(store.secret("snippets")).all) {
+                String shown = p[0] + " → " + (p[1].length() > 40 ? p[1].substring(0, 40) + "…" : p[1]).replace('\n', ' ');
+                Button b = button(shown + "   ✕", false, () -> { Snippets now = Snippets.decode(store.secret("snippets")); now.all.removeIf(q -> q[0].equals(p[0])); store.secret("snippets", now.encode()); draw[0].run(); });
+                b.setContentDescription(shown + ", арилгах"); add(list, b, 8);
+            }
+        };
+        add(c, button("Нэмэх", true, () -> { Snippets s = Snippets.decode(store.secret("snippets")); if (!s.add(say.getText().toString(), full.getText().toString())) { toast("Хоёуланг нь бөглөөрэй"); return; } if (!store.secret("snippets", s.encode())) toast("Хадгалж чадсангүй"); say.setText(""); full.setText(""); draw[0].run(); }), 10);
+        add(c, list, 6); draw[0].run();
+    }
     private void settingsTab(LinearLayout page) {
         LinearLayout a = card(26); add(page, a, 10); a.addView(title(systemVoice() ? "Яриа таних хэл" : "Бүртгэл", 20));
         if (systemVoice()) {
@@ -303,6 +322,7 @@ public final class SetupActivity extends Activity {
         keyboardLook(page);
         LinearLayout k = card(26); add(page, k, 14); k.addView(title("Гар", 20));
         toggle(k, "Автомат засвар", "EN гар дээр «Кирилл» сонгосон үед зай дарахад sain → сайн болгоно. Унтраавал бичсэн үгэнд чинь огт хүрэхгүй.", "correct", true);
+        toggle(k, "Аппдаа тохируулах", "Чатад төгсгөлийн цэггүй, имэйл, баримтад цэгцэлсэн. Зөвхөн аппын нэрийг харна.", "fit", false);
         toggle(k, "Ярьсныг шууд оруулах", "Бичвэр курсор дээр шууд орно. Гар дээрх «Устгах»-аар буцааж болно. Унтраавал эхлээд үзүүлнэ.", "direct", true); toggle(k, "Хуулсан мессежид хариу бичих", "Мессеж хуулаад хоосон талбар нээхэд товч гарна. Түүнийг дарсны дараа л уншина.", "copied", true); toggle(k, "Үг санал болгох", null, "suggest", true); toggle(k, "Том үсгээр эхлүүлэх", null, "capitals", true); toggle(k, "Товч дарахад чичрэх", null, "haptics", true); toggle(k, "Товч болон ярианы дуу", null, "sounds", true);
         if ((getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) toggle(k, "QA жишээ товч (Mock)", null, "qa", false);
         add(k, button("Системийн гарын тохиргоо", false, () -> startActivity(new Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))), 10);

@@ -56,6 +56,7 @@
   </div>
   <section class="card"><h2>Монгол үгийг ямар үсгээр бичих вэ?</h2>
     <div class="modes" id="scripts" role="group" aria-label="Үсэг"><button value="cyrillic">Кирилл</button><button value="latin">Латин</button><button value="keyboard" hidden>Гарын хэлээр</button></div><p class="hint" id="scripthint"></p></section>
+  <section class="card list"><label class="line switch"><span>Аппдаа тохируулах<small>Чатад төгсгөлийн цэггүй, имэйл, баримтад цэгцэлсэн. Зөвхөн программын нэрийг харна</small></span><input type="checkbox" id="fit"></label></section>
   <section class="card list"><h2>Үргэлж</h2>
     <div class="line"><span>Мөнгө, тоо</span><q>зуун тавин мянга</q><em>150'000</em></div>
     <div class="line"><span>Цаг</span><q>арван найман цаг гучин минутад</q><em>18:30 цагт</em></div>
@@ -83,6 +84,9 @@
     <label class="line switch"><span>Жижиг үсгээр эхлэх<small>за маргааш уулзъя</small></span><input type="checkbox" id="small"></label>
     <label class="line switch"><span>Төгсгөлд цэг тавихгүй<small>Маргааш уулзъя</small></span><input type="checkbox" id="open"></label>
   </section>
+  <section class="card"><h2>Товч үг</h2><p>Богинохон хэлэхэд бүтэн бичвэр орно. Зөвхөн энэ компьютерт үлдэнэ.</p>
+    <form class="short" id="short"><input id="say" placeholder="миний хаяг" aria-label="Ингэж хэлнэ" maxlength="60" required><textarea id="full" rows="2" placeholder="Сүхбаатар дүүрэг, 1-р хороо, 5-р байр" aria-label="Энэ орно" maxlength="1000" required></textarea><button class="go">Нэмэх</button></form>
+    <div class="chips" id="shorts"></div></section>
   <section class="card"><h2>Миний үгс</h2><p>Нэр, нэр томьёогоо нэг удаа зааж өг. Ярихад чинь таних систем эдгээрийг анхаарна.</p>
     <form class="pair" id="pair"><input id="heard" placeholder="клауд" aria-label="Ингэж сонсдог" required><i>→</i><input id="write" placeholder="Claude" aria-label="Ингэж бич" required><button class="go">Нэмэх</button></form>
     <div class="chips" id="chips"></div></section>

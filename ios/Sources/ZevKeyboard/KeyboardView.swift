@@ -104,6 +104,8 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
     }
     var voice: Voice? { didSet { if voice != oldValue { (voice == nil) == (oldValue == nil) && voice?.sound == oldValue?.sound ? setNeedsDisplay(top) : relayout() } } }
     let wave = WaveView()
+    /// Called when a finger lands on a key.
+    var touched: (() -> Void)?
     var paint = Palette.apple { didSet { drawn = ""; relayout() } }
     /// The user's own picture. It is cut to size once, not at every tap.
     var photo: UIImage? { didSet { if photo !== oldValue { cut = nil; drawn = ""; relayout() } } }
@@ -264,7 +266,7 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
             // Fast typing: the second finger lands before the first lifts. Finish the first key now, in order.
             for (id, f) in fingers where f.key.kind != .shift && !f.dragging { finish(id) }
             guard let k = Keys.at(keys, p.x, p.y) else { continue }
-            let f = Finger(k, p); fingers[ObjectIdentifier(t)] = f; show(f)
+            let f = Finger(k, p); fingers[ObjectIdentifier(t)] = f; show(f); touched?()
             switch k.kind {
             case .delete: delegate?.press(k, ""); repeatDelete(f, 0)
             case .space: wait(f, 0.32) { [weak self] in f.dragging = true; self?.setNeedsDisplay() }
@@ -282,7 +284,7 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
     private func hold(_ f: Finger) { f.timer?.invalidate(); if !f.key.more.isEmpty { wait(f, 0.33) { [weak self] in f.open = true; self?.show(f) } } }
     private func repeatDelete(_ f: Finger, _ n: Int) {
         wait(f, n == 0 ? 0.38 : n > 18 ? 0.18 : 0.055) { [weak self] in
-            n > 18 ? self?.delegate?.deleteWord() : self?.delegate?.press(f.key, ""); self?.repeatDelete(f, n + 1)
+            self?.touched?(); n > 18 ? self?.delegate?.deleteWord() : self?.delegate?.press(f.key, ""); self?.repeatDelete(f, n + 1)
         }
     }
     override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
