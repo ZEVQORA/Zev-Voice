@@ -375,7 +375,10 @@ private struct SettingsTab: View {
 private struct LookColors {
     let back: [Color], key: Color, side: Color, text: Color, voice: Color
     init(_ t: Theme?, night: Bool) {
-        func c(_ v: UInt32) -> Color { Color(red: Double(v >> 16 & 255) / 255, green: Double(v >> 8 & 255) / 255, blue: Double(v & 255) / 255) }
+        func c(_ v: UInt32) -> Color {
+            func part(_ shift: UInt32) -> Double { let byte: UInt32 = (v >> shift) & 255; return Double(byte) / 255.0 }
+            return Color(red: part(16), green: part(8), blue: part(0))
+        }
         if let t { back = [c(t.top), c(t.bottom)]; key = c(t.key); side = c(t.side); text = c(t.text); voice = c(t.voice) }
         else { back = night ? [c(0x212121), c(0x212121)] : [c(0xD1D4DB), c(0xD1D4DB)]; key = .white.opacity(night ? 0.22 : 1); side = .white.opacity(night ? 0.11 : 0.55); text = night ? .white : .black; voice = c(0x0A7CFF) }
     }
