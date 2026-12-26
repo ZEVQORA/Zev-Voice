@@ -307,7 +307,21 @@ mod tests {
     #[ignore]
     fn types_into_the_window_in_front() {
         assert!(copy("old"));
-        assert_eq!(insert("GitHub дээр push хийлээ, 5% өслөө", front_window(), false), Outcome::Pasted);
+        assert_eq!(selected(front_window()), None, "nothing is selected in an empty box");
+        assert_eq!(insert("өмнөх бичвэр", front_window(), false), Outcome::Pasted);
+        sleep(Duration::from_millis(1500));
+        // Everything in the box: Ctrl+Home, Ctrl+Shift+End.
+        let mut keys = Enigo::new(&Settings::default()).unwrap();
+        keys.key(Key::Control, Press).unwrap();
+        keys.key(Key::Home, Click).unwrap();
+        keys.key(Key::Shift, Press).unwrap();
+        keys.key(Key::End, Click).unwrap();
+        keys.key(Key::Shift, Release).unwrap();
+        keys.key(Key::Control, Release).unwrap();
+        sleep(Duration::from_millis(300));
+        assert_eq!(selected(front_window()).as_deref(), Some("өмнөх бичвэр"));
+        assert_eq!(clipboard(|c| c.get_text()).as_deref(), Some("old"), "the user's own copy is back at once");
+        assert_eq!(insert("GitHub дээр push хийлээ, 5% өслөө", front_window(), true), Outcome::Pasted);
         sleep(BACK + Duration::from_millis(500));
         assert_eq!(clipboard(|c| c.get_text()).as_deref(), Some("old"));
         assert_eq!(insert("өөр цонх", Some(1), false), Outcome::Copied);
