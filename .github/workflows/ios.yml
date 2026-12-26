@@ -2,6 +2,7 @@ name: iOS
 # A Mac minute costs ten ordinary ones on GitHub's free plan, so this runs only when the iPhone code changes.
 on:
   push:
+    branches-ignore: [main]  # built in the branch already; a private repository pays for every minute
     paths: [ios/**, shared/**, .github/workflows/ios.yml, "!**.md"]
   workflow_dispatch:
     inputs:

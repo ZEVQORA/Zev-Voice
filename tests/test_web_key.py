@@ -39,11 +39,15 @@ def test_the_site_finishes_email_links_with_the_same_key():
 def test_the_key_reaches_every_app(tmp_path):
     for d in ("app", "ios/Support"):
         (tmp_path / d).mkdir(parents=True)
-    shutil.copy(ROOT / "ios/Support/App-Info.plist", tmp_path / "ios/Support")
+    for name in ("App-Info.plist", "Keyboard-Info.plist"):
+        shutil.copy(ROOT / "ios/Support" / name, tmp_path / "ios/Support")
     write(KEY, tmp_path)
     write(KEY, tmp_path)  # a second run changes nothing
     assert (tmp_path / "app/web-key.txt").read_text() == KEY + "\n"
-    plist = (tmp_path / "ios/Support/App-Info.plist").read_text()
-    assert plist.count(KEY) == 1 and "https://zev-voice-api-lovat.vercel.app" in plist
+    real = (ROOT / "app/web-key.txt").read_text().strip()
+    for name in ("App-Info.plist", "Keyboard-Info.plist"):
+        plist = (tmp_path / "ios/Support" / name).read_text(encoding="utf-8")
+        assert plist.count(KEY) == 1 and "https://zev-voice-api-lovat.vercel.app" in plist
+        assert real in (ROOT / "ios/Support" / name).read_text(encoding="utf-8")
     for app in ("desktop/build.rs", "android/app/build.gradle", "android/scripts/build-team.sh"):
         assert "app/web-key.txt" in (ROOT / app).read_text(encoding="utf-8")

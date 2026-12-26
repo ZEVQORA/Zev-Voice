@@ -1,7 +1,6 @@
 #if canImport(UIKit)
 import AVFoundation
 import AudioToolbox
-import Security
 import SwiftUI
 import UIKit
 import ZevCore
@@ -35,21 +34,6 @@ extension Brand {
             if AudioServicesCreateSystemSoundID(url as CFURL, &id) == kAudioServicesNoError { ids[name] = id }
         }
         if let id = ids[name] { AudioServicesPlaySystemSound(id) }
-    }
-}
-
-/// Keeps the session in the Keychain, on this phone only.
-struct KeychainVault: Vault {
-    private var query: [String: Any] { [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: "zev-session"] }
-    func load() -> Data? {
-        var q = query, out: CFTypeRef?; q[kSecReturnData as String] = true
-        return SecItemCopyMatching(q as CFDictionary, &out) == errSecSuccess ? out as? Data : nil
-    }
-    func save(_ d: Data?) {
-        SecItemDelete(query as CFDictionary)
-        guard let d else { return }
-        var q = query; q[kSecValueData as String] = d; q[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
-        SecItemAdd(q as CFDictionary, nil)
     }
 }
 
@@ -117,7 +101,7 @@ final class Recorder {
     init() {
         func info(_ k: String) -> String { Bundle.main.object(forInfoDictionaryKey: k) as? String ?? "" }
         let c = Backend.Config(api: info("ZevAPIBaseURL"), key: info("ZevFirebaseWebKey"))
-        configured = c.ready; backend = Backend(c, KeychainVault())
+        configured = c.ready; backend = Backend(c, KeychainVault(group: shared.name))
         usage = shared.usage
         Task { await look(); refreshUsage() }
     }
