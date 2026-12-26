@@ -191,7 +191,7 @@ final class Recorder {
             guard await AVAudioApplication.requestRecordPermission() else { problem = "Тохиргооноос микрофоныг зөвшөөрнө үү"; return }
             if Sfx.shared.on { Sfx.shared.play("voice_start"); try await Task.sleep(for: .milliseconds(150)) } // the cue ends before the microphone opens
             guard opening else { return } // the app went to the background meanwhile
-            try recorder.start(dictation()); before = text; text = ""; reply = ""; ready = false; seconds = 0; phase = .recording
+            try recorder.start(dictation(english: UserDefaults.standard.bool(forKey: "appEnglish"))); before = text; text = ""; reply = ""; ready = false; seconds = 0; phase = .recording
             levels = [Float](repeating: 0, count: 20); let began = Date()
             clock = Task {
                 while !Task.isCancelled {
@@ -207,12 +207,12 @@ final class Recorder {
         if take != nil { return } // the keyboard is speaking through us; only it, or the user here, stops that
         opening = false; clock?.cancel(); if phase == .recording { (lending ? recorder.take() : recorder.stop())?.cancel(); phase = .idle; text = before }
     }
-    private func dictation() -> Speech {
+    private func dictation(english: Bool = false) -> Speech {
         let names = shared.words.names, backend = backend
         let show: @Sendable (String) -> Void = { [weak self] t in
             Task { @MainActor in if let self, self.phase == .recording, self.take == nil { self.text = t } }
         }
-        return Speech(line: { backend.line(words: names, show: $0) }, show: show) { let t = try await backend.transcribe(Wav.pack($0), words: names); return t.final ?? t.raw }
+        return Speech(line: { backend.line(words: names, english: english, show: $0) }, show: show) { let t = try await backend.transcribe(Wav.pack($0), words: names, english: english); return t.final ?? t.raw }
     }
     func finish() {
         if take != nil { answer(); return }

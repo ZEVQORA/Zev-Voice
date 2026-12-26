@@ -27,6 +27,7 @@ targets:
       - Support/Assets.xcassets
       - Support/PrivacyInfo.xcprivacy
       - { path: ../android/app/src/main/res/drawable-nodpi/sky_day.webp, buildPhase: resources }
+      - { path: ../android/app/src/main/res/drawable-nodpi/steppe.webp, buildPhase: resources }
       - { path: ../android/app/src/main/res/drawable-nodpi/sky_night.webp, buildPhase: resources }
       - { path: ../android/app/src/main/res/drawable-nodpi/temuge_wink.webp, buildPhase: resources }
       - { path: ../android/app/src/main/res/drawable-nodpi/temuge_happy.webp, buildPhase: resources }

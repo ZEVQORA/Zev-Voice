@@ -151,13 +151,13 @@ public actor Backend {
 
     public struct Text: Sendable { public let raw: String; public let final: String?; var warnings: [String] = [], new = false, answer = false }
     /// `words`: the user's own names, one a line. A hint for this one request.
-    public func transcribe(_ wav: Data, words: String = "") async throws -> Text {
-        do { return try await transcribe(wav, hint: words) }
-        catch let e as BackendError where e.code == "invalid_request" && !words.isEmpty { return try await transcribe(wav, hint: "") } // a server that does not take them
+    public func transcribe(_ wav: Data, words: String = "", english: Bool = false) async throws -> Text {
+        do { return try await transcribe(wav, hint: words, english: english) }
+        catch let e as BackendError where e.code == "invalid_request" && !words.isEmpty { return try await transcribe(wav, hint: "", english: english) } // a server that does not take them
     }
-    private func transcribe(_ wav: Data, hint: String) async throws -> Text {
+    private func transcribe(_ wav: Data, hint: String, english: Bool) async throws -> Text {
         let edge = "zev" + UUID().uuidString; var body = Data()
-        for (k, v) in [("output_language", "mn"), ("style", "raw"), ("words", hint)] where !v.isEmpty { body.append(Data("--\(edge)\r\nContent-Disposition: form-data; name=\"\(k)\"\r\n\r\n\(v)\r\n".utf8)) }
+        for (k, v) in [("output_language", english ? "en" : "mn"), ("style", "raw"), ("words", hint)] where !v.isEmpty { body.append(Data("--\(edge)\r\nContent-Disposition: form-data; name=\"\(k)\"\r\n\r\n\(v)\r\n".utf8)) }
         body.append(Data("--\(edge)\r\nContent-Disposition: form-data; name=\"audio\"; filename=\"speech.wav\"\r\nContent-Type: audio/wav\r\n\r\n".utf8))
         body.append(wav); body.append(Data("\r\n--\(edge)--\r\n".utf8))
         let t = try await api("transcribe", body, "multipart/form-data; boundary=\(edge)")
@@ -166,8 +166,8 @@ public actor Backend {
     }
     /// Speech recognized while it is spoken. An older server, a slow network or a refusal: it gives nil, and the sound goes
     /// the ordinary way, which says why.
-    public nonisolated func line(words: String, show: @escaping @Sendable (String) -> Void) -> LivePiece {
-        LiveLine(words: words, request: { [weak self] in await self?.liveRequest() }, answered: { [weak self] in await self?.liveAnswer($0) }, show: show)
+    public nonisolated func line(words: String, english: Bool = false, show: @escaping @Sendable (String) -> Void) -> LivePiece {
+        LiveLine(words: words, english: english, request: { [weak self] in await self?.liveRequest() }, answered: { [weak self] in await self?.liveAnswer($0) }, show: show)
     }
     private func liveRequest() async -> URLRequest? {
         guard config.ready, let access = try? await token(), let u = URL(string: config.api.replacingOccurrences(of: "http", with: "ws", options: .anchored) + "/v1/live") else { return nil }

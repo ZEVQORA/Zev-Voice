@@ -6,6 +6,7 @@ entitlementsPath: Support/App.entitlements
 iconPath: Support/Icon.png
 resources:
   - ../android/app/src/main/res/drawable-nodpi/sky_day.webp
+  - ../android/app/src/main/res/drawable-nodpi/steppe.webp
   - ../android/app/src/main/res/drawable-nodpi/sky_night.webp
   - ../android/app/src/main/res/drawable-nodpi/temuge_wink.webp
   - ../android/app/src/main/res/drawable-nodpi/temuge_happy.webp
