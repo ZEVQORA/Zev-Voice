@@ -71,6 +71,10 @@ pub fn post_json(url: &str, headers: &[(&str, &str)], body: &Value) -> Result<(u
     send(url, &all, body.to_string().as_bytes())
 }
 
+pub fn confirm_email(token: &str) -> Result<(u16, Value), &'static str> {
+    post_json(&format!("{}/v1/confirm-email", api()), &[("Authorization", &format!("Bearer {token}"))], &serde_json::json!({}))
+}
+
 /// How the text should come out.
 #[derive(Clone, Copy, PartialEq, Debug, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "lowercase")]

@@ -8,6 +8,7 @@ Safety rules enforced here (not left to callers):
 
 from __future__ import annotations
 
+import json
 import os
 import re
 from dataclasses import dataclass, field
@@ -146,6 +147,9 @@ class Settings:
     # ZEVQORA model-call metadata; off without a token.
     zevqora_url: str = "https://zevqora.vercel.app/api/telemetry/ingest"
     zevqora_token: str | None = field(default=None, repr=False)
+    mail_user: str | None = None
+    mail_password: str | None = field(default=None, repr=False)
+    mail_account: str | None = field(default=None, repr=False)
     # TLS: "direct" (uvicorn serves HTTPS), "proxy" (TLS ends at a trusted
     # reverse proxy on the same host/network), "off" (development only).
     tls_mode: str = "off"
@@ -228,6 +232,18 @@ class Settings:
         if not zevqora_url.startswith("https://"):
             raise ConfigError("ZEV_ZEVQORA_URL must start with https://")
 
+        mail = [opt("ZEV_MAIL_USER"), opt("ZEV_MAIL_PASSWORD"), opt("ZEV_MAIL_GOOGLE_ACCOUNT")]
+        if any(mail):
+            if not all(mail) or auth_mode != "firebase":
+                raise ConfigError("Our own confirmation email needs ZEV_MAIL_USER, ZEV_MAIL_PASSWORD, ZEV_MAIL_GOOGLE_ACCOUNT and ZEV_AUTH_MODE=firebase")
+            try:
+                account = json.loads(mail[2])
+                fits = account["project_id"] == firebase_project and account["client_email"] and "PRIVATE KEY" in account["private_key"]
+            except (ValueError, KeyError, TypeError):
+                fits = False
+            if not fits:
+                raise ConfigError("ZEV_MAIL_GOOGLE_ACCOUNT must be the whole JSON key of a service account of ZEV_FIREBASE_PROJECT_ID")
+
         default_tls = "off" if app_env == "development" else "direct"
         tls_mode = env.get("ZEV_TLS_MODE", "").strip().lower() or default_tls
         if tls_mode not in TLS_MODES:
@@ -266,6 +282,9 @@ class Settings:
             supabase_publishable_key=publishable,
             zevqora_url=zevqora_url,
             zevqora_token=opt("ZEV_ZEVQORA_TOKEN"),
+            mail_user=mail[0],
+            mail_password=mail[1],
+            mail_account=mail[2],
             auth_mode=auth_mode,
             supabase_url=supabase_url,
             supabase_jwt_secret=jwt_secret,

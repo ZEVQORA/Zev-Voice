@@ -38,9 +38,13 @@ final class Account {
         if (signedIn()) return null;
         String sent = sendLink(); return sent == null ? "unconfirmed" : sent;
     }
+    /** Where our server is. It sends the confirmation in our own design; without it Firebase sends its plain one. */
+    Account at(String server) { this.server = server == null ? "" : server.trim().replaceAll("/+$", ""); return this; }
+    private String server = "";
     String sendLink() {
         String token; try { token = token(); } catch (IOException e) { return "no_network"; }
         if (token == null) return "engine_error";
+        if (!server.isEmpty() && post(server + "/v1/confirm-email", "{}", token).status == 200) return null;
         Reply r = post(users + "/v1/accounts:sendOobCode", "{\"requestType\":\"VERIFY_EMAIL\",\"idToken\":" + quote(token) + "}");
         return r.status == 200 ? null : r.error();
     }
@@ -97,12 +101,14 @@ final class Account {
                     : status == 429 || says("TOO_MANY_ATTEMPTS_TRY_LATER", "RESET_PASSWORD_EXCEED_LIMIT", "QUOTA_EXCEEDED") ? "rate_limited" : "engine_error";
         }
     }
-    private Reply post(String url, String json) {
+    private Reply post(String url, String json) { return post(url, json, null); }
+    /** With a token it goes to our own server, otherwise to Google. */
+    private Reply post(String url, String json, String token) {
         HttpURLConnection c = null;
         try {
             c = (HttpURLConnection) new URL(url).openConnection();
             c.setConnectTimeout(8000); c.setReadTimeout(12000); c.setInstanceFollowRedirects(false); c.setDoOutput(true); c.setRequestMethod("POST");
-            c.setRequestProperty("Content-Type", "application/json"); c.setRequestProperty("X-Goog-Api-Key", key);
+            c.setRequestProperty("Content-Type", "application/json"); c.setRequestProperty(token == null ? "X-Goog-Api-Key" : "Authorization", token == null ? key : "Bearer " + token);
             try (OutputStream o = c.getOutputStream()) { o.write(json.getBytes(StandardCharsets.UTF_8)); }
             int status = c.getResponseCode(); InputStream in = status >= 400 ? c.getErrorStream() : c.getInputStream();
             ByteArrayOutputStream b = new ByteArrayOutputStream(); byte[] buf = new byte[4096];

@@ -25,6 +25,7 @@ from .config import Settings
 from .engines import build_editor, build_engines, build_latin_stage
 from .engines.base import Recognizer, TextStage
 from .errors import ApiError, install_error_handlers
+from .mail import ConfirmationMail
 from .multipart_form import read_form
 from .numbers import write_digits
 from .quota import FirestoreQuota, SupabaseQuota
@@ -108,6 +109,7 @@ def create_app(
     editor=None,
     auth=None,
     quota=None,
+    mail=None,
 ) -> FastAPI:
     settings = settings or Settings.from_env()
     if auth is None:
@@ -137,6 +139,10 @@ def create_app(
     if quota is None and settings.quota_mode == "firebase":
         quota = FirestoreQuota(settings.firebase_project_id)
     zevqora = telemetry.Zevqora(settings.zevqora_url, settings.zevqora_token) if settings.zevqora_token else None
+
+    if mail is None and settings.mail_account:
+        mail = ConfirmationMail(settings.firebase_project_id, settings.mail_account, settings.mail_user, settings.mail_password)
+    mail_limiter = RateLimiter(2, 1)
 
     async def check_in(request: Request, limiter: RateLimiter) -> str | None:
         """Rate limits and sign-in. Returns the Authorization header for the quota check."""
@@ -235,6 +241,17 @@ def create_app(
         plan = request.state.plan
         return {"request_id": errors.request_id_of(request), "plan": plan, "limit": plans.LIMITS[plan],
                 "used": counts[0] if counts else None, "usage": plans.usage(plan, *counts) if counts else None}
+
+    @app.post("/v1/confirm-email", summary="Send the confirmation email in our own design", responses=openapi_spec.CONFIRM_RESPONSES)
+    async def confirm_email(request: Request) -> dict:
+        """Only to the address of the signed-in, not yet confirmed user. On any other answer than 200 the app asks Firebase for its plain email."""
+        ip_limiter.check("ip:" + (request.client.host if request.client else "unknown"))
+        if mail is None or not hasattr(auth, "unconfirmed"):
+            raise ApiError(503, errors.MAIL_UNAVAILABLE, "Our own email is not set up")
+        who, address = await run_in_threadpool(auth.unconfirmed, request.headers.get("authorization"))
+        mail_limiter.check("sub:" + who)
+        await run_in_threadpool(mail.send, address)
+        return {"request_id": errors.request_id_of(request), "sent": True}
 
     @app.get("/v1/warm", summary="Get ready while the user is still speaking", responses=openapi_spec.WARM_RESPONSES)
     async def warm(request: Request) -> dict:

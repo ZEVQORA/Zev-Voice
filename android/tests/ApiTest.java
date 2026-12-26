@@ -267,7 +267,7 @@ public class ApiTest {
             String t = token(seen.size(), confirmed[0]);
             String out = refuse[0] != null ? "{\"error\":{\"code\":400,\"message\":\"" + refuse[0] + "\"}}" : path.equals("/v1/text") ? "{\"raw_text\":\"а\",\"final_text\":\"А.\",\"warnings\":[]}"
                     : path.equals("/v1/token") ? "{\"id_token\":\"" + t + "\",\"refresh_token\":\"ref\",\"expires_in\":\"" + life[0] + "\"}"
-                    : path.endsWith("sendOobCode") ? "{\"email\":\"me@x.mn\"}" : "{\"idToken\":\"" + t + "\",\"refreshToken\":\"ref\",\"expiresIn\":\"" + life[0] + "\"}";
+                    : path.endsWith("sendOobCode") || path.equals("/v1/confirm-email") ? "{\"email\":\"me@x.mn\"}" : "{\"idToken\":\"" + t + "\",\"refreshToken\":\"ref\",\"expiresIn\":\"" + life[0] + "\"}";
             byte[] b = out.getBytes(StandardCharsets.UTF_8); x.sendResponseHeaders(refuse[0] != null ? 400 : 200, b.length); x.getResponseBody().write(b); x.close();
         });
         s.start();
@@ -279,6 +279,8 @@ public class ApiTest {
             check("unconfirmed".equals(a.create(" me\"@x.mn ", "пас\\w0rd")) && seen.get(0).startsWith("/v1/accounts:signUp") && seen.get(0).contains("\"me\\\"@x.mn\"") && seen.get(0).endsWith("AIzaTest")
                     && seen.get(1).contains("VERIFY_EMAIL"), "new account: the link is sent");
             check(a.waiting() && !a.signedIn() && !vault.saved.contains("w0rd"), "waits for the link, password is not stored");
+            int asked = seen.size(); check(new Account(url, url, "AIzaTest", vault).at(url + "/").sendLink() == null && seen.size() == asked + 1 && seen.get(asked).startsWith("/v1/confirm-email ") && seen.get(asked).contains("Bearer ") && seen.get(asked).endsWith("null"), "our own email first, without Google's key: " + seen);
+            refuse[0] = "MAIL"; check(new Account(url, url, "AIzaTest", vault).at(url).sendLink() != null && seen.get(asked + 2).contains("VERIFY_EMAIL"), "then Firebase's"); refuse[0] = null;
             check("unconfirmed".equals(a.confirm()), "link not opened yet"); confirmed[0] = true;
             check(a.confirm() == null && a.signedIn(), "link opened"); seen.clear();
             life[0] = 30; check(a.signIn("me@x.mn", "p") == null, "password accepted");

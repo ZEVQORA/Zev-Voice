@@ -163,6 +163,14 @@ ACCOUNT_RESPONSES = {
     **{k: TRANSCRIBE_RESPONSES[k] for k in ("401", "403", "429", "503")},
 }
 
+CONFIRM_RESPONSES = {
+    "200": {"description": "Sent to the user's own address",
+            "content": {"application/json": {"schema": {
+                "type": "object", "required": ["request_id", "sent"],
+                "properties": {"request_id": {"type": "string"}, "sent": {"type": "boolean"}}}}}},
+    **{k: TRANSCRIBE_RESPONSES[k] for k in ("401", "403", "429", "503")},
+}
+
 READY_RESPONSES = {
     "200": {"description": "Recognizer ready"},
     "503": {"description": "Recognizer not ready; same body shape with status=not_ready"},

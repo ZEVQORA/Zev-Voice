@@ -97,8 +97,11 @@ public actor Backend {
         _ = try keep(s, d, email)
         if !confirmed { try await sendLink() }
     }
+    /// Our own email if the server can send it, otherwise Firebase's plain one.
     public func sendLink() async throws {
-        let (s, d) = try await auth(config.users + "/v1/accounts:sendOobCode", ["requestType": "VERIFY_EMAIL", "idToken": try await token()])
+        let token = try await token()
+        if let (s, _) = try? await post(config.api + "/v1/confirm-email", Data(), ["Authorization": "Bearer " + token]), s == 200 { return }
+        let (s, d) = try await auth(config.users + "/v1/accounts:sendOobCode", ["requestType": "VERIFY_EMAIL", "idToken": token])
         if s != 200 { throw Self.refusal(s, d) }
     }
     /// The answer is the same for an unknown address, so nobody can find out who has an account.

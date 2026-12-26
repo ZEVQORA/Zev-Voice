@@ -387,7 +387,7 @@ public final class SetupActivity extends Activity {
         try { Bundle b = getPackageManager().getApplicationInfo(getPackageName(), PackageManager.GET_META_DATA).metaData; return b == null ? null : b.getString(name); }
         catch (PackageManager.NameNotFoundException e) { return null; }
     }
-    private Account account() { return new Account(TeamAuth.client(this, store, meta("ZEV_FIREBASE_KEY")), ZevKeyboard.vault(store)); }
+    private Account account() { return new Account(TeamAuth.client(this, store, meta("ZEV_FIREBASE_KEY")), ZevKeyboard.vault(store)).at(meta("ZEV_API_BASE_URL")); }
     private void entered() { if (isDestroyed()) return; account = account(); if (step == Step.ACCOUNT) check(); else show(); }
     /** Only voice needs an account; typing never does. A new account waits until its email is confirmed. */
     private void signIn(LinearLayout host) {
