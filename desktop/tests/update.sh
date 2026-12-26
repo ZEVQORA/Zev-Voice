@@ -42,8 +42,13 @@ python3 -m http.server 4777 --bind 127.0.0.1 --directory "$site" > "$t/site.log"
 trap 'kill $server ${screen:-} ${DBUS_SESSION_BUS_PID:-}; pkill -x zev-voice || true' EXIT
 stop
 [ "$(installed)" = 0.0.1 ]
-offer 9.9.9; start; sleep 25
-grep -q "$file" "$t/site.log" || { echo "It never asked for the file"; cat "$t/site.log" "$t/app.log"; exit 1; }
+offer 9.9.9
+# Python on a Mac can take half a minute to open the site.
+i=0; until curl -fs -o /dev/null http://127.0.0.1:4777/desktop.json; do i=$((i+1)); [ $i -lt 60 ] || { echo "The test site did not open"; exit 1; }; sleep 1; done
+start
+i=0; until grep -q "$file" "$t/site.log" || [ $i -ge 60 ]; do i=$((i+1)); sleep 1; done
+sleep 15
+grep -q "$file" "$t/site.log" || { echo "It never asked for the file"; cat "$t/site.log" "$t/app.log"; pgrep -fl zev-voice; exit 1; }
 [ "$(installed)" = 0.0.1 ] || { echo "It took a file signed for another version"; exit 1; }
 echo "A false version number is refused"
 stop; offer "$version"; start

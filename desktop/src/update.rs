@@ -115,7 +115,9 @@ pub fn watch(app: &AppHandle) {
         loop {
             if Instant::now() >= next {
                 look(&app);
-                next = Instant::now() + EVERY;
+                // Often there is no network yet when the computer has just started: then again in ten minutes.
+                let failed = lock(&app.state::<App>().updates).failed;
+                next = Instant::now() + if failed { Duration::from_secs(2 * quiet()) } else { EVERY };
             }
             std::thread::sleep(step);
             let s = app.state::<App>();
