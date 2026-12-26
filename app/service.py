@@ -42,6 +42,8 @@ class TranscriptionResult:
     warnings: list[dict] = field(default_factory=list)
     #: Only for an edit: a new text (a reply, a draft), not a change of the given one.
     new_text: bool = False
+    #: Zev's own answer to the person. It belongs in no field and no chat.
+    answer: bool = False
 
 
 class TranscriptionService:
@@ -153,22 +155,23 @@ class TranscriptionService:
 
         return await self._run(run)
 
-    async def edit(self, text: str, instruction: str, style: dict | None = None) -> TranscriptionResult:
+    async def edit(self, text: str, instruction: str, style: dict | None = None,
+                   talk: list[dict] | None = None) -> TranscriptionResult:
         """Changes a text the user chose the way they said. Refused or failed: the original stays."""
         def run() -> TranscriptionResult:
-            seen: list[tuple[bool, bool]] = []
+            seen: list[tuple[bool, ...]] = []
 
             def change(source: str) -> str:
-                out, *flags = self.editor.edit(source, instruction, style) if style else self.editor.edit(source, instruction)
+                out, *flags = self.editor.edit(source, instruction, **{k: v for k, v in (("style", style), ("talk", talk)) if v is not None})
                 seen.append(tuple(flags))
                 return out
 
             warnings: list[dict] = []
             out = self._apply(self.editor, text, "edit", warnings, force_off=False, work=change)
-            look, new = seen[0] if out else (False, False)
+            look, new, answer = seen[0] if out else (False, False, False)
             if look:
                 warnings.append(warning("check_meaning", "A number or a negation changed: the author should read it again."))
-            return TranscriptionResult(text, out, warnings, new)
+            return TranscriptionResult(text, out, warnings, new, answer)
 
         return await self._run(run)
 

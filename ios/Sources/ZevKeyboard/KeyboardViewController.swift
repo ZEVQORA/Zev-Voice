@@ -35,6 +35,9 @@ final class KeyboardViewController: UIInputViewController, @preconcurrency Edito
     private var appLoud: Float = 0
     /// The words so far, while they are spoken. They go into the field when the speech is over.
     private var saying = ""
+    private var talk: [Backend.Turn] = []
+    private var talked = Date.distantPast
+    private var reply: UIViewController?
     /// The user tapped before the page was ready: it starts as soon as it is.
     private var wanted: (about: About, until: Date)?
     private var triedAgain = false
@@ -94,7 +97,7 @@ final class KeyboardViewController: UIInputViewController, @preconcurrency Edito
         board.paint = board.photo == nil ? .of(theme) : .photo(dark: shared.photoDark, solid: shared.solid); mic.paint = board.paint
     }
     override func viewWillDisappear(_ animated: Bool) {
-        super.viewWillDisappear(animated); board.stop(); clock?.invalidate(); clock = nil; ear.unload(); if case .listening = here { here = .off; speech?.cancel(); speech = nil }; mayListen = false; lost = nil; wanted = nil; note = nil; mic.open = false; board.opens = false
+        super.viewWillDisappear(animated); closeAnswer(); board.stop(); clock?.invalidate(); clock = nil; ear.unload(); if case .listening = here { here = .off; speech?.cancel(); speech = nil }; mayListen = false; lost = nil; wanted = nil; note = nil; mic.open = false; board.opens = false
         if typist.learning { own.set(typist.style.encode(), forKey: "style") }
     }
     override func viewWillLayoutSubviews() {
@@ -330,7 +333,7 @@ final class KeyboardViewController: UIInputViewController, @preconcurrency Edito
     private func listenHere(_ about: About) {
         guard mayListen, ear.ready else { begin(about); return }
         let names = shared.words.names, backend = backend
-        speech?.cancel(); lost = nil; note = nil; self.about = about
+        speech?.cancel(); lost = nil; note = nil; self.about = about; closeAnswer()
         saying = ""
         speech = Speech(line: { backend.line(words: names, show: $0) }, show: { [weak self] t in Task { @MainActor in self?.saying = t } }) { let t = try await backend.transcribe(Wav.pack($0), words: names); return t.final ?? t.raw }
         here = .listening(since: Date(), field: textDocumentProxy.documentIdentifier); ear.start(); watch()
@@ -452,7 +455,7 @@ final class KeyboardViewController: UIInputViewController, @preconcurrency Edito
     /// Mongolian in Latin letters goes to the server as Cyrillic and comes back in its own letters: that spoils no words.
     private func ask(_ text: String, _ told: String) async throws -> Backend.Edited {
         let latin = typist.words?.mongolian(text), manner = typist.style.manner()
-        let made = try await backend.edit(latin ?? text, told, manner: manner)
+        let made = try await backend.edit(latin ?? text, told, manner: manner, talk: Date().timeIntervalSince(talked) < 300 ? talk : [])
         let small = told.lowercased(), cyrillic = ["кирил", "cyril", "kiril"].contains { small.contains($0) }
         if latin == nil || made.new || cyrillic { return made }
         return Backend.Edited(text: Translit.toLatin(made.text, typist.style), look: made.look, new: false)
@@ -464,8 +467,28 @@ final class KeyboardViewController: UIInputViewController, @preconcurrency Edito
         var made: Backend.Edited, whole = false
         do { made = try await ask(text, told) } catch let e as BackendError where e.code == "no_selection" && text.isEmpty && !all.isEmpty { made = try await ask(all, told); whole = !made.new }
         guard still() else { return }
+        if made.answer { answered(told, made.text); return }
         if made.look { tell("Тоо, утгаа шалгаарай") }
         if whole { await replaceAround(all, with: made.text) } else { place(made.text, about) }
+    }
+    /// Zev's answer, over the keys until the user closes it or puts it in. The last few stay in memory for five minutes, so
+    /// that "and how high is it?" works.
+    private func answered(_ asked: String, _ text: String) {
+        if Date().timeIntervalSince(talked) > 300 { talk = [] }
+        talk = Array((talk + [Backend.Turn(asked, text)]).suffix(4)); talked = Date()
+        closeAnswer()
+        let card = AnswerCard(text: text, paint: board.paint, put: { [weak self] in self?.closeAnswer(); self?.place(text, About()) }, close: { [weak self] in self?.closeAnswer() })
+        let host = UIHostingController(rootView: card)
+        host.view.backgroundColor = board.paint.back.last ?? UIColor { $0.userInterfaceStyle == .dark ? UIColor(white: 0.13, alpha: 1) : UIColor(red: 0.82, green: 0.83, blue: 0.86, alpha: 1) }
+        host.view.translatesAutoresizingMaskIntoConstraints = false
+        addChild(host); view.addSubview(host.view); host.didMove(toParent: self); reply = host
+        NSLayoutConstraint.activate([host.view.leadingAnchor.constraint(equalTo: view.leadingAnchor), host.view.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+                                     host.view.topAnchor.constraint(equalTo: view.topAnchor, constant: 46), host.view.bottomAnchor.constraint(equalTo: view.bottomAnchor)])
+        UIAccessibility.post(notification: .screenChanged, argument: host.view)
+    }
+    private func closeAnswer() {
+        guard let host = reply else { return }
+        host.willMove(toParent: nil); host.view.removeFromSuperview(); host.removeFromParent(); reply = nil
     }
     /// What needs no server: "Зэв ээ, буцаа". About the selected text, what was said last, or everything in the field.
     private func obey(_ order: Order, _ about: About, _ all: String) async {

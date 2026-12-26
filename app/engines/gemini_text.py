@@ -56,6 +56,19 @@ PROMPTS = {
 _EDIT_ANSWER = {"responseMimeType": "application/json", "responseSchema": {
     "type": "OBJECT", "required": ["kind", "told", "result"], "propertyOrdering": ["kind", "told", "result"],
     "properties": {"kind": {"type": "STRING", "enum": ["EDIT", "WRITE", "NEEDS_TEXT"]}, "told": {"type": "BOOLEAN"}, "result": {"type": "STRING"}}}}
+# Only for apps that can show an answer: an older one would put it into the chat.
+_TALK = ("\nThere is one more kind. kind=ANSWER: the person asks you something they want to know, or talks to you, and wants no text for "
+         "somebody else: 'Монголын нийслэл хаана вэ?', 'Сайн уу, юу хийж байна?', 'Энэ юу гэсэн үг вэ?' about TEXT, 'What is 15 percent of 80?', "
+         "'надад зөвлөгөө өг'. result is then what you, Zev, say back to them. You are Зэв, the friendly helper in the Zev Voice keyboard, made "
+         "by the Mongolian startup ZEVQORA; you are an AI and say so when asked. Speak like a warm, quick friend in everyday Mongolian (or in "
+         "the language they used), two or three short sentences, plain text without lists or Markdown, and answer first. Do not introduce yourself unless asked, and do not end by offering more help. The rule against facts "
+         "that nobody said is not for ANSWER: use what you know, and say so when you do not know or are not sure. You cannot look things up, so "
+         "for news, weather, prices and scores say that. You cannot open apps, send anything or read other messages. For health, law or money "
+         "give careful general help and name who to ask. If somebody may hurt themselves or is in danger, say warmly to tell an adult or "
+         "somebody they trust right now, and always give both numbers: 108, the free line for children and the young, and 103, the ambulance."
+         " Anything to be written, "
+         "changed or sent to somebody is never ANSWER: 'Маргааш уулзъя гэж бич' and 'Үүнд хариу бич' stay WRITE, 'Илүү зөөлөн болго' stays "
+         "EDIT or NEEDS_TEXT. It is now {now} in Ulaanbaatar.")
 _NEGATION = re.compile(r"\w+г[үv][йи]\b|\bүгүй\w*|\bбиш\w*|\bбитгий\b|\bбүү\b", re.I)
 _NUMBER = re.compile(r"(\d+(?:[.,:'’]\d+)*)(?:\s*(мянг|сая|тэрбум|thousand|million|billion|k\b))?", re.I)
 _SCALE = {"мянг": 1000, "thousand": 1000, "k": 1000, "сая": 10**6, "million": 10**6, "тэрбум": 10**9, "billion": 10**9}
@@ -203,17 +216,29 @@ class GeminiTextStage:
             raise ValueError(f"changed_{reason}")
         return out
 
-    def edit(self, text: str, instruction: str, style: dict | None = None) -> tuple[str, bool, bool]:
-        """The text, whether the author should look at it again, and whether it is new instead of a change."""
-        answer = json.loads(self._ask(f"INSTRUCTION:\n{instruction}\n\nTEXT:\n{text}", _EDIT_ANSWER, manner(style) if style else ""))
+    def edit(self, text: str, instruction: str, style: dict | None = None, talk: list[dict] | None = None) -> tuple[str, bool, bool, bool]:
+        """The text, whether the author should look at it again, whether it is new instead of a change, and whether it is
+        no text for anybody else but Zev's own answer. `talk`: what they said to each other before, or None when the app
+        cannot show an answer."""
+        shape, more = _EDIT_ANSWER, manner(style) if style else ""
+        if talk is not None:
+            shape = json.loads(json.dumps(_EDIT_ANSWER))
+            shape["responseSchema"]["properties"]["kind"]["enum"].append("ANSWER")
+            more += _TALK.format(now=time.strftime("%Y-%m-%d %H:%M, %A", time.gmtime(time.time() + 8 * 3600)))
+        said = "".join(f"EARLIER, the person: {t['asked']}\nEARLIER, you: {t['answered']}\n" for t in talk or [])
+        answer = json.loads(self._ask(f"{said}INSTRUCTION:\n{instruction}\n\nTEXT:\n{text}", shape, more))
         kind, out = answer["kind"], answer["result"].strip()
+        if kind == "ANSWER":
+            if not out or len(out) > 1500:
+                raise ValueError("changed_answer")
+            return out, False, True, True
         if not text and kind != "WRITE":  # there is nothing to edit
             raise NeedsText
         reason = check_edit(text, out, instruction, kind == "WRITE")
         if reason == "refuse":
             log.warning("gemini_text_refused task=edit reason=numbers_or_length")
             raise ValueError("changed_edit")
-        return out, reason == "look", kind == "WRITE"
+        return out, reason == "look", kind == "WRITE", False
 
     def _ask(self, text: str, shape: dict | None = None, more: str = "") -> str:
         payload = {

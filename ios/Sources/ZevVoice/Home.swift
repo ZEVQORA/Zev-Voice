@@ -238,11 +238,17 @@ private struct Speak: View {
                 else if m.phase == .idle && m.text.isEmpty && !m.lending { words("Товчийг дарж ярь. Дахин дарахад дуусна.", 15).frame(maxWidth: .infinity) }
             }
         }
+        if !m.answer.isEmpty {
+            Card {
+                title("Зэв", 20); words(m.answer, 17)
+                Button("Хаах") { m.answer = "" }.buttonStyle(Press(main: false))
+            }
+        }
         NewVersion()
         if m.email != nil { Month() }
         Card {
             title("«Зэв ээ» гээд гуйгаарай", 20)
-            words("«Зэв ээ, илүү зөөлөн болго»\n«Зэв ээ, англиар орчуул»\n«Зэв ээ, буцаа» · «бүгдийг устга» · «латинаар болго»\n«Зэв ээ, миний дугаар бол 9911 2233 гэж сана»", 15)
+            words("«Зэв ээ, илүү зөөлөн болго»\n«Зэв ээ, англиар орчуул»\n«Зэв ээ, энэ юу гэсэн үг вэ?»\n«Зэв ээ, буцаа» · «бүгдийг устга» · «латинаар болго»\n«Зэв ээ, миний дугаар бол 9911 2233 гэж сана»", 15)
         }
     }
     /// The round voice button from the site. Navy while listening.

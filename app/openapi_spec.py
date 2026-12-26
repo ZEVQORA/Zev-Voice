@@ -132,7 +132,8 @@ TEXT_RESPONSES = {
                 "properties": {k: TRANSCRIBE_OK["properties"][k]
                                for k in ("request_id", "raw_text", "final_text", "warnings", "usage", "processing_ms")}
                 | {"task": {"type": "string", "enum": list(TEXT_TASKS)},
-                   "new_text": {"type": "boolean", "description": "task=edit: a new text, such as a reply, and not a change of the given one"}}}}}},
+                   "new_text": {"type": "boolean", "description": "task=edit: a new text, such as a reply, and not a change of the given one"},
+                   "answer": {"type": "boolean", "description": "task=edit with talk: Zev's own answer. Show it; never put it into the field by itself"}}}}}},
     **{k: TRANSCRIBE_RESPONSES[k] for k in ("401", "403", "429", "503")},
     "422": _err("invalid_request: blank or too long text, unknown task or field"),
 }

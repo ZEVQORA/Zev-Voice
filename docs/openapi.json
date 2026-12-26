@@ -183,6 +183,21 @@
               }
             ]
           },
+          "talk": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/Turn"
+                },
+                "maxItems": 4,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Talk"
+          },
           "task": {
             "enum": [
               "natural",
@@ -204,6 +219,29 @@
           "task"
         ],
         "title": "TextRequest",
+        "type": "object"
+      },
+      "Turn": {
+        "additionalProperties": false,
+        "properties": {
+          "answered": {
+            "maxLength": 1500,
+            "minLength": 1,
+            "title": "Answered",
+            "type": "string"
+          },
+          "asked": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Asked",
+            "type": "string"
+          }
+        },
+        "required": [
+          "asked",
+          "answered"
+        ],
+        "title": "Turn",
         "type": "object"
       },
       "ValidationError": {
@@ -1005,6 +1043,10 @@
               "application/json": {
                 "schema": {
                   "properties": {
+                    "answer": {
+                      "description": "task=edit with talk: Zev's own answer. Show it; never put it into the field by itself",
+                      "type": "boolean"
+                    },
                     "final_text": {
                       "description": "Ready-to-insert text, or null when a requested stage is unavailable or nothing was recognized. On null, show raw_text.",
                       "type": [

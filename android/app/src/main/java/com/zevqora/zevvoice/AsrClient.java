@@ -28,9 +28,12 @@ final class AsrClient {
         final int status;
         /** Only for an edit: a new text such as a reply, not a change of the given one. */
         final boolean fresh;
+        /** Zev's own answer to the person: shown, never put into the field by itself. */
+        final boolean answer;
         Result(int status, String raw, String cleaned, String code) { this(status, raw, cleaned, code, false); }
-        Result(int status, String raw, String cleaned, String code, boolean fresh) {
-            this.status = status; this.raw = raw; this.cleaned = cleaned; this.code = code; this.fresh = fresh;
+        Result(int status, String raw, String cleaned, String code, boolean fresh) { this(status, raw, cleaned, code, fresh, false); }
+        Result(int status, String raw, String cleaned, String code, boolean fresh, boolean answer) {
+            this.status = status; this.raw = raw; this.cleaned = cleaned; this.code = code; this.fresh = fresh; this.answer = answer;
         }
     }
 
@@ -55,6 +58,11 @@ final class AsrClient {
     boolean tidy;
     /** How the user writes in chats, Style.manner(). Goes only with a request to write or change a text. */
     String manner;
+    /** What the person and Zev said before: pairs of question and answer. Null where an answer cannot be shown. */
+    List<String[]> talk;
+    private String talk() {
+        if (talk == null) return ""; StringBuilder b = new StringBuilder(",\"talk\":["); for (String[] t : talk) b.append(b.charAt(b.length() - 1) == '[' ? "" : ",").append("{\"asked\":").append(Account.quote(t[0])).append(",\"answered\":").append(Account.quote(t[1])).append('}'); return b.append(']').toString();
+    }
     private static volatile boolean takesWords, live;
     /** The words so far, while the user still speaks. For the screen only. */
     java.util.function.Consumer<String> show = t -> {};
@@ -188,7 +196,7 @@ final class AsrClient {
 
     /** Does what the user said with a text they chose: changes, translates or answers it, or writes a new one when it is empty. */
     Result edit(String text, String instruction) {
-        return post("/v1/text", "application/json", ("{\"task\":\"edit\",\"text\":" + Account.quote(text) + ",\"instruction\":" + Account.quote(instruction) + (manner == null ? "" : ",\"manner\":" + manner) + "}").getBytes(StandardCharsets.UTF_8), null);
+        return post("/v1/text", "application/json", ("{\"task\":\"edit\",\"text\":" + Account.quote(text) + ",\"instruction\":" + Account.quote(instruction) + (manner == null ? "" : ",\"manner\":" + manner) + talk() + "}").getBytes(StandardCharsets.UTF_8), null);
     }
 
     /** The user's own words with what their other devices changed. Null: it did not work. body null: delete them from the server. */
@@ -245,7 +253,7 @@ final class AsrClient {
     }
     private static Result parseText(String text) {
         Map<String, Object> body = Json.object(Json.parse(text));
-        return new Result(200, Json.string(body, "raw_text"), Json.string(body, "final_text"), firstWarning(body), body != null && Boolean.TRUE.equals(body.get("new_text")));
+        return new Result(200, Json.string(body, "raw_text"), Json.string(body, "final_text"), firstWarning(body), body != null && Boolean.TRUE.equals(body.get("new_text")), body != null && Boolean.TRUE.equals(body.get("answer")));
     }
     private static String firstWarning(Map<String, Object> body) {
         Object w = body == null ? null : body.get("warnings");

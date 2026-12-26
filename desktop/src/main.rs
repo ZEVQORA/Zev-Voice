@@ -99,6 +99,8 @@ struct App {
     /// The kept session has been looked up.
     loaded: Mutex<bool>,
     problem: Mutex<Option<String>>,
+    /// What the person and Zev said to each other in the last minutes, so that "and how high is it?" works. In memory only.
+    talk: Mutex<(Option<Instant>, Vec<(String, String)>)>,
     updates: Mutex<update::Updates>,
     /// The last speech that did not get through, so that nobody has to say it again.
     kept: Mutex<Option<Kept>>,
@@ -135,7 +137,8 @@ fn show_bubble(app: &AppHandle) {
         let c = lock(&state.config);
         (c.small, c.place)
     };
-    let _ = w.set_size(if small { tauri::LogicalSize::new(212.0, 72.0) } else { tauri::LogicalSize::new(380.0, 96.0) });
+    let (wide, high) = if small { (212.0, 72.0) } else { (380.0, 96.0) };
+    let _ = w.set_size(tauri::LogicalSize::new(wide, high));
     // A screen that is no longer connected must not hide it.
     if let Some((x, y)) = place.filter(|(x, y)| matches!(app.monitor_from_point(*x as f64 + 40.0, *y as f64 + 30.0), Ok(Some(_)))) {
         let _ = w.set_position(PhysicalPosition::new(x, y));
@@ -147,7 +150,9 @@ fn show_bubble(app: &AppHandle) {
         .ok()
         .and_then(|p| app.monitor_from_point(p.x, p.y).ok().flatten())
         .or_else(|| app.primary_monitor().ok().flatten());
-    if let (Some(m), Ok(size)) = (monitor, w.outer_size()) {
+    if let Some(m) = monitor {
+        // Not asked of the window: it may not have its new size yet.
+        let size = tauri::LogicalSize::new(wide, high).to_physical::<u32>(m.scale_factor());
         let area = m.work_area();
         let x = area.position.x + (area.size.width as i32 - size.width as i32) / 2;
         // On a Mac it comes down from under the menu bar, where the Dock is not in the way.
@@ -438,12 +443,13 @@ fn obey(app: &AppHandle, id: u64, order: Order, chosen: Option<String>, window: 
 fn change(app: &AppHandle, id: u64, speech: Kept, how: &str, chosen: Option<String>, window: Option<u64>) {
     let state = app.state::<App>();
     let manner = lock(&state.config).style.manner();
+    let talk = Some(lock(&state.talk).clone()).filter(|t| t.0.is_some_and(|at| at.elapsed() < Duration::from_secs(300))).map(|t| t.1).unwrap_or_default();
     let ask = |old: &str| -> Result<net::Edited, String> {
         if old.trim().chars().count() > insert::LONGEST {
             return Err("selection_long".into());
         }
         let latin = letters::mongolian(old.trim());
-        let mut new = with_token(&state, |token| net::edit(latin.as_deref().unwrap_or(old.trim()), how, manner.clone(), token))?;
+        let mut new = with_token(&state, |token| net::edit(latin.as_deref().unwrap_or(old.trim()), how, manner.clone(), &talk, token))?;
         let how = how.to_lowercase();
         if latin.is_some() && !new.new && !["кирил", "cyril", "kiril"].iter().any(|w| how.contains(w)) {
             new.text = letters::to_latin(&new.text); // in the letters it was written in
@@ -474,6 +480,9 @@ fn change(app: &AppHandle, id: u64, speech: Kept, how: &str, chosen: Option<Stri
             if new.usage.is_some() {
                 *lock(&state.usage) = new.usage;
             }
+            if new.answer {
+                return answered(app, id, talk, how, new.text);
+            }
             // A reply to a selected chat: the cursor may be in the chat, so the user chooses where it goes.
             if new.new && !old.is_empty() {
                 *lock(&state.last) = new.text.clone();
@@ -484,6 +493,51 @@ fn change(app: &AppHandle, id: u64, speech: Kept, how: &str, chosen: Option<Stri
             put(app, id, &text, window, !old.is_empty(), speech.since, if new.new { "done" } else if new.look { "look" } else { "changed" });
         }
     })
+}
+
+/// Zev answers the person. It stays on the screen until they close it or put it into the field.
+fn answered(app: &AppHandle, id: u64, mut talk: Vec<(String, String)>, asked: &str, text: String) {
+    let state = app.state::<App>();
+    *lock(&state.last) = text.clone();
+    talk.push((asked.chars().take(500).collect(), text.clone()));
+    let old = talk.len().saturating_sub(4);
+    talk.drain(..old);
+    *lock(&state.talk) = (Some(Instant::now()), talk);
+    room(app, 268.0);
+    bubble(app, "answer", &text);
+    let app = app.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_secs(90));
+        if lock(&app.state::<App>().phase).0 == id {
+            hide(&app);
+        }
+    });
+}
+
+/// "Оруулах" and "Хаах" under an answer.
+#[tauri::command(async)]
+fn answer_click(app: AppHandle, put_in: bool) {
+    let state = app.state::<App>();
+    let text = lock(&state.last).clone();
+    let id = lock(&state.phase).0;
+    hide(&app);
+    if put_in {
+        let window = insert::front_window();
+        show_bubble(&app);
+        put(&app, id, &format!("{text} "), window, false, Instant::now(), "done");
+    }
+}
+
+/// Makes the little window taller for an answer, and keeps its lower edge where it was (on a Mac the upper one).
+fn room(app: &AppHandle, height: f64) {
+    let Some(w) = app.get_webview_window("bubble") else { return };
+    let Ok(at) = w.outer_position() else { return };
+    let was = if lock(&app.state::<App>().config).small { 72.0 } else { 96.0 };
+    let _ = w.set_size(tauri::LogicalSize::new(380.0, height));
+    let grown = ((height - was) * w.scale_factor().unwrap_or(1.0)) as i32;
+    let y = if cfg!(target_os = "macos") { at.y } else { (at.y - grown).max(0) };
+    *lock(&app.state::<App>().dragging) = false; // this move is ours, not the person's
+    let _ = w.set_position(PhysicalPosition::new(at.x, y));
 }
 
 /// Pastes the text and says how it went.
@@ -1001,7 +1055,7 @@ fn main() {
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, Some(vec!["--hidden"])))
-        .invoke_handler(tauri::generate_handler![state, account, restore, connect, plan, set_look, set_style, learn, set_sync, pet, set_pet, bubble_drag, set_key, set_shortcut, set_script, set_options, update, bubble_again, bubble_click, take_back])
+        .invoke_handler(tauri::generate_handler![state, account, restore, connect, plan, set_look, set_style, learn, set_sync, pet, set_pet, bubble_drag, set_key, set_shortcut, set_script, set_options, update, bubble_again, bubble_click, answer_click, take_back])
         .setup(|app| {
             let handle = app.handle().clone();
             let mut config: Config = app
@@ -1025,6 +1079,7 @@ fn main() {
                 dragging: Mutex::default(),
                 loaded: Mutex::default(),
                 problem: Mutex::default(),
+                talk: Mutex::default(),
                 updates: Mutex::default(),
                 kept: Mutex::default(),
             });

@@ -29,7 +29,8 @@ public final class Lexicon: @unchecked Sendable {
     private static func before(_ a: String, _ b: String) -> Bool { a.utf8.lexicographicallyPrecedes(b.utf8) }
 
     private func language(_ word: String, _ previous: String?) -> Double {
-        var s = Double(mn[word] ?? 40)
+        // "шүү дээ" is as common as its rarer word.
+        var s = Double(mn[word] ?? word.split(separator: " ").map { mn[String($0)] ?? 40 }.min() ?? 40)
         if let previous, let own = mn[previous], let pair = pairs[previous + "\t" + word] { s = max(s, Double(pair - own) + Lexicon.scale - 12) }
         return s
     }

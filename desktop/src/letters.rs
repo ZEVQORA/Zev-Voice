@@ -184,7 +184,8 @@ fn not(s: &str) -> Option<String> {
 
 impl Lexicon {
     fn language(&self, word: &str, previous: Option<&str>) -> f64 {
-        let mut s = self.mn.get(word).copied().unwrap_or(40.0);
+        // "шүү дээ" is as common as its rarer word.
+        let mut s = word.split(' ').map(|w| self.mn.get(w).copied().unwrap_or(40.0)).fold(f64::INFINITY, f64::min);
         if let Some(p) = previous {
             if let (Some(pair), Some(before)) = (self.pairs.get(format!("{p}\t{word}").as_str()), self.mn.get(p)) {
                 s = s.max(pair - before + 184.0 - 12.0);

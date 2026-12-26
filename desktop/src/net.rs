@@ -156,6 +156,8 @@ pub struct Edited {
     pub look: bool,
     /// Not a change of the chosen text but a new one, such as a reply to it.
     pub new: bool,
+    /// Zev's own answer to the person: shown, never put into the field by itself.
+    pub answer: bool,
     pub usage: Option<Value>,
 }
 
@@ -174,9 +176,11 @@ pub fn lists(body: Option<&Value>, token: &str) -> Result<Value, String> {
 }
 
 /// `manner`: how the user writes in chats (Style::manner), for a new text in their name.
-pub fn edit(text: &str, instruction: &str, manner: Option<Value>, token: &str) -> Result<Edited, String> {
+/// `talk`: what the person and Zev said to each other before.
+pub fn edit(text: &str, instruction: &str, manner: Option<Value>, talk: &[(String, String)], token: &str) -> Result<Edited, String> {
     let bearer = format!("Bearer {token}");
-    let mut ask = serde_json::json!({"task": "edit", "text": text, "instruction": instruction});
+    let mut ask = serde_json::json!({"task": "edit", "text": text, "instruction": instruction,
+        "talk": talk.iter().map(|(asked, answered)| serde_json::json!({"asked": asked, "answered": answered})).collect::<Vec<_>>()});
     if let Some(m) = manner {
         ask["manner"] = m;
     }
@@ -193,7 +197,7 @@ fn edited(status: u16, body: &Value) -> Result<Edited, String> {
         return Err("no_selection".into());
     }
     let text = body["final_text"].as_str().map(str::trim).filter(|t| !t.is_empty()).ok_or("edit_failed")?;
-    Ok(Edited { text: text.into(), look: told("check_meaning"), new: body["new_text"] == true, usage: body.get("usage").filter(|u| u.is_object()).cloned() })
+    Ok(Edited { text: text.into(), look: told("check_meaning"), new: body["new_text"] == true, answer: body["answer"] == true, usage: body.get("usage").filter(|u| u.is_object()).cloned() })
 }
 
 /// Sound on its way to the server while the user still speaks, so that almost nothing is left to send after

@@ -58,6 +58,9 @@ MainActor.assumeIsolated {
     for (look, style, back) in [("light", UIUserInterfaceStyle.light, UIColor(red: 0.82, green: 0.83, blue: 0.86, alpha: 1)), ("dark", .dark, UIColor(white: 0.13, alpha: 1))] {
         for (name, width, set) in scenes { save("\(name)-\(look)", board(width, style, set), style, back) }
         save("pressed-\(look)", board(393, style, scenes[0].2), style, back, pressed: key("р"))
+        let answer = AnswerCard(text: "Монголын хамгийн өндөр уул бол Алтай Таван Богд уулын Хүйтэн оргил. Далайн түвшнээс дээш 4374 метр өндөр.", paint: .apple, put: {}, close: {})
+        let shown = ImageRenderer(content: answer.frame(width: 393, height: 214).environment(\.colorScheme, style == .dark ? .dark : .light)); shown.scale = 3
+        if let png = shown.uiImage?.pngData() { try! png.write(to: URL(fileURLWithPath: "\(folder)/answer-\(look).png")) }
         save("top-\(look)", board(393, style, scenes[0].2), style, back, pressed: key("ф"))
     }
     if CommandLine.arguments.count > 2, let photo = UIImage(contentsOfFile: CommandLine.arguments[2]) {
