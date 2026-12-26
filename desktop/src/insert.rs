@@ -138,6 +138,37 @@ pub fn terminal(_: Option<u64>) -> bool {
     false
 }
 
+/// Selects from the cursor to the start of its line, for a user who selected nothing. It moves nothing else.
+pub fn select_line() -> Option<()> {
+    let mut keys = Enigo::new(&Settings::default()).ok()?;
+    #[cfg(target_os = "macos")]
+    let (hold, press) = (&[Key::Meta, Key::Shift][..], Key::LeftArrow);
+    #[cfg(not(target_os = "macos"))]
+    let (hold, press) = (&[Key::Shift][..], Key::Home);
+    for k in hold {
+        keys.key(*k, Press).ok()?;
+    }
+    let pressed = keys.key(press, Click);
+    for k in hold {
+        keys.key(*k, Release).ok()?;
+    }
+    sleep(Duration::from_millis(60));
+    pressed.ok()
+}
+
+/// Whether the keyboard of that window writes Latin letters now. None: this system does not say.
+#[cfg(windows)]
+pub fn latin_keyboard(window: Option<u64>) -> Option<bool> {
+    use windows_sys::Win32::UI::{Input::KeyboardAndMouse::GetKeyboardLayout, WindowsAndMessaging::GetWindowThreadProcessId};
+    let language = unsafe { GetKeyboardLayout(GetWindowThreadProcessId(window? as usize as _, std::ptr::null_mut())) } as usize & 0x3ff;
+    // Mongolian, Russian, Kazakh, Kyrgyz, Tatar, Ukrainian, Belarusian, Bulgarian: Cyrillic letters.
+    Some(![0x50, 0x19, 0x3f, 0x40, 0x44, 0x22, 0x23, 0x02].contains(&language))
+}
+#[cfg(not(windows))]
+pub fn latin_keyboard(_: Option<u64>) -> Option<bool> {
+    None
+}
+
 /// Not Ctrl+C: with nothing selected in a terminal that would stop the running program.
 fn copy_keys() -> Option<()> {
     let mut keys = Enigo::new(&Settings::default()).ok()?;
@@ -321,6 +352,12 @@ mod tests {
         sleep(Duration::from_millis(300));
         assert_eq!(selected(front_window()).as_deref(), Some("өмнөх бичвэр"));
         assert_eq!(clipboard(|c| c.get_text()).as_deref(), Some("old"), "the user's own copy is back at once");
+        assert_eq!(insert("margaash uulzy", front_window(), true), Outcome::Pasted);
+        sleep(Duration::from_millis(1500));
+        // Nothing is selected now: the letters shortcut takes the line.
+        assert_eq!(selected(front_window()), None);
+        select_line().unwrap();
+        assert_eq!(selected(front_window()).as_deref(), Some("margaash uulzy"));
         assert_eq!(insert("GitHub дээр push хийлээ, 5% өслөө", front_window(), true), Outcome::Pasted);
         sleep(BACK + Duration::from_millis(500));
         assert_eq!(clipboard(|c| c.get_text()).as_deref(), Some("old"));

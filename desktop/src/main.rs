@@ -4,6 +4,7 @@
 
 mod account;
 mod insert;
+mod letters;
 mod mic;
 mod net;
 mod speech;
@@ -27,6 +28,8 @@ use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 const SHORTCUT: &str = "Ctrl+Alt+Z";
 /// Next to it: says how to change the selected text.
 const EDIT: &str = "Ctrl+Alt+X";
+/// Turns Mongolian in Latin letters into Cyrillic, and back.
+const LETTERS: &str = "Ctrl+Alt+C";
 /// Speech that did not get through waits in memory this long.
 const KEEP: Duration = Duration::from_secs(600);
 /// Holding the shortcut longer than this means "listen while I hold it".
@@ -37,6 +40,9 @@ const HOLD: Duration = Duration::from_millis(600);
 struct Config {
     shortcut: String,
     edit: String,
+    letters: String,
+    /// Which letters dictated Mongolian comes in: cyrillic, latin, or as the keyboard is set.
+    script: String,
     mode: Mode,
     sounds: bool,
     /// The Firebase Web key when the build has none. It is public: it only names the project.
@@ -59,7 +65,7 @@ struct Config {
 
 impl Default for Config {
     fn default() -> Self {
-        Self { shortcut: SHORTCUT.into(), edit: EDIT.into(), mode: Mode::Raw, sounds: true, key: String::new(), words: 0, theme: "auto".into(), color: "#179bfc".into(), small: false, place: None, style: style::Style::default(), updates: true, updated: None }
+        Self { shortcut: SHORTCUT.into(), edit: EDIT.into(), letters: LETTERS.into(), script: "cyrillic".into(), mode: Mode::Raw, sounds: true, key: String::new(), words: 0, theme: "auto".into(), color: "#179bfc".into(), small: false, place: None, style: style::Style::default(), updates: true, updated: None }
     }
 }
 
@@ -351,7 +357,11 @@ fn write(app: &AppHandle, id: u64, speech: Kept, window: Option<u64>, chosen: Op
     }
     settle(app, id, |app| {
         if speech.mode != Mode::English {
-            heard.text = lock(&state.config).style.apply(&heard.text);
+            let c = lock(&state.config);
+            heard.text = c.style.apply(&heard.text);
+            if c.script == "latin" || c.script == "keyboard" && insert::latin_keyboard(window) == Some(true) {
+                heard.text = letters::to_latin(&heard.text);
+            }
         }
         // The space keeps the next spoken sentence apart from this one.
         let text = format!("{} ", heard.text);
@@ -398,9 +408,12 @@ fn put(app: &AppHandle, id: u64, text: &str, window: Option<u64>, over: bool, si
     let shown = text.trim();
     *lock(&state.last) = shown.to_owned();
     let outcome = insert::insert(text, window, over);
-    *lock(&state.took) = Some(since.elapsed().as_millis() as u64);
+    let spoken = !matches!(good, "cyrillic" | "latin");
+    if spoken {
+        *lock(&state.took) = Some(since.elapsed().as_millis() as u64);
+    }
     *lock(&state.pasted) = window.filter(|_| outcome == Outcome::Pasted);
-    if outcome != Outcome::Failed {
+    if spoken && outcome != Outcome::Failed {
         lock(&state.config).words += shown.split_whitespace().count() as u64;
         save(app);
     }
@@ -499,9 +512,70 @@ fn released(app: &AppHandle) {
     }
 }
 
-fn bind(app: &AppHandle, shortcut: &str, edit: bool) -> Result<(), String> {
+/// Latin Mongolian to Cyrillic or back, in its place: the selected text, or else the line up to the cursor. Offline.
+/// With nothing written there it changes the letters that speech comes in.
+fn turn(app: &AppHandle) {
+    let state = app.state::<App>();
+    let id = {
+        let mut phase = lock(&state.phase);
+        if !matches!(phase.1, Phase::Idle) {
+            return;
+        }
+        phase.0 += 1;
+        phase.0
+    };
+    show_bubble(app);
+    bubble(app, "writing", "");
+    let (window, since) = (insert::front_window(), Instant::now());
+    let old = insert::selected(window).or_else(|| {
+        insert::select_line().filter(|_| !insert::terminal(window))?;
+        insert::selected(window)
+    });
+    let Some(old) = old else {
+        let latin = {
+            let mut c = lock(&state.config);
+            let latin = c.script == "cyrillic" || c.script == "keyboard" && insert::latin_keyboard(window) != Some(true);
+            c.script = if latin { "latin" } else { "cyrillic" }.into();
+            latin
+        };
+        save(app);
+        bubble(app, if latin { "speak_latin" } else { "speak_cyrillic" }, "");
+        return hide_later(app, id, Duration::from_millis(2500));
+    };
+    match letters::turned(&old) {
+        Some((new, cyrillic)) => put(app, id, &new, window, true, since, if cyrillic { "cyrillic" } else { "latin" }),
+        None => fail(app, id, "same_letters"),
+    }
+}
+
+/// What each shortcut does.
+#[derive(Clone, Copy, PartialEq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum Keys {
+    Speak,
+    Edit,
+    Letters,
+}
+
+impl Keys {
+    fn of(self, c: &mut Config) -> &mut String {
+        match self {
+            Keys::Speak => &mut c.shortcut,
+            Keys::Edit => &mut c.edit,
+            Keys::Letters => &mut c.letters,
+        }
+    }
+}
+
+fn bind(app: &AppHandle, shortcut: &str, what: Keys) -> Result<(), String> {
     app.global_shortcut()
-        .on_shortcut(shortcut, move |app, _, e| spawn(app, if e.state != ShortcutState::Pressed { released } else if edit { toggle_edit } else { toggle }))
+        .on_shortcut(shortcut, move |app, _, e| match (what, e.state) {
+            (Keys::Letters, ShortcutState::Released) => {}
+            (_, ShortcutState::Released) => spawn(app, released),
+            (Keys::Speak, _) => spawn(app, toggle),
+            (Keys::Edit, _) => spawn(app, toggle_edit),
+            (Keys::Letters, _) => spawn(app, turn),
+        })
         .map_err(|_| "shortcut_taken".to_string())
 }
 
@@ -523,7 +597,7 @@ fn state(app: AppHandle) -> Value {
     let account = lock(&s.account);
     json!({
         "configured": account.configured(), "email": account.email(), "ready": account.ready(),
-        "shortcut": config.shortcut, "edit": config.edit, "mode": config.mode, "sounds": config.sounds,
+        "shortcut": config.shortcut, "edit": config.edit, "letters": config.letters, "script": config.script, "follows": cfg!(windows), "mode": config.mode, "sounds": config.sounds,
         "autostart": app.autolaunch().is_enabled().unwrap_or(false),
         "wayland": insert::wayland(), "problem": *lock(&s.problem), "words": config.words, "theme": config.theme, "loaded": *lock(&s.loaded), "color": config.color, "small": config.small, "moved": config.place.is_some(), "style": config.style, "took": *lock(&s.took), "version": app.package_info().version.to_string(), "update": update,
     })
@@ -665,31 +739,37 @@ fn set_key(app: AppHandle, key: &str) -> Result<(), String> {
 }
 
 #[tauri::command(async)]
-fn set_shortcut(app: AppHandle, shortcut: &str, edit: bool) -> Result<(), String> {
+fn set_shortcut(app: AppHandle, shortcut: &str, what: Keys) -> Result<(), String> {
     let s = app.state::<App>();
-    let (old, other) = {
-        let c = lock(&s.config);
-        if edit { (c.edit.clone(), c.shortcut.clone()) } else { (c.shortcut.clone(), c.edit.clone()) }
+    let old = {
+        let mut c = lock(&s.config);
+        if [Keys::Speak, Keys::Edit, Keys::Letters].into_iter().any(|k| k != what && k.of(&mut c) == shortcut) {
+            return Err("shortcut_taken".into());
+        }
+        what.of(&mut c).clone()
     };
-    if shortcut == other {
-        return Err("shortcut_taken".into());
-    }
-    if old == shortcut && (edit || lock(&s.problem).is_none()) && app.global_shortcut().is_registered(shortcut) {
+    if old == shortcut && app.global_shortcut().is_registered(shortcut) {
         return Ok(());
     }
     let _ = app.global_shortcut().unregister(old.as_str());
-    if let Err(e) = bind(&app, shortcut, edit) {
-        let _ = bind(&app, &old, edit);
+    if let Err(e) = bind(&app, shortcut, what) {
+        let _ = bind(&app, &old, what);
         return Err(e);
     }
-    if edit {
-        lock(&s.config).edit = shortcut.into();
-    } else {
+    if what == Keys::Speak {
         *lock(&s.problem) = None;
-        lock(&s.config).shortcut = shortcut.into();
     }
+    *what.of(&mut lock(&s.config)) = shortcut.into();
     save(&app);
     Ok(())
+}
+
+#[tauri::command(async)]
+fn set_script(app: AppHandle, script: &str) {
+    if ["cyrillic", "latin", "keyboard"].contains(&script) {
+        lock(&app.state::<App>().config).script = script.into();
+        save(&app);
+    }
 }
 
 #[tauri::command(async)]
@@ -756,7 +836,7 @@ fn main() {
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, Some(vec!["--hidden"])))
-        .invoke_handler(tauri::generate_handler![state, account, restore, connect, plan, set_look, set_style, pet, set_pet, bubble_drag, set_key, set_shortcut, set_options, update, bubble_again, bubble_click, take_back])
+        .invoke_handler(tauri::generate_handler![state, account, restore, connect, plan, set_look, set_style, pet, set_pet, bubble_drag, set_key, set_shortcut, set_script, set_options, update, bubble_again, bubble_click, take_back])
         .setup(|app| {
             let handle = app.handle().clone();
             let mut config: Config = app
@@ -767,7 +847,7 @@ fn main() {
                 .and_then(|b| serde_json::from_slice(&b).ok())
                 .unwrap_or_default();
             let key = if built_in_key().is_empty() { config.key.clone() } else { built_in_key().into() };
-            let (shortcut, edit) = (config.shortcut.clone(), config.edit.clone());
+            let (shortcut, edit, letters) = (config.shortcut.clone(), config.edit.clone(), config.letters.clone());
             let updated = update::after(config.updated.take(), &app.package_info().version.to_string());
             app.manage(App {
                 config: Mutex::new(config),
@@ -784,8 +864,9 @@ fn main() {
                 kept: Mutex::default(),
             });
             // Taken by another program: the settings show it as not working, speaking is not held up.
-            let _ = bind(&handle, &edit, true);
-            if let Err(e) = bind(&handle, &shortcut, false) {
+            let _ = bind(&handle, &edit, Keys::Edit);
+            let _ = bind(&handle, &letters, Keys::Letters);
+            if let Err(e) = bind(&handle, &shortcut, Keys::Speak) {
                 *lock(&app.state::<App>().problem) = Some(e);
             }
 
