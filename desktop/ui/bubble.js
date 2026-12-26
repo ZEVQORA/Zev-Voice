@@ -22,21 +22,27 @@ const LOOK = {
   writing: ["think", "Бичиж байна", "stop"],
   done: ["happy", "Орууллаа", "ready"],
   raw: ["happy", "Яг хэлснээр орууллаа", "ready"],
+  cut: ["wink", "Хязгаар дууслаа. Энд хүртэл бичлээ", "ready"],
+  changed: ["happy", "Засчихлаа", "ready"],
+  look: ["happy", "Засчихлаа. Тоо, утгаа шалгаарай", "ready"],
   copied: ["wink", `Хууллаа. ${/Mac/.test(navigator.userAgent) ? "⌘V" : "Ctrl+V"} дарж оруулна уу`, "ready"],
   error: ["wink", "", null],
 };
 
-listen("bubble", ({ payload: { phase, text, sounds, took, usage } }) => {
+const PUT = ["done", "raw", "copied", "cut", "changed", "look"];
+listen("bubble", ({ payload: { phase, text, sounds, took, usage, again } }) => {
   clearInterval(clock);
   if (phase === "gone") { wave.stop(); return $("pill").classList.remove("on"); }
   const [face, title, note] = LOOK[phase];
   $("pill").dataset.phase = phase;
   $("face").src = pet || `gen/temuge_${face}.webp`;
   // Getting low: say so together with the good news, before it is a surprise.
-  const left = ["done", "raw", "copied"].includes(phase) && usage && month(usage).low ? ` · ${month(usage).brief}` : "";
-  $("title").textContent = phase === "error" ? say(text) : title + left;
-  $("text").textContent = ["done", "raw", "copied"].includes(phase) ? text : "";
-  $("clock").textContent = phase === "done" && took ? seconds(took) : "";
+  const left = PUT.includes(phase) && usage && month(usage).low ? ` · ${month(usage).brief}` : "";
+  $("title").textContent = phase === "error" ? say(text) : phase === "listening" && text === "edit" ? "Юу хийх вэ?" : title + left;
+  $("pill").classList.toggle("ask", phase === "listening" && text === "edit");
+  $("again").hidden = !again;
+  $("text").textContent = PUT.includes(phase) ? text : "";
+  $("clock").textContent = ["done", "changed"].includes(phase) && took ? seconds(took) : "";
   wave.mode({ listening: "live", writing: "think" }[phase] || "idle");
   if (!["listening", "writing"].includes(phase)) wave.stop();
   requestAnimationFrame(() => $("pill").classList.add("on"));
@@ -45,8 +51,9 @@ listen("bubble", ({ payload: { phase, text, sounds, took, usage } }) => {
     const since = Date.now();
     const tick = () => {
       const s = Math.floor((Date.now() - since) / 1000);
-      $("clock").textContent = s < 20 ? `0:${String(s).padStart(2, "0")}` : `−${Math.max(0, 29 - s)}`;
-      $("pill").classList.toggle("ending", s >= 20);
+      const left = 300 - s, ending = left <= 15;
+      $("clock").textContent = ending ? `−${Math.max(0, left)}` : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+      $("pill").classList.toggle("ending", ending);
     };
     tick();
     clock = setInterval(tick, 250);
@@ -54,5 +61,6 @@ listen("bubble", ({ payload: { phase, text, sounds, took, usage } }) => {
 });
 listen("level", ({ payload }) => $("pill").dataset.phase === "listening" && wave.push(payload));
 $("stop").onclick = () => invoke("bubble_click", { stop: true });
+$("again").onclick = () => invoke("bubble_again");
 $("undo").onclick = () => invoke("take_back");
 $("cancel").onclick = () => invoke("bubble_click", { stop: false });

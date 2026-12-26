@@ -1,16 +1,16 @@
-// Ships atomically with the site. Built by .github/workflows/desktop.yml and mac.yml from desktop/.
+// Ships atomically with the site. Written by scripts/release_desktop.py.
 export const desktopBeta = {
-  version: "0.3.2",
+  version: "0.5.0",
   windows: {
-    url: "/downloads/Zev-Voice-0.3.2-Windows-Setup.exe",
-    sha256: "38fedcd3a08472914d21e615c5d17823b6ba91880d34daa6f9ad0b105066839d",
+    url: "/downloads/Zev-Voice-0.5.0-Windows-Setup.exe",
+    sha256: "38cb1641f115c6b18812b01bda0228b1a998cd7663cd632811cdf8dec660365b",
   },
   mac: {
-    url: "/downloads/Zev-Voice-0.3.2-Mac.dmg",
-    sha256: "750c2257fd3e891b98a504c8f2b7a067facb0856c1e08dace9054214c75f5f62",
+    url: "/downloads/Zev-Voice-0.5.0-Mac.dmg",
+    sha256: "79844365df027dca89061687bc373c122642fe7c979f5a356e8984d5aa8bbb0c",
   },
   linux: {
-    url: "/downloads/Zev-Voice-0.3.2-Linux.deb",
-    sha256: "c288752f599f74ff735775160089a61b57a8c54205f2832a58eeeac7c30a1dc2",
+    url: "/downloads/Zev-Voice-0.5.0-Linux.deb",
+    sha256: "0ef8767712f2aed0f19afe42eb64bdd8099d114b325ba0a5c3388d3df39a4fdb",
   },
 };

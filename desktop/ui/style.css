@@ -50,7 +50,7 @@ small { display: block; font-size: 13px; font-weight: 400; }
 .stage { display: flex; flex-direction: column; align-items: center; text-align: center; }
 .temuge { height: clamp(150px, 34vh, 380px); filter: drop-shadow(0 22px 26px rgba(2, 34, 89, .22)); animation: float 5s ease-in-out infinite; }
 .stage[data-phase=listening] .temuge { animation-duration: 2.4s; }
-.stage:is([data-phase=done], [data-phase=raw], [data-phase=copied]) .temuge { animation: hop .7s var(--voice); }
+.stage:is([data-phase=done], [data-phase=raw], [data-phase=copied], [data-phase=changed], [data-phase=look]) .temuge { animation: hop .7s var(--voice); }
 @keyframes float { 50% { transform: translateY(-8px); } }
 @keyframes hop { 40% { transform: translateY(-20px) scale(1.05); } }
 .wave { display: block; }
@@ -98,7 +98,7 @@ q { color: var(--soft); font-size: 14px; }
 .held { display: flex; align-items: center; gap: 10px; color: var(--soft); }
 .hot { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 14px; padding: 28px; }
 .hot .go { flex: none; padding: 13px 26px; }
-.hot .note { flex-basis: 100%; margin: 0; }
+.hot :is(.note, .hint) { flex-basis: 100%; margin: 0; } .hot h2 { flex-basis: 100%; margin: 0; } .hot .plain { flex: none; }
 
 label.field { display: block; margin-top: 12px; font-weight: 500; font-size: 14px; }
 input:not([type=checkbox]), textarea { display: block; width: 100%; margin-top: 4px; padding: 12px 15px; border-radius: 15px; border: 1.5px solid var(--edge); background: var(--field); outline-offset: 0; user-select: text; -webkit-user-select: text; }
@@ -174,6 +174,7 @@ button:disabled { opacity: .5; cursor: default; }
 .pill:not([data-phase=listening], [data-phase=writing]) :is(.wave, .round) { display: none; }
 /* While listening the wave says it all. The words stay for screen readers. */
 .pill[data-phase=listening] .words { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.pill.ask[data-phase=listening] .words { position: static; width: auto; height: auto; flex: none; clip-path: none; }
 .pill[data-phase=writing] .words { flex: none; }
 .pill[data-phase=writing] .stop { display: none; }
 .clock { flex: none; font-size: 14px; font-weight: 500; color: #cfe0f8; font-variant-numeric: tabular-nums; }
@@ -183,7 +184,7 @@ button:disabled { opacity: .5; cursor: default; }
 .round { width: 36px; height: 36px; border-radius: 50%; background: rgba(255, 255, 255, .16); flex: none; display: grid; place-items: center; transition: transform .25s var(--voice); }
 .round.stop { background: #fff; }
 .undo { display: none; flex: none; padding: 9px 14px; border-radius: 14px; background: #fff; color: #022259; font-weight: 500; font-size: 14px; transition: transform .25s var(--voice); } .undo:active { transform: scale(.94); }
-.pill:is([data-phase=done], [data-phase=raw]) .undo { display: block; } .pill:is([data-phase=done], [data-phase=raw]) .clock { display: none; }
+.pill:is([data-phase=done], [data-phase=raw], [data-phase=cut], [data-phase=changed], [data-phase=look]) #undo, .pill[data-phase=error] #again:not([hidden]) { display: block; } .pill:is([data-phase=done], [data-phase=raw], [data-phase=changed]) .clock { display: none; }
 .round:active { transform: scale(.9); }
 .pill { cursor: grab; } .pill:active { cursor: grabbing; } .pill img { pointer-events: none; }
 .small .pill { width: 200px; height: 58px; gap: 8px; padding: 0 10px 0 6px; }
@@ -209,3 +210,9 @@ button:disabled { opacity: .5; cursor: default; }
 .side .month .meter { height: 7px; margin: 2px 0; }
 .meter.low i { background: #ecbf5c; }
 @media (max-width: 779px) { .side .month { margin: 0; padding: 8px 6px; justify-content: center; } .side .month small { display: none; } .side .month b { font-size: 16px; } }
+
+/* A newer version waits, above the month. */
+.side .fresh { margin-top: auto; flex-direction: column; align-items: stretch; gap: 2px; padding: 12px 14px; background: var(--main); color: var(--on); }
+.side .fresh:hover { background: var(--main); } .side .fresh[hidden] { display: none; } .side .fresh:disabled { opacity: .6; }
+.side .fresh b { font-size: 14.5px; } .side .fresh small { font-size: 12.5px; color: inherit; } .side .fresh:not([hidden]) + .month { margin-top: 6px; }
+@media (max-width: 779px) { .side .fresh { margin: 0; padding: 8px 6px; text-align: center; } .side .fresh b { font-size: 12px; } .side .fresh small { display: none; } .side .fresh:not([hidden]) + .month { margin: 0; } }

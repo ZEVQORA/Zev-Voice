@@ -57,6 +57,8 @@ TRANSCRIBE_REQUEST = {
                                              "Client MIME type is ignored; bytes are decoded."},
                     "output_language": {"type": "string", "enum": list(OUTPUT_LANGUAGES), "default": "mn"},
                     "style": {"type": "string", "enum": list(STYLES), "default": "raw"},
+                    "words": {"type": "string", "description": "The user's own names and terms, one a line: at most 100 lines "
+                              "of 60 characters. A hint for this request, never kept. Only when /v1/warm says words=true."},
                     "mock_scenario": {"type": "string", "enum": list(MOCK_SCENARIOS), "default": "ok",
                                       "description": "Development mock mode only; 400 in asr mode."},
                 },
@@ -129,17 +131,18 @@ TEXT_RESPONSES = {
                 "type": "object", "required": ["request_id", "raw_text", "final_text", "task", "warnings", "processing_ms"],
                 "properties": {k: TRANSCRIBE_OK["properties"][k]
                                for k in ("request_id", "raw_text", "final_text", "warnings", "usage", "processing_ms")}
-                | {"task": {"type": "string", "enum": list(TEXT_TASKS)}}}}}},
+                | {"task": {"type": "string", "enum": list(TEXT_TASKS)},
+                   "new_text": {"type": "boolean", "description": "task=edit: a new text, such as a reply, and not a change of the given one"}}}}}},
     **{k: TRANSCRIBE_RESPONSES[k] for k in ("401", "403", "429", "503")},
     "422": _err("invalid_request: blank or too long text, unknown task or field"),
 }
 
 WARM_RESPONSES = {
     "200": {"description": "Ready. stream=true: /v1/transcribe takes a chunked body whose WAV header names no length "
-                           "(0xFFFFFFFF), so sound can be sent while the user speaks",
+                           "(0xFFFFFFFF), so sound can be sent while the user speaks. words=true: it takes the field words",
             "content": {"application/json": {"schema": {
                 "type": "object", "required": ["request_id", "stream"],
-                "properties": {"request_id": {"type": "string"}, "stream": {"type": "boolean"}, "usage": USAGE}}}}},
+                "properties": {"request_id": {"type": "string"}, "stream": {"type": "boolean"}, "words": {"type": "boolean"}, "usage": USAGE}}}}},
     **{k: TRANSCRIBE_RESPONSES[k] for k in ("401", "403", "429", "503")},
 }
 

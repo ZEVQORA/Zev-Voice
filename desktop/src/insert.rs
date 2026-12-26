@@ -18,6 +18,22 @@ fn clipboard<T>(work: impl FnOnce(&mut Clipboard) -> Result<T, arboard::Error>) 
     work(slot.as_mut()?).ok()
 }
 
+/// How long the dictated text stays on the clipboard. A busy computer may read it late, and would then paste whatever the
+/// user had copied before, which can be private. 0.6 seconds was too short on GitHub's Windows (2026-12-26).
+const BACK: Duration = Duration::from_secs(3);
+
+struct Lent { ours: String, theirs: String, since: Instant }
+/// The clipboard is ours for a moment. What the user had there waits here.
+static LENT: Mutex<Option<Lent>> = Mutex::new(None);
+
+/// What the user had copied, also when the last dictated text is still on the clipboard.
+fn theirs(now: String, lent: Option<Lent>) -> String {
+    match lent {
+        Some(l) if l.ours == now => l.theirs,
+        _ => now,
+    }
+}
+
 pub fn copy(text: &str) -> bool {
     clipboard(|c| c.set_text(text)).is_some()
 }
@@ -35,10 +51,11 @@ pub enum Outcome {
     Failed,
 }
 
-/// `window` is the one that was in front when the user stopped speaking.
-pub fn insert(text: &str, window: Option<u64>) -> Outcome {
-    let before = clipboard(|c| c.get_text());
-    if !put(text) {
+/// `window` is the one that was in front when the user stopped speaking. `over`: the text takes the place of the selected one.
+pub fn insert(text: &str, window: Option<u64>, over: bool) -> Outcome {
+    let lent = LENT.lock().unwrap_or_else(|e| e.into_inner()).take();
+    let before = clipboard(|c| c.get_text()).map(|now| theirs(now, lent));
+    if !put(text, over) {
         return Outcome::Failed;
     }
     // The shortcut's own keys may still be held down. Ctrl+Alt+V is not a paste.
@@ -53,36 +70,108 @@ pub fn insert(text: &str, window: Option<u64>) -> Outcome {
         return Outcome::Copied;
     }
     // The other program reads the clipboard a moment later. Nobody has to wait for the old text to come back.
-    if let Some(old) = before {
-        let text = text.to_owned();
-        std::thread::spawn(move || {
-            sleep(Duration::from_millis(600));
-            if clipboard(|c| c.get_text()) == Some(text) {
-                copy(&old);
+    if let Some(theirs) = before {
+        *LENT.lock().unwrap_or_else(|e| e.into_inner()) = Some(Lent { ours: text.into(), theirs, since: Instant::now() });
+        std::thread::spawn(|| {
+            sleep(BACK);
+            let mut lent = LENT.lock().unwrap_or_else(|e| e.into_inner());
+            // Dictated again meanwhile: the later one gives it back.
+            if let Some(l) = lent.take_if(|l| l.since.elapsed() >= BACK) {
+                if clipboard(|c| c.get_text()).as_ref() == Some(&l.ours) {
+                    copy(&l.theirs);
+                }
             }
         });
     }
     Outcome::Pasted
 }
 
+/// The text the user has selected in the window in front. It is read through the clipboard, which gets its own content
+/// back at once. None: nothing is selected, or the window changed.
+pub fn selected(window: Option<u64>) -> Option<String> {
+    let waiting = Instant::now();
+    while keys_held() && waiting.elapsed() < Duration::from_millis(1500) {
+        sleep(Duration::from_millis(15));
+    }
+    if wayland() || window.is_none() || front_window() != window || keys_held() {
+        return None;
+    }
+    let lent = LENT.lock().unwrap_or_else(|e| e.into_inner()).take();
+    let before = clipboard(|c| c.get_text()).map(|now| theirs(now, lent));
+    clipboard(|c| c.clear())?;
+    let asked = Instant::now();
+    let mut text = None;
+    if copy_keys().is_some() {
+        while text.is_none() && asked.elapsed() < Duration::from_millis(700) {
+            sleep(Duration::from_millis(20));
+            text = clipboard(|c| c.get_text()).filter(|t| !t.trim().is_empty());
+        }
+    }
+    match before {
+        Some(old) => { copy(&old); }
+        None => { let _ = clipboard(|c| c.clear()); }
+    }
+    text
+}
+
+pub fn one_line(text: &str) -> String {
+    text.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// The new text with the spaces around the old one.
+pub fn in_place_of(old: &str, new: &str) -> String {
+    let new = new.trim();
+    let start = &old[..old.len() - old.trim_start().len()];
+    let end = &old[old.trim_end().len()..];
+    format!("{start}{new}{end}")
+}
+
+/// In a Windows command window a pasted line break runs the command. Shells on Mac and Linux hold a paste back themselves.
+#[cfg(windows)]
+pub fn terminal(window: Option<u64>) -> bool {
+    let mut name = [0u16; 64];
+    let n = window.map_or(0, |w| unsafe { windows_sys::Win32::UI::WindowsAndMessaging::GetClassNameW(w as usize as _, name.as_mut_ptr(), 64) });
+    ["ConsoleWindowClass", "CASCADIA_HOSTING_WINDOW_CLASS"].contains(&String::from_utf16_lossy(&name[..n.max(0) as usize]).as_str())
+}
+#[cfg(not(windows))]
+pub fn terminal(_: Option<u64>) -> bool {
+    false
+}
+
+/// Not Ctrl+C: with nothing selected in a terminal that would stop the running program.
+fn copy_keys() -> Option<()> {
+    let mut keys = Enigo::new(&Settings::default()).ok()?;
+    let hold = if cfg!(target_os = "macos") { Key::Meta } else { Key::Control };
+    keys.key(hold, Press).ok()?;
+    #[cfg(target_os = "macos")]
+    let pressed = keys.raw(8, Click); // the place of C
+    #[cfg(not(target_os = "macos"))]
+    let pressed = keys.key(Key::Insert, Click);
+    keys.key(hold, Release).ok()?;
+    pressed.ok()
+}
+
 /// Speech is private: keep it out of the clipboard history and the cloud clipboard.
 #[cfg(windows)]
-fn put(text: &str) -> bool {
+fn put(text: &str, _over: bool) -> bool {
     use arboard::SetExtWindows;
     clipboard(|c| c.set().exclude_from_history().exclude_from_cloud().text(text)).is_some()
 }
 
-/// Shift+Insert works in terminals too, but some programs read the "primary" selection for it.
+/// Shift+Insert works in terminals too, but some programs read the "primary" selection for it. Taking that one away
+/// from a program also takes away what is selected there, so not when the selection is to be replaced.
 #[cfg(target_os = "linux")]
-fn put(text: &str) -> bool {
+fn put(text: &str, over: bool) -> bool {
     use arboard::{LinuxClipboardKind, SetExtLinux};
-    let _ = clipboard(|c| c.set().clipboard(LinuxClipboardKind::Primary).text(text));
+    if !over {
+        let _ = clipboard(|c| c.set().clipboard(LinuxClipboardKind::Primary).text(text));
+    }
     clipboard(|c| c.set().exclude_from_history().text(text)).is_some()
 }
 
 /// Speech is private: clipboard managers are asked not to keep it.
 #[cfg(target_os = "macos")]
-fn put(text: &str) -> bool {
+fn put(text: &str, _over: bool) -> bool {
     use arboard::SetExtApple;
     clipboard(|c| c.set().exclude_from_history().text(text)).is_some()
 }
@@ -197,14 +286,44 @@ fn keys_held() -> bool {
 mod tests {
     use super::*;
 
+    #[test]
+    fn an_edit_keeps_the_place_of_the_old_text() {
+        assert_eq!(in_place_of(" нэг хоёр\n", "- Нэг\n- Хоёр"), " - Нэг\n- Хоёр\n");
+        assert_eq!(in_place_of("", " Сайн уу\n"), "Сайн уу");
+        assert_eq!(one_line("нэг\nхоёр "), "нэг хоёр");
+        assert_eq!(in_place_of("нэг\nхоёр", "Нэг\nХоёр "), "Нэг\nХоёр");
+    }
+
+    #[test]
+    fn dictating_twice_in_a_row_gives_the_users_own_copy_back() {
+        let lent = || Some(Lent { ours: "нэг ".into(), theirs: "old".into(), since: Instant::now() });
+        assert_eq!(theirs("нэг ".into(), lent()), "old");
+        assert_eq!(theirs("copied since".into(), lent()), "copied since");
+        assert_eq!(theirs("old".into(), None), "old");
+    }
+
     /// Needs a desktop with a text box in front: desktop/tests/windows.ps1 opens one and reads it back.
     #[test]
     #[ignore]
     fn types_into_the_window_in_front() {
         assert!(copy("old"));
-        assert_eq!(insert("GitHub дээр push хийлээ, 5% өслөө", front_window()), Outcome::Pasted);
-        sleep(Duration::from_millis(900));
+        assert_eq!(selected(front_window()), None, "nothing is selected in an empty box");
+        assert_eq!(insert("өмнөх бичвэр", front_window(), false), Outcome::Pasted);
+        sleep(Duration::from_millis(1500));
+        // Everything in the box: Ctrl+Home, Ctrl+Shift+End.
+        let mut keys = Enigo::new(&Settings::default()).unwrap();
+        keys.key(Key::Control, Press).unwrap();
+        keys.key(Key::Home, Click).unwrap();
+        keys.key(Key::Shift, Press).unwrap();
+        keys.key(Key::End, Click).unwrap();
+        keys.key(Key::Shift, Release).unwrap();
+        keys.key(Key::Control, Release).unwrap();
+        sleep(Duration::from_millis(300));
+        assert_eq!(selected(front_window()).as_deref(), Some("өмнөх бичвэр"));
+        assert_eq!(clipboard(|c| c.get_text()).as_deref(), Some("old"), "the user's own copy is back at once");
+        assert_eq!(insert("GitHub дээр push хийлээ, 5% өслөө", front_window(), true), Outcome::Pasted);
+        sleep(BACK + Duration::from_millis(500));
         assert_eq!(clipboard(|c| c.get_text()).as_deref(), Some("old"));
-        assert_eq!(insert("өөр цонх", Some(1)), Outcome::Copied);
+        assert_eq!(insert("өөр цонх", Some(1), false), Outcome::Copied);
     }
 }

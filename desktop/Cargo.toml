@@ -1,13 +1,13 @@
 [package]
 name = "zev-voice"
-version = "0.3.2"
+version = "0.5.0"
 description = "Zev Voice for Windows, Linux and Mac: press one shortcut, speak, the text appears where you type"
 edition = "2021"
-rust-version = "1.88"
+rust-version = "1.90"
 publish = false
 
 [build-dependencies]
-tauri-build = "2"
+tauri-build = { version = "2", features = [] }
 
 [dependencies]
 tauri = { version = "2", features = ["tray-icon", "image-png", "macos-private-api"] } # the last one: the see-through bubble on a Mac
@@ -21,6 +21,7 @@ cpal = "0.18"
 ureq = { version = "3", features = ["json", "platform-verifier"] }
 arboard = { version = "3", default-features = false }
 enigo = { version = "0.6", default-features = false, features = ["x11rb"] }
+tauri-plugin-updater = { version = "2.14.1", default-features = false, features = ["rustls-tls"] }
 
 [target.'cfg(windows)'.dependencies]
 keyring = { version = "3", features = ["windows-native"] }

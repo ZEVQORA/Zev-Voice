@@ -5,6 +5,7 @@ $ErrorActionPreference = 'Stop'
 New-Item -ItemType Directory -Force $Out | Out-Null
 $Out = (Resolve-Path $Out).Path
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+. "$PSScriptRoot\windows-seen.ps1"
 function Shot($name) {
   $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
   $i = New-Object System.Drawing.Bitmap $b.Width, $b.Height
@@ -48,9 +49,9 @@ if (-not (Test-Path $exe)) { throw 'Not installed' }
 foreach ($n in 1..8) {
   $app = Start-Process $exe -PassThru
   $until = (Get-Date).AddSeconds(15)
-  do { Start-Sleep -Milliseconds 300; $app.Refresh() } while (-not $app.HasExited -and $app.MainWindowHandle -eq 0 -and (Get-Date) -lt $until)
+  do { Start-Sleep -Milliseconds 300; $app.Refresh() } while (-not $app.HasExited -and -not [Seen]::Count() -and (Get-Date) -lt $until)
   if ($app.HasExited) { throw "The app closed by itself (start $n)" }
-  if ($app.MainWindowHandle -eq 0) { Shot 'app'; throw "The window did not open (start $n)" }
+  if (-not [Seen]::Count()) { Shot 'app'; throw "The window did not open (start $n)" }
   if ($n -lt 8) { Stop-Process $app.Id; $app.WaitForExit(); Start-Sleep -Milliseconds 500 }
 }
 Start-Sleep 6

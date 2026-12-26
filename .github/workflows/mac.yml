@@ -22,10 +22,15 @@ jobs:
         working-directory: desktop
       - run: npx -y @tauri-apps/cli@2.13.1 build --target universal-apple-darwin
         working-directory: desktop
+      # What an installed app replaces itself with. Signed later, by hand: docs/desktop-updates.md
+      - run: COPYFILE_DISABLE=1 tar -czf dmg/Zev-Voice-Mac.app.tar.gz -C macos "Zev Voice.app"
+        working-directory: desktop/target/universal-apple-darwin/release/bundle
       - name: Install it and use it
         run: sh desktop/tests/mac.sh shots desktop/target/universal-apple-darwin/release/bundle/dmg/*.dmg
       - if: always()
         uses: actions/upload-artifact@v4
         with: { name: mac-pictures, path: shots, if-no-files-found: ignore }
       - uses: actions/upload-artifact@v4
-        with: { name: ZevVoice-mac, path: "desktop/target/universal-apple-darwin/release/bundle/dmg/*.dmg", if-no-files-found: error }
+        with: { name: ZevVoice-mac, path: "desktop/target/universal-apple-darwin/release/bundle/dmg/*.*g*", if-no-files-found: error }
+      - name: An older version updates itself to this one
+        run: sh desktop/tests/update.sh desktop/target/universal-apple-darwin/release/bundle/dmg/*.app.tar.gz

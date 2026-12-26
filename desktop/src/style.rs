@@ -14,6 +14,14 @@ pub struct Style {
 }
 
 impl Style {
+    /// The user's own names and terms, one a line, as a hint for the recognizer. Long replacements are no words.
+    pub fn names(&self) -> String {
+        let mut all: Vec<&str> = self.words.iter().map(|(_, w)| w.trim()).filter(|w| w.chars().count() <= 60).collect();
+        all.dedup();
+        all.truncate(100);
+        all.join("\n")
+    }
+
     pub fn apply(&self, text: &str) -> String {
         let mut out = text.to_string();
         for (heard, write) in &self.words {
@@ -85,5 +93,6 @@ mod tests {
         assert_eq!(me.apply("GitHub дээр болоогүйгээ хий."), "GitHub дээр болоогүйгээ хий");
         assert_eq!(me.apply("АНУ 3.5 хувь..."), "АНУ 3.5 хувь...");
         assert_eq!(Style::default().apply("Сайн уу."), "Сайн уу.");
+        assert_eq!((me.names().as_str(), Style::default().names().as_str()), ("блоогүй\nClaude\nx", ""));
     }
 }

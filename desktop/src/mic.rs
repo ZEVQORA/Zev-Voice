@@ -7,8 +7,8 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 pub const RATE: u32 = 16_000;
-/// The server accepts 30 seconds.
-pub const LIMIT: Duration = Duration::from_millis(29_500);
+/// One dictation. The server takes 30 seconds at a time: speech.rs cuts it at the pauses.
+pub const LIMIT: Duration = Duration::from_secs(300);
 
 pub struct Recording {
     stop: Sender<()>,

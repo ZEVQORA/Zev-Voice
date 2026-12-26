@@ -3,6 +3,7 @@
 use crate::mic;
 use serde_json::Value;
 use std::io::{Cursor, Read};
+use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::sync::mpsc::{channel, Receiver, Sender};
 use std::{sync::LazyLock, time::Duration};
 use ureq::tls::{RootCerts, TlsConfig};
@@ -81,12 +82,17 @@ pub enum Mode {
     English,
 }
 
-fn form_start(mode: Mode) -> Vec<u8> {
+/// The server takes the user's own names as a hint. An older one would refuse the whole request.
+static TAKES_WORDS: AtomicBool = AtomicBool::new(false);
+
+fn form_start(mode: Mode, words: &str) -> Vec<u8> {
     let mut out = Vec::new();
+    let words = if TAKES_WORDS.load(Relaxed) { words } else { "" };
     for (name, value) in [
         ("output_language", if mode == Mode::English { "en" } else { "mn" }),
         ("style", if mode == Mode::Tidy { "natural" } else { "raw" }),
-    ] {
+        ("words", words),
+    ].into_iter().filter(|(_, v)| !v.is_empty()) {
         out.extend(format!("--{BOUNDARY}\r\nContent-Disposition: form-data; name=\"{name}\"\r\n\r\n{value}\r\n").bytes());
     }
     out.extend(format!("--{BOUNDARY}\r\nContent-Disposition: form-data; name=\"audio\"; filename=\"speech.wav\"\r\nContent-Type: audio/wav\r\n\r\n").bytes());
@@ -97,8 +103,8 @@ fn form_end() -> Vec<u8> {
     format!("\r\n--{BOUNDARY}--\r\n").into_bytes()
 }
 
-fn multipart(wav: &[u8], mode: Mode) -> Vec<u8> {
-    [&form_start(mode), wav, &form_end()].concat()
+fn multipart(wav: &[u8], mode: Mode, words: &str) -> Vec<u8> {
+    [&form_start(mode, words), wav, &form_end()].concat()
 }
 
 #[derive(Debug, PartialEq)]
@@ -130,13 +136,41 @@ fn parse(status: u16, body: &Value) -> Result<Heard, String> {
     }
 }
 
-pub fn transcribe(wav: &[u8], mode: Mode, token: &str) -> Result<Heard, String> {
+pub fn transcribe(wav: &[u8], mode: Mode, words: &str, token: &str) -> Result<Heard, String> {
     let base = api();
     let kind = format!("multipart/form-data; boundary={BOUNDARY}");
     let bearer = format!("Bearer {token}");
     let (status, body) =
-        send(&format!("{base}/v1/transcribe"), &[("Content-Type", &kind), ("Authorization", &bearer)], &multipart(wav, mode))?;
+        send(&format!("{base}/v1/transcribe"), &[("Content-Type", &kind), ("Authorization", &bearer)], &multipart(wav, mode, words))?;
     parse(status, &body)
+}
+
+/// A chosen text, changed the way the user said. `look`: a number or a "not" changed, the user should read it again.
+pub struct Edited {
+    pub text: String,
+    pub look: bool,
+    /// Not a change of the chosen text but a new one, such as a reply to it.
+    pub new: bool,
+    pub usage: Option<Value>,
+}
+
+pub fn edit(text: &str, instruction: &str, token: &str) -> Result<Edited, String> {
+    let bearer = format!("Bearer {token}");
+    let ask = serde_json::json!({"task": "edit", "text": text, "instruction": instruction});
+    let (status, body) = post_json(&format!("{}/v1/text", api()), &[("Authorization", &bearer)], &ask)?;
+    edited(status, &body)
+}
+
+fn edited(status: u16, body: &Value) -> Result<Edited, String> {
+    if status != 200 {
+        return parse(status, body).map(|_| unreachable!("only 200 is an answer"));
+    }
+    let told = |code: &str| body["warnings"].as_array().is_some_and(|w| w.iter().any(|w| w["code"] == code));
+    if told("no_selection") {
+        return Err("no_selection".into());
+    }
+    let text = body["final_text"].as_str().map(str::trim).filter(|t| !t.is_empty()).ok_or("edit_failed")?;
+    Ok(Edited { text: text.into(), look: told("check_meaning"), new: body["new_text"] == true, usage: body.get("usage").filter(|u| u.is_object()).cloned() })
 }
 
 /// Sound on its way to the server while the user still speaks, so that almost nothing is left to send after
@@ -176,12 +210,12 @@ impl Read for Live {
 impl Upload {
     /// Gets everything ready at once: the sign-in token, the connection and the server itself.
     /// The sender takes the sound as 16-bit PCM and must be dropped when the recording ends.
-    pub fn start(mode: Mode, token: impl FnOnce() -> Result<String, &'static str> + Send + 'static) -> (Self, Sender<Vec<u8>>) {
+    pub fn start(mode: Mode, words: String, token: impl FnOnce() -> Result<String, &'static str> + Send + 'static) -> (Self, Sender<Vec<u8>>) {
         let (sound, pieces) = channel();
         let (go, told) = channel();
         let (done, answer) = channel();
         std::thread::spawn(move || {
-            let _ = done.send(live(mode, token, pieces, told));
+            let _ = done.send(live(mode, &words, token, pieces, told));
         });
         (Self { go, answer }, sound)
     }
@@ -194,6 +228,7 @@ impl Upload {
 
 fn live(
     mode: Mode,
+    words: &str,
     token: impl FnOnce() -> Result<String, &'static str>,
     pieces: Receiver<Vec<u8>>,
     go: Receiver<()>,
@@ -204,7 +239,8 @@ fn live(
     if status != 200 || ready["stream"] != true {
         return None; // an older server: the connection is open now, which already helps
     }
-    let now = Cursor::new([form_start(mode), mic::wav_header(u32::MAX)].concat());
+    TAKES_WORDS.store(ready["words"] == true, Relaxed);
+    let now = Cursor::new([form_start(mode, words), mic::wav_header(u32::MAX)].concat());
     let mut sound = Live { now, pieces, end: Some(form_end()), go };
     let request = AGENT
         .post(format!("{base}/v1/transcribe"))
@@ -230,10 +266,10 @@ mod tests {
 
     #[test]
     fn the_request_matches_the_contract() {
-        let body = String::from_utf8(multipart(b"RIFF", Mode::Tidy)).unwrap();
+        let body = String::from_utf8(multipart(b"RIFF", Mode::Tidy, "")).unwrap();
         assert!(body.contains("name=\"output_language\"\r\n\r\nmn\r\n") && body.contains("name=\"style\"\r\n\r\nnatural\r\n"));
         assert!(body.contains("audio/wav\r\n\r\nRIFF\r\n--") && body.ends_with("--\r\n"));
-        assert!(String::from_utf8(multipart(b"", Mode::English)).unwrap().contains("\r\n\r\nen\r\n"));
+        assert!(String::from_utf8(multipart(b"", Mode::English, "")).unwrap().contains("\r\n\r\nen\r\n"));
     }
 
     #[test]
@@ -247,6 +283,10 @@ mod tests {
         assert_eq!(parse(429, &json!({"error":{"code":"quota_exceeded"}})), Err("quota_exceeded".into()));
         assert_eq!(parse(403, &json!({"error":{"code":"forbidden"}})), Err("unauthorized".into()));
         assert_eq!(parse(502, &Value::Null), Err("engine_error".into()));
+        let e = edited(200, &json!({"final_text": "б", "warnings": [{"code": "check_meaning"}]})).ok().unwrap();
+        assert_eq!((e.text.as_str(), e.look), ("б", true));
+        assert_eq!(edited(200, &json!({"final_text": null, "warnings": []})).err(), Some("edit_failed".into()));
+        assert_eq!(edited(429, &json!({"error":{"code":"quota_exceeded"}})).err(), Some("quota_exceeded".into()));
     }
 
     /// A small server on this computer: answers /v1/warm, then reads the sound as it comes.
@@ -269,7 +309,7 @@ mod tests {
             };
             let mut say = |body: &str| write!(w, "HTTP/1.1 200 OK\r\nContent-Length: {}\r\n\r\n{body}", body.len()).unwrap();
             assert!(headers(&mut r).starts_with("GET /v1/warm"));
-            say(&json!({"stream": stream}).to_string());
+            say(&json!({"stream": stream, "words": true}).to_string());
             let mut got = Vec::new();
             if !stream || !headers(&mut r).to_lowercase().contains("transfer-encoding: chunked") {
                 return got;
@@ -299,7 +339,7 @@ mod tests {
         let speak = |stream: bool, cancel: bool| {
             let (address, work) = server(stream);
             std::env::set_var("ZEV_API_BASE_URL", &address);
-            let (upload, sound) = Upload::start(Mode::Raw, || Ok("t".into()));
+            let (upload, sound) = Upload::start(Mode::Raw, "Тэнүүн\nZevqora".into(), || Ok("t".into()));
             for _ in 0..3 {
                 let _ = sound.send(mic::pcm(&[0.5; 800]));
                 std::thread::sleep(Duration::from_millis(20));
@@ -316,7 +356,8 @@ mod tests {
         let (answer, got) = speak(true, false);
         assert_eq!(answer, Some(Ok(Heard { text: "Сайн уу".into(), fallback: false, usage: None })));
         let whole = [mic::wav_header(u32::MAX), mic::pcm(&[0.5; 2400])].concat();
-        assert_eq!(got, multipart(&whole, Mode::Raw));
+        assert_eq!(got, multipart(&whole, Mode::Raw, "Тэнүүн\nZevqora"));
+        assert!(String::from_utf8_lossy(&got).contains("name=\"words\"\r\n\r\nТэнүүн\nZevqora\r\n"));
         let (_, got) = speak(true, true);
         assert!(!got.ends_with(&form_end()), "a cancelled recording never looks complete");
         assert_eq!(speak(false, false).0, None);

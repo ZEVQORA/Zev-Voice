@@ -6,14 +6,17 @@ mod account;
 mod insert;
 mod mic;
 mod net;
+mod speech;
 mod style;
+mod update;
 
 use account::Account;
 use insert::Outcome;
 use net::Mode;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use std::sync::{Mutex, MutexGuard};
+use speech::{Ask, Piece, Speech};
+use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::TrayIconBuilder;
@@ -22,6 +25,10 @@ use tauri_plugin_autostart::ManagerExt;
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 
 const SHORTCUT: &str = "Ctrl+Alt+Z";
+/// Next to it: says how to change the selected text.
+const EDIT: &str = "Ctrl+Alt+X";
+/// Speech that did not get through waits in memory this long.
+const KEEP: Duration = Duration::from_secs(600);
 /// Holding the shortcut longer than this means "listen while I hold it".
 const HOLD: Duration = Duration::from_millis(600);
 
@@ -29,6 +36,7 @@ const HOLD: Duration = Duration::from_millis(600);
 #[serde(default)]
 struct Config {
     shortcut: String,
+    edit: String,
     mode: Mode,
     sounds: bool,
     /// The Firebase Web key when the build has none. It is public: it only names the project.
@@ -43,17 +51,21 @@ struct Config {
     small: bool,
     place: Option<(i32, i32)>,
     style: style::Style,
+    /// Put new versions in by itself, where the system lets it.
+    updates: bool,
+    /// Set just before an update: the version it replaces, and whether the window was open.
+    updated: Option<(String, bool)>,
 }
 
 impl Default for Config {
     fn default() -> Self {
-        Self { shortcut: SHORTCUT.into(), mode: Mode::Raw, sounds: true, key: String::new(), words: 0, theme: "auto".into(), color: "#179bfc".into(), small: false, place: None, style: style::Style::default() }
+        Self { shortcut: SHORTCUT.into(), edit: EDIT.into(), mode: Mode::Raw, sounds: true, key: String::new(), words: 0, theme: "auto".into(), color: "#179bfc".into(), small: false, place: None, style: style::Style::default(), updates: true, updated: None }
     }
 }
 
 enum Phase {
     Idle,
-    Listening { sound: mic::Recording, upload: net::Upload, since: Instant, holding: bool },
+    Listening { sound: mic::Recording, speech: Arc<Speech>, since: Instant, holding: bool, edit: bool },
     Writing,
 }
 
@@ -73,6 +85,16 @@ struct App {
     /// The kept session has been looked up.
     loaded: Mutex<bool>,
     problem: Mutex<Option<String>>,
+    updates: Mutex<update::Updates>,
+    /// The last speech that did not get through, so that nobody has to say it again.
+    kept: Mutex<Option<Kept>>,
+}
+
+struct Kept {
+    pieces: Vec<Piece>,
+    mode: Mode,
+    edit: bool,
+    since: Instant,
 }
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -89,7 +111,7 @@ fn bubble(app: &AppHandle, phase: &str, text: &str) {
     let sounds = lock(&app.state::<App>().config).sounds;
     let took = *lock(&app.state::<App>().took);
     let usage = lock(&app.state::<App>().usage).clone();
-    let _ = app.emit("bubble", json!({"phase": phase, "text": text, "sounds": sounds, "took": took, "usage": usage}));
+    let _ = app.emit("bubble", json!({"phase": phase, "text": text, "sounds": sounds, "took": took, "usage": usage, "again": phase == "error" && lock(&app.state::<App>().kept).is_some()}));
 }
 
 fn show_bubble(app: &AppHandle) {
@@ -148,7 +170,9 @@ fn hide(app: &AppHandle) {
 
 fn fail(app: &AppHandle, id: u64, code: &str) {
     bubble(app, "error", code);
-    hide_later(app, id, Duration::from_millis(3500));
+    // Long enough to press "Дахин".
+    let kept = lock(&app.state::<App>().kept).is_some();
+    hide_later(app, id, Duration::from_millis(if kept { 12_000 } else { 3500 }));
     if matches!(code, "unauthorized" | "not_configured" | "unconfirmed") {
         open_main(app);
     }
@@ -199,7 +223,21 @@ fn spawn(app: &AppHandle, work: fn(&AppHandle)) {
     std::thread::spawn(move || work(&app));
 }
 
-fn start(app: &AppHandle) {
+/// Recognizes a piece of sound the plain way, with a fresh sign-in token when the old one was withdrawn.
+fn asker(app: &AppHandle, mode: Mode) -> Ask {
+    let app = app.clone();
+    Arc::new(move |sound| {
+        let state = app.state::<App>();
+        let words = lock(&state.config).style.names();
+        with_token(&state, |token| net::transcribe(&mic::wav(sound), mode, &words, token))
+    })
+}
+
+fn speak(app: &AppHandle) {
+    start(app, false)
+}
+
+fn start(app: &AppHandle, edit: bool) {
     let state = app.state::<App>();
     let (configured, ready, known) = {
         let a = lock(&state.account);
@@ -216,26 +254,26 @@ fn start(app: &AppHandle) {
         drop(phase);
         return fail(app, id, if !configured { "not_configured" } else if known { "unconfirmed" } else { "unauthorized" });
     }
-    let mode = lock(&state.config).mode;
+    let (mode, words) = {
+        let c = lock(&state.config);
+        (if edit { Mode::Raw } else { c.mode }, c.style.names())
+    };
     let signed = app.clone();
-    let (upload, pieces) = net::Upload::start(mode, move || lock(&signed.state::<App>().account).token());
-    let (levels, full) = (app.clone(), app.clone());
+    let speech = Speech::start(mode, words, Arc::new(move || lock(&signed.state::<App>().account).token()), asker(app, mode));
+    let (levels, full, ear) = (app.clone(), app.clone(), speech.clone());
     let sound = mic::start(
         move |v| {
             let _ = levels.emit("level", v);
         },
-        move |sound| {
-            if !sound.is_empty() {
-                let _ = pieces.send(mic::pcm(sound));
-            }
-        },
+        move |sound| ear.hear(sound),
         move || spawn(&full, finish),
     );
     match sound {
         Ok(sound) => {
-            phase.1 = Phase::Listening { sound, upload, since: Instant::now(), holding: true };
+            phase.1 = Phase::Listening { sound, speech, since: Instant::now(), holding: true, edit };
             drop(phase);
-            bubble(app, "listening", "");
+            *lock(&state.kept) = None; // the user went on
+            bubble(app, "listening", if edit { "edit" } else { "" });
             listen_for_escape(app, true);
             listen_for_enter(app, true);
         }
@@ -250,10 +288,10 @@ fn finish(app: &AppHandle) {
     let state = app.state::<App>();
     let window = insert::front_window();
     let stopped = Instant::now();
-    let (id, sound, upload) = {
+    let (id, sound, speech, edit) = {
         let mut phase = lock(&state.phase);
         match std::mem::replace(&mut phase.1, Phase::Writing) {
-            Phase::Listening { sound, upload, .. } => (phase.0, sound, upload),
+            Phase::Listening { sound, speech, edit, .. } => (phase.0, sound, speech, edit),
             other => {
                 phase.1 = other;
                 return;
@@ -262,15 +300,21 @@ fn finish(app: &AppHandle) {
     };
     listen_for_enter(app, false);
     bubble(app, "writing", "");
-    let mode = lock(&state.config).mode;
-    let heard = sound.finish().map_err(String::from).and_then(|s| {
-        if mic::silent(&s) {
-            return Err("silent".into());
-        }
-        upload.finish().unwrap_or_else(|| recognize(&state, &mic::wav(&s), mode))
-    });
-    // Cancelled while waiting: whatever came back is thrown away.
+    let mode = if edit { Mode::Raw } else { lock(&state.config).mode };
+    let recorded = sound.finish();
+    speech.end();
+    // The selected text is read while the server still listens to how it should change.
+    let chosen = edit.then(|| insert::selected(window));
+    if let Err(code) = recorded {
+        return settle(app, id, |app| fail(app, id, code));
+    }
+    write(app, id, Kept { pieces: speech.answers(), mode, edit, since: stopped }, window, chosen);
+}
+
+/// Back to idle, unless this dictation was cancelled while it waited: then whatever came back is thrown away.
+fn settle(app: &AppHandle, id: u64, then: impl FnOnce(&AppHandle)) {
     {
+        let state = app.state::<App>();
         let mut phase = lock(&state.phase);
         if phase.0 != id {
             return;
@@ -278,39 +322,134 @@ fn finish(app: &AppHandle) {
         phase.1 = Phase::Idle;
     }
     listen_for_escape(app, false);
-    match heard {
-        Err(code) => fail(app, id, &code),
-        Ok(mut heard) => {
-            if heard.usage.is_some() {
-                *lock(&state.usage) = heard.usage.take();
-            }
-            if mode != Mode::English {
-                heard.text = lock(&state.config).style.apply(&heard.text);
-            }
-            *lock(&state.last) = heard.text.clone();
-            // The space keeps the next spoken sentence apart from this one.
-            let outcome = insert::insert(&format!("{} ", heard.text), window);
-            *lock(&state.took) = Some(stopped.elapsed().as_millis() as u64);
-            *lock(&state.pasted) = window.filter(|_| outcome == Outcome::Pasted);
-            if outcome != Outcome::Failed {
-                lock(&state.config).words += heard.text.split_whitespace().count() as u64;
-                save(app);
-            }
-            match outcome {
-                Outcome::Pasted if heard.fallback && mode != Mode::Raw => bubble(app, "raw", &heard.text),
-                Outcome::Pasted => bubble(app, "done", &heard.text),
-                Outcome::Copied => bubble(app, "copied", &heard.text),
-                Outcome::Failed => return fail(app, id, "clipboard"),
-            }
-            // Long enough to see the text and press "Устгах".
-            hide_later(app, id, Duration::from_millis(if outcome == Outcome::Pasted { 5000 } else { 2500 }));
-        }
-    }
+    then(app)
 }
 
-fn recognize(state: &App, wav: &[u8], mode: Mode) -> Result<net::Heard, String> {
+/// Speech has become text, or not: puts it in, or keeps the sound for another try.
+fn write(app: &AppHandle, id: u64, speech: Kept, window: Option<u64>, chosen: Option<Option<String>>) {
+    let state = app.state::<App>();
+    let mut heard = speech::whole(&speech.pieces);
+    if heard.usage.is_some() {
+        *lock(&state.usage) = heard.usage.take();
+    }
+    // The month ran out in the middle: another try would not help, so what came before goes in.
+    let cut = !speech.edit && heard.failed.as_deref() == Some("quota_exceeded") && !heard.text.is_empty();
+    if let Some(code) = heard.failed.filter(|_| !cut) {
+        return settle(app, id, |app| {
+            if !matches!(code.as_str(), "silent" | "no_speech_recognized" | "quota_exceeded") {
+                keep(app, speech);
+            }
+            fail(app, id, &code)
+        });
+    }
+    if let Some(chosen) = chosen {
+        return change(app, id, speech, &heard.text, chosen, window);
+    }
+    // "Зэв ээ, ..." is for us, whichever shortcut was pressed. A translated text no longer has it.
+    if let Some(told) = speech::told(&heard.text).filter(|_| speech.mode != Mode::English && !cut) {
+        return change(app, id, speech, told, insert::selected(window), window);
+    }
+    settle(app, id, |app| {
+        if speech.mode != Mode::English {
+            heard.text = lock(&state.config).style.apply(&heard.text);
+        }
+        // The space keeps the next spoken sentence apart from this one.
+        let text = format!("{} ", heard.text);
+        let good = if cut { "cut" } else if heard.fallback && speech.mode != Mode::Raw { "raw" } else { "done" };
+        put(app, id, &text, window, false, speech.since, good);
+    })
+}
+
+/// Does what the user said with the selected text: changes it in its place, or writes something new, such as a reply.
+fn change(app: &AppHandle, id: u64, speech: Kept, how: &str, chosen: Option<String>, window: Option<u64>) {
+    let state = app.state::<App>();
+    let old = chosen.unwrap_or_default();
+    let result = if old.trim().chars().count() > 2000 {
+        Err("selection_long".into())
+    } else {
+        with_token(&state, |token| net::edit(old.trim(), how, token))
+    };
+    settle(app, id, |app| match result {
+        Err(code) => {
+            if ["no_network", "timeout", "busy", "engine_not_ready"].contains(&code.as_str()) {
+                keep(app, speech);
+            }
+            fail(app, id, &code)
+        }
+        Ok(new) => {
+            if new.usage.is_some() {
+                *lock(&state.usage) = new.usage;
+            }
+            // A reply to a selected chat: the cursor may be in the chat, so the user chooses where it goes.
+            if new.new && !old.is_empty() {
+                *lock(&state.last) = new.text.clone();
+                bubble(app, if insert::copy(&new.text) { "copied" } else { "error" }, &new.text);
+                return hide_later(app, id, Duration::from_millis(6000));
+            }
+            let text = if insert::terminal(window) { insert::one_line(&new.text) } else { insert::in_place_of(&old, &new.text) };
+            put(app, id, &text, window, !old.is_empty(), speech.since, if new.new { "done" } else if new.look { "look" } else { "changed" });
+        }
+    })
+}
+
+/// Pastes the text and says how it went.
+fn put(app: &AppHandle, id: u64, text: &str, window: Option<u64>, over: bool, since: Instant, good: &str) {
+    let state = app.state::<App>();
+    let shown = text.trim();
+    *lock(&state.last) = shown.to_owned();
+    let outcome = insert::insert(text, window, over);
+    *lock(&state.took) = Some(since.elapsed().as_millis() as u64);
+    *lock(&state.pasted) = window.filter(|_| outcome == Outcome::Pasted);
+    if outcome != Outcome::Failed {
+        lock(&state.config).words += shown.split_whitespace().count() as u64;
+        save(app);
+    }
+    match outcome {
+        Outcome::Pasted => bubble(app, good, shown),
+        Outcome::Copied => bubble(app, "copied", shown),
+        Outcome::Failed => return fail(app, id, "clipboard"),
+    }
+    // Long enough to see the text and press "Устгах".
+    hide_later(app, id, Duration::from_millis(if outcome == Outcome::Pasted { 5000 } else { 2500 }));
+}
+
+/// In memory only, for ten minutes or until the next dictation.
+fn keep(app: &AppHandle, speech: Kept) {
+    let since = speech.since;
+    *lock(&app.state::<App>().kept) = Some(speech);
+    let app = app.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(KEEP);
+        lock(&app.state::<App>().kept).take_if(|k| k.since == since);
+    });
+}
+
+/// Another try for speech that did not get through. Only the pieces that failed are sent again.
+fn again(app: &AppHandle) {
+    let state = app.state::<App>();
+    let window = insert::front_window();
+    let id = {
+        let mut phase = lock(&state.phase);
+        if !matches!(phase.1, Phase::Idle) {
+            return;
+        }
+        phase.0 += 1;
+        phase.1 = Phase::Writing;
+        phase.0
+    };
+    show_bubble(app);
+    let Some(mut speech) = lock(&state.kept).take() else { return settle(app, id, |app| fail(app, id, "nothing_kept")) };
+    listen_for_escape(app, true);
+    bubble(app, "writing", "");
+    speech.since = Instant::now();
+    let chosen = speech.edit.then(|| insert::selected(window));
+    speech::again(&mut speech.pieces, &asker(app, speech.mode));
+    write(app, id, speech, window, chosen);
+}
+
+fn with_token<T>(state: &App, ask: impl Fn(&str) -> Result<T, String>) -> Result<T, String> {
     let token = lock(&state.account).token()?;
-    match net::transcribe(wav, mode, &token) {
+    match ask(&token) {
         // The token may have been withdrawn early. One fresh one, then give up.
         Err(code) if code == "unauthorized" => {
             let token = {
@@ -318,7 +457,7 @@ fn recognize(state: &App, wav: &[u8], mode: Mode) -> Result<net::Heard, String> 
                 a.forget_access();
                 a.token()?
             };
-            net::transcribe(wav, mode, &token)
+            ask(&token)
         }
         other => other,
     }
@@ -341,7 +480,13 @@ fn cancel(app: &AppHandle) {
 
 fn toggle(app: &AppHandle) {
     let listening = matches!(lock(&app.state::<App>().phase).1, Phase::Listening { .. });
-    if listening { finish(app) } else { start(app) }
+    if listening { finish(app) } else { speak(app) }
+}
+
+/// The same for changing the selected text.
+fn toggle_edit(app: &AppHandle) {
+    let listening = matches!(lock(&app.state::<App>().phase).1, Phase::Listening { .. });
+    if listening { finish(app) } else { start(app, true) }
 }
 
 fn released(app: &AppHandle) {
@@ -354,9 +499,9 @@ fn released(app: &AppHandle) {
     }
 }
 
-fn bind(app: &AppHandle, shortcut: &str) -> Result<(), String> {
+fn bind(app: &AppHandle, shortcut: &str, edit: bool) -> Result<(), String> {
     app.global_shortcut()
-        .on_shortcut(shortcut, |app, _, e| spawn(app, if e.state == ShortcutState::Pressed { toggle } else { released }))
+        .on_shortcut(shortcut, move |app, _, e| spawn(app, if e.state != ShortcutState::Pressed { released } else if edit { toggle_edit } else { toggle }))
         .map_err(|_| "shortcut_taken".to_string())
 }
 
@@ -373,13 +518,14 @@ fn save(app: &AppHandle) {
 #[tauri::command(async)]
 fn state(app: AppHandle) -> Value {
     let s = app.state::<App>();
+    let update = update::view(&app);
     let config = lock(&s.config).clone();
     let account = lock(&s.account);
     json!({
         "configured": account.configured(), "email": account.email(), "ready": account.ready(),
-        "shortcut": config.shortcut, "mode": config.mode, "sounds": config.sounds,
+        "shortcut": config.shortcut, "edit": config.edit, "mode": config.mode, "sounds": config.sounds,
         "autostart": app.autolaunch().is_enabled().unwrap_or(false),
-        "wayland": insert::wayland(), "problem": *lock(&s.problem), "words": config.words, "theme": config.theme, "loaded": *lock(&s.loaded), "color": config.color, "small": config.small, "moved": config.place.is_some(), "style": config.style, "took": *lock(&s.took), "version": env!("CARGO_PKG_VERSION"),
+        "wayland": insert::wayland(), "problem": *lock(&s.problem), "words": config.words, "theme": config.theme, "loaded": *lock(&s.loaded), "color": config.color, "small": config.small, "moved": config.place.is_some(), "style": config.style, "took": *lock(&s.took), "version": app.package_info().version.to_string(), "update": update,
     })
 }
 
@@ -519,19 +665,29 @@ fn set_key(app: AppHandle, key: &str) -> Result<(), String> {
 }
 
 #[tauri::command(async)]
-fn set_shortcut(app: AppHandle, shortcut: &str) -> Result<(), String> {
+fn set_shortcut(app: AppHandle, shortcut: &str, edit: bool) -> Result<(), String> {
     let s = app.state::<App>();
-    let old = lock(&s.config).shortcut.clone();
-    if old == shortcut && lock(&s.problem).is_none() {
+    let (old, other) = {
+        let c = lock(&s.config);
+        if edit { (c.edit.clone(), c.shortcut.clone()) } else { (c.shortcut.clone(), c.edit.clone()) }
+    };
+    if shortcut == other {
+        return Err("shortcut_taken".into());
+    }
+    if old == shortcut && (edit || lock(&s.problem).is_none()) && app.global_shortcut().is_registered(shortcut) {
         return Ok(());
     }
     let _ = app.global_shortcut().unregister(old.as_str());
-    if let Err(e) = bind(&app, shortcut) {
-        let _ = bind(&app, &old);
+    if let Err(e) = bind(&app, shortcut, edit) {
+        let _ = bind(&app, &old, edit);
         return Err(e);
     }
-    *lock(&s.problem) = None;
-    lock(&s.config).shortcut = shortcut.into();
+    if edit {
+        lock(&s.config).edit = shortcut.into();
+    } else {
+        *lock(&s.problem) = None;
+        lock(&s.config).shortcut = shortcut.into();
+    }
     save(&app);
     Ok(())
 }
@@ -551,6 +707,20 @@ fn set_options(app: AppHandle, mode: Mode, sounds: bool, autostart: bool) -> Res
     Ok(())
 }
 
+/// The update part of the settings: look for one, put it in, or choose whether that happens by itself.
+#[tauri::command(async)]
+fn update(app: AppHandle, action: &str) {
+    match action {
+        "look" => update::look(&app),
+        "install" => update::install(&app, true),
+        "by_itself" | "by_hand" => {
+            lock(&app.state::<App>().config).updates = action == "by_itself";
+            save(&app);
+        }
+        _ => {}
+    }
+}
+
 /// The text went straight in. This takes it out again.
 #[tauri::command(async)]
 fn take_back(app: AppHandle) {
@@ -560,6 +730,11 @@ fn take_back(app: AppHandle) {
     } else {
         bubble(&app, "error", "undo");
     }
+}
+
+#[tauri::command]
+fn bubble_again(app: AppHandle) {
+    spawn(&app, again);
 }
 
 #[tauri::command]
@@ -579,11 +754,12 @@ fn main() {
             spawn(app, if args.iter().any(|a| a == "--toggle") { toggle } else { open_main })
         }))
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, Some(vec!["--hidden"])))
-        .invoke_handler(tauri::generate_handler![state, account, restore, connect, plan, set_look, set_style, pet, set_pet, bubble_drag, set_key, set_shortcut, set_options, bubble_click, take_back])
+        .invoke_handler(tauri::generate_handler![state, account, restore, connect, plan, set_look, set_style, pet, set_pet, bubble_drag, set_key, set_shortcut, set_options, update, bubble_again, bubble_click, take_back])
         .setup(|app| {
             let handle = app.handle().clone();
-            let config: Config = app
+            let mut config: Config = app
                 .path()
                 .app_config_dir()
                 .ok()
@@ -591,7 +767,8 @@ fn main() {
                 .and_then(|b| serde_json::from_slice(&b).ok())
                 .unwrap_or_default();
             let key = if built_in_key().is_empty() { config.key.clone() } else { built_in_key().into() };
-            let shortcut = config.shortcut.clone();
+            let (shortcut, edit) = (config.shortcut.clone(), config.edit.clone());
+            let updated = update::after(config.updated.take(), &app.package_info().version.to_string());
             app.manage(App {
                 config: Mutex::new(config),
                 account: Mutex::new(Account::new(key)),
@@ -603,8 +780,12 @@ fn main() {
                 dragging: Mutex::default(),
                 loaded: Mutex::default(),
                 problem: Mutex::default(),
+                updates: Mutex::default(),
+                kept: Mutex::default(),
             });
-            if let Err(e) = bind(&handle, &shortcut) {
+            // Taken by another program: the settings show it as not working, speaking is not held up.
+            let _ = bind(&handle, &edit, true);
+            if let Err(e) = bind(&handle, &shortcut, false) {
                 *lock(&app.state::<App>().problem) = Some(e);
             }
 
@@ -621,7 +802,8 @@ fn main() {
                 .focused(false)
                 .visible(false)
                 .build()?;
-            let hidden = std::env::args().any(|a| a == "--hidden" || a == "--toggle");
+            // After an update it comes back the way it was.
+            let hidden = updated.map_or_else(|| std::env::args().any(|a| a == "--hidden" || a == "--toggle"), |show| !show);
             let main = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()));
             // The sky reaches the top edge; the three round buttons sit on it.
             #[cfg(target_os = "macos")]
@@ -636,7 +818,7 @@ fn main() {
             let item = |id: &str, text: &str| MenuItem::with_id(app, id, text, true, None::<&str>);
             let menu = Menu::with_items(
                 app,
-                &[&item("speak", "Ярих")?, &item("copy", "Сүүлийн бичвэрийг хуулах")?, &item("open", "Тохиргоо")?, &item("quit", "Гарах")?],
+                &[&item("speak", "Ярих")?, &item("copy", "Сүүлийн бичвэрийг хуулах")?, &item("again", "Бүтэлгүйтсэн яриаг дахин бичих")?, &item("open", "Тохиргоо")?, &item("quit", "Гарах")?],
             )?;
             // The menu bar of a Mac colours the mark itself, light or dark.
             #[cfg(target_os = "macos")]
@@ -654,10 +836,15 @@ fn main() {
                             insert::copy(&last);
                         }
                     }
+                    "again" => spawn(app, again),
                     "open" => open_main(app),
                     _ => app.exit(0),
                 })
                 .build(app)?;
+            // A build on a developer's computer is not an installed app.
+            if !cfg!(debug_assertions) {
+                update::watch(&handle);
+            }
             Ok(())
         })
         .on_window_event(|w, e| {

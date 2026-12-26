@@ -38,6 +38,13 @@ def build_latin_stage(settings: Settings) -> TextStage:
     return UnavailableStage("cyrillic", "needs ZEV_ENGINE=gemini")
 
 
+def build_editor(settings: Settings) -> TextStage:
+    """Changes a chosen text the way its author says."""
+    if settings.engine == "gemini":
+        return _text_stage(settings, "edit")
+    return UnavailableStage("edit", "needs ZEV_ENGINE=gemini")
+
+
 __all__ = [
     "BuzzAsrRecognizer",
     "ComponentStatus",
@@ -49,6 +56,7 @@ __all__ = [
     "Recognizer",
     "TextStage",
     "UnavailableStage",
+    "build_editor",
     "build_engines",
     "build_latin_stage",
 ]

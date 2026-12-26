@@ -26,5 +26,5 @@ def test_routes_and_multipart_fields():
     assert set(spec["paths"]) == {"/healthz", "/readyz", "/v1/config", "/v1/account", "/v1/warm", "/v1/transcribe", "/v1/text"}
     body = spec["paths"]["/v1/transcribe"]["post"]["requestBody"]["content"]["multipart/form-data"]["schema"]
     assert body["required"] == ["audio"]
-    assert set(body["properties"]) == {"audio", "output_language", "style", "mock_scenario"}
+    assert set(body["properties"]) == {"audio", "output_language", "style", "mock_scenario", "words"}
     assert AUDIO_EMPTY in ERROR_CODES
