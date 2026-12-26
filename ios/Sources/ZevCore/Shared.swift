@@ -36,6 +36,11 @@ public final class Shared {
     public var capitals: Bool { get { d?.object(forKey: "capitals") as? Bool ?? true } set { d?.set(newValue, forKey: "capitals") } }
     /// 0 as the phone, 1 day, 2 night.
     public var theme: Int { get { d?.integer(forKey: "theme") ?? 0 } set { d?.set(newValue, forKey: "theme") } }
+    /// The month's use, for the app at once and for the keyboard. Nil when the month is over.
+    public var usage: Usage? {
+        get { d?.data(forKey: "usage").flatMap { try? JSONDecoder().decode(Usage.self, from: $0) }.flatMap { $0.stands() ? $0 : nil } }
+        set { d?.set(newValue.flatMap { try? JSONEncoder().encode($0) }, forKey: "usage") }
+    }
     /// Raised by the app's "forget" button; the keyboard then empties its own store.
     public var wipes: Int { get { d?.integer(forKey: "wipes") ?? 0 } set { d?.set(newValue, forKey: "wipes") } }
 

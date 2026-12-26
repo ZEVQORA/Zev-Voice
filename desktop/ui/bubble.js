@@ -26,13 +26,15 @@ const LOOK = {
   error: ["wink", "", null],
 };
 
-listen("bubble", ({ payload: { phase, text, sounds, took } }) => {
+listen("bubble", ({ payload: { phase, text, sounds, took, usage } }) => {
   clearInterval(clock);
   if (phase === "gone") { wave.stop(); return $("pill").classList.remove("on"); }
   const [face, title, note] = LOOK[phase];
   $("pill").dataset.phase = phase;
   $("face").src = pet || `gen/temuge_${face}.webp`;
-  $("title").textContent = phase === "error" ? say(text) : title;
+  // Getting low: say so together with the good news, before it is a surprise.
+  const left = ["done", "raw", "copied"].includes(phase) && usage && month(usage).low ? ` · ${month(usage).brief}` : "";
+  $("title").textContent = phase === "error" ? say(text) : title + left;
   $("text").textContent = ["done", "raw", "copied"].includes(phase) ? text : "";
   $("clock").textContent = phase === "done" && took ? seconds(took) : "";
   wave.mode({ listening: "live", writing: "think" }[phase] || "idle");

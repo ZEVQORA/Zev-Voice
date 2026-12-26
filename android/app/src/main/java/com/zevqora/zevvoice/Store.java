@@ -26,6 +26,9 @@ final class Store {
     void set(String name, boolean value) { prefs.edit().putBoolean(name, value).apply(); }
     int number(String name, int otherwise) { return prefs.getInt(name, otherwise); }
     void number(String name, int value, boolean now) { SharedPreferences.Editor e = prefs.edit().putInt(name, value); if (now) e.commit(); else e.apply(); }
+    /** The month's use, kept only so that the screen has something to show at once. */
+    Usage usage() { return Usage.unpack(prefs.getString("usage", ""), Usage.now()); }
+    void usage(Usage u) { if (u != null) prefs.edit().putString("usage", u.pack()).apply(); }
     void remove(String name) { prefs.edit().remove(name).commit(); }
 
     private static SecretKey key() throws Exception {

@@ -118,6 +118,46 @@
                     "request_id": {
                       "type": "string"
                     },
+                    "usage": {
+                      "description": "How full the month is. Null when it cannot be read now.",
+                      "properties": {
+                        "left_seconds": {
+                          "description": "Speech left this month.",
+                          "type": "integer"
+                        },
+                        "plan": {
+                          "enum": [
+                            "free",
+                            "plus",
+                            "pro"
+                          ],
+                          "type": "string"
+                        },
+                        "resets": {
+                          "description": "The date the month starts again, YYYY-MM-DD, in Ulaanbaatar.",
+                          "type": "string"
+                        },
+                        "share": {
+                          "description": "0 to 1, the part of the month that is used.",
+                          "type": "number"
+                        },
+                        "today_seconds": {
+                          "description": "Speech that is still there today when the month is used up.",
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "plan",
+                        "share",
+                        "left_seconds",
+                        "today_seconds",
+                        "resets"
+                      ],
+                      "type": [
+                        "object",
+                        "null"
+                      ]
+                    },
                     "used": {
                       "anyOf": [
                         {
@@ -152,7 +192,7 @@
                 }
               }
             },
-            "description": "Limits are per day in Ulaanbaatar. used is null when it cannot be read now"
+            "description": "Limits are per calendar month in Ulaanbaatar. used is null when it cannot be read now"
           },
           "401": {
             "content": {
@@ -317,7 +357,7 @@
                 }
               }
             },
-            "description": "rate_limited (Retry-After seconds): per user and per client IP; quota_exceeded: daily limit"
+            "description": "rate_limited (Retry-After seconds): per user and per client IP; quota_exceeded: the month and today's share are used up"
           },
           "503": {
             "content": {
@@ -380,7 +420,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "The user's plan and today's use"
+        "summary": "The user's plan and this month's use"
       }
     },
     "/v1/config": {
@@ -468,7 +508,7 @@
                 }
               }
             },
-            "description": "rate_limited (Retry-After seconds): per user and per client IP; quota_exceeded: daily limit"
+            "description": "rate_limited (Retry-After seconds): per user and per client IP; quota_exceeded: the month and today's share are used up"
           }
         },
         "summary": "What an app needs before sign-in"
@@ -517,6 +557,46 @@
                         "cyrillic"
                       ],
                       "type": "string"
+                    },
+                    "usage": {
+                      "description": "How full the month is. Null when it cannot be read now.",
+                      "properties": {
+                        "left_seconds": {
+                          "description": "Speech left this month.",
+                          "type": "integer"
+                        },
+                        "plan": {
+                          "enum": [
+                            "free",
+                            "plus",
+                            "pro"
+                          ],
+                          "type": "string"
+                        },
+                        "resets": {
+                          "description": "The date the month starts again, YYYY-MM-DD, in Ulaanbaatar.",
+                          "type": "string"
+                        },
+                        "share": {
+                          "description": "0 to 1, the part of the month that is used.",
+                          "type": "number"
+                        },
+                        "today_seconds": {
+                          "description": "Speech that is still there today when the month is used up.",
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "plan",
+                        "share",
+                        "left_seconds",
+                        "today_seconds",
+                        "resets"
+                      ],
+                      "type": [
+                        "object",
+                        "null"
+                      ]
                     },
                     "warnings": {
                       "items": {
@@ -783,7 +863,7 @@
                 }
               }
             },
-            "description": "rate_limited (Retry-After seconds): per user and per client IP; quota_exceeded: daily limit"
+            "description": "rate_limited (Retry-After seconds): per user and per client IP; quota_exceeded: the month and today's share are used up"
           },
           "503": {
             "content": {
@@ -960,6 +1040,46 @@
                         "natural"
                       ],
                       "type": "string"
+                    },
+                    "usage": {
+                      "description": "How full the month is. Null when it cannot be read now.",
+                      "properties": {
+                        "left_seconds": {
+                          "description": "Speech left this month.",
+                          "type": "integer"
+                        },
+                        "plan": {
+                          "enum": [
+                            "free",
+                            "plus",
+                            "pro"
+                          ],
+                          "type": "string"
+                        },
+                        "resets": {
+                          "description": "The date the month starts again, YYYY-MM-DD, in Ulaanbaatar.",
+                          "type": "string"
+                        },
+                        "share": {
+                          "description": "0 to 1, the part of the month that is used.",
+                          "type": "number"
+                        },
+                        "today_seconds": {
+                          "description": "Speech that is still there today when the month is used up.",
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "plan",
+                        "share",
+                        "left_seconds",
+                        "today_seconds",
+                        "resets"
+                      ],
+                      "type": [
+                        "object",
+                        "null"
+                      ]
                     },
                     "warnings": {
                       "items": {
@@ -1394,7 +1514,7 @@
                 }
               }
             },
-            "description": "rate_limited (Retry-After seconds): per user and per client IP; quota_exceeded: daily limit"
+            "description": "rate_limited (Retry-After seconds): per user and per client IP; quota_exceeded: the month and today's share are used up"
           },
           "500": {
             "content": {
@@ -1586,6 +1706,46 @@
                     },
                     "stream": {
                       "type": "boolean"
+                    },
+                    "usage": {
+                      "description": "How full the month is. Null when it cannot be read now.",
+                      "properties": {
+                        "left_seconds": {
+                          "description": "Speech left this month.",
+                          "type": "integer"
+                        },
+                        "plan": {
+                          "enum": [
+                            "free",
+                            "plus",
+                            "pro"
+                          ],
+                          "type": "string"
+                        },
+                        "resets": {
+                          "description": "The date the month starts again, YYYY-MM-DD, in Ulaanbaatar.",
+                          "type": "string"
+                        },
+                        "share": {
+                          "description": "0 to 1, the part of the month that is used.",
+                          "type": "number"
+                        },
+                        "today_seconds": {
+                          "description": "Speech that is still there today when the month is used up.",
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "plan",
+                        "share",
+                        "left_seconds",
+                        "today_seconds",
+                        "resets"
+                      ],
+                      "type": [
+                        "object",
+                        "null"
+                      ]
                     }
                   },
                   "required": [
@@ -1762,7 +1922,7 @@
                 }
               }
             },
-            "description": "rate_limited (Retry-After seconds): per user and per client IP; quota_exceeded: daily limit"
+            "description": "rate_limited (Retry-After seconds): per user and per client IP; quota_exceeded: the month and today's share are used up"
           },
           "503": {
             "content": {

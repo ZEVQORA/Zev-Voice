@@ -104,6 +104,7 @@ final class Recorder {
     @Published var fromKeyboard = false
     @Published var ready = false
     @Published var seconds = 0
+    @Published var usage: Usage?
     /// Newest first; real microphone input only.
     @Published var levels = [Float](repeating: 0, count: 20)
     /// The microphone is open for the keyboard. iOS shows its orange dot all this time.
@@ -117,8 +118,12 @@ final class Recorder {
         func info(_ k: String) -> String { Bundle.main.object(forInfoDictionaryKey: k) as? String ?? "" }
         let c = Backend.Config(api: info("ZevAPIBaseURL"), key: info("ZevFirebaseWebKey"))
         configured = c.ready; backend = Backend(c, KeychainVault())
-        Task { await look() }
+        usage = shared.usage
+        Task { await look(); refreshUsage() }
     }
+    /// The month's use is on the first screen all the time: what we know at once, then what the server says now.
+    func refreshUsage() { guard email != nil else { return }; Task { if let u = await backend.month() { usage = u; shared.usage = u } } }
+    private func heard() async { if let u = await backend.usage { usage = u; shared.usage = u } }
     private func run(_ work: @escaping () async throws -> Void) {
         problem = ""
         Task {
@@ -143,7 +148,7 @@ final class Recorder {
                 case .reset: try await backend.resetPassword(a); problem = "Бүртгэлтэй бол нууц үг солих холбоос имэйлд очно"
                 }
             } catch { await look(); throw error }
-            await look()
+            await look(); refreshUsage()
         }
     }
     func sendLink() { run { [self] in try await backend.sendLink(); problem = "Дахин илгээлээ" } }
@@ -155,7 +160,7 @@ final class Recorder {
             await look()
         }
     }
-    func signOut() { run { [self] in await backend.signOut(); await look() } }
+    func signOut() { run { [self] in await backend.signOut(); usage = nil; shared.usage = nil; await look() } }
 
     /// Recording starts only from the button in this app, never from a link another app could open.
     func record() {
@@ -189,7 +194,7 @@ final class Recorder {
         clock?.cancel(); let samples = lending ? recorder.take() : recorder.stop(); phase = .working; Sfx.shared.play("voice_stop")
         run { [self] in
             guard let speech = Wav.trim(samples) else { throw BackendError("empty_result") }
-            let t = try await backend.transcribe(Wav.pack(speech)); text = t.final ?? t.raw; offer(); Sfx.shared.play("voice_ready")
+            let t = try await backend.transcribe(Wav.pack(speech)); text = t.final ?? t.raw; await heard(); offer(); Sfx.shared.play("voice_ready")
         }
     }
     // MARK: speaking from the keyboard
@@ -250,7 +255,7 @@ final class Recorder {
             let pulse = Task { while !Task.isCancelled { shared.voice.say(.init(.writing, take: id)); try? await Task.sleep(for: .seconds(1)) } }
             do {
                 guard let speech = Wav.trim(samples) else { throw BackendError("empty_result") }
-                let t = try await backend.transcribe(Wav.pack(speech)); text = t.final ?? t.raw; ready = true
+                let t = try await backend.transcribe(Wav.pack(speech)); text = t.final ?? t.raw; ready = true; await heard()
                 outcome = .init(.done, take: id, draft: shared.offer(text.trimmingCharacters(in: .whitespacesAndNewlines)))
             } catch {
                 let e = (error as? BackendError) ?? BackendError("engine_error"); problem = e.message

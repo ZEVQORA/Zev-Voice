@@ -117,7 +117,7 @@ def test_contract_unchanged_with_auth():
     with TestClient(_app()) as c:
         b = c.post("/v1/transcribe", files=_files(), headers=_hdr(token())).json()
     assert set(b) == {"request_id", "raw_text", "final_text", "output_language", "style", "mode",
-                      "warnings", "audio", "processing_ms"}
+                      "warnings", "audio", "usage", "processing_ms"}
     assert b["raw_text"] == "сайн уу" and b["final_text"] == "сайн уу" and b["warnings"] == []
 
 

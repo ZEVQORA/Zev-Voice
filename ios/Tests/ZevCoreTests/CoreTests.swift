@@ -108,4 +108,18 @@ final class CoreTests: XCTestCase {
         try await b.resetPassword("nobody@example.com")
         await b.signOut(); XCTAssertNil(vault.d)
     }
+    func testMonthInWords() throws {
+        func usage(_ share: Double, _ left: Int, _ today: Int) throws -> Usage {
+            try JSONDecoder().decode(Usage.self, from: Data("{\"plan\":\"plus\",\"share\":\(share),\"left_seconds\":\(left),\"today_seconds\":\(today),\"resets\":\"2027-01-01\"}".utf8))
+        }
+        let u = try usage(0.425, 4140, 60)
+        XCTAssertEqual(u.percent, 42); XCTAssertEqual(u.name, "Plus"); XCTAssertFalse(u.low)
+        XCTAssertEqual(u.line, "1 цаг 9 минут үлдсэн. 1 сарын 1-нд шинэчлэгдэнэ.")
+        XCTAssertEqual(try usage(0.9996, 3, 60).percent, 99)
+        XCTAssertEqual(try usage(1, 0, 45).line, "Сарынх дууссан ч өнөөдөр 45 секунд ярьж болно.")
+        XCTAssertEqual(try usage(1, 0, 0).line, "Өнөөдрийнх дууссан. Маргааш 1 минут нэмэгдэнэ.")
+        XCTAssertEqual(try usage(0.9, 700, 60).brief, "11 мин үлдсэн")
+        // 2026-12-31 15:59 UTC is still December in Ulaanbaatar, a minute later it is January.
+        XCTAssertTrue(u.stands(Date(timeIntervalSince1970: 1_798_732_740))); XCTAssertFalse(u.stands(Date(timeIntervalSince1970: 1_798_732_800)))
+    }
 }

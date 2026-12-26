@@ -403,6 +403,14 @@ public final class ZevKeyboard extends InputMethodService implements KeyboardVie
         if (!thinking) orb.setOnClickListener(v -> { if (whenDrawn == generation && isInputViewShown()) { if (valid()) process(); else reset(null); } });
         dock.addView(orb, new FrameLayout.LayoutParams(dp(104),dp(104),Gravity.CENTER));
         LinearLayout side = new LinearLayout(this); side.setGravity(Gravity.CENTER_VERTICAL); dock.addView(side, new FrameLayout.LayoutParams(dp(108),-1,Gravity.START)); action(side,"Цуцлах","Цуцлах",1,false,this::cancel);
+        // How much is left is always in sight while speaking, so that it never ends by surprise.
+        Usage month = SystemDictation.enabled(this) || demoRun ? null : store.usage();
+        if (month != null) {
+            LinearLayout count = new LinearLayout(this); count.setOrientation(LinearLayout.VERTICAL); count.setGravity(Gravity.CENTER); count.setContentDescription("Энэ сард " + month.line());
+            TextView left = ui.text(month.brief(), 15, ui.fg, true), word = ui.text(month.left > 0 ? "үлдсэн" : "өнөөдөр", 12, ui.muted, false); left.setGravity(Gravity.CENTER); word.setGravity(Gravity.CENTER);
+            if (month.low()) { left.setBackground(ui.shape(0xffecbf5c, 11, false)); left.setTextColor(0xff022259); left.setPadding(dp(9),dp(2),dp(9),dp(3)); }
+            count.addView(left, new LinearLayout.LayoutParams(-2,-2)); count.addView(word, new LinearLayout.LayoutParams(-2,-2)); dock.addView(count, new FrameLayout.LayoutParams(dp(108),-1,Gravity.END));
+        }
     }
     // ---- the text goes straight into the field; the keyboard can take it back ----
 
@@ -437,7 +445,7 @@ public final class ZevKeyboard extends InputMethodService implements KeyboardVie
         DraftFlow.Said before = said; String source = before.styled.isEmpty() || Translit.hasCyrillic(before.text) ? before.text : before.styled;
         AsrClient client = client(); request = client; rewriting = true; draw();
         network.execute(() -> {
-            AsrClient.Result r = client.rewrite(source, task);
+            AsrClient.Result r = client.rewrite(source, task); store.usage(client.usage);
             handler.post(() -> {
                 if (request != client) return;
                 request = null; rewriting = false;
@@ -540,7 +548,7 @@ public final class ZevKeyboard extends InputMethodService implements KeyboardVie
         AsrClient client = sending == null || request == null ? client() : request;
         request = client;
         network.execute(() -> {
-            AsrClient.Result early = sending == null ? null : sending.finish(), r = early != null ? early : client.transcribe(wav, null);
+            AsrClient.Result early = sending == null ? null : sending.finish(), r = early != null ? early : client.transcribe(wav, null); store.usage(client.usage);
             handler.post(() -> {
                 if (request != client) return;
                 request = null;
@@ -562,7 +570,7 @@ public final class ZevKeyboard extends InputMethodService implements KeyboardVie
         String before = flow.draft, source = flow.styled.isEmpty() || Translit.hasCyrillic(flow.draft) ? flow.draft : flow.styled;
         AsrClient client = client(); request = client; rewriting = true; draw();
         network.execute(() -> {
-            AsrClient.Result r = client.rewrite(source, task);
+            AsrClient.Result r = client.rewrite(source, task); store.usage(client.usage);
             handler.post(() -> {
                 if (request != client) return;
                 request = null; rewriting = false;

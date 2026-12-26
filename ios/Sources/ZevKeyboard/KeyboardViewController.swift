@@ -87,6 +87,8 @@ final class KeyboardViewController: UIInputViewController, @preconcurrency Edito
         }
     }
     func cancelVoice() { shared.voice.ask(.cancel); asked = nil; own.removeObject(forKey: "asked"); board.voice = nil; refresh() }
+    /// What is left of the month is said here when it is getting low.
+    private var waiting: String { shared.usage.flatMap { $0.low ? "Бичиж байна · " + $0.brief : nil } ?? "Бичиж байна…" }
     /// Follows what the app says. Draws only when something changed.
     private func watch() {
         let s = shared.voice.state, mine = s?.take != nil && s?.take == asked
@@ -94,7 +96,7 @@ final class KeyboardViewController: UIInputViewController, @preconcurrency Edito
         switch s?.phase {
         case nil: if mic.face == .writing || mic.face == .listening { asked = nil }
         case .listening?: face = mine ? .listening : .writing; if mine, let s { voice = .init(levels: s.levels, note: "\(s.seconds) / 30") }
-        case .writing?: face = .writing; if mine { voice = .init(levels: [], note: "Бичиж байна…") }
+        case .writing?: face = .writing; if mine { voice = .init(levels: [], note: waiting) }
         case .ready?: face = .ready
         case .failed?: face = .ready; if mine, let p = s?.problem { voice = .init(levels: [], note: p) }
         case .done?:
@@ -106,7 +108,7 @@ final class KeyboardViewController: UIInputViewController, @preconcurrency Edito
             }
         }
         // Just pressed "done": the app has not said so yet.
-        if finished, face == .listening { face = .writing; voice = .init(levels: [], note: "Бичиж байна…") }
+        if finished, face == .listening { face = .writing; voice = .init(levels: [], note: waiting) }
         if mic.face != face { mic.face = face }
         if board.voice != voice { board.voice = voice; board.relayout() }
     }

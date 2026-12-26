@@ -48,7 +48,7 @@ pub fn web_key() -> Option<String> {
     body["firebase_web_key"].as_str().filter(|_| status == 200).map(str::to_owned)
 }
 
-/// The plan and today's use, for the screen only: the server and the database hold the limits.
+/// The plan and this month's use, for the screen only: the server and the database hold the limits.
 pub fn plan(token: &str) -> Option<Value> {
     let bearer = format!("Bearer {token}");
     let (status, body) = read(AGENT.get(format!("{}/v1/account", api())).header("Authorization", bearer).call()).ok()?;
@@ -106,6 +106,8 @@ pub struct Heard {
     pub text: String,
     /// The text is as spoken because tidying or translation failed or was refused by the server's checks.
     pub fallback: bool,
+    /// How full the month is now, for the screen.
+    pub usage: Option<Value>,
 }
 
 fn parse(status: u16, body: &Value) -> Result<Heard, String> {
@@ -123,7 +125,7 @@ fn parse(status: u16, body: &Value) -> Result<Heard, String> {
     let last = get("final_text");
     match last.or(get("raw_text")) {
         // One line: a line break pasted into a terminal would run the command.
-        Some(t) => Ok(Heard { text: t.split_whitespace().collect::<Vec<_>>().join(" "), fallback: last.is_none() }),
+        Some(t) => Ok(Heard { text: t.split_whitespace().collect::<Vec<_>>().join(" "), fallback: last.is_none(), usage: body.get("usage").filter(|u| u.is_object()).cloned() }),
         None => Err("no_speech_recognized".into()),
     }
 }
@@ -237,8 +239,9 @@ mod tests {
     #[test]
     fn answers() {
         let ok = |v| parse(200, &v);
-        assert_eq!(ok(json!({"mode":"asr","raw_text":"а","final_text":"б\nв"})).unwrap(), Heard { text: "б в".into(), fallback: false });
-        assert_eq!(ok(json!({"mode":"asr","raw_text":"а","final_text":null})).unwrap(), Heard { text: "а".into(), fallback: true });
+        assert_eq!(ok(json!({"mode":"asr","raw_text":"а","final_text":"б\nв"})).unwrap(), Heard { text: "б в".into(), fallback: false, usage: None });
+        assert_eq!(ok(json!({"mode":"asr","raw_text":"а","final_text":null,"usage":null})).unwrap(), Heard { text: "а".into(), fallback: true, usage: None });
+        assert_eq!(ok(json!({"mode":"asr","raw_text":"а","usage":{"share":0.5}})).unwrap().usage, Some(json!({"share":0.5})));
         assert_eq!(ok(json!({"mode":"mock","raw_text":"а","final_text":"а"})), Err("engine_error".into()));
         assert_eq!(ok(json!({"mode":"asr","raw_text":"","final_text":null})), Err("no_speech_recognized".into()));
         assert_eq!(parse(429, &json!({"error":{"code":"quota_exceeded"}})), Err("quota_exceeded".into()));
@@ -311,7 +314,7 @@ mod tests {
             (answer, work.join().unwrap())
         };
         let (answer, got) = speak(true, false);
-        assert_eq!(answer, Some(Ok(Heard { text: "Сайн уу".into(), fallback: false })));
+        assert_eq!(answer, Some(Ok(Heard { text: "Сайн уу".into(), fallback: false, usage: None })));
         let whole = [mic::wav_header(u32::MAX), mic::pcm(&[0.5; 2400])].concat();
         assert_eq!(got, multipart(&whole, Mode::Raw));
         let (_, got) = speak(true, true);

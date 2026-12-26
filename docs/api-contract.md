@@ -43,8 +43,14 @@ Frontend-д нэг тохиргоо оруул, жишээ нь `ZEV_API_BASE_UR
 | POST | `/v1/transcribe` | multipart хүсэлт, JSON хариу |
 | POST | `/v1/text` | JSON хүсэлт, JSON хариу. §5a |
 | GET | `/v1/warm` | Токентой. Микрофон нээгдмэгц дуудна: сервер, холболтуудыг халаана. `"stream": true` бол дууг ярьж байх зуур chunked илгээж болно, WAV-ийн уртыг `0xFFFFFFFF` гэж бичнэ |
-| GET | `/v1/account` | Токентой. `plan` (free, plus, pro), өдрийн хязгаар, өнөөдрийн хэрэглээ |
+| GET | `/v1/account` | Токентой. `plan` (free, plus, pro), сарын хязгаар `limit`, энэ сарын хэрэглээ `used`, `usage` (доор) |
 | GET | `/v1/config` | Нээлттэй. `firebase_web_key`: нэвтрэлтийн нийтийн түлхүүр, эсвэл `null` |
+
+**Хэрэглээ:** `/v1/account`, `/v1/warm`, `/v1/transcribe`, `/v1/text` бүгд `usage` буцаана, эсвэл `null`. Апп үүнийг байнга харуулна:
+```json
+{"plan":"plus","share":0.425,"left_seconds":4140,"today_seconds":60,"resets":"2027-01-01"}
+```
+`share` 0–1. `left_seconds` энэ сард үлдсэн яриа. `today_seconds` нь сарынх дууссан үед өнөөдөр ярьж болох хэмжээ. `resets` дахин эхлэх өдөр, Улаанбаатарын цагаар.
 
 **Тоо, цаг:** `raw_text`-д тоо цифрээр ирнэ: `150'000`, `18:30 цагт`. Хоёр утгатай хэллэг хэвээр үлдэнэ (`app/numbers.py`).
 
@@ -197,7 +203,7 @@ Warning code-ууд: `no_speech_recognized`, `polish_unavailable`, `polish_faile
 | 401 | `unauthorized` | токен байхгүй, эвдэрсэн, хугацаа дууссан, буруу төслийнх. `WWW-Authenticate: Bearer` | нэвтрэх / refresh | refresh-ийн дараа 1 удаа |
 | 403 | `forbidden` | имэйлээ баталгаажуулаагүй эсвэл anonymous хэрэглэгч | «Бүртгэлээр нэвтэрнэ үү» | нэвтэрсний дараа |
 | 429 | `rate_limited` | минутад 20 / 10 сек-д 5 (хэрэглэгч тус бүр); IP тус бүр 3 дахин. `Retry-After` header | «Түр хүлээнэ үү» | `Retry-After`-ийн дараа |
-| 429 | `quota_exceeded` | өдрийн хязгаар дууссан: Free 50 хүсэлт, 3 минут; Plus 80, 5; Pro 150, 20 | «Өнөөдрийн хязгаар дууслаа» | маргааш |
+| 429 | `quota_exceeded` | сарын хэмжээ, өнөөдрийн 1 минут хоёулаа дууссан (Free 30 минут, Plus 2 цаг, Pro 9 цаг) | «Өнөөдрийнх дууслаа. Маргааш 1 минут нэмэгдэнэ» | маргааш |
 | 503 | `auth_unavailable` | сервер Google-ийн түлхүүрт хүрч чадсангүй (хэзээ ч токенгүй нэвтрүүлэхгүй) | «Түр бэлэн биш» | хэдэн секундийн дараа |
 | 400 | `audio_missing` | `audio` талбар байхгүй | «Дахин бичнэ үү» | — |
 | 400 | `invalid_request` | үл мэдэх эсвэл давхар талбар, эвдэрсэн multipart, production-д `mock_scenario` | client bug | үгүй |

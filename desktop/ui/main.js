@@ -26,6 +26,7 @@ async function draw() {
   $("open").checked = now.style.open;
   $("chips").replaceChildren(...now.style.words.map(([a, b], i) => Object.assign(document.createElement("button"), {
     textContent: `${a} → ${b}  ×`, title: "Арилгах", onclick: () => style({ words: now.style.words.filter((_, k) => k !== i) }) })));
+  if (signed !== document.body.classList.contains("signed")) signed ? plan() : usage(null);
   document.body.classList.toggle("signed", signed);
   $("nav").hidden = !signed;
   if (!signed) go("speak");
@@ -98,14 +99,23 @@ function turn(to) {
 for (const b of $("side").children) b.onclick = () => turn(b.value);
 $("sign").onsubmit = (e) => { e.preventDefault(); act("sign", async () => { try { await account(side); } catch (code) { if (code === "exists") turn("sign_in"); throw code; } finally { $("password").value = ""; } }); };
 
-/** Which plan, and how much of today is used. */
-async function plan() {
-  const p = now.ready && (await invoke("plan").catch(() => null));
-  $("plan").textContent = p ? { free: "Free", plus: "Plus", pro: "Pro" }[p.plan] : "";
-  $("meter").hidden = !p?.used;
-  $("used").textContent = p?.used ? `${Math.ceil(p.used.seconds / 60)} / ${p.limit.seconds / 60} минут` : "Одоогоор харагдахгүй байна";
-  if (p?.used) $("meter").firstElementChild.style.transform = `scaleX(${Math.min(1, Math.max(p.used.seconds / p.limit.seconds, p.used.requests / p.limit.requests))})`;
+/** How full the month is: in the menu all the time, so that it never ends by surprise. */
+function usage(u) {
+  const m = u && month(u);
+  $("month").hidden = !m;
+  $("plan").textContent = m ? m.name : "";
+  $("used").textContent = m ? `${m.percent}%` : "Одоогоор харагдахгүй байна";
+  $("line").textContent = m ? m.line : "";
+  for (const bar of document.querySelectorAll("[data-meter]")) {
+    bar.hidden = !m;
+    bar.classList.toggle("low", !!m?.low);
+    if (m) requestAnimationFrame(() => (bar.firstElementChild.style.transform = `scaleX(${Math.max(0.02, m.percent / 100)})`));
+  }
+  if (!m) return;
+  $("month").querySelector("[data-share]").textContent = `${m.percent}%`;
+  $("month").querySelector("[data-brief]").textContent = m.brief;
 }
+const plan = async () => usage(now.ready && (await invoke("plan").catch(() => null)));
 $("reset").onclick = () => $("email").reportValidity() && act("sign", () => account("reset"), "Нууц үг солих холбоосыг имэйлээр явууллаа");
 $("confirm").onclick = () => act("wait", () => account("confirm"));
 $("resend").onclick = () => act("wait", () => account("resend"), "Дахин явууллаа");
@@ -191,7 +201,8 @@ const STAGE = {
   listening: ["listen", "Сонсож байна", "live"], writing: ["think", "Бичиж байна", "think"],
   done: ["happy", "Орууллаа", "idle"], raw: ["happy", "Орууллаа", "idle"], copied: ["happy", "Хууллаа", "idle"],
 };
-listen("bubble", ({ payload: { phase } }) => {
+listen("bubble", ({ payload: { phase, usage: now } }) => {
+  if (now) usage(now);
   const [pose, title, kind] = STAGE[phase] || ["wink", null, "idle"];
   $("stage").dataset.phase = title ? phase : "idle";
   $("temuge").src = face(pose);

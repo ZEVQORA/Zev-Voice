@@ -18,7 +18,17 @@ def test_a_plan_needs_an_end_date_in_the_future():
 def test_the_database_rules_hold_the_same_numbers():
     body = RULES[RULES.index("function userLimit()"):RULES.index("function totalLimit()")]
     found = [(int(r), int(ms)) for r, ms in re.findall(r"'requests': (\d+), 'ms': (\d+)", body)]
-    assert found == [(v["requests"], v["seconds"] * 1000) for v in (plans.LIMITS[p] for p in ("pro", "plus", "free"))]
+    assert found == [(v["requests"], v["seconds"] * 1000) for v in (*(plans.LIMITS[p] for p in ("pro", "plus", "free")), plans.DAILY)]
+
+
+def test_what_the_apps_draw():
+    now = 1798700000.0  # 2026-12-31 in Ulaanbaatar
+    none, some = {"requests": 0, "seconds": 0}, {"requests": 90, "seconds": 900}
+    assert plans.usage("free", some, none, now) == {"plan": "free", "share": 0.5, "left_seconds": 900, "today_seconds": 60, "resets": "2027-01-01"}
+    over = plans.usage("free", {"requests": 95, "seconds": 1810}, {"requests": 3, "seconds": 45}, now - 40 * 86400)
+    assert (over["share"], over["left_seconds"], over["today_seconds"], over["resets"]) == (1, 0, 15, "2026-12-01")
+    texts = plans.usage("plus", {"requests": 1800, "seconds": 5}, {"requests": 20, "seconds": 0}, now)
+    assert (texts["share"], texts["left_seconds"], texts["today_seconds"]) == (1, 0, 0)
 
 
 def test_the_site_promises_the_same_minutes():
@@ -29,11 +39,12 @@ def test_the_site_promises_the_same_minutes():
 
 def test_nobody_costs_more_than_they_pay():
     """The most a person can use, in tögrög a month: $0.0040 a minute of speech, $0.0001 a text, 3'625₮ a dollar."""
-    minute, text, days = 0.0040 * 3625, 0.0001 * 3625, 30
+    minute, text, days = 0.0040 * 3625, 0.0001 * 3625, 31
     for plan, price in (("plus", 3_000), ("pro", 10_000)):
         limit = plans.LIMITS[plan]
-        texts = limit["requests"] - limit["seconds"] / 30  # speaking takes at least one request per 30 seconds
-        assert days * (limit["seconds"] / 60 * minute + texts * text) <= price * 0.99, plan  # QPay keeps 1%
+        seconds = limit["seconds"] + 30 + days * plans.DAILY["seconds"]  # 30: the last words of the month go in whole
+        texts = limit["requests"] + days * plans.DAILY["requests"] - seconds / 30  # speech needs a request per 30 seconds
+        assert seconds / 60 * minute + texts * text <= price * 0.99, plan  # QPay keeps 1%
     ordered = [plans.LIMITS[p] for p in ("free", "plus", "pro")]
     assert all(a[k] < b[k] for a, b in zip(ordered, ordered[1:]) for k in a)
 
@@ -57,3 +68,25 @@ def test_set_plan_changes_only_the_plan():
     assert json.loads(calls[-1][1]["customAttributes"]) == {"team": True}
     with pytest.raises(SystemExit):
         set_plan("t", "a@b.mn", "gold", 30, post)
+
+
+def test_every_answer_says_what_is_left():
+    from fastapi.testclient import TestClient
+
+    from app.config import Settings
+    from app.main import create_app
+    from tests.conftest import FakeRecognizer, make_wav
+
+    class Quota:
+        def used(self, authorization):
+            return {"requests": 1, "seconds": 900}, {"requests": 1, "seconds": 0}
+
+        def consume(self, authorization, seconds):
+            return {"requests": 2, "seconds": 900 + round(seconds)}, {"requests": 2, "seconds": round(seconds)}
+
+    c = TestClient(create_app(Settings(env="development", engine="asr"), recognizer=FakeRecognizer(), quota=Quota()))
+    assert c.get("/v1/warm").json()["usage"]["share"] == 0.5
+    account = c.get("/v1/account").json()
+    assert account["used"]["seconds"] == 900 and account["usage"]["left_seconds"] == 900
+    r = c.post("/v1/transcribe", files={"audio": ("a.wav", make_wav(10.0), "audio/wav")}).json()
+    assert r["usage"]["left_seconds"] == 900 - round(r["audio"]["duration_seconds"]) and r["usage"]["plan"] == "free"

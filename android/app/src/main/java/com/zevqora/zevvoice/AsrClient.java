@@ -46,6 +46,8 @@ final class AsrClient {
     private final Account account; // null: a development server without sign-in
     private volatile HttpURLConnection active;
     private volatile boolean canceled;
+    /** What the last answer said about the month. Null until one did. */
+    volatile Usage usage;
 
     /** readMs must exceed the server's 20 s processing limit so 504 arrives as 504. */
     AsrClient(String baseUrl, int connectMs, int readMs, boolean allowMock, Account account) {
@@ -89,7 +91,7 @@ final class AsrClient {
                 if (canceled) return null;
                 out.write(form, form.length - tail, tail); out.close(); asked = true;
                 int status = c.getResponseCode(); InputStream in = status >= 400 ? c.getErrorStream() : c.getInputStream();
-                String text = in == null ? "" : read(in); whole = true;
+                String text = in == null ? "" : read(in); whole = true; heard(Usage.read(text));
                 Result r = parse(status, text, allowMock);
                 return status >= 400 && AGAIN.contains(String.valueOf(r.code)) ? null : r;
             } catch (SocketTimeoutException e) {
@@ -108,7 +110,19 @@ final class AsrClient {
         HttpURLConnection c = open("/v1/warm", token); active = c;
         if (c.getResponseCode() != 200) { InputStream in = c.getErrorStream(); if (in != null) read(in); return false; } // read to the end so the socket is reused
         Map<String, Object> body = Json.object(Json.parse(read(c.getInputStream())));
+        heard(Usage.of(body));
         return body != null && Boolean.TRUE.equals(body.get("stream"));
+    }
+    private void heard(Usage u) { if (u != null) usage = u; }
+    /** Asks how full the month is. Null when it cannot be known now. */
+    Usage ask() {
+        HttpURLConnection c = null; boolean whole = false;
+        try {
+            String token = account == null ? null : account.token(); if (token == null) return null;
+            c = open("/v1/account", token); int status = c.getResponseCode(); InputStream in = status >= 400 ? c.getErrorStream() : c.getInputStream();
+            String text = in == null ? "" : read(in); whole = true; return status == 200 ? Usage.read(text) : null;
+        } catch (IOException | RuntimeException e) { return null; }
+        finally { if (c != null && !whole) c.disconnect(); }
     }
     private HttpURLConnection open(String path, String token) throws IOException {
         HttpURLConnection c = (HttpURLConnection) new URL(base + path).openConnection();
@@ -161,7 +175,7 @@ final class AsrClient {
             InputStream in = status >= 400 ? c.getErrorStream() : c.getInputStream();
             String text = in == null ? "" : read(in);
             if (canceled) return canceledResult();
-            whole = true;
+            whole = true; heard(Usage.read(text));
             return path.equals("/v1/text") && status == 200 ? parseText(text) : parse(status, text, allowMock);
         } catch (SocketTimeoutException e) {
             return new Result(0, null, null, "timeout");

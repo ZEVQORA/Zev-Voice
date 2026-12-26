@@ -105,7 +105,8 @@ def test_answers(commit, read, expected):
     quota = FirestoreQuota(PROJECT, transport=httpx.MockTransport(
         lambda r: httpx.Response(left.pop(0) if r.url.path.endswith(":commit") else read, json={})))
     if expected is None:
-        return quota.consume(bearer(), 3)
+        assert quota.consume(bearer(), 3) is None  # counted, but this answer names no numbers
+        return
     with pytest.raises(ApiError) as e:
         quota.consume(bearer(), 3)
     assert e.value.status_code == expected and not left
@@ -133,6 +134,8 @@ class TestRules:
         self.http.delete(f"/emulator/v1/{DOCS}")
         self.quota = FirestoreQuota(PROJECT, base_url=f"http://{HOST}")
         self.day = int((time.time() + 8 * 3600) // 86400)
+        at = plans.local()
+        self.month = at.tm_year * 100 + at.tm_mon
 
     def put(self, path, owner="Bearer owner", **fields):
         kinds = {int: "integerValue", str: "stringValue"}
@@ -148,37 +151,56 @@ class TestRules:
             self.quota.consume(who, seconds)
         return e.value.status_code
 
-    def test_counts_both(self):
-        for who, seconds in ((bearer(), 2.345), (bearer(), 0), (bearer("other"), 30)):
-            self.quota.consume(who, seconds)
-        assert self.read(f"voice_usage/user123/days/{self.day}") == {"requests": 2, "ms": 2345}
-        assert self.read(f"voice_totals/{self.day}") == {"requests": 3, "ms": 32345}
+    def spent(self, month=(0, 0), day=(0, 0), total=None, uid="user123"):
+        """Sets the counters: (requests, milliseconds)."""
+        for path, (requests, ms) in ((f"voice_usage/{uid}/months/{self.month}", month), (f"voice_usage/{uid}/days/{self.day}", day),
+                                     (f"voice_totals/{self.day}", total or day)):
+            self.put(path, requests=requests, ms=ms)
 
-    @pytest.mark.parametrize("mine,total", [
-        ((300, 0), (300, 0)), ((5, 1_799_500), (5, 1_799_500)), ((0, 0), (20000, 0)), ((0, 0), (9, 35_999_500))])
-    def test_limits(self, mine, total):
-        self.put(f"voice_usage/user123/days/{self.day}", requests=mine[0], ms=mine[1])
-        self.put(f"voice_totals/{self.day}", requests=total[0], ms=total[1])
+    def test_counts_all_three_and_says_so(self):
+        for who, seconds in ((bearer(), 2.345), (bearer(), 0), (bearer("other"), 30)):
+            counts = self.quota.consume(who, seconds)
+        assert counts == ({"requests": 1, "seconds": 30}, {"requests": 1, "seconds": 30})
+        assert self.read(f"voice_usage/user123/days/{self.day}") == {"requests": 2, "ms": 2345}
+        assert self.read(f"voice_usage/user123/months/{self.month}") == {"requests": 2, "ms": 2345}
+        assert self.read(f"voice_totals/{self.day}") == {"requests": 3, "ms": 32345}
+        assert self.quota.used(bearer()) == ({"requests": 2, "seconds": 2}, {"requests": 2, "seconds": 2})
+        assert self.quota.used(bearer("new")) == ({"requests": 0, "seconds": 0}, {"requests": 0, "seconds": 0})
+
+    def test_a_whole_month_may_go_in_one_day(self):
+        limit = plans.LIMITS["free"]
+        self.spent((limit["requests"] - 1, limit["seconds"] * 1000 - 1000), (limit["requests"] - 1, limit["seconds"] * 1000 - 1000))
+        self.quota.consume(bearer(), 20)  # longer than what is left: the last words go in whole
+        assert self.refused(bearer(), 0) == 429
+
+    def test_a_little_is_left_every_day(self):
+        full = (5, plans.LIMITS["free"]["seconds"] * 1000)
+        self.spent(full, (0, 0))
+        self.quota.consume(bearer(), 40)
+        assert self.refused(bearer(), 21) == 429
+        self.quota.consume(bearer(), 20)
+        assert self.refused(bearer(), 1) == 429
+        self.quota.consume(bearer(), 0)  # a text costs no seconds
+        self.spent(full, (plans.DAILY["requests"], 0))
+        assert self.refused(bearer(), 0) == 429
+
+    @pytest.mark.parametrize("total", [(20000, 0), (9, 35_999_500)])
+    def test_everybody_together(self, total):
+        self.spent(total=total)
         assert self.refused(bearer()) == 429
         assert self.read(f"voice_totals/{self.day}") == {"requests": total[0], "ms": total[1]}
 
-    def test_the_last_one_is_allowed(self):
-        self.put(f"voice_usage/user123/days/{self.day}", requests=plans.LIMITS["free"]["requests"] - 1, ms=plans.LIMITS["free"]["seconds"] * 1000 - 1000)
-        self.quota.consume(bearer(), 1)
-        assert self.refused(bearer(), 0) == 429
-
     @pytest.mark.parametrize("plan", ["plus", "pro"])
     def test_plans(self, plan):
-        soon, limit = int(time.time()) + 600, plans.LIMITS[plan]
-        self.put(f"voice_usage/user123/days/{self.day}", requests=plans.LIMITS["free"]["requests"], ms=plans.LIMITS["free"]["seconds"] * 1000)
+        soon, limit, free = int(time.time()) + 600, plans.LIMITS[plan], plans.LIMITS["free"]
+        busy = (plans.DAILY["requests"], plans.DAILY["seconds"] * 1000)
+        self.spent((free["requests"], free["seconds"] * 1000), busy)
         for claims in ({}, {"plan": plan}, {"plan": plan, "until": 1}, {"plan": "gold", "until": soon}):
             assert self.refused(bearer(**claims)) == 429
         self.quota.consume(bearer(plan=plan, until=soon), 1)
-        assert self.quota.used(bearer()) == {k: v + 1 for k, v in plans.LIMITS["free"].items()}
-        self.put(f"voice_usage/user123/days/{self.day}", requests=limit["requests"], ms=0)
-        assert self.refused(bearer(plan=plan, until=soon)) == 429
-        self.put(f"voice_usage/user123/days/{self.day}", requests=1, ms=limit["seconds"] * 1000)
-        assert self.refused(bearer(plan=plan, until=soon)) == 429
+        for month in ((limit["requests"], 0), (1, limit["seconds"] * 1000)):
+            self.spent(month, busy)
+            assert self.refused(bearer(plan=plan, until=soon)) == 429
 
     def test_who(self):
         assert self.refused(bearer(email_verified=False)) == 429  # auth.py answers 403 before this point
@@ -193,6 +215,10 @@ class TestRules:
         assert self.put(me, bearer(), requests=2, ms=5000) == 403  # without the total
         assert self.put(f"voice_totals/{self.day}", bearer(), requests=2, ms=5000) == 403  # without their own
         assert self.put(other, bearer(), requests=1, ms=0) == 403
+        month = f"voice_usage/user123/months/{self.month}"
+        assert self.put(month, bearer(), requests=0, ms=0) == self.put(month, bearer(), requests=2, ms=5000) == 403
+        assert self.put(f"voice_usage/user123/months/{self.month + 1}", bearer(), requests=1, ms=0) == 403
+        assert self.read(month, bearer("other")) == 403 and self.read(month, bearer()) == {"requests": 1, "ms": 5000}
         assert self.put(f"voice_usage/user123/days/{self.day - 1}", bearer(), requests=1, ms=0) == 403
         assert self.http.delete(f"/v1/{DOCS}/{me}", headers={"Authorization": bearer()}).status_code == 403
         assert self.read(me, bearer("other")) == 403 and self.read(f"voice_totals/{self.day}", bearer()) == 403

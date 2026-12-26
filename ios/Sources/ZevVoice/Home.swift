@@ -236,6 +236,7 @@ private struct Speak: View {
                 else if m.phase == .idle && m.text.isEmpty && !m.lending { words("Товчийг дарж ярь. Дахин дарахад дуусна.", 15).frame(maxWidth: .infinity) }
             }
         }
+        if m.email != nil { Month() }
     }
     /// The round voice button from the site. Navy while listening.
     private var orb: some View {
@@ -246,6 +247,26 @@ private struct Speak: View {
                 .background { Circle().fill(Brand.blue.opacity(0.2)).padding(-8 - loud * 14) }
         }.buttonStyle(.plain).animation(.easeOut(duration: 0.12), value: loud).animation(.voice, value: on)
             .frame(maxWidth: .infinity).padding(.vertical, 18).accessibilityLabel(on ? "Дуусгах" : "Ярих")
+    }
+}
+
+/// How full the month is. Always on the first screen, so that it never ends by surprise.
+private struct Month: View {
+    @EnvironmentObject private var m: Model
+    @Environment(\.scenePhase) private var scene
+    var body: some View {
+        Card {
+            HStack {
+                title("Энэ сарын хэрэглээ", 20); Spacer()
+                if let u = m.usage { Text(u.name).font(.zev(13, "Medium")).foregroundStyle(.white).padding(.horizontal, 12).padding(.vertical, 5).background(Brand.navy, in: Capsule()) }
+            }
+            title(m.usage.map { "\($0.percent)%" } ?? "–", 34)
+            Capsule().fill(Brand.field).frame(height: 10).overlay(alignment: .leading) {
+                GeometryReader { g in if let u = m.usage { Capsule().fill(u.low ? Color(red: 0.93, green: 0.75, blue: 0.36) : Brand.blue).frame(width: max(10, g.size.width * CGFloat(u.percent) / 100)) } }
+            }.accessibilityHidden(true).animation(.voice, value: m.usage)
+            words(m.usage?.line ?? "Интернэтэд холбогдоход харагдана.", 14)
+        }
+        .onAppear { m.refreshUsage() }.onChange(of: scene) { _, now in if now == .active { m.refreshUsage() } }
     }
 }
 

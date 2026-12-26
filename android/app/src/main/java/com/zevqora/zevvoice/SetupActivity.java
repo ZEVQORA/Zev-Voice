@@ -248,11 +248,28 @@ public final class SetupActivity extends Activity {
             String[] names = {"Гар асаах", "Гар сонгох", "Микрофон зөвшөөрөх", "Нэвтрэх"};
             for (int i = 0; i < 4; i++) { Step s = Step.values()[i + 1]; if (!done(s)) add(left, button(names[i], left.getChildCount() == 1, () -> { step = s; single = true; show(); }), 10); }
         }
+        if (!systemVoice() && account.configured() && account.signedIn()) month(page);
         LinearLayout note = card(26); add(page, note, 14); note.addView(title("Тэмдэглэл", 20)); add(note, body("Ярьж эсвэл бичээд хуулна. Энд хадгалагдахгүй.", 14), 3);
         EditText text = pad("Энд дарж ярь эсвэл бич…", 5); add(note, text, 12);
         LinearLayout row = new LinearLayout(this); add(note, row, 10);
         row.addView(button("Хуулах", true, () -> { if (text.length() > 0) { getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("Zev Voice", text.getText())); if (Build.VERSION.SDK_INT < 33) toast("Хууллаа"); temuge.cheer(); } }), new LinearLayout.LayoutParams(0, ui.dp(54), 1.5f));
         LinearLayout.LayoutParams gap = new LinearLayout.LayoutParams(0, ui.dp(54), 1); gap.leftMargin = ui.dp(8); row.addView(button("Цэвэрлэх", false, () -> text.setText("")), gap);
+    }
+    /** How full the month is: what we already know at once, then what the server says now. */
+    private void month(LinearLayout page) {
+        LinearLayout c = card(26); add(page, c, 14); LinearLayout top = new LinearLayout(this); top.setGravity(Gravity.CENTER_VERTICAL); c.addView(top);
+        top.addView(title("Энэ сарын хэрэглээ", 20), new LinearLayout.LayoutParams(0, -2, 1)); TextView plan = ui.text("", 13, ui.onAccent, true); plan.setPadding(ui.dp(12), ui.dp(4), ui.dp(12), ui.dp(5)); plan.setBackground(ui.shape(ui.accent, 13, false)); top.addView(plan);
+        TextView share = title("", 34); add(c, share, 6); FrameLayout bar = new FrameLayout(this); bar.setBackground(ui.shape(ui.soft, 5, false)); bar.setClipToOutline(true); LinearLayout.LayoutParams at = new LinearLayout.LayoutParams(-1, ui.dp(10)); at.topMargin = ui.dp(8); c.addView(bar, at);
+        View full = new View(this); full.setPivotX(0); full.setScaleX(0); bar.addView(full, new FrameLayout.LayoutParams(-1, -1)); TextView line = body("", 14); add(c, line, 10);
+        java.util.function.Consumer<Usage> draw = u -> {
+            plan.setText(u == null ? "" : u.name()); plan.setVisibility(u == null ? View.INVISIBLE : View.VISIBLE); share.setText(u == null ? "–" : u.percent + "%"); line.setText(u == null ? "Интернэтэд холбогдоход харагдана." : u.line());
+            if (u == null) return; full.setBackground(ui.shape(u.low() ? 0xffecbf5c : ZevUi.BLUE, 5, false)); float to = Math.max(.02f, u.percent / 100f);
+            if (ZevUi.motion()) full.animate().scaleX(to).setDuration(700).setInterpolator(ZevUi.OUT); else full.setScaleX(to);
+        };
+        draw.accept(store.usage());
+        String base = meta("ZEV_API_BASE_URL"); if (AsrClient.check(base, (getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) != null) return;
+        AsrClient client = new AsrClient(base, 10_000, 15_000, false, account);
+        network.execute(() -> { Usage u = client.ask(); if (u != null) { store.usage(u); runOnUiThread(() -> { if (!isDestroyed() && c.isAttachedToWindow()) draw.accept(u); }); } });
     }
     private void styleTab(LinearLayout page) {
         LinearLayout c = card(26); add(page, c, 10); c.addView(title("Миний хэв маяг", 25));
@@ -266,7 +283,7 @@ public final class SetupActivity extends Activity {
             toggle(a, "Англиар ярих", "Унтраасан үед монголоор танина. Хэлний дэмжлэг утаснаас хамаарна.", "speechEnglish", false);
         } else if (TeamAuth.enabled(this) && !account.configured()) signIn(a);
         else if (!account.configured()) add(a, body("Энэ хувилбарт нэвтрэлт тохируулаагүй.", 15), 5);
-        else if (account.signedIn()) { add(a, body(account.email(), 16), 5); add(a, button("Гарах", false, () -> { account.signOut(); show(); }), 12); }
+        else if (account.signedIn()) { add(a, body(account.email(), 16), 5); add(a, button("Гарах", false, () -> { account.signOut(); store.remove("usage"); show(); }), 12); }
         else { add(a, body(account.waiting() ? account.email() + " хаяг руу холбоос илгээлээ. Түүнийг нээгээд энд буцаж ирээрэй." : "Дуугаар бичихэд л хэрэгтэй.", 15), 5); signIn(a); }
         keyboardLook(page);
         LinearLayout k = card(26); add(page, k, 14); k.addView(title("Гар", 20));

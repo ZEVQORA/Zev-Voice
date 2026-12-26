@@ -66,6 +66,8 @@ struct App {
     pasted: Mutex<Option<u64>>,
     /// From the end of speaking to the text in place, in milliseconds.
     took: Mutex<Option<u64>>,
+    /// How full the month is, as the server last said it.
+    usage: Mutex<Option<Value>>,
     /// The user holds the bubble and moves it.
     dragging: Mutex<bool>,
     /// The kept session has been looked up.
@@ -86,7 +88,8 @@ fn built_in_key() -> &'static str {
 fn bubble(app: &AppHandle, phase: &str, text: &str) {
     let sounds = lock(&app.state::<App>().config).sounds;
     let took = *lock(&app.state::<App>().took);
-    let _ = app.emit("bubble", json!({"phase": phase, "text": text, "sounds": sounds, "took": took}));
+    let usage = lock(&app.state::<App>().usage).clone();
+    let _ = app.emit("bubble", json!({"phase": phase, "text": text, "sounds": sounds, "took": took, "usage": usage}));
 }
 
 fn show_bubble(app: &AppHandle) {
@@ -278,6 +281,9 @@ fn finish(app: &AppHandle) {
     match heard {
         Err(code) => fail(app, id, &code),
         Ok(mut heard) => {
+            if heard.usage.is_some() {
+                *lock(&state.usage) = heard.usage.take();
+            }
             if mode != Mode::English {
                 heard.text = lock(&state.config).style.apply(&heard.text);
             }
@@ -389,6 +395,7 @@ fn account(app: AppHandle, action: &str, email: &str, password: &str) -> Result<
         "confirm" => a.confirm(),
         "sign_out" => {
             a.sign_out();
+            *lock(&s.usage) = None;
             Ok(())
         }
         _ => Err("engine_error"),
@@ -435,7 +442,10 @@ fn plan(app: AppHandle) -> Option<Value> {
         }
         a.token().ok()?
     };
-    net::plan(&token)
+    let answer = net::plan(&token)?;
+    let usage = answer.get("usage").filter(|u| u.is_object()).cloned();
+    *lock(&app.state::<App>().usage) = usage.clone();
+    usage
 }
 
 #[tauri::command(async)]
@@ -588,6 +598,7 @@ fn main() {
                 phase: Mutex::new((0, Phase::Idle)),
                 last: Mutex::default(),
                 took: Mutex::default(),
+                usage: Mutex::default(),
                 pasted: Mutex::default(),
                 dragging: Mutex::default(),
                 loaded: Mutex::default(),

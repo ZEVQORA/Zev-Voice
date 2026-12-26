@@ -4,9 +4,9 @@ import { scrollToId } from "@/lib/motion";
 import { PLANS } from "@/lib/plans";
 import { Head, T } from "../Type";
 
-const MOST = Math.max(...PLANS.map((p) => p.minutes));
+const STEP = 30, MOST = Math.max(...PLANS.map((p) => p.minutes)) / STEP;
 
-/** One bar is a minute of speech a day, so the plans can be compared at a glance. */
+/** One bar is half an hour of speech a month, so the plans can be compared at a glance. */
 export default function Pricing() {
   const { t } = useLang();
   const open = PLANS.some((p) => p.price && p.checkout);
@@ -21,7 +21,7 @@ export default function Pricing() {
             <h3>{p.name}</h3>
             <p className="pr-time"><T as="b">{time(p.minutes)}</T><T>{t.price.day}</T></p>
             <div className="pr-bars" aria-hidden>
-              {Array.from({ length: MOST }, (_, i) => <i key={i} data-on={i < p.minutes ? "" : undefined} style={{ "--i": i } as React.CSSProperties} />)}
+              {Array.from({ length: MOST }, (_, i) => <i key={i} data-on={i < p.minutes / STEP ? "" : undefined} style={{ "--i": i } as React.CSSProperties} />)}
             </div>
             <T as="p" className="pr-for">{t.price.who[p.id]}</T>
             <div className="pr-end">

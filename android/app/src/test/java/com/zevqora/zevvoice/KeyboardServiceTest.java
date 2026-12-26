@@ -161,6 +161,19 @@ public class KeyboardServiceTest {
         SetupActivity a = Robolectric.buildActivity(SetupActivity.class, open).setup().get(); assertEquals(SetupActivity.Step.ACCOUNT, a.step); app(a, "app-account");
         press(a, "Нэвтрэх"); assertTrue(shows(a.getWindow().getDecorView(), SetupActivity.says("bad_email"))); app(a, "app-account-problem");
     }
+    /** How full the month is stays in sight: on the first screen of the app and next to the voice button. */
+    @Test public void monthInSight() throws Exception {
+        Usage u = new Usage("plus", 42, 4140, 60, Usage.now().plusMonths(1).withDayOfMonth(1).toString()), low = new Usage("free", 91, 160, 60, u.resets), none = new Usage("free", 100, 0, 45, u.resets);
+        Store s = new Store(service); assertNull(s.usage()); s.usage(u); assertEquals(u.line(), s.usage().line());
+        set(ZevKeyboard.class, "voiceAllowed", true); DraftFlow flow = (DraftFlow) get("flow");
+        for (Usage each : new Usage[]{u, low}) { s.usage(each); flow.bind(connection); assertTrue(flow.start(connection)); draw(); speak(); assertTrue(shows(root, each.brief())); shoot(each.low() ? "voice-month-low" : "voice-month"); flow.cancel(); draw(); }
+        webKey("AIzaTest"); s.set("welcomed", true);
+        for (Usage each : new Usage[]{u, low, none}) {
+            s.usage(each); SetupActivity a = Robolectric.buildActivity(SetupActivity.class).setup().get(); java.lang.reflect.Method m = SetupActivity.class.getDeclaredMethod("month", android.widget.LinearLayout.class); m.setAccessible(true);
+            android.widget.LinearLayout page = new android.widget.LinearLayout(a); page.setOrientation(android.widget.LinearLayout.VERTICAL); page.setBackgroundColor(0xffcfe3fb); page.setPadding(24, 0, 24, 40); a.setContentView(page); m.invoke(a, page);
+            assertTrue(shows(page, each.percent + "%") && shows(page, each.line()) && shows(page, each.name())); app(a, "app-month-" + each.percent);
+        }
+    }
     /** The key this build carries. Tests set it themselves, so they pass with and without app/web-key.txt. */
     private static void webKey(String key) {
         android.app.Application app = RuntimeEnvironment.getApplication();

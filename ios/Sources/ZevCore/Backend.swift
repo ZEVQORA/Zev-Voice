@@ -40,7 +40,7 @@ public struct BackendError: Error, Equatable {
         case "exists": return "Энэ имэйл бүртгэлтэй. «Нэвтрэх» дарна уу"
         case "unconfirmed": return "Холбоосыг хараахан нээгээгүй байна. Спам хавтсаа бас шалгаарай"
         case "rate_limited": return "Хэт олон хүсэлт. Түр хүлээнэ үү"
-        case "quota_exceeded": return "Өнөөдрийн хязгаар дууслаа"
+        case "quota_exceeded": return "Өнөөдрийнх дууслаа. Маргааш 1 минут нэмэгдэнэ"
         case "empty_result": return "Яриа танигдсангүй"
         case "not_configured": return "Сервер тохируулаагүй байна"
         case "timeout": return "Хугацаа хэтэрлээ. Дахин оролдоно уу"
@@ -65,6 +65,8 @@ public actor Backend {
     struct Session: Codable { var access: String, refresh: String, expires: Date, email: String }
     private let config: Config, vault: Vault
     private var session: Session?, refreshing: Task<String, Error>?
+    /// What the last answer said about the month.
+    public private(set) var usage: Usage?
 
     public init(_ config: Config, _ vault: Vault) {
         self.config = config; self.vault = vault
@@ -80,7 +82,7 @@ public actor Backend {
         struct C: Decodable { let email_verified: Bool? }
         return Data(base64Encoded: b).flatMap { try? JSONDecoder().decode(C.self, from: $0) }?.email_verified == true
     }
-    public func signOut() { session = nil; vault.save(nil) }
+    public func signOut() { session = nil; usage = nil; vault.save(nil) }
 
     public func signIn(_ email: String, _ password: String) async throws { try await enter("signInWithPassword", email, password) }
     public func create(_ email: String, _ password: String) async throws { try await enter("signUp", email, password) }
@@ -155,11 +157,20 @@ public actor Backend {
         guard config.ready else { throw BackendError("not_configured") }
         let access = try await token()
         let (s, d) = try await post(config.api + "/v1/" + path, body, ["Content-Type": type, "Authorization": "Bearer " + access])
-        struct Good: Decodable { let raw_text: String?; let final_text: String? }
+        struct Good: Decodable { let raw_text: String?; let final_text: String?; let usage: Usage? }
         struct Bad: Decodable { struct E: Decodable { let code: String }; let error: E }
-        if s == 200, let r = try? JSONDecoder().decode(Good.self, from: d) { return Text(raw: r.raw_text ?? "", final: r.final_text) }
+        if s == 200, let r = try? JSONDecoder().decode(Good.self, from: d) { usage = r.usage ?? usage; return Text(raw: r.raw_text ?? "", final: r.final_text) }
         if s == 401 || s == 403 { throw BackendError("unauthorized") }
         throw BackendError((try? JSONDecoder().decode(Bad.self, from: d))?.error.code ?? "engine_error")
+    }
+    /// Asks how full the month is. Nil when it cannot be known now.
+    public func month() async -> Usage? {
+        guard config.ready, session != nil, let access = try? await token(), let u = URL(string: config.api + "/v1/account") else { return nil }
+        var r = URLRequest(url: u, timeoutInterval: 15); r.setValue("Bearer " + access, forHTTPHeaderField: "Authorization")
+        struct R: Decodable { let usage: Usage? }
+        guard let (d, a) = try? await URLSession.shared.data(for: r), (a as? HTTPURLResponse)?.statusCode == 200 else { return nil }
+        usage = (try? JSONDecoder().decode(R.self, from: d))?.usage ?? usage
+        return usage
     }
     private func auth(_ url: String, _ json: [String: Any]) async throws -> (Int, Data) {
         guard config.ready else { throw BackendError("not_configured") }

@@ -9,7 +9,7 @@
 5. iPhone: Settings → General → VPN & Device Management → өөрийн Apple ID → Trust. Апп асахгүй бол Settings → Privacy & Security → Developer Mode-ийг асаа.
 6. Settings → General → Keyboard → Keyboards → Add New Keyboard → Zev Voice. Дараа нь Zev Voice дээр дарж **Allow Full Access**-ийг асаа: гарнаас шууд ярихад хэрэгтэй.
 
-## Юуг шалгах вэ (0.7)
+## Юуг шалгах вэ (0.8)
 
 Нэг удаа: Zev Voice апп нээж, микрофон зөвшөөрч, имэйлээрээ нэвтэрнэ.
 

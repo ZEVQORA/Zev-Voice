@@ -65,6 +65,17 @@ TRANSCRIBE_REQUEST = {
     },
 }
 
+_AMOUNT = {"type": "object", "required": ["requests", "seconds"],
+           "properties": {"requests": {"type": "integer"}, "seconds": {"type": "integer"}}}
+USAGE = {"type": ["object", "null"], "description": "How full the month is. Null when it cannot be read now.",
+         "required": ["plan", "share", "left_seconds", "today_seconds", "resets"],
+         "properties": {
+             "plan": {"type": "string", "enum": list(LIMITS)},
+             "share": {"type": "number", "description": "0 to 1, the part of the month that is used."},
+             "left_seconds": {"type": "integer", "description": "Speech left this month."},
+             "today_seconds": {"type": "integer", "description": "Speech that is still there today when the month is used up."},
+             "resets": {"type": "string", "description": "The date the month starts again, YYYY-MM-DD, in Ulaanbaatar."}}}
+
 TRANSCRIBE_OK = {
     "type": "object",
     "required": ["request_id", "raw_text", "final_text", "output_language", "style", "mode",
@@ -85,6 +96,7 @@ TRANSCRIBE_OK = {
         "audio": {"type": "object", "properties": {
             "duration_seconds": {"type": "number"}, "sample_rate": {"type": "integer"},
             "channels": {"type": "integer"}}},
+        "usage": USAGE,
         "processing_ms": {"type": "integer"},
     },
 }
@@ -100,7 +112,7 @@ TRANSCRIBE_RESPONSES = {
     "401": _err("unauthorized: missing, malformed, expired or wrongly signed Firebase ID token "
                 "(WWW-Authenticate: Bearer). Only when auth is enabled."),
     "403": _err("forbidden: email not confirmed, or an anonymous account"),
-    "429": _err("rate_limited (Retry-After seconds): per user and per client IP; quota_exceeded: daily limit"),
+    "429": _err("rate_limited (Retry-After seconds): per user and per client IP; quota_exceeded: the month and today's share are used up"),
     "400": _err("audio_missing / invalid_request (unknown, duplicate or malformed fields; mock_scenario outside mock)"),
     "413": _err("audio_too_large"),
     "415": _err("unsupported_audio_format, or invalid_request when Content-Type is not multipart/form-data"),
@@ -116,7 +128,7 @@ TEXT_RESPONSES = {
             "content": {"application/json": {"schema": {
                 "type": "object", "required": ["request_id", "raw_text", "final_text", "task", "warnings", "processing_ms"],
                 "properties": {k: TRANSCRIBE_OK["properties"][k]
-                               for k in ("request_id", "raw_text", "final_text", "warnings", "processing_ms")}
+                               for k in ("request_id", "raw_text", "final_text", "warnings", "usage", "processing_ms")}
                 | {"task": {"type": "string", "enum": list(TEXT_TASKS)}}}}}},
     **{k: TRANSCRIBE_RESPONSES[k] for k in ("401", "403", "429", "503")},
     "422": _err("invalid_request: blank or too long text, unknown task or field"),
@@ -127,7 +139,7 @@ WARM_RESPONSES = {
                            "(0xFFFFFFFF), so sound can be sent while the user speaks",
             "content": {"application/json": {"schema": {
                 "type": "object", "required": ["request_id", "stream"],
-                "properties": {"request_id": {"type": "string"}, "stream": {"type": "boolean"}}}}}},
+                "properties": {"request_id": {"type": "string"}, "stream": {"type": "boolean"}, "usage": USAGE}}}}},
     **{k: TRANSCRIBE_RESPONSES[k] for k in ("401", "403", "429", "503")},
 }
 
@@ -139,14 +151,12 @@ CONFIG_RESPONSES = {
     "429": TRANSCRIBE_RESPONSES["429"],
 }
 
-_AMOUNT = {"type": "object", "required": ["requests", "seconds"],
-           "properties": {"requests": {"type": "integer"}, "seconds": {"type": "integer"}}}
 ACCOUNT_RESPONSES = {
-    "200": {"description": "Limits are per day in Ulaanbaatar. used is null when it cannot be read now",
+    "200": {"description": "Limits are per calendar month in Ulaanbaatar. used is null when it cannot be read now",
             "content": {"application/json": {"schema": {
                 "type": "object", "required": ["request_id", "plan", "limit", "used"],
                 "properties": {"request_id": {"type": "string"}, "plan": {"type": "string", "enum": list(LIMITS)},
-                               "limit": _AMOUNT, "used": {"anyOf": [_AMOUNT, {"type": "null"}]}}}}}},
+                               "limit": _AMOUNT, "used": {"anyOf": [_AMOUNT, {"type": "null"}]}, "usage": USAGE}}}}},
     **{k: TRANSCRIBE_RESPONSES[k] for k in ("401", "403", "429", "503")},
 }
 
