@@ -184,7 +184,7 @@ button:disabled { opacity: .5; cursor: default; }
 .round { width: 36px; height: 36px; border-radius: 50%; background: rgba(255, 255, 255, .16); flex: none; display: grid; place-items: center; transition: transform .25s var(--voice); }
 .round.stop { background: #fff; }
 .undo { display: none; flex: none; padding: 9px 14px; border-radius: 14px; background: #fff; color: #022259; font-weight: 500; font-size: 14px; transition: transform .25s var(--voice); } .undo:active { transform: scale(.94); }
-.pill:is([data-phase=done], [data-phase=raw], [data-phase=cut], [data-phase=changed], [data-phase=look]) #undo, .pill[data-phase=error] #again:not([hidden]) { display: block; } .pill:is([data-phase=done], [data-phase=raw], [data-phase=changed]) .clock { display: none; }
+.pill:is([data-phase=done], [data-phase=raw], [data-phase=cut], [data-phase=changed], [data-phase=look], [data-phase=cyrillic], [data-phase=latin]) #undo, .pill[data-phase=error] #again:not([hidden]) { display: block; } .pill:is([data-phase=done], [data-phase=raw], [data-phase=changed]) .clock { display: none; }
 .round:active { transform: scale(.9); }
 .pill { cursor: grab; } .pill:active { cursor: grabbing; } .pill img { pointer-events: none; }
 .small .pill { width: 200px; height: 58px; gap: 8px; padding: 0 10px 0 6px; }

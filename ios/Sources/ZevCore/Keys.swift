@@ -1,6 +1,7 @@
 import Foundation
 
-/// Key positions and long-press letters: the same layout as Keys.java. Key areas touch, so no tap falls between keys.
+/// Key positions and long-press letters, on the grid of Apple's own keyboards: 11 columns, so that the keys are as wide as
+/// people are used to. ё is under е and ъ under ь. Key areas touch, so no tap falls between keys.
 public enum Keys {
     public enum Page { case mn, en, numbers, more, emoji }
     public enum Kind { case text, shift, delete, space, enter, page, language, emoji, globe }
@@ -11,7 +12,7 @@ public enum Keys {
         public func contains(_ px: Double, _ py: Double) -> Bool { px >= x && px < x + width && py >= y && py < y + height }
     }
     static let rows: [Page: [String]] = [
-        .mn: ["фцужэнгшүзкъ", "йыбөахролдпе", "ячёсмитьвю"], .en: ["qwertyuiop", "asdfghjkl", "zxcvbnm"],
+        .mn: ["фцужэнгшүзк", "йыбөахролдп", "ячесмитьвю"], .en: ["qwertyuiop", "asdfghjkl", "zxcvbnm"],
         .numbers: ["1234567890", "-/:;()₮&@\"", ".,?!'"], .more: ["[]{}#%^*+=", "_\\|~<>$€£•", ".,?!'"],
     ]
     static let long: [String: String] = ["ш": "щ", "е": "ё", "ь": "ъ", "у": "ү", "о": "ө", "ү": "у", "ө": "о", "и": "й", "q": "1", "w": "2", "e": "3 é", "r": "4",
@@ -52,7 +53,7 @@ public enum Keys {
             }
             if last { add(Key(.delete, "⌫"), width - side, width, r) }
         }
-        bottom([(Key(.page, letters ? "123" : "АБВ"), 0.13)] + next + [(Key(.language, "МН"), 0.11), (Key(.emoji, "😊"), 0.1), (Key(.space, " "), 0.4), (key("."), 0.09), (Key(.enter, "\n"), 0.17)])
+        bottom([(Key(.page, letters ? "123" : "АБВ"), 0.125)] + next + [(Key(.emoji, "😊"), 0.115), (Key(.language, "МН"), 0.115), (Key(.space, " "), 0.42), (Key(.enter, "\n"), 0.225)])
         return out
     }
     public static func at(_ keys: [Key], _ x: Double, _ y: Double) -> Key? {

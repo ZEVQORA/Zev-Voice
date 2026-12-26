@@ -24,12 +24,16 @@ const LOOK = {
   raw: ["happy", "Яг хэлснээр орууллаа", "ready"],
   cut: ["wink", "Хязгаар дууслаа. Энд хүртэл бичлээ", "ready"],
   changed: ["happy", "Засчихлаа", "ready"],
+  cyrillic: ["happy", "Кирилл боллоо", null],
+  latin: ["happy", "Латин боллоо", null],
+  speak_latin: ["wink", "Одоо ярихад латинаар гарна", null],
+  speak_cyrillic: ["wink", "Одоо ярихад кириллээр гарна", null],
   look: ["happy", "Засчихлаа. Тоо, утгаа шалгаарай", "ready"],
   copied: ["wink", `Хууллаа. ${/Mac/.test(navigator.userAgent) ? "⌘V" : "Ctrl+V"} дарж оруулна уу`, "ready"],
   error: ["wink", "", null],
 };
 
-const PUT = ["done", "raw", "copied", "cut", "changed", "look"];
+const PUT = ["done", "raw", "copied", "cut", "changed", "look", "cyrillic", "latin"];
 listen("bubble", ({ payload: { phase, text, sounds, took, usage, again } }) => {
   clearInterval(clock);
   if (phase === "gone") { wave.stop(); return $("pill").classList.remove("on"); }
@@ -38,9 +42,10 @@ listen("bubble", ({ payload: { phase, text, sounds, took, usage, again } }) => {
   $("face").src = pet || `gen/temuge_${face}.webp`;
   // Getting low: say so together with the good news, before it is a surprise.
   const left = PUT.includes(phase) && usage && month(usage).low ? ` · ${month(usage).brief}` : "";
-  $("title").textContent = phase === "error" ? say(text) : phase === "listening" && text === "edit" ? "Юу хийх вэ?" : title + left;
+  $("title").textContent = phase === "error" ? say(text) : phase === "listening" && text === "edit" ? "Юу хийх вэ? Хэл" : title + left;
   $("pill").classList.toggle("ask", phase === "listening" && text === "edit");
   $("again").hidden = !again;
+  $("undo").textContent = ["changed", "look", "cyrillic", "latin"].includes(phase) ? "Буцаах" : "Устгах";
   $("text").textContent = PUT.includes(phase) ? text : "";
   $("clock").textContent = ["done", "changed"].includes(phase) && took ? seconds(took) : "";
   wave.mode({ listening: "live", writing: "think" }[phase] || "idle");

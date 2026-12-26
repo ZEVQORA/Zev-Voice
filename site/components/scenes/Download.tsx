@@ -57,6 +57,10 @@ export default function Download() {
             <a key={id} className="gt-btn gt-apk" href={androidBeta.url} download aria-describedby="apk-info">
               {tag(id)}<Icon /><span><b>{t.get.apk}</b><small>Android 8+ · Beta</small></span>
             </a>
+          ) : id === "ios" && !releases.ios ? (
+            <a key={id} className="gt-btn gt-apk" href="/iphone">
+              {tag(id)}<Icon /><span><b>iPhone</b><small>iOS 17+ · Beta</small></span>
+            </a>
           ) : releases[id] ? (
             <a key={id} className="gt-btn" href={releases[id].url} rel="noopener">
               <Icon /><span><b>{name}</b><small><T>{`${t.get.now} ${releases[id].version}`}</T></small></span>

@@ -8,6 +8,8 @@ Safety rules enforced here (not left to callers):
 
 from __future__ import annotations
 
+import json
+import logging
 import os
 import re
 from dataclasses import dataclass, field
@@ -15,6 +17,8 @@ from pathlib import Path
 from typing import Mapping
 
 from .loanwords import LANGUAGES
+
+log = logging.getLogger("zev.config")
 
 ENVIRONMENTS = ("development", "production")
 ENGINES = ("mock", "asr", "gemini")
@@ -46,6 +50,21 @@ def _cors_origins(raw: str | None, development: bool) -> tuple[str, ...]:
             raise ConfigError("ZEV_CORS_ORIGINS entries must be exact https:// origins "
                               f"(no '*', path or http outside development), got {item.strip()!r}")
     return tuple(dict.fromkeys(out))
+
+
+def _mail(user: str | None, password: str | None, account: str | None, project: str | None) -> tuple[str | None, str | None, str | None]:
+    """Our own confirmation email needs all three settings. Anything missing or wrong only turns it off: Firebase's plain
+    email takes over, and speech must never stop because of an email."""
+    if not (user or password or account):
+        return None, None, None
+    try:
+        a = json.loads(account or "")
+        if user and "@" in user and password and project and a["project_id"] == project and a["client_email"] and "PRIVATE KEY" in a["private_key"]:
+            return user, "".join(password.split()), account  # Google shows the password in four groups
+    except (ValueError, KeyError, TypeError):
+        pass
+    log.warning("confirmation_mail_off: ZEV_MAIL_USER, ZEV_MAIL_PASSWORD and ZEV_MAIL_GOOGLE_ACCOUNT (the whole JSON key, same Firebase project) are all needed")
+    return None, None, None
 
 
 def _get_int(env: Mapping[str, str], key: str, default: int, *, minimum: int = 1) -> int:
@@ -146,6 +165,9 @@ class Settings:
     # ZEVQORA model-call metadata; off without a token.
     zevqora_url: str = "https://zevqora.vercel.app/api/telemetry/ingest"
     zevqora_token: str | None = field(default=None, repr=False)
+    mail_user: str | None = None
+    mail_password: str | None = field(default=None, repr=False)
+    mail_account: str | None = field(default=None, repr=False)
     # TLS: "direct" (uvicorn serves HTTPS), "proxy" (TLS ends at a trusted
     # reverse proxy on the same host/network), "off" (development only).
     tls_mode: str = "off"
@@ -228,6 +250,8 @@ class Settings:
         if not zevqora_url.startswith("https://"):
             raise ConfigError("ZEV_ZEVQORA_URL must start with https://")
 
+        mail = _mail(opt("ZEV_MAIL_USER"), opt("ZEV_MAIL_PASSWORD"), opt("ZEV_MAIL_GOOGLE_ACCOUNT"), firebase_project if auth_mode == "firebase" else None)
+
         default_tls = "off" if app_env == "development" else "direct"
         tls_mode = env.get("ZEV_TLS_MODE", "").strip().lower() or default_tls
         if tls_mode not in TLS_MODES:
@@ -266,6 +290,9 @@ class Settings:
             supabase_publishable_key=publishable,
             zevqora_url=zevqora_url,
             zevqora_token=opt("ZEV_ZEVQORA_TOKEN"),
+            mail_user=mail[0],
+            mail_password=mail[1],
+            mail_account=mail[2],
             auth_mode=auth_mode,
             supabase_url=supabase_url,
             supabase_jwt_secret=jwt_secret,

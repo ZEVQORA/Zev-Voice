@@ -147,6 +147,57 @@ public class KeyboardServiceTest {
         java.lang.reflect.Method m = ZevKeyboard.class.getDeclaredMethod("change", DraftFlow.Said.class); m.setAccessible(true); m.invoke(service, ((DraftFlow.Said) get("said")).swapped()); assertEquals("Маргааш уулзъя", text()); layout(); shoot("voice-inserted-latin");
         new Store(service).set("direct", false); call("keep"); field.setText(""); hear("эхлээд үзье"); assertEquals("shown first when the user wants so", "", text()); new Store(service).set("direct", true);
     }
+    private void select(int a, int b) { field.setSelection(a, b); service.onUpdateSelection(0, 0, a, b, -1, -1); layout(); }
+    private boolean put(String text, String about, DraftFlow.Said before) throws Exception { java.lang.reflect.Method m = ZevKeyboard.class.getDeclaredMethod("place", InputConnection.class, String.class, String.class, DraftFlow.Said.class); m.setAccessible(true); boolean b = (boolean) m.invoke(service, connection, text, about, before); draw(); return b; }
+    /** Zev changes the selected text or the last dictation in its place, and gives the old one back. */
+    @Test public void zevChangesWhatWasChosen() throws Exception {
+        set(ZevKeyboard.class, "voiceAllowed", true); field.setText("Сайн уу. маргааш ир"); select(9, 19); shoot("zev-selected");
+        assertTrue(put("Маргааш ирээрэй.", "маргааш ир", null)); assertEquals("Сайн уу. Маргааш ирээрэй.", text()); shoot("zev-changed");
+        call("takeBack"); assertEquals("Сайн уу. маргааш ир", text());
+        field.setText(""); hear("маргааш ирнэ"); DraftFlow.Said last = (DraftFlow.Said) get("said"); assertTrue(put("I will come tomorrow.", "маргааш ирнэ", last)); assertEquals("I will come tomorrow.", text());
+        call("takeBack"); assertEquals("маргааш ирнэ", text());
+        assertTrue(put("Маргааш завтай.", "Болд: хэзээ завтай вэ?", null)); assertEquals("a reply goes to the cursor", "маргааш ирнэ Маргааш завтай.", text()); call("takeBack"); assertEquals("маргааш ирнэ", text());
+    }
+    /** From the last word to the changed field, with a small server on this computer in place of ours. */
+    @Test public void askingZevFromTheKeyboard() throws Exception {
+        String[] heard = {""}, asked = {""}; boolean[] down = {false};
+        java.net.ServerSocket s = new java.net.ServerSocket(0, 50, java.net.InetAddress.getByName("127.0.0.1")); java.nio.charset.Charset utf = java.nio.charset.StandardCharsets.UTF_8;
+        Thread serving = new Thread(() -> { while (!s.isClosed()) try (java.net.Socket x = s.accept()) {
+            java.io.InputStream in = x.getInputStream(); StringBuilder head = new StringBuilder(); while (head.indexOf("\r\n\r\n") < 0) { int c = in.read(); if (c < 0) break; head.append((char) c); }
+            java.util.regex.Matcher n = java.util.regex.Pattern.compile("(?i)content-length: (\\d+)").matcher(head); String body = n.find() ? new String(in.readNBytes(Integer.parseInt(n.group(1))), utf) : "", path = head.toString().split(" ")[1];
+            if (path.equals("/v1/text") && !down[0]) asked[0] = body;
+            byte[] b = (down[0] ? "{\"error\":{\"code\":\"busy\"}}" : path.equals("/v1/transcribe") ? "{\"mode\":\"asr\",\"raw_text\":\"" + heard[0] + "\",\"final_text\":\"" + heard[0] + "\",\"warnings\":[]}"
+                    : path.equals("/v1/text") ? "{\"raw_text\":\"\",\"final_text\":\"See you tomorrow.\",\"new_text\":false,\"warnings\":[]}" : "{\"stream\":false}").getBytes(utf);
+            x.getOutputStream().write(("HTTP/1.1 " + (down[0] ? 503 : 200) + " X\r\nContent-Length: " + b.length + "\r\nConnection: close\r\n\r\n").getBytes(utf)); x.getOutputStream().write(b);
+        } catch (java.io.IOException | RuntimeException e) { } }); serving.setDaemon(true); serving.start(); String url = "http://127.0.0.1:" + s.getLocalPort();
+        try {
+            Shadows.shadowOf(service.getPackageManager()).getInternalMutablePackageInfo(service.getPackageName()).applicationInfo.metaData.putString("ZEV_API_BASE_URL", url);
+            for (String f : new String[]{"mDecorViewVisible", "mIsInputViewShown"}) set(android.inputmethodservice.InputMethodService.class, f, true);
+            set(ZevKeyboard.class, "voiceAllowed", true); set(ZevKeyboard.class, "account", null); ((DraftFlow) get("flow")).bind(connection);
+            java.lang.reflect.Method ok = ZevKeyboard.class.getDeclaredMethod("valid"); ok.setAccessible(true); assertTrue("the keyboard counts as open", (boolean) ok.invoke(service));
+            field.setText("маргааш уулзъя"); select(0, 14); heard[0] = "Зэв ээ, англиар болго."; say(url, "маргааш уулзъя", null);
+            assertEquals("See you tomorrow.", text()); assertTrue(asked[0], asked[0].contains("\"text\":\"маргааш уулзъя\",\"instruction\":\"англиар болго.\"")); call("takeBack"); assertEquals("маргааш уулзъя", text());
+            field.setText(""); heard[0] = "Zev Voice дээр уулзъя"; say(url, "", null); assertEquals("an ordinary sentence stays one", "Zev Voice дээр уулзъя", text());
+            DraftFlow.Said last = (DraftFlow.Said) get("said"); heard[0] = "зэв ээ үүнийг англиар болго"; say(url, "", last); assertEquals("about what was just said", "See you tomorrow.", text()); assertTrue(asked[0].contains("Zev Voice дээр уулзъя"));
+            call("keep"); field.setText(""); heard[0] = "алдагдах ёсгүй"; down[0] = true; say(url, "", null); assertEquals("", text()); assertEquals("busy", ((DraftFlow) get("flow")).errorCode); shoot("zev-retry");
+            down[0] = false; call("retry"); settled(); assertEquals("Алдагдах ёсгүй".toLowerCase(), text().toLowerCase());
+        } finally { s.close(); }
+    }
+    private void say(String url, String chosen, DraftFlow.Said earlier) throws Exception {
+        DraftFlow flow = (DraftFlow) get("flow"); assertTrue(flow.start(connection)); Speech speech = new Speech(() -> new AsrClient(url, 2000, 5000, true, null)); set(ZevKeyboard.class, "speech", speech); set(ZevKeyboard.class, "chosen", chosen); set(ZevKeyboard.class, "earlier", earlier); set(ZevKeyboard.class, "said", null);
+        byte[] b = new byte[64000]; for (int k = 0; k < b.length / 2; k++) { int v = (int) (Math.sin(k * .17) * 9000); b[2 * k] = (byte) v; b[2 * k + 1] = (byte) (v >> 8); } speech.hear(b, b.length); assertTrue(speech.end());
+        java.lang.reflect.Method m = ZevKeyboard.class.getDeclaredMethod("send", long.class, Speech.class); m.setAccessible(true); m.invoke(service, flow.process(), speech); settled();
+    }
+    private void settled() throws Exception { for (int i = 0; i < 100 && ((DraftFlow) get("flow")).state == DraftFlow.State.PROCESSING; i++) { Thread.sleep(50); Shadows.shadowOf(Looper.getMainLooper()).idle(); } layout(); }
+    @Test public void copiedMessage() throws Exception {
+        android.content.ClipboardManager c = service.getSystemService(android.content.ClipboardManager.class); android.content.ClipData d = android.content.ClipData.newPlainText("", "Маргааш хэдэн цагт завтай вэ?");
+        c.setPrimaryClip(d); java.lang.reflect.Method m = android.content.ClipDescription.class.getDeclaredMethod("setTimestamp", long.class); m.setAccessible(true); m.invoke(c.getPrimaryClipDescription(), System.currentTimeMillis());
+        set(ZevKeyboard.class, "voiceAllowed", true); draw(); assertNotNull(get("copied")); shoot("zev-copied");
+        type("за"); assertNull("not while the user writes", get("copied")); field.setText(""); draw(); new Store(service).set("copied", false); draw(); assertNull("can be turned off", get("copied")); new Store(service).set("copied", true);
+    }
+    @Test public void myWords() throws Exception {
+        Words w = new Words(); w.add("клауд", "Claude"); w.add("", "Тэнүүн"); new Store(service).secret("words", w.encode()); SetupActivity a = Robolectric.buildActivity(SetupActivity.class).setup().get(); a.step = null; a.tab = 1; call(a, "show"); app(a, "app-words");
+    }
     private void draw() throws Exception { java.lang.reflect.Method m = ZevKeyboard.class.getDeclaredMethod("draw"); m.setAccessible(true); m.invoke(service); layout(); }
 
     /** Made-up levels: this only shows how the wave is drawn. */

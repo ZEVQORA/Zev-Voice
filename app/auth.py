@@ -58,7 +58,7 @@ class SupabaseAuth:
             if self._issuer else None
         )
 
-    def verify(self, authorization: str | None) -> Principal:
+    def _claims(self, authorization: str | None) -> dict:
         jwt = self._jwt
         if not authorization or not authorization.lower().startswith("bearer "):
             raise ApiError(401, errors.UNAUTHORIZED, "Missing bearer token",
@@ -101,8 +101,16 @@ class SupabaseAuth:
         if not isinstance(sub, str) or not sub:
             raise ApiError(401, errors.UNAUTHORIZED, "Invalid bearer token",
                            {"WWW-Authenticate": 'Bearer error="invalid_token"'})
+        return claims
+
+    @staticmethod
+    def _hash(claims: dict) -> str:
+        return hashlib.sha256(claims["sub"].encode()).hexdigest()[:16]
+
+    def verify(self, authorization: str | None) -> Principal:
+        claims = self._claims(authorization)
         self._admit(claims)
-        return Principal(subject_hash=hashlib.sha256(sub.encode()).hexdigest()[:16], plan=plans.of(claims))
+        return Principal(subject_hash=self._hash(claims), plan=plans.of(claims))
 
     def _admit(self, claims: dict) -> None:
         # Only signed-in end users. anon / service_role / missing role are refused.
@@ -133,3 +141,12 @@ class FirebaseAuth(SupabaseAuth):
         provider = firebase.get("sign_in_provider") if isinstance(firebase, dict) else None
         if provider in (None, "anonymous", "custom") or claims.get("email_verified") is not True:
             raise ApiError(403, errors.FORBIDDEN, "A confirmed email is required")
+
+    def unconfirmed(self, authorization: str | None) -> tuple[str, str]:
+        """Whose address waits to be confirmed: (short hash of the user, address). Good for nothing but sending that email."""
+        claims = self._claims(authorization)
+        firebase, email = claims.get("firebase"), claims.get("email")
+        provider = firebase.get("sign_in_provider") if isinstance(firebase, dict) else None
+        if provider != "password" or not isinstance(email, str) or "@" not in email or any(c in email for c in "\r\n,;<>") or claims.get("email_verified") is True:
+            raise ApiError(403, errors.FORBIDDEN, "Nothing to confirm")
+        return self._hash(claims), email

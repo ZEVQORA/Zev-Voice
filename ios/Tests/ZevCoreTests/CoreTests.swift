@@ -48,10 +48,53 @@ final class CoreTests: XCTestCase {
             for x in stride(from: 1.0, to: w, by: 7) { for y in stride(from: 45.0, to: 44 + 4 * 54, by: 9) { XCTAssertEqual(keys.filter { $0.contains(x, y) }.count, 1, "\(p) \(w) \(x) \(y)") } }
         } } }
     }
+    func testThemes() throws {
+        // The same looks on both phones. Android's own test checks that every pair of colours can be read.
+        let java = try String(contentsOf: Self.shared.deletingLastPathComponent().appendingPathComponent("android/app/src/main/java/com/zevqora/zevvoice/Skin.java"), encoding: .utf8)
+        func hex(_ v: UInt32) -> String { let s = String(v, radix: 16); return "0x" + String(repeating: "0", count: 6 - s.count) + s }
+        for t in Theme.all { XCTAssertTrue(java.contains("new Theme(\"\(t.name)\", \(t.dark), " + [t.top, t.bottom, t.key, t.side, t.text, t.accent, t.on, t.voice].map(hex).joined(separator: ", ") + ")"), t.name) }
+        XCTAssertEqual(java.components(separatedBy: "new Theme(\"").count - 1, Theme.all.count); XCTAssertNil(Theme.number(0)); XCTAssertNil(Theme.number(99)); XCTAssertEqual(Theme.number(1)?.name, "Тэнгэр")
+    }
+    func testPicture() {
+        // The same numbers as KeyboardServiceTest on Android.
+        XCTAssertGreaterThan(Picture.needed(dim: 0, dark: true), 0.5); XCTAssertGreaterThan(Picture.needed(dim: 0, dark: false), 0.5); XCTAssertEqual(Picture.needed(dim: 0.7, dark: true), 0)
+        XCTAssertLessThan(Picture.needed(dark: true), 0.6); XCTAssertLessThan(Picture.needed(dark: false), 0.6)
+    }
+    func testFlow() {
+        var f = Flow(), last = [Double](), jump = 0.0
+        // Loudness comes twelve times a second, as rough as it gets; the screen asks sixty times.
+        for frame in 0..<240 { let now = Double(frame) / 60; f.hear(frame / 5 % 2 == 0 ? 1 : 0, at: now); let b = f.bars(20, at: now); if frame > 0 { for (x, y) in zip(b, last) { jump = max(jump, abs(x - y)) } }; last = b }
+        XCTAssertLessThan(jump, 0.4, "no bar leaps from one frame to the next"); XCTAssertGreaterThan(last.max()!, 0.3)
+        for frame in 240..<360 { f.hear(0, at: Double(frame) / 60) }; XCTAssertLessThan(f.bars(20, at: 359.0 / 60).max()!, 0.05, "silence is still")
+    }
     func testWav() {
         XCTAssertEqual(Wav.pack([1, -1]).count, 48); XCTAssertNil(Wav.trim([Int16](repeating: 0, count: 48000)))
         let s = (0..<48000).map { $0 >= 16000 && $0 < 32000 ? Int16(6000 * sin(Double($0) * 0.2)) : 0 }
         XCTAssertEqual(Double(Wav.trim(s)!.count) / 16000, 1.6, accuracy: 0.1)
+    }
+    func testLongSpeech() async throws {
+        func sound(_ seconds: Double, _ loud: Double) -> [Int16] { (0..<Int(seconds * 16000)).map { Int16(sin(Double($0) * 0.17) * loud * 32767) } }
+        final class Server: @unchecked Sendable { let lock = NSLock(); var lengths: [Double] = [], broken = true
+            func ask(_ s: [Int16]) throws -> String { try lock.withLock { let n = Double(s.count) / 16000; lengths.append(n); if n > 27, broken { throw BackendError("busy") }; return n > 27 ? "хоёр" : n > 20 ? "нэг" : "гурав" } } }
+        let server = Server(), talk = Speech { try server.ask($0) }, all = sound(23, 0.3) + sound(1, 0.001) + sound(40, 0.3)
+        for i in stride(from: 0, to: all.count, by: 1024) { talk.hear(Array(all[i..<min(all.count, i + 1024)])) }
+        XCTAssertTrue(talk.end())
+        do { _ = try await talk.answer(); XCTFail("a text with a hole in it") } catch { XCTAssertEqual(error as? BackendError, BackendError("busy")) }
+        server.lock.withLock { XCTAssertEqual(server.lengths.count, 3); XCTAssertTrue(server.lengths.allSatisfy { $0 < 29 }, "\(server.lengths)"); server.broken = false }
+        let heard = try await talk.answer(); XCTAssertEqual(heard, .init(text: "нэг хоёр гурав", cut: false)); XCTAssertEqual(server.lock.withLock { server.lengths.count }, 4, "only the lost piece is sent again")
+        let nobody = Speech { try server.ask($0) }; nobody.hear(sound(2, 0)); XCTAssertFalse(nobody.end())
+        let out = Speech { s in if s.count > 25 * 16000 { throw BackendError("quota_exceeded") }; return "нэг" }
+        for part in [sound(23, 0.3), sound(1, 0.001), sound(27, 0.3)] { for i in stride(from: 0, to: part.count, by: 800) { out.hear(Array(part[i..<min(part.count, i + 800)])) } }
+        out.end(); let cut = try await out.answer(); XCTAssertEqual(cut, .init(text: "нэг", cut: true))
+    }
+    func testCalledByName() {
+        for t in ["Зэв ээ, үүнийг засаач.", "зэвээ үүнийг засаач.", "Zev ээ: үүнийг засаач.", "Зев э үүнийг засаач."] { XCTAssertEqual(Speech.told(t), "үүнийг засаач.", t) }
+        for t in ["Zev Voice дээр уулзъя", "Зэв маргааш ирнэ", "Зэв ээ.", "Зэвсэг ээ", "Сайн уу, Зэв ээ", "Зэв ээж ирлээ"] { XCTAssertNil(Speech.told(t), t) }
+    }
+    func testOwnWords() {
+        var w = Words(); XCTAssertTrue(w.add(" клауд ", "Claude") && w.add("болоогүй", "блоогүй") && w.add("", "Тэнүүн") && !w.add("x", " "))
+        XCTAssertEqual(w.apply("Клауд уу? Болоогүй, болоогүйгээ. Тэнүүн"), "Claude уу? блоогүй, болоогүйгээ. Тэнүүн")
+        w.add("КЛАУД", "Claude $1"); XCTAssertEqual(w.names, "блоогүй\nТэнүүн\nClaude $1"); XCTAssertEqual(w.apply("клауд"), "Claude $1")
     }
     func testSpeed() {
         let (t, f) = make(true), begin = Date(); for w in ["zugeer", "margaash", "holbogdohgui", "uulzaltad", "medeelliin"] { for n in 1...w.count { f.before = "bi " + w.prefix(n); _ = t.suggestions() } }

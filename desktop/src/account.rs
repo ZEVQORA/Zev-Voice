@@ -124,6 +124,10 @@ impl Account {
     }
     pub fn send_link(&mut self) -> Result<(), &'static str> {
         let token = self.token()?;
+        // Our own email if the server can send it, otherwise Firebase's plain one.
+        if matches!(net::confirm_email(&token), Ok((200, _))) {
+            return Ok(());
+        }
         self.users("sendOobCode", json!({"requestType": "VERIFY_EMAIL", "idToken": token})).map(|_| ())
     }
     /// Unknown addresses get the same answer, so nobody can find out who has an account.

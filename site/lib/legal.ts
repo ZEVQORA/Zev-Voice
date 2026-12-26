@@ -4,11 +4,25 @@ import type { Lang } from "./dict";
  * Terms and privacy. Every sentence describes what the code does today; change the text together with the code
  * (app/, firebase/firestore.rules, android/, desktop/). A lawyer has not read it yet: needed before any payment.
  */
-export type LegalPage = "terms" | "privacy";
+export type LegalPage = "terms" | "privacy" | "iphone";
 type Doc = { title: string; date: string; lead: string; parts: string[][]; ask: string };
 
 export const LEGAL: Record<Lang, Record<LegalPage, Doc>> = {
   mn: {
+    iphone: {
+      title: "iPhone дээр суулгах",
+      date: "Туршилтын хувилбар · iOS 17+",
+      lead: "App Store-д хараахан байхгүй. Файлыг компьютераар суулгана: 15 минут орчим, үнэгүй. Apple-ийн дүрмээр 7 хоног тутам дахин суулгаж шинэчилнэ.",
+      parts: [
+        ["Бэлдэх зүйл", "Windows эсвэл Mac компьютер, iPhone, USB кабель.", "Тусдаа шинэ Apple ID. Суулгадаг програм Apple-ийнх биш, нэвтрэх эрх асуудаг тул үндсэн Apple ID-гаа бүү ашиглаарай."],
+        ["1. Компьютер дээр", "Дээрх товчоор Zev Voice файлаа татна.", "https://sideloadly.io програмыг суулгана. Windows дээр iTunes, iCloud-ийг Microsoft Store биш, Apple-ийн сайтаас авна."],
+        ["2. iPhone руу", "iPhone-оо USB-ээр холбоод «Trust» дарна.", "Татсан файлаа Sideloadly руу чирж оруулаад Apple ID-гаа бичиж, Start дарна. Extension устгах тохиргоог бүү сонгоорой: гар нь extension."],
+        ["3. iPhone дээр зөвшөөрөх", "Settings → General → VPN & Device Management → өөрийн Apple ID → Trust.", "Апп нээгдэхгүй бол Settings → Privacy & Security → Developer Mode-ийг асаана."],
+        ["4. Гараа асаах", "Zev Voice аппаа нээж бүртгүүлээд, микрофоноо зөвшөөрнө.", "Settings → General → Keyboard → Keyboards → Add New Keyboard → Zev Voice. Дараа нь Zev Voice дээр дарж Allow Full Access асаана: гарнаасаа ярихад хэрэгтэй.", "Notes нээгээд 🌐 товчоор Zev гараа сонгож, цэнхэр микрофон дээр дараад яриарай."],
+        ["7 хоногийн дараа", "Аппаа устгалгүйгээр 2-р алхмаа давтана. Бүртгэл, тохиргоо хэвээр үлдэнэ."],
+      ],
+      ask: "Гацвал бичээрэй",
+    },
     privacy: {
       title: "Нууцлалын бодлого",
       date: "Шинэчилсэн: 2026 оны 12 сарын 26",
@@ -45,6 +59,20 @@ export const LEGAL: Record<Lang, Record<LegalPage, Doc>> = {
     },
   },
   en: {
+    iphone: {
+      title: "Install on an iPhone",
+      date: "Test version · iOS 17+",
+      lead: "It is not in the App Store yet. You install the file with a computer: about 15 minutes, free. By Apple’s rules it has to be installed again every 7 days.",
+      parts: [
+        ["What you need", "A Windows or Mac computer, the iPhone and a USB cable.", "A new, separate Apple ID. The installing program is not made by Apple and asks for a sign-in, so do not use your main one."],
+        ["1. On the computer", "Download the Zev Voice file with the button above.", "Install https://sideloadly.io. On Windows, get iTunes and iCloud from Apple’s website, not from the Microsoft Store."],
+        ["2. Onto the iPhone", "Connect the iPhone by USB and tap Trust.", "Drag the file into Sideloadly, type your Apple ID and press Start. Do not choose to remove extensions: the keyboard is one."],
+        ["3. Allow it on the iPhone", "Settings → General → VPN & Device Management → your Apple ID → Trust.", "If the app does not open, turn on Settings → Privacy & Security → Developer Mode."],
+        ["4. Turn the keyboard on", "Open Zev Voice, sign up and allow the microphone.", "Settings → General → Keyboard → Keyboards → Add New Keyboard → Zev Voice. Then tap Zev Voice and turn on Allow Full Access: speaking in the keyboard needs it.", "Open Notes, choose the Zev keyboard with 🌐, tap the blue microphone and speak."],
+        ["After 7 days", "Repeat step 2 without deleting the app. Your account and settings stay."],
+      ],
+      ask: "Stuck? Write to us",
+    },
     privacy: {
       title: "Privacy policy",
       date: "Updated December 26, 2026",

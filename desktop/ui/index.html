@@ -54,6 +54,8 @@
     <button value="tidy"><b>Цэгцэлсэн</b><q>ааа маргааш гурван цагт уулзъя</q><em>Маргааш 3:00 цагт уулзъя.</em></button>
     <button value="english"><b>Англиар</b><q>маргааш гурван цагт уулзъя</q><em>Let's meet tomorrow at 3:00.</em></button>
   </div>
+  <section class="card"><h2>Монгол үгийг ямар үсгээр бичих вэ?</h2>
+    <div class="modes" id="scripts" role="group" aria-label="Үсэг"><button value="cyrillic">Кирилл</button><button value="latin">Латин</button><button value="keyboard" hidden>Гарын хэлээр</button></div><p class="hint" id="scripthint"></p></section>
   <section class="card list"><h2>Үргэлж</h2>
     <div class="line"><span>Мөнгө, тоо</span><q>зуун тавин мянга</q><em>150'000</em></div>
     <div class="line"><span>Цаг</span><q>арван найман цаг гучин минутад</q><em>18:30 цагт</em></div>
@@ -62,18 +64,11 @@
 </section>
 
 <section class="page" id="keys">
-  <h1>Товчлол</h1><p class="lead">Ямар ч програм дээр ажиллана.</p>
+  <h1>Товчлол</h1><p class="lead">Ямар ч програм дээр ажиллана. Нэг удаад 5 минут хүртэл ярина.</p>
   <section class="card hot"><h2>Ярих</h2><div class="keys" data-keys></div><button class="go" id="change">Солих</button><p class="note" role="status"></p></section>
-  <section class="card hot" id="editkeys"><h2>Зэвээс гуйх</h2><div class="keys" data-editkeys></div><button class="plain" id="changeedit">Солих</button><p class="hint">Ердийн товчоор «Зэв ээ, …» гэж эхэлсэн ч болно. Зөвхөн чиний сонгосон хэсгийг уншина.</p><p class="note" role="status"></p></section>
-  <section class="card list"><h2>Жишээ</h2>
-    <div class="line"><span>Засах</span><q>бичвэрээ сонгоод</q><em>«Илүү эелдэг болго»</em></div>
-    <div class="line"><span>Орчуулах</span><q>бичвэрээ сонгоод</q><em>«Англиар болго»</em></div>
-    <div class="line"><span>Хариулах</span><q>чатаа сонгоод</q><em>«Маргааш завтай гэж хариул»</em></div>
-    <div class="line"><span>Шинээр бичих</span><q>юу ч сонгохгүй</q><em>«Багшдаа чөлөө гуйж бич»</em></div>
-  </section>
+  <section class="card hot" id="editkeys"><h2>Засах, орчуулах</h2><div class="keys" data-editkeys></div><button class="plain" id="changeedit">Солих</button><p class="hint">Бичвэрээ сонгоод товчоо дар. Дараа нь «Англиар болго», «Илүү эелдэг болго» гэж хэл.</p><p class="note" role="status"></p></section>
+  <section class="card hot" id="letterkeys"><h2>Латин ↔ кирилл</h2><div class="keys" data-letterkeys></div><button class="plain" id="changeletters">Солих</button><p class="hint">Латинаар бичээд товчоо дар: sain bnuu → сайн байна уу. Кириллийг латин болгоно ч бас. Хоосон үед дарвал ярианы үсэг солигдоно.</p><p class="note" role="status"></p></section>
   <section class="card list">
-    <div class="line"><span>Ярьж эхлэх, дуусгах<small>Нэг удаад 5 минут хүртэл</small></span><kbd data-short></kbd></div>
-    <div class="line"><span>Дарж байх зуураа ярих</span><span class="held"><kbd data-short></kbd> удаан</span></div>
     <div class="line"><span>Дуусгаад оруулах. Мессеж явуулахгүй</span><kbd>Enter</kbd></div>
     <div class="line"><span>Болих. Юу ч илгээхгүй</span><kbd>Esc</kbd></div>
   </section>

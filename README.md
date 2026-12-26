@@ -5,9 +5,9 @@
 | Хэсэг | Хавтас | Төлөв (2026-12-25) |
 |---|---|---|
 | API | `app/`, `index.py` | Байршсан: zev-voice-api-lovat.vercel.app, `/readyz` ready. Багийн нэг хүн нэвтэрч, Windows аппаар ярьж ашигласан (2026-12-24) |
-| Сайт | [site/](site/README.md) | Ажиллаж байна: zev-voice.vercel.app. Android 0.11, Windows, Mac, Linux 0.3.2 татагдана |
-| Android гар | [android/](android/README.md) | 0.11, Zev API-тай. Загварчилсан Android дээр шалгасан, бодит утсан дээр хараахан шалгаагүй |
-| iOS гар, апп | [ios/](ios/README.md) | Apple SDK-аар build хийгдэж, симулятор дээр нээгдсэн. Бодит iPhone дээр шалгаагүй |
+| Сайт | [site/](site/README.md) | Ажиллаж байна: zev-voice.vercel.app. Android 0.13, iPhone 0.12, Windows, Mac, Linux 0.6.0 татагдана |
+| Android гар | [android/](android/README.md) | 0.13, Zev API-тай. Загварчилсан Android дээр шалгасан, бодит утсан дээр хараахан шалгаагүй |
+| iOS гар, апп | [ios/](ios/README.md) | 0.12. Гараасаа шууд ярих нь нэг бодит iPhone дээр ажилласан (0.10). Шинэ загвар симулятор дээр шалгагдсан, сайтаас IPA татна |
 | Windows, Mac, Linux апп | [desktop/](desktop/README.md) | Нэг товч дараад ярина. Linux дээр бодит Gemini-ээр шалгасан, Windows дээр багийн нэг хүн ашигласан. Түлхүүр асуухгүй |
 | Нэвтрэлт, өдрийн хязгаар | [firebase/](firebase/firestore.rules) | Google-ийн emulator дээр шалгасан. Дүрэм `zev-voice` төсөлд нийтлэгдсэн (2026-12-22) |
 

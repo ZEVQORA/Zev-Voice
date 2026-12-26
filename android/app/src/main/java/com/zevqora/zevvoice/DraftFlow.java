@@ -14,12 +14,15 @@ final class DraftFlow {
     /** What was dictated and put into the field last. The keyboard can take exactly this back, and nothing else. */
     static final class Said {
         final String text, gap, original, styled;
-        Said(String gap, String text, String original, String styled) { this.gap = gap; this.text = text; this.original = original; this.styled = styled; }
+        /** What stood here before Zev changed it. It comes back when the user takes the change back. */
+        final String instead;
+        Said(String gap, String text, String original, String styled) { this(gap, text, original, styled, ""); }
+        Said(String gap, String text, String original, String styled, String instead) { this.gap = gap; this.text = text; this.original = original; this.styled = styled; this.instead = instead; }
         String whole() { return gap + text; }
         /** Only while it still stands right before the cursor. */
         boolean stands(CharSequence before) { return before != null && before.toString().endsWith(whole()); }
-        Said with(String other) { return new Said(gap, other, original, ""); }
-        Said swapped() { return new Said(gap, styled, original, text); }
+        Said with(String other) { return new Said(gap, other, original, "", instead); }
+        Said swapped() { return new Said(gap, styled, original, text, instead); }
     }
     void bind(Object target) { cancel(); connection = target; }
     boolean matches(Object target) { return target != null && connection == target; }
@@ -75,10 +78,17 @@ final class DraftFlow {
         original = blank(raw) ? cleaned : raw;
         draft = blank(cleaned) ? original : cleaned;
         if ("unexpected_script".equals(code)) { warning = "Танигдаагүй үсэг байна. Шалгана уу"; draft = original; doubtful = true; }
+        else if ("cut".equals(code)) { warning = "Хязгаар дууслаа. Энд хүртэл бичлээ"; doubtful = true; }
         else if (blank(cleaned)) warning = code != null && code.startsWith("translation_")
                 ? "Орчуулга боломжгүй. Эх бичвэр" : "Найруулга боломжгүй. Эх бичвэр";
         state = State.READY;
         return true;
+    }
+    /** The user spoke to Zev: what it wrote takes the place of what was heard. */
+    boolean told(long id, Object target, String text) {
+        if (!current(id)) return false;
+        if (!matches(target)) { bind(null); return false; }
+        original = draft = text; state = State.READY; return true;
     }
     boolean fail(long id, String code) {
         if (!current(id)) return false;
@@ -90,7 +100,7 @@ final class DraftFlow {
             case "timeout": error = "Хүлээх хугацаа дууслаа"; break;
             case "busy": error = "Сервер завгүй. Түр хүлээнэ үү"; break;
             case "not_ready": case "engine_not_ready": error = "Таних систем бэлэн биш"; break;
-            case "audio_too_long": error = "Бичлэг 30 секундээс урт байна"; break;
+            case "audio_too_long": error = "Бичлэг хэт урт байна"; break;
             case "audio_too_large": error = "Бичлэг хэт том байна"; break;
             case "unsupported_audio_format": error = "Аудионы формат тохирохгүй байна"; break;
             case "no_recognizer": error = "Утасны яриа таних үйлчилгээг идэвхжүүлнэ үү"; break;
@@ -101,6 +111,9 @@ final class DraftFlow {
             case "unauthorized": error = "Нэвтрэх шаардлагатай"; break;
             case "rate_limited": error = "Хэт олон хүсэлт. Түр хүлээнэ үү"; break;
             case "quota_exceeded": error = "Өнөөдрийнх дууслаа. Маргааш 1 минут нэмэгдэнэ"; break;
+            case "no_selection": error = "Эхлээд бичвэрээ сонгоорой"; break;
+            case "selection_long": error = "Хэт урт байна. 2000 тэмдэгт хүртэл сонгоорой"; break;
+            case "edit_failed": error = "Болсонгүй. Өөрөөр хэлээд үзээрэй"; break;
             default: error = "Бичвэр бэлтгэж чадсангүй";
         }
         state = State.ERROR;

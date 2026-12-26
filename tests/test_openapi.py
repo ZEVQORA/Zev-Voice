@@ -23,7 +23,7 @@ def test_docs_openapi_is_in_sync():
 
 def test_routes_and_multipart_fields():
     spec = _export().build()
-    assert set(spec["paths"]) == {"/healthz", "/readyz", "/v1/config", "/v1/account", "/v1/warm", "/v1/transcribe", "/v1/text"}
+    assert set(spec["paths"]) == {"/healthz", "/readyz", "/v1/config", "/v1/account", "/v1/confirm-email", "/v1/warm", "/v1/transcribe", "/v1/text"}
     body = spec["paths"]["/v1/transcribe"]["post"]["requestBody"]["content"]["multipart/form-data"]["schema"]
     assert body["required"] == ["audio"]
     assert set(body["properties"]) == {"audio", "output_language", "style", "mock_scenario", "words"}

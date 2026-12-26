@@ -276,6 +276,21 @@ public final class SetupActivity extends Activity {
         add(c, body("Монгол үгийг латинаар хэрхэн бичдэгийг тань сурна: kh эсвэл h, bna эсвэл baina. Дараа нь ярьсан үг чинь яг таны бичдэгээр гарна.", 16), 8);
         toggle(c, "Хэв маягийг минь сур", "Утсан дотор шифрлэж хадгална. Чатын бичвэр хадгалахгүй, бусдын мессежийг уншихгүй. Нууц үг, incognito талбарт ажиллахгүй.", "learn", false);
         add(c, button("Сурсныг арилгах", false, () -> { store.remove("style"); store.set("wipe", true); toast("Арилгалаа"); }), 16);
+        myWords(page);
+    }
+    /** Names and terms: the recognizer gets them as a hint, and what it still hears wrong is written the user's way. */
+    private void myWords(LinearLayout page) {
+        LinearLayout c = card(26); add(page, c, 14); c.addView(title("Миний үгс", 25));
+        add(c, body("Нэр, нэр томьёогоо нэг удаа зааж өг. Ярихад чинь таних систем эдгээрийг анхаарна. Утсан дотор шифрлэж хадгална, ярих үед серверт зөвлөмж болгож явуулна.", 16), 8);
+        EditText write = field("Зөв бичлэг: Claude"), heard = field("Буруу сонсдог бол: клауд"); add(c, write, 14); add(c, heard, 8);
+        for (EditText f : new EditText[]{write, heard}) { f.setSingleLine(true); f.setInputType(InputType.TYPE_CLASS_TEXT); }
+        LinearLayout list = stack(); Runnable[] draw = new Runnable[1];
+        draw[0] = () -> {
+            list.removeAllViews(); Words w = Words.decode(store.secret("words"));
+            for (String[] p : w.pairs) { String shown = p[0].equals(p[1]) ? p[1] : p[0] + " → " + p[1]; Button b = button(shown + "   ✕", false, () -> { Words now = Words.decode(store.secret("words")); now.pairs.removeIf(q -> q[0].equals(p[0])); store.secret("words", now.encode()); draw[0].run(); }); b.setContentDescription(shown + ". Арилгах"); b.setTextSize(15); add(list, b, 6); }
+        };
+        add(c, button("Нэмэх", true, () -> { Words w = Words.decode(store.secret("words")); if (!w.add(heard.getText().toString(), write.getText().toString())) { toast("Зөв бичлэгээ бичээрэй"); return; } if (!store.secret("words", w.encode())) toast("Хадгалж чадсангүй"); write.setText(""); heard.setText(""); write.requestFocus(); draw[0].run(); }), 10);
+        add(c, list, 6); draw[0].run();
     }
     private void settingsTab(LinearLayout page) {
         LinearLayout a = card(26); add(page, a, 10); a.addView(title(systemVoice() ? "Яриа таних хэл" : "Бүртгэл", 20));
@@ -288,7 +303,7 @@ public final class SetupActivity extends Activity {
         keyboardLook(page);
         LinearLayout k = card(26); add(page, k, 14); k.addView(title("Гар", 20));
         toggle(k, "Автомат засвар", "EN гар дээр «Кирилл» сонгосон үед зай дарахад sain → сайн болгоно. Унтраавал бичсэн үгэнд чинь огт хүрэхгүй.", "correct", true);
-        toggle(k, "Ярьсныг шууд оруулах", "Бичвэр курсор дээр шууд орно. Гар дээрх «Устгах»-аар буцааж болно. Унтраавал эхлээд үзүүлнэ.", "direct", true); toggle(k, "Үг санал болгох", null, "suggest", true); toggle(k, "Том үсгээр эхлүүлэх", null, "capitals", true); toggle(k, "Товч дарахад чичрэх", null, "haptics", true); toggle(k, "Товч болон ярианы дуу", null, "sounds", true);
+        toggle(k, "Ярьсныг шууд оруулах", "Бичвэр курсор дээр шууд орно. Гар дээрх «Устгах»-аар буцааж болно. Унтраавал эхлээд үзүүлнэ.", "direct", true); toggle(k, "Хуулсан мессежид хариу бичих", "Мессеж хуулаад хоосон талбар нээхэд товч гарна. Түүнийг дарсны дараа л уншина.", "copied", true); toggle(k, "Үг санал болгох", null, "suggest", true); toggle(k, "Том үсгээр эхлүүлэх", null, "capitals", true); toggle(k, "Товч дарахад чичрэх", null, "haptics", true); toggle(k, "Товч болон ярианы дуу", null, "sounds", true);
         if ((getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) toggle(k, "QA жишээ товч (Mock)", null, "qa", false);
         add(k, button("Системийн гарын тохиргоо", false, () -> startActivity(new Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))), 10);
         add(k, button(microphone() ? "Микрофоны зөвшөөрөл" : "Микрофон зөвшөөрөх", false, () -> { if (microphone()) appSettings(); else { step = Step.MIC; single = true; show(); } }), 8);
@@ -372,7 +387,7 @@ public final class SetupActivity extends Activity {
         try { Bundle b = getPackageManager().getApplicationInfo(getPackageName(), PackageManager.GET_META_DATA).metaData; return b == null ? null : b.getString(name); }
         catch (PackageManager.NameNotFoundException e) { return null; }
     }
-    private Account account() { return new Account(TeamAuth.client(this, store, meta("ZEV_FIREBASE_KEY")), ZevKeyboard.vault(store)); }
+    private Account account() { return new Account(TeamAuth.client(this, store, meta("ZEV_FIREBASE_KEY")), ZevKeyboard.vault(store)).at(meta("ZEV_API_BASE_URL")); }
     private void entered() { if (isDestroyed()) return; account = account(); if (step == Step.ACCOUNT) check(); else show(); }
     /** Only voice needs an account; typing never does. A new account waits until its email is confirmed. */
     private void signIn(LinearLayout host) {

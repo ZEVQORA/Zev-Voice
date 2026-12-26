@@ -43,6 +43,10 @@ public struct BackendError: Error, Equatable {
         case "quota_exceeded": return "Өнөөдрийнх дууслаа. Маргааш 1 минут нэмэгдэнэ"
         case "empty_result": return "Яриа танигдсангүй"
         case "not_configured": return "Сервер тохируулаагүй байна"
+        case "no_selection": return "Эхлээд бичвэрээ сонгоорой"
+        case "selection_long": return "Хэт урт. 2000 тэмдэгт хүртэл сонгоорой"
+        case "edit_failed": return "Болсонгүй. Өөрөөр хэлээд үзээрэй"
+        case "busy": return "Сервер завгүй. Түр хүлээнэ үү"
         case "timeout": return "Хугацаа хэтэрлээ. Дахин оролдоно уу"
         default: return "Алдаа гарлаа. Дахин оролдоно уу"
         }
@@ -93,8 +97,11 @@ public actor Backend {
         _ = try keep(s, d, email)
         if !confirmed { try await sendLink() }
     }
+    /// Our own email if the server can send it, otherwise Firebase's plain one.
     public func sendLink() async throws {
-        let (s, d) = try await auth(config.users + "/v1/accounts:sendOobCode", ["requestType": "VERIFY_EMAIL", "idToken": try await token()])
+        let token = try await token()
+        if let (s, _) = try? await post(config.api + "/v1/confirm-email", Data(), ["Authorization": "Bearer " + token]), s == 200 { return }
+        let (s, d) = try await auth(config.users + "/v1/accounts:sendOobCode", ["requestType": "VERIFY_EMAIL", "idToken": token])
         if s != 200 { throw Self.refusal(s, d) }
     }
     /// The answer is the same for an unknown address, so nobody can find out who has an account.
@@ -141,10 +148,15 @@ public actor Backend {
         return try await task.value
     }
 
-    public struct Text: Sendable { public let raw: String; public let final: String? }
-    public func transcribe(_ wav: Data) async throws -> Text {
+    public struct Text: Sendable { public let raw: String; public let final: String?; var warnings: [String] = [], new = false }
+    /// `words`: the user's own names, one a line. A hint for this one request.
+    public func transcribe(_ wav: Data, words: String = "") async throws -> Text {
+        do { return try await transcribe(wav, hint: words) }
+        catch let e as BackendError where e.code == "invalid_request" && !words.isEmpty { return try await transcribe(wav, hint: "") } // a server that does not take them
+    }
+    private func transcribe(_ wav: Data, hint: String) async throws -> Text {
         let edge = "zev" + UUID().uuidString; var body = Data()
-        for (k, v) in [("output_language", "mn"), ("style", "raw")] { body.append(Data("--\(edge)\r\nContent-Disposition: form-data; name=\"\(k)\"\r\n\r\n\(v)\r\n".utf8)) }
+        for (k, v) in [("output_language", "mn"), ("style", "raw"), ("words", hint)] where !v.isEmpty { body.append(Data("--\(edge)\r\nContent-Disposition: form-data; name=\"\(k)\"\r\n\r\n\(v)\r\n".utf8)) }
         body.append(Data("--\(edge)\r\nContent-Disposition: form-data; name=\"audio\"; filename=\"speech.wav\"\r\nContent-Type: audio/wav\r\n\r\n".utf8))
         body.append(wav); body.append(Data("\r\n--\(edge)--\r\n".utf8))
         let t = try await api("transcribe", body, "multipart/form-data; boundary=\(edge)")
@@ -155,13 +167,22 @@ public actor Backend {
     public func rewrite(_ text: String, _ task: String) async throws -> Text {
         try await api("text", JSONSerialization.data(withJSONObject: ["text": text, "task": task]), "application/json")
     }
+    public struct Edited: Sendable { public let text: String; public let look, new: Bool }
+    /// Does what the user said with a text they chose: changes, translates or answers it, or writes a new one when it is empty.
+    /// `look`: a number or a "not" changed, the user should read it again. `new`: not a change of the text but a new one.
+    public func edit(_ text: String, _ told: String) async throws -> Edited {
+        let t = text.trimmingCharacters(in: .whitespacesAndNewlines); if t.unicodeScalars.count > 2000 { throw BackendError("selection_long") }
+        let r = try await api("text", JSONSerialization.data(withJSONObject: ["text": t, "task": "edit", "instruction": told]), "application/json")
+        guard let out = r.final, !out.isEmpty else { throw BackendError(r.warnings.contains("no_selection") ? "no_selection" : "edit_failed") }
+        return Edited(text: out, look: r.warnings.contains("check_meaning"), new: r.new)
+    }
     private func api(_ path: String, _ body: Data, _ type: String) async throws -> Text {
         guard config.ready else { throw BackendError("not_configured") }
         let access = try await token()
         let (s, d) = try await post(config.api + "/v1/" + path, body, ["Content-Type": type, "Authorization": "Bearer " + access])
-        struct Good: Decodable { let raw_text: String?; let final_text: String?; let usage: Usage? }
+        struct Good: Decodable { let raw_text: String?; let final_text: String?; let usage: Usage?; struct W: Decodable { let code: String }; let warnings: [W]?; let new_text: Bool? }
         struct Bad: Decodable { struct E: Decodable { let code: String }; let error: E }
-        if s == 200, let r = try? JSONDecoder().decode(Good.self, from: d) { usage = r.usage ?? usage; return Text(raw: r.raw_text ?? "", final: r.final_text) }
+        if s == 200, let r = try? JSONDecoder().decode(Good.self, from: d) { usage = r.usage ?? usage; return Text(raw: r.raw_text ?? "", final: r.final_text, warnings: r.warnings?.map(\.code) ?? [], new: r.new_text ?? false) }
         if s == 401 || s == 403 { throw BackendError("unauthorized") }
         throw BackendError((try? JSONDecoder().decode(Bad.self, from: d))?.error.code ?? "engine_error")
     }

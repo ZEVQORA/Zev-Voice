@@ -25,9 +25,10 @@ public final class Shared {
         name = signed ?? Shared.group(bundleID: Bundle.main.bundleIdentifier ?? "", isExtension: isExtension)
         d = UserDefaults(suiteName: name)
         #if canImport(Darwin)
-        voice = VoiceLink(folder: FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: name))
+        let folder = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: name)
+        voice = VoiceLink(folder: folder); photoFile = folder?.appendingPathComponent("keyboard.jpg")
         #else
-        voice = VoiceLink(folder: nil)
+        voice = VoiceLink(folder: nil); photoFile = nil
         #endif
     }
 
@@ -36,13 +37,28 @@ public final class Shared {
     public var correct: Bool { get { d?.object(forKey: "correct") as? Bool ?? true } set { d?.set(newValue, forKey: "correct") } }
     public var suggest: Bool { get { d?.object(forKey: "suggest") as? Bool ?? true } set { d?.set(newValue, forKey: "suggest") } }
     public var capitals: Bool { get { d?.object(forKey: "capitals") as? Bool ?? true } set { d?.set(newValue, forKey: "capitals") } }
-    /// 0 as the phone, 1 day, 2 night.
+    /// The keyboard's look: 0 is the phone's own, the others are in `Theme.all`.
+    public var look: Int { get { d?.integer(forKey: "look") ?? 0 } set { d?.set(newValue, forKey: "look") } }
+    /// The user's own picture behind the keys: 0 none, otherwise it grows with every new picture. It never leaves the phone.
+    public var photo: Int { get { d?.integer(forKey: "photo") ?? 0 } set { d?.set(newValue, forKey: "photo") } }
+    public var photoDark: Bool { get { d?.bool(forKey: "photoDark") ?? true } set { d?.set(newValue, forKey: "photoDark") } }
+    /// How solid the keys on it are, 0 to 1. Never less than what can be read.
+    public var solid: Double { get { max(d?.object(forKey: "solid") as? Double ?? 0.6, Picture.needed(dark: photoDark)) } set { d?.set(newValue, forKey: "solid") } }
+    public let photoFile: URL?
+    /// The app: 0 as the phone, 1 day, 2 night.
     public var theme: Int { get { d?.integer(forKey: "theme") ?? 0 } set { d?.set(newValue, forKey: "theme") } }
     /// The month's use, for the app at once and for the keyboard. Nil when the month is over.
     public var usage: Usage? {
         get { d?.data(forKey: "usage").flatMap { try? JSONDecoder().decode(Usage.self, from: $0) }.flatMap { $0.stands() ? $0 : nil } }
         set { d?.set(newValue.flatMap { try? JSONEncoder().encode($0) }, forKey: "usage") }
     }
+    /// The user's own names and terms, written in the app.
+    public var words: Words {
+        get { d?.data(forKey: "words").flatMap { try? JSONDecoder().decode(Words.self, from: $0) } ?? Words() }
+        set { d?.set(try? JSONEncoder().encode(newValue), forKey: "words") }
+    }
+    /// The keyboard may offer to answer a message that was just copied.
+    public var copied: Bool { get { d?.object(forKey: "copied") as? Bool ?? true } set { d?.set(newValue, forKey: "copied") } }
     /// Raised by the app's "forget" button; the keyboard then empties its own store.
     public var wipes: Int { get { d?.integer(forKey: "wipes") ?? 0 } set { d?.set(newValue, forKey: "wipes") } }
 
