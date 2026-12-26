@@ -39,6 +39,8 @@ async function draw() {
   $("autostart").checked = now.autostart;
   for (const [group, value] of [["modes", now.mode], ["themes", now.theme]]) for (const b of $(group).children) b.setAttribute("aria-pressed", b.value === value);
   for (const k of document.querySelectorAll("[data-keys]")) { k.hidden = !signed; k.replaceChildren(...caps(now.shortcut)); }
+  document.querySelector("[data-editkeys]").replaceChildren(...caps(now.edit));
+  $("editkeys").hidden = now.wayland;
   for (const k of document.querySelectorAll("[data-short]")) k.textContent = now.shortcut.split("+").map(sign).join(mac ? "" : " + ");
   $("facts").hidden = !signed || !now.words;
   $("facts").textContent = now.took ? `Сүүлд ${seconds(now.took)}-д бичлээ` : `Нийт ${many(now.words)} үг бичсэн`;
@@ -201,19 +203,19 @@ $("sounds").onchange = (e) => options({ sounds: e.target.checked });
 $("autostart").onchange = (e) => options({ autostart: e.target.checked });
 
 /** The next key combination becomes the shortcut. Keys are read by position, so a Cyrillic layout does not matter. */
-function choose() {
-  note("keys", "Шинэ товчоо дарна уу. Жишээ нь " + (mac ? "⌃⌥Z" : "Ctrl+Alt+Z") + " эсвэл F9");
+function choose(card, edit) {
+  note(card, "Шинэ товчоо дарна уу. Жишээ нь " + (mac ? "⌃⌥Z" : "Ctrl+Alt+Z") + " эсвэл F9");
   const stop = () => { removeEventListener("keydown", read, true); removeEventListener("blur", stop); };
   const read = (e) => {
     e.preventDefault(); e.stopPropagation();
     if (/^(Control|Alt|Shift|Meta|OS)/.test(e.code) || !e.code) return;
     stop();
-    if (e.code === "Escape") return note("keys", "");
+    if (e.code === "Escape") return note(card, "");
     const mods = [e.ctrlKey && "Ctrl", e.altKey && "Alt", e.shiftKey && "Shift", e.metaKey && "Super"].filter(Boolean);
     const plain = /^F\d+$/.test(e.code);
-    if (!plain && !mods.some((m) => m !== "Shift")) return note("keys", (mac ? "⌃, ⌥, ⌘" : "Ctrl, Alt") + " эсвэл F1–F12 товч оруулна уу", true);
+    if (!plain && !mods.some((m) => m !== "Shift")) return note(card, (mac ? "⌃, ⌥, ⌘" : "Ctrl, Alt") + " эсвэл F1–F12 товч оруулна уу", true);
     const shortcut = [...mods, e.code.replace(/^(Key|Digit)/, "")].join("+");
-    act("keys", () => invoke("set_shortcut", { shortcut }), "Солилоо");
+    act(card, () => invoke("set_shortcut", { shortcut, edit }), "Солилоо");
   };
   addEventListener("keydown", read, true);
   addEventListener("blur", stop);
@@ -221,6 +223,7 @@ function choose() {
 /** The window follows what the shortcut does, wherever it was pressed. */
 const STAGE = {
   listening: ["listen", "Сонсож байна", "live"], writing: ["think", "Бичиж байна", "think"],
+  changed: ["happy", "Засчихлаа", "idle"], look: ["happy", "Засчихлаа", "idle"], cut: ["wink", "Хязгаар дууслаа", "idle"],
   done: ["happy", "Орууллаа", "idle"], raw: ["happy", "Орууллаа", "idle"], copied: ["happy", "Хууллаа", "idle"],
 };
 listen("bubble", ({ payload: { phase, usage: now } }) => {
@@ -233,7 +236,8 @@ listen("bubble", ({ payload: { phase, usage: now } }) => {
   if (kind === "idle") draw();
 });
 listen("level", ({ payload }) => $("stage").dataset.phase === "listening" && wave.push(payload));
-$("change").onclick = choose;
+$("change").onclick = () => choose("keys", false);
+$("changeedit").onclick = () => choose("editkeys", true);
 addEventListener("focus", draw);
 turn(side);
 friend();

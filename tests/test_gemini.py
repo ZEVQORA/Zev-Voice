@@ -106,3 +106,14 @@ def test_free_tier_is_refused_outside_development():
                                   "ZEV_SUPABASE_URL": "https://example.supabase.co", "ZEV_TLS_MODE": "proxy"})
     assert settings.gemini_languages == ("mn-MN", "en-US") and KEY not in repr(settings)
     assert Settings.from_env({**env, "ZEV_ENV": "development"}).engine == "gemini"
+
+
+def test_the_users_own_words_go_along_with_one_request_only(stub):
+    c = client(stub)
+    send = lambda words: c.post("/v1/transcribe", files={"audio": ("a.wav", make_wav(), "audio/wav")}, data={"words": words} if words is not None else {})
+    config = lambda n: stub.seen[n][2]["generationConfig"]["audioTranscriptionConfig"]
+    assert send("Zevqora\n Тэнүүн \n\nZevqora").status_code == 200 and send(None).status_code == 200
+    usual = config(1).get("customVocabulary", [])
+    assert config(0)["customVocabulary"][:2] == ["Zevqora", "Тэнүүн"] and "Тэнүүн" not in usual
+    assert config(0)["customVocabulary"][2:] == usual
+    assert send("а" * 61).status_code == send("\n".join(f"w{i}" for i in range(101))).status_code == 422

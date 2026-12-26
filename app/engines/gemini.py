@@ -58,6 +58,7 @@ def parse_transcript(body: dict) -> str:
 
 class GeminiRecognizer:
     mode = "asr"
+    takes_words = True
 
     def __init__(self, api_key: str | None, *, model: str = "gemini-transcribe-1",
                  languages: tuple[str, ...] = (), vocabulary: tuple[str, ...] = (),
@@ -83,13 +84,17 @@ class GeminiRecognizer:
         if self._api_key:
             self._http.get(f"/v1beta/models/{self.name}")
 
-    def transcribe(self, clip: AudioClip) -> str:
+    def transcribe(self, clip: AudioClip, words: tuple[str, ...] = ()) -> str:
         """About 4% of FLEURS clips came back with a Thai, Arabic or similar letter inside a Mongolian word.
-        Naming the language on a second try repaired 3 of 5 of them (2026-12-22), so it is tried only then."""
-        text = self._request(clip, self._config)
-        if FOREIGN_LETTER.search(text) and self._config["languageCodes"] != ["mn-MN"]:
+        Naming the language on a second try repaired 3 of 5 of them (2026-12-22), so it is tried only then.
+        `words`: names and terms of this user, a hint for this one request."""
+        config = self._config
+        if words:
+            config = config | {"customVocabulary": [*words, *config.get("customVocabulary", [])][:loanwords.MAX_WORDS]}
+        text = self._request(clip, config)
+        if FOREIGN_LETTER.search(text) and config["languageCodes"] != ["mn-MN"]:
             try:
-                second = self._request(clip, self._config | {"languageCodes": ["mn-MN"]})
+                second = self._request(clip, config | {"languageCodes": ["mn-MN"]})
             except (ApiError, RuntimeError, ValueError):
                 return text
             if second and not FOREIGN_LETTER.search(second):

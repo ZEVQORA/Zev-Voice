@@ -9,12 +9,16 @@ from fastapi.testclient import TestClient
 
 from app import telemetry
 from app.config import ConfigError, Settings
-from app.engines.gemini_text import GeminiTextStage, check
+from app.engines.gemini_text import GeminiTextStage, check, check_edit
 from app.errors import ApiError
 from app.main import create_app
 from app.quota import SupabaseQuota
 from tests.conftest import FakeRecognizer, make_wav, unavailable_stages
 from tests.test_gemini import KEY, client, stub  # noqa: F401
+
+
+def edited(kind, text):
+    return said(json.dumps({"kind": kind, "result": text}))
 
 
 def said(text):
@@ -249,3 +253,52 @@ def test_no_second_request_when_the_first_is_quick():
     stage._http = httpx.Client(base_url="http://x", timeout=4, transport=httpx.MockTransport(handler))
     stage.apply("маргааш уулзъя")
     assert len(calls) == 1
+
+
+@pytest.mark.parametrize("before,after,told,reason", [
+    ("маргааш 10 цагт ир", "Та маргааш 10 цагт ирнэ үү.", "эелдэг болго", None),
+    ("маргааш 10 цагт ир", "Та маргааш 11 цагт ирнэ үү.", "эелдэг болго", "refuse"),
+    ("маргааш 10 цагт ир", "Маргааш 11:00 цагт ир.", "цагийг 11:00 болго", "look"),
+    ("маргааш 10 цагт ир", "Маргааш 11:00 цагт ир.", "11 цаг болго", "look"),
+    ("маргааш 10 цагт ир", "Маргааш ирээрэй.", "товчил", "look"),
+    ("би ирэхгүй", "Би ирнэ.", "эелдэг болго", "look"),
+    ("би ирэхгүй", "I will not come.", "англиар болго", None),
+    ("сүү талх өндөг", "1. Сүү\n2. Талх\n3. Өндөг", "жагсаалт болго", None),
+    ("за", "а" * 500, "дэлгэрүүл", "refuse"),
+])
+def test_what_an_edit_may_change(before, after, told, reason):
+    assert check_edit(before, after, told) == reason
+
+
+def test_edit_by_voice(stub):
+    editor = GeminiTextStage("edit", KEY, model="m", base_url=f"http://127.0.0.1:{stub.server_port}")
+    c = app_with(stub, editor=editor, settings=Settings(env="development", engine="asr", rate_limit_burst_10s=20))
+    ask = lambda **kw: c.post("/v1/text", json={"text": "маргааш 10 цагт ир", "task": "edit"} | kw)
+    stub.reply = edited("EDIT", "Та маргааш 10 цагт ирнэ үү.")
+    body = ask(instruction="эелдэг болго").json()
+    assert (body["final_text"], body["warnings"]) == ("Та маргааш 10 цагт ирнэ үү.", [])
+    sent = stub.seen[0][2]["contents"][0]["parts"][0]["text"]
+    assert sent == "INSTRUCTION:\nэелдэг болго\n\nTEXT:\nмаргааш 10 цагт ир"
+    stub.reply = edited("EDIT", "Маргааш ирээрэй.")
+    assert [w["code"] for w in ask(instruction="товчил").json()["warnings"]] == ["check_meaning"]
+    stub.reply = edited("EDIT", "Маргааш 12 цагт ир.")
+    body = ask(instruction="эелдэг болго").json()
+    assert body["final_text"] is None and body["warnings"][0]["code"] == "edit_failed"
+    assert ask().status_code == ask(instruction=" ").status_code == ask(instruction="а" * 501).status_code == 422
+    assert ask(task="natural", instruction="эелдэг болго").status_code == 422
+
+
+def test_a_reply_or_a_new_text_by_voice(stub):
+    editor = GeminiTextStage("edit", KEY, model="m", base_url=f"http://127.0.0.1:{stub.server_port}")
+    c = app_with(stub, editor=editor, settings=Settings(env="development", engine="asr", rate_limit_burst_10s=20))
+    ask = lambda text, told: c.post("/v1/text", json={"text": text, "task": "edit", "instruction": told}).json()
+    stub.reply = edited("WRITE", "Маргааш 10 цагт завтай байна.")
+    body = ask("Болд: маргааш хэдэн цагт завтай вэ?", "Зэв ээ, арван цагт завтай гэж хариул")
+    assert (body["final_text"], body["new_text"]) == ("Маргааш 10 цагт завтай байна.", True)
+    assert ask("", "арван цагт завтай гэж бич")["final_text"]
+    assert ask("Болд: хэдэн цагт завтай вэ?", "хариул")["final_text"] is None, "an hour that nobody said"
+    stub.reply = said("Маргааш завтай.")
+    assert ask("", "завтай гэж бич")["final_text"] is None, "an answer in another shape is not trusted"
+    stub.reply = edited("NEEDS_TEXT", "")
+    assert [w["code"] for w in ask("", "англиар болго")["warnings"]] == ["no_selection"]
+    assert c.post("/v1/text", json={"text": "", "task": "natural"}).status_code == 422

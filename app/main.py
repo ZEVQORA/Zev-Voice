@@ -22,10 +22,11 @@ from . import __version__, errors, openapi_spec, plans, telemetry
 from .audio import decode_audio, tighten
 from .auth import FirebaseAuth, NoAuth, SupabaseAuth
 from .config import Settings
-from .engines import build_engines, build_latin_stage
+from .engines import build_editor, build_engines, build_latin_stage
 from .engines.base import Recognizer, TextStage
 from .errors import ApiError, install_error_handlers
 from .multipart_form import read_form
+from .numbers import write_digits
 from .quota import FirestoreQuota, SupabaseQuota
 from .ratelimit import RateLimiter
 from .service import MOCK_SCENARIOS, OUTPUT_LANGUAGES, STYLES, TEXT_TASKS, TranscriptionService
@@ -36,12 +37,14 @@ _REQUEST_ID_RE = re.compile(r"^[A-Za-z0-9._-]{8,64}$")
 
 
 MAX_TEXT_CHARS = 2000
+MAX_WORDS, MAX_WORD_CHARS = 100, 60
 
 
 class TextRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    text: str = Field(min_length=1, max_length=MAX_TEXT_CHARS)
+    text: str = Field(max_length=MAX_TEXT_CHARS)
     task: Literal[TEXT_TASKS]
+    instruction: str | None = Field(default=None, min_length=1, max_length=500)
 
 
 class RequestContextMiddleware:
@@ -102,6 +105,7 @@ def create_app(
     polisher: TextStage | None = None,
     translator: TextStage | None = None,
     latin: TextStage | None = None,
+    editor=None,
     auth=None,
     quota=None,
 ) -> FastAPI:
@@ -126,7 +130,8 @@ def create_app(
         polisher = polisher or p
         translator = translator or t
 
-    service = TranscriptionService(settings, recognizer, polisher, translator, latin or build_latin_stage(settings))
+    service = TranscriptionService(settings, recognizer, polisher, translator, latin or build_latin_stage(settings),
+                                   editor or build_editor(settings))
     if quota is None and settings.quota_mode == "supabase":
         quota = SupabaseQuota(settings.supabase_url, settings.supabase_publishable_key)
     if quota is None and settings.quota_mode == "firebase":
@@ -246,7 +251,7 @@ def create_app(
         ready = getattr(recognizer, "warm", None)
         counts, _ = await asyncio.gather(left(request, authorization),
                                          run_in_threadpool(quietly, ready) if ready else asyncio.sleep(0))
-        return {"request_id": errors.request_id_of(request), "stream": True,
+        return {"request_id": errors.request_id_of(request), "stream": True, "words": True,
                 "usage": plans.usage(request.state.plan, *counts) if counts else None}
 
     @app.post("/v1/transcribe", summary="Audio (WAV PCM16) to text",
@@ -259,7 +264,7 @@ def create_app(
         form = await read_form(
             request,
             file_fields={"audio"},
-            text_fields={"output_language", "style", "mock_scenario"},
+            text_fields={"output_language", "style", "mock_scenario", "words"},
             max_file_bytes=settings.max_upload_bytes,
         )
         output_language = form.fields.get("output_language", "mn").strip().lower()
@@ -274,6 +279,11 @@ def create_app(
             raise ApiError(400, errors.INVALID_REQUEST, "mock_scenario is only accepted in mock mode")
         if scenario not in MOCK_SCENARIOS:
             raise ApiError(422, errors.INVALID_REQUEST, f"mock_scenario must be one of {list(MOCK_SCENARIOS)}")
+
+        # The user's own names and terms, one a line. Used for this request only, never kept or logged.
+        words = tuple(dict.fromkeys(w.strip() for w in form.fields.get("words", "").splitlines() if w.strip()))
+        if len(words) > MAX_WORDS or any(len(w) > MAX_WORD_CHARS for w in words):
+            raise ApiError(422, errors.INVALID_REQUEST, f"words: at most {MAX_WORDS} lines of {MAX_WORD_CHARS} characters")
 
         audio_bytes = form.files.get("audio")
         if audio_bytes is None:
@@ -291,7 +301,7 @@ def create_app(
         usage = await spend(request, authorization, clip.duration_seconds)
         calls = telemetry.begin()
         result = await service.transcribe(clip, output_language=output_language,
-                                          style=style, scenario=scenario)
+                                          style=style, scenario=scenario, words=words)
         return reply(request, {
             "raw_text": result.raw_text,
             "final_text": result.final_text,
@@ -308,19 +318,23 @@ def create_app(
             "processing_ms": int((time.perf_counter() - started) * 1000),
         }, calls)
 
-    @app.post("/v1/text", summary="Tidy, translate or convert a text the user chose",
+    @app.post("/v1/text", summary="Tidy, translate, convert or edit a text the user chose",
               responses=openapi_spec.TEXT_RESPONSES)
     async def text(request: Request, body: TextRequest, authorization: str | None = Depends(admit)) -> JSONResponse:
         # `admit` is a dependency so that sign-in and the rate limits answer before the fields are checked.
         started = time.perf_counter()
         source = body.text.strip()
-        if not source:
+        if not source and body.task != "edit":  # an edit without a text writes a new one
             raise ApiError(422, errors.INVALID_REQUEST, "text must not be blank")
+        told = write_digits((body.instruction or "").strip())
+        if (body.task == "edit") != bool(told):
+            raise ApiError(422, errors.INVALID_REQUEST, "instruction goes with task=edit, and only with it")
         usage = await spend(request, authorization, 0)
         calls = telemetry.begin()
-        result = await service.rewrite(source, body.task)
+        result = await (service.edit(source, told) if told else service.rewrite(source, body.task))
         return reply(request, {
             "raw_text": source, "final_text": result.final_text, "task": body.task,
+            "new_text": result.new_text,
             "warnings": result.warnings, "usage": usage, "processing_ms": int((time.perf_counter() - started) * 1000),
         }, calls)
 

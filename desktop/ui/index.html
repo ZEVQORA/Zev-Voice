@@ -63,9 +63,16 @@
 
 <section class="page" id="keys">
   <h1>Товчлол</h1><p class="lead">Ямар ч програм дээр ажиллана.</p>
-  <section class="card hot"><div class="keys" data-keys></div><button class="go" id="change">Солих</button><p class="note" role="status"></p></section>
+  <section class="card hot"><h2>Ярих</h2><div class="keys" data-keys></div><button class="go" id="change">Солих</button><p class="note" role="status"></p></section>
+  <section class="card hot" id="editkeys"><h2>Зэвээс гуйх</h2><div class="keys" data-editkeys></div><button class="plain" id="changeedit">Солих</button><p class="hint">Ердийн товчоор «Зэв ээ, …» гэж эхэлсэн ч болно. Зөвхөн чиний сонгосон хэсгийг уншина.</p><p class="note" role="status"></p></section>
+  <section class="card list"><h2>Жишээ</h2>
+    <div class="line"><span>Засах</span><q>бичвэрээ сонгоод</q><em>«Илүү эелдэг болго»</em></div>
+    <div class="line"><span>Орчуулах</span><q>бичвэрээ сонгоод</q><em>«Англиар болго»</em></div>
+    <div class="line"><span>Хариулах</span><q>чатаа сонгоод</q><em>«Маргааш завтай гэж хариул»</em></div>
+    <div class="line"><span>Шинээр бичих</span><q>юу ч сонгохгүй</q><em>«Багшдаа чөлөө гуйж бич»</em></div>
+  </section>
   <section class="card list">
-    <div class="line"><span>Ярьж эхлэх, дуусгах</span><kbd data-short></kbd></div>
+    <div class="line"><span>Ярьж эхлэх, дуусгах<small>Нэг удаад 5 минут хүртэл</small></span><kbd data-short></kbd></div>
     <div class="line"><span>Дарж байх зуураа ярих</span><span class="held"><kbd data-short></kbd> удаан</span></div>
     <div class="line"><span>Дуусгаад оруулах. Мессеж явуулахгүй</span><kbd>Enter</kbd></div>
     <div class="line"><span>Болих. Юу ч илгээхгүй</span><kbd>Esc</kbd></div>
@@ -81,7 +88,7 @@
     <label class="line switch"><span>Жижиг үсгээр эхлэх<small>за маргааш уулзъя</small></span><input type="checkbox" id="small"></label>
     <label class="line switch"><span>Төгсгөлд цэг тавихгүй<small>Маргааш уулзъя</small></span><input type="checkbox" id="open"></label>
   </section>
-  <section class="card"><h2>Миний үгс</h2><p>Буруу бичдэг нэр, үгийг нэг удаа зааж өг.</p>
+  <section class="card"><h2>Миний үгс</h2><p>Нэр, нэр томьёогоо нэг удаа зааж өг. Ярихад чинь таних систем эдгээрийг анхаарна.</p>
     <form class="pair" id="pair"><input id="heard" placeholder="клауд" aria-label="Ингэж сонсдог" required><i>→</i><input id="write" placeholder="Claude" aria-label="Ингэж бич" required><button class="go">Нэмэх</button></form>
     <div class="chips" id="chips"></div></section>
 </section>

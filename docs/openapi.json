@@ -4,18 +4,31 @@
       "TextRequest": {
         "additionalProperties": false,
         "properties": {
+          "instruction": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Instruction"
+          },
           "task": {
             "enum": [
               "natural",
               "translate",
-              "cyrillic"
+              "cyrillic",
+              "edit"
             ],
             "title": "Task",
             "type": "string"
           },
           "text": {
             "maxLength": 2000,
-            "minLength": 1,
             "title": "Text",
             "type": "string"
           }
@@ -540,6 +553,10 @@
                         "null"
                       ]
                     },
+                    "new_text": {
+                      "description": "task=edit: a new text, such as a reply, and not a change of the given one",
+                      "type": "boolean"
+                    },
                     "processing_ms": {
                       "type": "integer"
                     },
@@ -554,7 +571,8 @@
                       "enum": [
                         "natural",
                         "translate",
-                        "cyrillic"
+                        "cyrillic",
+                        "edit"
                       ],
                       "type": "string"
                     },
@@ -926,7 +944,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Tidy, translate or convert a text the user chose"
+        "summary": "Tidy, translate, convert or edit a text the user chose"
       }
     },
     "/v1/transcribe": {
@@ -970,6 +988,10 @@
                       "raw",
                       "natural"
                     ],
+                    "type": "string"
+                  },
+                  "words": {
+                    "description": "The user's own names and terms, one a line: at most 100 lines of 60 characters. A hint for this request, never kept. Only when /v1/warm says words=true.",
                     "type": "string"
                   }
                 },
@@ -1746,6 +1768,9 @@
                         "object",
                         "null"
                       ]
+                    },
+                    "words": {
+                      "type": "boolean"
                     }
                   },
                   "required": [
@@ -1757,7 +1782,7 @@
                 }
               }
             },
-            "description": "Ready. stream=true: /v1/transcribe takes a chunked body whose WAV header names no length (0xFFFFFFFF), so sound can be sent while the user speaks"
+            "description": "Ready. stream=true: /v1/transcribe takes a chunked body whose WAV header names no length (0xFFFFFFFF), so sound can be sent while the user speaks. words=true: it takes the field words"
           },
           "401": {
             "content": {

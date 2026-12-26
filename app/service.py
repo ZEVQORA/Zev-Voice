@@ -18,6 +18,7 @@ from . import errors
 from .audio import AudioClip
 from .config import Settings
 from .engines.base import FOREIGN_LETTER, Recognizer, TextStage, UnavailableStage
+from .engines.gemini_text import NeedsText
 from .errors import ApiError
 from .loanwords import restore
 from .numbers import write_digits
@@ -26,7 +27,7 @@ log = logging.getLogger("zev.service")
 
 OUTPUT_LANGUAGES = ("mn", "en")
 STYLES = ("raw", "natural")
-TEXT_TASKS = ("natural", "translate", "cyrillic")
+TEXT_TASKS = ("natural", "translate", "cyrillic", "edit")
 MOCK_SCENARIOS = ("ok", "empty_result", "stage_unavailable", "timeout", "busy", "not_ready")
 
 
@@ -39,17 +40,20 @@ class TranscriptionResult:
     raw_text: str
     final_text: str | None
     warnings: list[dict] = field(default_factory=list)
+    #: Only for an edit: a new text (a reply, a draft), not a change of the given one.
+    new_text: bool = False
 
 
 class TranscriptionService:
     def __init__(self, settings: Settings, recognizer: Recognizer,
                  polisher: TextStage, translator: TextStage,
-                 latin: TextStage | None = None) -> None:
+                 latin: TextStage | None = None, editor=None) -> None:
         self.settings = settings
         self.recognizer = recognizer
         self.polisher = polisher
         self.translator = translator
         self.latin = latin or UnavailableStage("cyrillic", "not configured")
+        self.editor = editor or UnavailableStage("edit", "not configured")
         self._in_flight = 0
         # asyncio's own pool has only a few threads on a small server; waiting requests would queue behind each other.
         self._threads = ThreadPoolExecutor(max_workers=settings.max_concurrency, thread_name_prefix="zev")
@@ -64,11 +68,12 @@ class TranscriptionService:
             "polish": self.polisher.status().as_dict(),
             "translate": self.translator.status().as_dict(),
             "cyrillic": self.latin.status().as_dict(),
+            "edit": self.editor.status().as_dict(),
         }
         return components["asr"]["ready"], components
 
     def _run_sync(self, clip: AudioClip, output_language: str, style: str,
-                  scenario: str) -> TranscriptionResult:
+                  scenario: str, words: tuple[str, ...] = ()) -> TranscriptionResult:
         warnings: list[dict] = []
         if self.mode == "mock":
             warnings.append(warning(
@@ -76,7 +81,9 @@ class TranscriptionService:
                 "Development fixture: text is fixed and was NOT recognized from the audio.",
             ))
 
-        raw = "" if scenario == "empty_result" else self.recognizer.transcribe(clip)
+        raw = "" if scenario == "empty_result" else (
+            self.recognizer.transcribe(clip, words) if words and getattr(self.recognizer, "takes_words", False)
+            else self.recognizer.transcribe(clip))
         raw = write_digits(restore(raw.strip()))
         if not raw:
             warnings.append(warning("no_speech_recognized", "The recognizer returned no text."))
@@ -96,14 +103,17 @@ class TranscriptionService:
 
     @staticmethod
     def _apply(stage: TextStage, text: str, label: str, warnings: list[dict],
-               *, force_off: bool) -> str | None:
+               *, force_off: bool, work=None) -> str | None:
         status = stage.status()
         if force_off or not status.ready:
             warnings.append(warning(f"{label}_unavailable",
                                     f"{label.capitalize()} is not available; raw_text is kept."))
             return None
         try:
-            out = stage.apply(text).strip()
+            out = (work or stage.apply)(text).strip()
+        except NeedsText:
+            warnings.append(warning("no_selection", "The instruction is about a text, but none was given."))
+            return None
         except Exception as exc:
             log.error("%s_failed type=%s", label, type(exc).__name__)
             warnings.append(warning(f"{label}_failed", f"{label.capitalize()} failed; raw_text is kept."))
@@ -114,7 +124,7 @@ class TranscriptionService:
         return out
 
     async def transcribe(self, clip: AudioClip, *, output_language: str, style: str,
-                         scenario: str = "ok") -> TranscriptionResult:
+                         scenario: str = "ok", words: tuple[str, ...] = ()) -> TranscriptionResult:
         if scenario != "ok" and self.mode != "mock":
             raise ApiError(400, errors.INVALID_REQUEST, "mock_scenario is only accepted in mock mode")
         if scenario == "not_ready":
@@ -127,7 +137,7 @@ class TranscriptionService:
         if not self.recognizer.status().ready:
             raise ApiError(503, errors.ENGINE_NOT_READY, "Recognizer is not ready")
 
-        return await self._run(self._run_sync, clip, output_language, style, scenario)
+        return await self._run(self._run_sync, clip, output_language, style, scenario, words)
 
     async def rewrite(self, text: str, task: str) -> TranscriptionResult:
         """One text step the user asked for. The original always comes back as raw_text."""
@@ -137,6 +147,25 @@ class TranscriptionService:
         def run() -> TranscriptionResult:
             warnings: list[dict] = []
             return TranscriptionResult(text, self._apply(stage, text, label, warnings, force_off=False), warnings)
+
+        return await self._run(run)
+
+    async def edit(self, text: str, instruction: str) -> TranscriptionResult:
+        """Changes a text the user chose the way they said. Refused or failed: the original stays."""
+        def run() -> TranscriptionResult:
+            seen: list[tuple[bool, bool]] = []
+
+            def change(source: str) -> str:
+                out, *flags = self.editor.edit(source, instruction)
+                seen.append(tuple(flags))
+                return out
+
+            warnings: list[dict] = []
+            out = self._apply(self.editor, text, "edit", warnings, force_off=False, work=change)
+            look, new = seen[0] if out else (False, False)
+            if look:
+                warnings.append(warning("check_meaning", "A number or a negation changed: the author should read it again."))
+            return TranscriptionResult(text, out, warnings, new)
 
         return await self._run(run)
 
