@@ -27,6 +27,6 @@ FACTS
 - iPhone: being tested, not available to download yet. No date.
 - An account needs an email and a password. The email has to be confirmed.
 - Voice needs the internet. Typing by hand works without it.
-- Free: ${minutes.free} minutes of speech a day, no cost. Plus (${minutes.plus} minutes) and Pro (${minutes.pro} minutes) cannot be bought yet and have no announced price. Typing by hand has no limit.
+- Everybody has every feature; the plans differ only in how much you can speak. Free: ${minutes.free} minutes of speech a month, no cost. Plus (${minutes.plus / 60} hours a month) and Pro (${minutes.pro / 60} hours a month) cannot be bought yet and have no announced price. The month can be used at any time, in many short pieces. When it is used up, one minute is still there every day; it starts again on the 1st. The app shows how much is left. Long pauses are not counted. Typing by hand has no limit.
 - Privacy: sound goes through our server to Google Gemini and comes back as text. ZEVQORA stores neither sound nor text. During the test period Google may use it to improve its products, so do not dictate secrets. Learning your writing style is off until you turn it on and stays on the device.
 - It is a test version. Everything is on this website: downloads, terms, privacy.`;

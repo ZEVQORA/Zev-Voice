@@ -55,7 +55,22 @@ public class ApiTest {
         return "{\"request_id\":\"r1\",\"error\":{\"code\":\"" + code + "\",\"message\":\"" + msg + "\"}}";
     }
 
+    static String usage(double share, int left, int today) {
+        return "{\"usage\":{\"plan\":\"plus\",\"share\":" + share + ",\"left_seconds\":" + left + ",\"today_seconds\":" + today + ",\"resets\":\"2027-01-01\"}}";
+    }
+    static void month() {
+        Usage u = Usage.read(usage(.425, 4140, 60));
+        check(u.percent == 42 && u.name().equals("Plus") && !u.low() && u.line().equals("1 цаг 9 минут үлдсэн. 1 сарын 1-нд шинэчлэгдэнэ.") && u.brief().equals("1 цаг 9 мин"), "usage: part of the month");
+        check(Usage.read(usage(.9996, 3, 60)).percent == 99, "usage: never says full while something is left");
+        Usage full = Usage.read(usage(1, 0, 45)), none = Usage.read(usage(1, 0, 0));
+        check(full.percent == 100 && full.low() && full.line().equals("Сарынх дууссан ч өнөөдөр 45 секунд ярьж болно.") && full.brief().equals("45 сек"), "usage: a little is left today");
+        check(none.line().equals("Өнөөдрийнх дууссан. Маргааш 1 минут нэмэгдэнэ."), "usage: comes back tomorrow");
+        check(Usage.unpack(u.pack(), java.time.LocalDate.of(2026, 12, 31)).line().equals(u.line()) && Usage.unpack(u.pack(), java.time.LocalDate.of(2027, 1, 1)) == null, "usage: kept for its own month only");
+        for (String odd : new String[]{"", "{}", "[]", "{\"usage\":null}", "{\"usage\":{\"plan\":\"plus\"}}", "{\"usage\":{\"plan\":\"plus\",\"resets\":\"soon\"}}"}) check(Usage.read(odd) == null, "usage: ignores " + odd);
+        check(Usage.unpack("", java.time.LocalDate.of(2026, 1, 1)) == null, "usage: nothing kept yet");
+    }
     public static void main(String[] args) throws Exception {
+        month();
         // WAV is exactly what the contract asks for.
         byte[] wav = Wav.pcm16Mono(new byte[]{1, 0, -1, -1}, 4);
         check(new String(wav, 0, 4, StandardCharsets.US_ASCII).equals("RIFF") && new String(wav, 8, 4, StandardCharsets.US_ASCII).equals("WAVE")

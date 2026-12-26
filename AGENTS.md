@@ -12,7 +12,7 @@ Mongolian-first keyboard with voice typing. Speak or type, check the text, inser
 | `ios/` | Keyboard + app: Swift, built with xtool | `ios/README.md`. `project.yml` and `.github/workflows/ios.yml` build it on a Mac, `docs/iphone-free.md`, `docs/testflight.md` |
 | `desktop/` | Windows, Mac and Linux app: Rust + Tauri, one shortcut | `desktop/README.md`, built by `.github/workflows/desktop.yml` and `mac.yml` |
 | `shared/` | Word list, chat spellings, golden cases, sounds (`sfx/`), font (`fonts/`) | Used by Android **and** iOS |
-| `firebase/` | Firestore rules: daily limits, download links | `sh firebase/test.sh` runs them in Google's emulator |
+| `firebase/` | Firestore rules: usage limits, download links | `sh firebase/test.sh` runs them in Google's emulator |
 | `supabase/` | Not used since 2026-12-22, kept as a fallback | `supabase/README.md` |
 | `benchmark/`, `training/`, `tools/` | Measurements, own-model work, word list builder | Not deployed |
 | `docs/` | `deploy.md`, `api-contract.md`, `gemini-provider.md` | `payments.md` is a proposal, nothing is connected. User-facing docs are in Mongolian |
@@ -50,7 +50,7 @@ cd desktop && cargo test
 
 - Changed a route or a reply? Run `python scripts/export_openapi.py` and update `docs/api-contract.md`.
 - Numbers and clock times: `app/numbers.py`. A phrase with a second meaning ("хоёр сая ирлээ", "гурван цаг хүлээсэн") stays as heard; add both sides to `tests/test_numbers.py`.
-- Plans: `app/plans.py` and `firebase/firestore.rules` hold the same numbers. Only a signed claim gives a plan, never the app.
+- Plans: one amount a month for everybody, every feature for everybody, and a minute a day when it is gone. `app/plans.py` and `firebase/firestore.rules` hold the same numbers: publish the rules first, the API right after. Only a signed claim gives a plan, never the app.
 - English words in speech: `app/vocabulary.txt`. Add a Cyrillic spelling only if it cannot mean anything else.
 - Changed the Latin ↔ Cyrillic code? Change Java (`Translit`, `Style`, `Lexicon`) and Swift together; `shared/translit.tsv` must pass in both.
 - Brand: the site leads. Colours come from `site/app/globals.css`, the mark from `site/app/icon.svg`; copies live in `ZevUi.java`, `res/drawable/`, `ios/Sources/ZevCore/Brand.swift` and the two Swift palettes. The name is written "Zev Voice", the character "Temuge". Sky and Temuge art (`res/drawable-nodpi/`) and `shared/fonts/` are cut from the site and used by both apps. Motion uses the site's two curves (`ZevUi.OUT`, `ZevUi.VOICE`) and stops when the phone says "no animations". `#179bfc` is for shapes only, never for text or under text.

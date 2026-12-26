@@ -147,10 +147,19 @@ def create_app(
     async def admit(request: Request) -> str | None:
         return await check_in(request, user_limiter)
 
-    async def spend(authorization: str | None, seconds: float) -> None:
-        """Counted after the input is known to be valid and before the paid call."""
-        if quota is not None:
-            await run_in_threadpool(quota.consume, authorization, seconds)
+    async def spend(request: Request, authorization: str | None, seconds: float) -> dict | None:
+        """Counted after the input is known to be valid and before the paid call. Returns what is left, for the apps."""
+        counts = await run_in_threadpool(quota.consume, authorization, seconds) if quota is not None else None
+        return plans.usage(request.state.plan, *counts) if counts else None
+
+    async def left(request: Request, authorization: str | None) -> tuple[dict, dict] | None:
+        if not hasattr(quota, "used"):
+            return None
+        try:
+            return await run_in_threadpool(quota.used, authorization)
+        except Exception as exc:
+            log.info("usage_unreadable type=%s", type(exc).__name__)
+            return None
 
     def reply(request: Request, body: dict, calls: list[dict]) -> JSONResponse:
         rid = errors.request_id_of(request)
@@ -215,16 +224,12 @@ def create_app(
         ip_limiter.check("ip:" + (request.client.host if request.client else "unknown"))
         return {"request_id": errors.request_id_of(request), "firebase_web_key": settings.firebase_web_key}
 
-    @app.get("/v1/account", summary="The user's plan and today's use", responses=openapi_spec.ACCOUNT_RESPONSES)
+    @app.get("/v1/account", summary="The user's plan and this month's use", responses=openapi_spec.ACCOUNT_RESPONSES)
     async def account(request: Request) -> dict:
-        authorization, used = await check_in(request, warm_limiter), None
-        if hasattr(quota, "used"):
-            try:
-                used = await run_in_threadpool(quota.used, authorization)
-            except Exception as exc:
-                log.info("usage_unreadable type=%s", type(exc).__name__)
+        counts = await left(request, await check_in(request, warm_limiter))
         plan = request.state.plan
-        return {"request_id": errors.request_id_of(request), "plan": plan, "limit": plans.LIMITS[plan], "used": used}
+        return {"request_id": errors.request_id_of(request), "plan": plan, "limit": plans.LIMITS[plan],
+                "used": counts[0] if counts else None, "usage": plans.usage(plan, *counts) if counts else None}
 
     @app.get("/v1/warm", summary="Get ready while the user is still speaking", responses=openapi_spec.WARM_RESPONSES)
     async def warm(request: Request) -> dict:
@@ -238,10 +243,11 @@ def create_app(
             except Exception as exc:
                 log.info("warm_failed type=%s", type(exc).__name__)
 
-        jobs = [(w, *a) for w, *a in ((getattr(recognizer, "warm", None),),
-                                      (getattr(quota, "warm", None), authorization)) if w]
-        await asyncio.gather(*(run_in_threadpool(quietly, *job) for job in jobs))
-        return {"request_id": errors.request_id_of(request), "stream": True}
+        ready = getattr(recognizer, "warm", None)
+        counts, _ = await asyncio.gather(left(request, authorization),
+                                         run_in_threadpool(quietly, ready) if ready else asyncio.sleep(0))
+        return {"request_id": errors.request_id_of(request), "stream": True,
+                "usage": plans.usage(request.state.plan, *counts) if counts else None}
 
     @app.post("/v1/transcribe", summary="Audio (WAV PCM16) to text",
               openapi_extra={"requestBody": openapi_spec.TRANSCRIBE_REQUEST},
@@ -282,7 +288,7 @@ def create_app(
 
         spoken = clip.duration_seconds
         clip = tighten(clip)
-        await spend(authorization, clip.duration_seconds)
+        usage = await spend(request, authorization, clip.duration_seconds)
         calls = telemetry.begin()
         result = await service.transcribe(clip, output_language=output_language,
                                           style=style, scenario=scenario)
@@ -293,6 +299,7 @@ def create_app(
             "style": style,
             "mode": service.mode,
             "warnings": result.warnings,
+            "usage": usage,
             "audio": {
                 "duration_seconds": spoken,
                 "sample_rate": clip.sample_rate,
@@ -309,12 +316,12 @@ def create_app(
         source = body.text.strip()
         if not source:
             raise ApiError(422, errors.INVALID_REQUEST, "text must not be blank")
-        await spend(authorization, 0)
+        usage = await spend(request, authorization, 0)
         calls = telemetry.begin()
         result = await service.rewrite(source, body.task)
         return reply(request, {
             "raw_text": source, "final_text": result.final_text, "task": body.task,
-            "warnings": result.warnings, "processing_ms": int((time.perf_counter() - started) * 1000),
+            "warnings": result.warnings, "usage": usage, "processing_ms": int((time.perf_counter() - started) * 1000),
         }, calls)
 
     return app

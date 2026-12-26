@@ -18,48 +18,65 @@ service cloud.firestore {
       allow list, write: if false;
     }
 
-    // Daily voice limits. Counts only: no audio, no text. The API adds to both counters in one commit,
-    // as the signed-in user, so it needs no service account. A user can only use up their own share.
+    // Voice limits. Counts only: no audio, no text. The API adds to three counters in one commit, as the signed-in
+    // user, so it needs no service account: the user's month, the user's day and everybody's day. A user can only use
+    // up their own share. While the month has room everything goes in; after that, a little every day.
     // The plan is a claim that only the project's owner can put into the token (scripts/set_plan.py). app/plans.py has the same numbers.
     function plan() { return request.auth.token.get('until', 0) > request.time.toMillis() / 1000 ? request.auth.token.get('plan', 'free') : 'free'; }
     function userLimit() {
-      return plan() == 'pro' ? {'requests': 150, 'ms': 1200000}
-        : plan() == 'plus' ? {'requests': 80, 'ms': 300000}
-        : {'requests': 50, 'ms': 180000};
+      return plan() == 'pro' ? {'requests': 4500, 'ms': 32400000}
+        : plan() == 'plus' ? {'requests': 1800, 'ms': 7200000}
+        : {'requests': 900, 'ms': 1800000};
     }
+    function dailyLimit() { return {'requests': 20, 'ms': 60000}; }
     // Spending ceiling for everybody: 600 minutes a day, about $2.4 of gemini-transcribe-1.
     function totalLimit() { return {'requests': 20000, 'ms': 36000000}; }
 
     function today() { return string(int(math.floor((request.time.toMillis() + 28800000) / 86400000))); } // UTC+8
+    function thisMonth() { return string((request.time + duration.value(8, 'h')).year() * 100 + (request.time + duration.value(8, 'h')).month()); }
     function member() {
       return request.auth != null && request.auth.token.email_verified == true
         && request.auth.token.firebase.sign_in_provider != 'anonymous';
     }
     function userDoc() { return /databases/$(database)/documents/voice_usage/$(request.auth.uid)/days/$(today()); }
+    function monthDoc() { return /databases/$(database)/documents/voice_usage/$(request.auth.uid)/months/$(thisMonth()); }
     function totalDoc() { return /databases/$(database)/documents/voice_totals/$(today()); }
     function before(path) { return exists(path) ? get(path).data : {'requests': 0, 'ms': 0}; }
 
-    // One more request and 0-120 s more speech, whole numbers, inside the limit.
-    function oneMore(old, now, limit) {
+    // One more request and 0-120 s more speech, whole numbers.
+    function oneMore(old, now) {
       return now.keys().hasOnly(['requests', 'ms']) && now.requests is int && now.ms is int
-        && now.requests == old.requests + 1 && now.requests <= limit.requests
-        && now.ms >= old.ms && now.ms <= old.ms + 120000 && now.ms <= limit.ms;
+        && now.requests == old.requests + 1
+        && now.ms >= old.ms && now.ms <= old.ms + 120000;
     }
-    // Neither counter moves without the other.
+    function within(count, limit) { return count.requests <= limit.requests && count.ms <= limit.ms; }
+    // The last words of the month go in whole, even when they are longer than what is left.
+    function room() {
+      return (before(monthDoc()).requests < userLimit().requests && before(monthDoc()).ms < userLimit().ms)
+        || within(getAfter(userDoc()).data, dailyLimit());
+    }
+    // No counter moves without the others.
     function together() {
       return getAfter(userDoc()).data.requests == before(userDoc()).requests + 1
+        && getAfter(monthDoc()).data.requests == before(monthDoc()).requests + 1
         && getAfter(totalDoc()).data.requests == before(totalDoc()).requests + 1
+        && getAfter(userDoc()).data.ms - before(userDoc()).ms == getAfter(monthDoc()).data.ms - before(monthDoc()).ms
         && getAfter(userDoc()).data.ms - before(userDoc()).ms == getAfter(totalDoc()).data.ms - before(totalDoc()).ms;
     }
 
     match /voice_usage/{uid}/days/{day} {
       allow get: if request.auth != null && request.auth.uid == uid;
       allow create, update: if member() && request.auth.uid == uid && day == today()
-        && oneMore(before(userDoc()), request.resource.data, userLimit()) && together();
+        && oneMore(before(userDoc()), request.resource.data) && room() && together();
+    }
+    match /voice_usage/{uid}/months/{month} {
+      allow get: if request.auth != null && request.auth.uid == uid;
+      allow create, update: if member() && request.auth.uid == uid && month == thisMonth()
+        && oneMore(before(monthDoc()), request.resource.data) && room() && together();
     }
     match /voice_totals/{day} {
       allow create, update: if member() && day == today()
-        && oneMore(before(totalDoc()), request.resource.data, totalLimit()) && together();
+        && oneMore(before(totalDoc()), request.resource.data) && within(request.resource.data, totalLimit()) && together();
     }
   }
 }

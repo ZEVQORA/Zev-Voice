@@ -201,3 +201,11 @@ button:disabled { opacity: .5; cursor: default; }
 .mac .page { padding-top: 56px; } .mac .page#speak { padding-top: 40px; }
 .mac .bubble { place-items: start center; } .mac .pill { margin-top: 6px; transform-origin: 50% 0; }
 .mac .pill:not(.on) { transform: translateY(-46px) scale(.7); }
+
+/* How full the month is, at the foot of the menu. */
+.side .month { margin-top: auto; flex-direction: column; align-items: stretch; gap: 5px; padding: 13px 14px; background: var(--hover); }
+.side .month[hidden] { display: none; } .side .month[aria-current=page] { background: var(--hover); color: inherit; }
+.side .month small { font-size: 12.5px; } .side .month b { font-size: 22px; letter-spacing: -.035em; line-height: 1.1; }
+.side .month .meter { height: 7px; margin: 2px 0; }
+.meter.low i { background: #ecbf5c; }
+@media (max-width: 779px) { .side .month { margin: 0; padding: 8px 6px; justify-content: center; } .side .month small { display: none; } .side .month b { font-size: 16px; } }

@@ -100,7 +100,7 @@ final class DraftFlow {
             case "insecure_url": error = "Зөвхөн HTTPS сервер зөвшөөрнө"; break;
             case "unauthorized": error = "Нэвтрэх шаардлагатай"; break;
             case "rate_limited": error = "Хэт олон хүсэлт. Түр хүлээнэ үү"; break;
-            case "quota_exceeded": error = "Өнөөдрийн хязгаар дууслаа"; break;
+            case "quota_exceeded": error = "Өнөөдрийнх дууслаа. Маргааш 1 минут нэмэгдэнэ"; break;
             default: error = "Бичвэр бэлтгэж чадсангүй";
         }
         state = State.ERROR;
