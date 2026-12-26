@@ -4,7 +4,7 @@
  */
 export type Plan = { id: "free" | "plus" | "pro"; name: string; minutes: number; price: number | null; checkout: string | null };
 export const PLANS: Plan[] = [
-  { id: "free", name: "Free", minutes: 30, price: 0, checkout: null },
-  { id: "plus", name: "Plus", minutes: 120, price: null, checkout: null },
-  { id: "pro", name: "Pro", minutes: 300, price: null, checkout: null },
+  { id: "free", name: "Free", minutes: 3, price: 0, checkout: null },
+  { id: "plus", name: "Plus", minutes: 5, price: null, checkout: null },
+  { id: "pro", name: "Pro", minutes: 20, price: null, checkout: null },
 ];

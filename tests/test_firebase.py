@@ -163,18 +163,18 @@ class TestRules:
         assert self.read(f"voice_totals/{self.day}") == {"requests": total[0], "ms": total[1]}
 
     def test_the_last_one_is_allowed(self):
-        self.put(f"voice_usage/user123/days/{self.day}", requests=299, ms=1_799_000)
+        self.put(f"voice_usage/user123/days/{self.day}", requests=plans.LIMITS["free"]["requests"] - 1, ms=plans.LIMITS["free"]["seconds"] * 1000 - 1000)
         self.quota.consume(bearer(), 1)
         assert self.refused(bearer(), 0) == 429
 
     @pytest.mark.parametrize("plan", ["plus", "pro"])
     def test_plans(self, plan):
         soon, limit = int(time.time()) + 600, plans.LIMITS[plan]
-        self.put(f"voice_usage/user123/days/{self.day}", requests=300, ms=1_800_000)
+        self.put(f"voice_usage/user123/days/{self.day}", requests=plans.LIMITS["free"]["requests"], ms=plans.LIMITS["free"]["seconds"] * 1000)
         for claims in ({}, {"plan": plan}, {"plan": plan, "until": 1}, {"plan": "gold", "until": soon}):
             assert self.refused(bearer(**claims)) == 429
         self.quota.consume(bearer(plan=plan, until=soon), 1)
-        assert self.quota.used(bearer()) == {"requests": 301, "seconds": 1801}
+        assert self.quota.used(bearer()) == {k: v + 1 for k, v in plans.LIMITS["free"].items()}
         self.put(f"voice_usage/user123/days/{self.day}", requests=limit["requests"], ms=0)
         assert self.refused(bearer(plan=plan, until=soon)) == 429
         self.put(f"voice_usage/user123/days/{self.day}", requests=1, ms=limit["seconds"] * 1000)
