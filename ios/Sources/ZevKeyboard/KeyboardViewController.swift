@@ -68,11 +68,19 @@ final class KeyboardViewController: UIInputViewController, @preconcurrency Edito
         if own.integer(forKey: "wipes") != shared.wipes { own.set(shared.wipes, forKey: "wipes"); own.removeObject(forKey: "style"); typist.style = Style() }
         typist.learning = shared.learn
         typist.convert = shared.correct && own.bool(forKey: "convert"); board.convertible = shared.correct
-        let theme = Theme.number(shared.look); overrideUserInterfaceStyle = theme.map { $0.dark ? .dark : .light } ?? .unspecified
-        board.paint = .of(theme); mic.paint = board.paint
+        dress()
         board.page = typist.english ? .en : .mn; adapt()
         asked = own.string(forKey: "asked"); finished = false; lookAtCopy(); prepareEar(); watch()
         clock?.invalidate(); clock = Timer.scheduledTimer(withTimeInterval: 0.12, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.watch() } }
+    }
+    private var worn = -1
+    /// The look chosen in the app. A picture that cannot be read leaves the chosen theme.
+    private func dress() {
+        let n = shared.photo
+        if n != worn { worn = n; board.photoDark = shared.photoDark; board.photo = n > 0 ? shared.photoFile.flatMap { UIImage(contentsOfFile: $0.path) } : nil }
+        let theme = Theme.number(shared.look), dark = board.photo == nil ? theme?.dark : shared.photoDark
+        overrideUserInterfaceStyle = dark.map { $0 ? .dark : .light } ?? .unspecified
+        board.paint = board.photo == nil ? .of(theme) : .photo(dark: shared.photoDark, solid: shared.solid); mic.paint = board.paint
     }
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated); board.stop(); clock?.invalidate(); clock = nil; ear.unload(); if case .listening = here { here = .off; speech?.cancel(); speech = nil }; mayListen = false; lost = nil; wanted = nil; note = nil; mic.open = false; board.opens = false

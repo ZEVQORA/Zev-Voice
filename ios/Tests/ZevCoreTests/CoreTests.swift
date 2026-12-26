@@ -55,6 +55,11 @@ final class CoreTests: XCTestCase {
         for t in Theme.all { XCTAssertTrue(java.contains("new Theme(\"\(t.name)\", \(t.dark), " + [t.top, t.bottom, t.key, t.side, t.text, t.accent, t.on, t.voice].map(hex).joined(separator: ", ") + ")"), t.name) }
         XCTAssertEqual(java.components(separatedBy: "new Theme(\"").count - 1, Theme.all.count); XCTAssertNil(Theme.number(0)); XCTAssertNil(Theme.number(99)); XCTAssertEqual(Theme.number(1)?.name, "Тэнгэр")
     }
+    func testPicture() {
+        // The same numbers as KeyboardServiceTest on Android.
+        XCTAssertGreaterThan(Picture.needed(dim: 0, dark: true), 0.5); XCTAssertGreaterThan(Picture.needed(dim: 0, dark: false), 0.5); XCTAssertEqual(Picture.needed(dim: 0.7, dark: true), 0)
+        XCTAssertLessThan(Picture.needed(dark: true), 0.6); XCTAssertLessThan(Picture.needed(dark: false), 0.6)
+    }
     func testFlow() {
         var f = Flow(), last = [Double](), jump = 0.0
         // Loudness comes twelve times a second, as rough as it gets; the screen asks sixty times.

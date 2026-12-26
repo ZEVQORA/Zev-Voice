@@ -55,6 +55,12 @@ MainActor.assumeIsolated {
         save("pressed-\(look)", board(393, style, scenes[0].2), style, back, pressed: key("р"))
         save("top-\(look)", board(393, style, scenes[0].2), style, back, pressed: key("ф"))
     }
+    if CommandLine.arguments.count > 2, let photo = UIImage(contentsOfFile: CommandLine.arguments[2]) {
+        for dark in [true, false] {
+            let solid = max(0.6, Picture.needed(dark: dark)), style: UIUserInterfaceStyle = dark ? .dark : .light
+            for (i, name) in [(0, "photo"), (6, "photo-speaking")] { save("\(name)-\(dark ? "dark" : "light")", board(393, style, { $0.photo = photo; $0.photoDark = dark; $0.paint = .photo(dark: dark, solid: solid); scenes[i].2($0) }), style, UIColor(white: dark ? 0.13 : 0.84, alpha: 1)) }
+        }
+    }
     for (n, t) in Theme.all.enumerated() {
         let style: UIUserInterfaceStyle = t.dark ? .dark : .light
         save("theme\(n + 1)", board(393, style, { $0.paint = .of(t); if n % 2 == 0 { scenes[0].2($0) } else { $0.voice = .init(sound: true, note: "0:07") } }), style, UIColor(white: t.dark ? 0.13 : 0.84, alpha: 1), pressed: n == 0 ? key("р") : nil)

@@ -1,5 +1,6 @@
 #if canImport(UIKit)
 import AVFoundation
+import PhotosUI
 import SwiftUI
 import UIKit
 import ZevCore
@@ -332,19 +333,56 @@ private struct SettingsTab: View {
     @AppStorage("theme") private var theme = 0
     @State private var correct = true
     @State private var look = 0
+    @State private var photo: UIImage?
+    @State private var picked: PhotosPickerItem?
+    @State private var solid = 0.6
+    @State private var photoNote = ""
     @State private var suggest = true
     @State private var capitals = true
     @State private var copied = true
+    private func forgetPhoto() { m.shared.photo = 0; photo = nil; photoNote = ""; if let f = m.shared.photoFile { try? FileManager.default.removeItem(at: f) } }
+    /// Copies the chosen picture, cut to the keyboard's shape, and looks whether it is dark.
+    private func keep(_ item: PhotosPickerItem) async {
+        guard let data = try? await item.loadTransferable(type: Data.self), let from = UIImage(data: data), let file = m.shared.photoFile else { photoNote = "Энэ зургийг нээж чадсангүй. Өөр зураг сонгоно уу."; return }
+        func draw(_ size: CGSize) -> UIImage {
+            let f = UIGraphicsImageRendererFormat(); f.scale = 1; f.opaque = true
+            return UIGraphicsImageRenderer(size: size, format: f).image { _ in
+                let k = max(size.width / from.size.width, size.height / from.size.height), w = from.size.width * k, h = from.size.height * k
+                from.draw(in: CGRect(x: (size.width - w) / 2, y: (size.height - h) / 2, width: w, height: h))
+            }
+        }
+        let out = draw(CGSize(width: Picture.width, height: Picture.height))
+        guard let jpeg = out.jpegData(compressionQuality: 0.88), (try? jpeg.write(to: file, options: .atomic)) != nil else { photoNote = "Зургийг хадгалж чадсангүй."; return }
+        var dots = [UInt8](repeating: 0, count: 27 * 21 * 4)
+        if let small = draw(CGSize(width: 27, height: 21)).cgImage {
+            dots.withUnsafeMutableBytes { room in
+                let c = CGContext(data: room.baseAddress, width: 27, height: 21, bitsPerComponent: 8, bytesPerRow: 27 * 4, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)
+                c?.draw(small, in: CGRect(x: 0, y: 0, width: 27, height: 21))
+            }
+        }
+        let sum = stride(from: 0, to: dots.count, by: 4).reduce(0) { $0 + Int(dots[$1]) + Int(dots[$1 + 1]) + Int(dots[$1 + 2]) }
+        m.shared.photoDark = sum < 165 * 3 * 27 * 21; m.shared.photo += 1; solid = m.shared.solid; photo = out; photoNote = ""
+    }
     private func option(_ name: String, _ on: Binding<Bool>) -> some View { Toggle(name, isOn: on).font(.zev(16, "Medium")).tint(Brand.blue) }
     var body: some View {
         if let email = m.email { Card { title("Бүртгэл", 20); words(email); Button("Гарах") { m.signOut() }.buttonStyle(Press(main: false)) } }
         Card {
             title("Гарын загвар", 20)
-            LookPreview(theme: Theme.number(look))
+            LookPreview(theme: Theme.number(look), photo: photo, dark: m.shared.photoDark, solid: solid)
+                .onChange(of: picked) { _, item in if let item { picked = nil; Task { await keep(item) } } }
             ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 14) { ForEach(0...Theme.all.count, id: \.self) { n in LookButton(theme: Theme.number(n), on: n == look) { look = n; m.shared.look = n } } }.padding(.vertical, 4)
+                HStack(alignment: .top, spacing: 14) {
+                    PhotosPicker(selection: $picked, matching: .images) { LookFace(name: "Зураг", on: photo != nil) { PhotoFace(photo: photo) } }.buttonStyle(.plain)
+                    ForEach(0...Theme.all.count, id: \.self) { n in LookButton(theme: Theme.number(n), on: photo == nil && n == look) { forgetPhoto(); look = n; m.shared.look = n } }
+                }.padding(.vertical, 4)
             }
-            if look == 0 { words("Утасны чинь өөрийн гартай ижил. Өдөр, шөнөөрөө солигдоно.", 13) }
+            if photo != nil {
+                words("Товчны тод байдал", 14)
+                Slider(value: $solid, in: Picture.needed(dark: m.shared.photoDark)...1).tint(Brand.blue).onChange(of: solid) { _, now in m.shared.solid = now }.accessibilityLabel("Товчны тод байдал")
+                words("Зураг зөвхөн энэ утсанд хадгалагдана.", 13)
+            }
+            if !photoNote.isEmpty { words(photoNote, 13) }
+            if look == 0 && photo == nil { words("Утасны чинь өөрийн гартай ижил. Өдөр, шөнөөрөө солигдоно.", 13) }
         }
         Card {
             title("Гар", 20)
@@ -357,7 +395,7 @@ private struct SettingsTab: View {
             option("Ярианы дуу", $sounds)
             Button("Тохиргоо нээх") { if let u = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(u) } }.buttonStyle(Press(main: false))
         }
-        .onAppear { look = m.shared.look; correct = m.shared.correct; suggest = m.shared.suggest; capitals = m.shared.capitals; copied = m.shared.copied }
+        .onAppear { look = m.shared.look; solid = m.shared.solid; photo = m.shared.photo > 0 ? m.shared.photoFile.flatMap { UIImage(contentsOfFile: $0.path) } : nil; correct = m.shared.correct; suggest = m.shared.suggest; capitals = m.shared.capitals; copied = m.shared.copied }
         Card {
             title("Аппын харагдац", 20)
             Picker("Харагдац", selection: $theme) { Text("Утастай ижил").tag(0); Text("Өдөр").tag(1); Text("Шөнө").tag(2) }.pickerStyle(.segmented)
@@ -374,6 +412,10 @@ private struct SettingsTab: View {
 /// The colours of one look, as `Palette` in the keyboard has them.
 private struct LookColors {
     let back: [Color], key: Color, side: Color, text: Color, voice: Color
+    init(photoDark dark: Bool, solid: Double) {
+        let base: Color = dark ? .black : .white
+        back = [base, base]; key = base.opacity(solid); side = base.opacity(min(1, solid + 0.16)); text = dark ? .white : Color(red: 0.008, green: 0.133, blue: 0.349); voice = Color(red: 0.039, green: 0.486, blue: 1)
+    }
     init(_ t: Theme?, night: Bool) {
         func c(_ v: UInt32) -> Color {
             func part(_ shift: UInt32) -> Double { let byte: UInt32 = (v >> shift) & 255; return Double(byte) / 255.0 }
@@ -385,12 +427,17 @@ private struct LookColors {
 }
 /// The real key positions, small.
 private struct LookPreview: View {
-    let theme: Theme?
+    let theme: Theme?, photo: UIImage?, dark: Bool, solid: Double
     @Environment(\.colorScheme) private var scheme
     var body: some View {
-        let l = LookColors(theme, night: scheme == .dark)
+        let l = photo == nil ? LookColors(theme, night: scheme == .dark) : LookColors(photoDark: dark, solid: solid)
         Canvas { c, size in
             c.fill(Path(CGRect(origin: .zero, size: size)), with: .linearGradient(Gradient(colors: l.back), startPoint: .zero, endPoint: CGPoint(x: 0, y: size.height)))
+            if let photo {
+                let k = max(size.width / photo.size.width, size.height / photo.size.height), w = photo.size.width * k, h = photo.size.height * k
+                c.draw(Image(uiImage: photo), in: CGRect(x: (size.width - w) / 2, y: (size.height - h) / 2, width: w, height: h))
+                c.fill(Path(CGRect(origin: .zero, size: size)), with: .color((dark ? Color.black : Color.white).opacity(Picture.dim)))
+            }
             c.fill(Path(ellipseIn: CGRect(x: size.width - 39, y: 5, width: 32, height: 32)), with: .color(l.voice))
             c.draw(Text(Image(systemName: "mic.fill")).font(.system(size: 14)).foregroundStyle(.white), at: CGPoint(x: size.width - 23, y: 21))
             for k in Keys.layout(.mn, width: size.width, top: 40, row: (size.height - 44) / 4) {
@@ -410,13 +457,28 @@ private struct LookButton: View {
     var body: some View {
         let l = LookColors(theme, night: scheme == .dark)
         Button(action: pick) {
-            VStack(spacing: 7) {
-                RoundedRectangle(cornerRadius: 14, style: .continuous).fill(LinearGradient(colors: l.back, startPoint: .top, endPoint: .bottom)).frame(width: 60, height: 60)
+            LookFace(name: theme?.name ?? Theme.plain, on: on) {
+                LinearGradient(colors: l.back, startPoint: .top, endPoint: .bottom)
                     .overlay { RoundedRectangle(cornerRadius: 7, style: .continuous).fill(l.key).frame(width: 30, height: 34).overlay { Text("З").font(.system(size: 19)).foregroundStyle(l.text) } }
-                    .padding(4).overlay { RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(on ? Brand.blue : .clear, lineWidth: 2.5) }
-                Text(theme?.name ?? Theme.plain).font(.zev(12, "Medium")).lineLimit(1)
-            }.frame(width: 80)
-        }.buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : [])
+            }
+        }.buttonStyle(.plain)
+    }
+}
+private struct PhotoFace: View {
+    let photo: UIImage?
+    var body: some View {
+        if let photo { Image(uiImage: photo).resizable().scaledToFill() } else { Brand.blue.opacity(0.14).overlay { Image(systemName: "photo").font(.system(size: 22)).foregroundStyle(Brand.link) } }
+    }
+}
+private struct LookFace<Face: View>: View {
+    let name: String, on: Bool
+    @ViewBuilder let face: Face
+    var body: some View {
+        VStack(spacing: 7) {
+            face.frame(width: 60, height: 60).clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .padding(4).overlay { RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(on ? Brand.blue : .clear, lineWidth: 2.5) }
+            Text(name).font(.zev(12, "Medium")).lineLimit(1)
+        }.frame(width: 80).accessibilityElement(children: .combine).accessibilityAddTraits(on ? .isSelected : [])
     }
 }
 #endif

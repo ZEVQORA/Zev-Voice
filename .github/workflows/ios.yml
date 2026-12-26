@@ -17,7 +17,12 @@ jobs:
     defaults: { run: { working-directory: ios } }
     steps:
       - uses: actions/checkout@v5
-      - run: brew install xcodegen && xcodegen && xcodebuild -version
+      # Homebrew builds it from source on Intel, six minutes. This is the project's own release, pinned.
+      - name: Make the Xcode project
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/xcodegen.zip" https://github.com/yonaskolb/XcodeGen/releases/download/2.44.1/xcodegen.zip
+          echo "a2e905fb68446e9bb4008cdfe2e13e3f176d0cbcca828b71770f8e53fca91b73  $RUNNER_TEMP/xcodegen.zip" | shasum -a 256 -c
+          unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP" && "$RUNNER_TEMP/xcodegen/bin/xcodegen" && xcodebuild -version
       - name: Build for the simulator
         run: |
           set -o pipefail
@@ -37,7 +42,7 @@ jobs:
           p=build/Build/Products/Debug-iphonesimulator
           xcrun -sdk iphonesimulator swiftc -swift-version 5 -target "$(uname -m)-apple-ios17.0-simulator" -I "$p" -L "$p" -lZevCore \
             Tests/Pictures/main.swift Sources/ZevKeyboard/KeyboardView.swift -o build/pictures
-          xcrun simctl spawn "$id" "$PWD/build/pictures" "$PWD/shots" && ls shots
+          xcrun simctl spawn "$id" "$PWD/build/pictures" "$PWD/shots" "$PWD/../android/app/src/main/res/drawable-nodpi/sky_day.webp" && ls shots
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: iphone, path: "ios/shots\nios/build.log", if-no-files-found: ignore }

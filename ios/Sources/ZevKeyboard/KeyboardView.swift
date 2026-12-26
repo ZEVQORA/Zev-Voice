@@ -13,6 +13,12 @@ struct Palette {
     static let apple = Palette(key: pair(0xFFFFFF, 1, 0xFFFFFF, 0.22), side: pair(0xFFFFFF, 0.55, 0xFFFFFF, 0.11), down: pair(0xB4B9C3, 1, 0xFFFFFF, 0.36),
                                text: pair(0x000000, 1, 0xFFFFFF, 1), quiet: pair(0x3C3C43, 0.6, 0xEBEBF5, 0.6), line: pair(0x3C3C43, 0.2, 0xEBEBF5, 0.18), bubble: pair(0xFFFFFF, 1, 0x6B6B70, 1),
                                voice: color(0x0A7CFF), accent: pair(0x0759C4, 1, 0x0A6FD8, 1), onAccent: color(0xFFFFFF))
+    /// Keys on the user's own picture.
+    static func photo(dark: Bool, solid: Double) -> Palette {
+        let base: UInt32 = dark ? 0x000000 : 0xffffff, ink = color(dark ? 0xffffff : 0x022259)
+        return Palette(key: color(base, solid), side: color(base, min(1, solid + 0.16)), down: color(dark ? 0x4a4f5a : 0xb9cde9), text: ink, quiet: ink, line: ink.withAlphaComponent(0.25),
+                       bubble: color(dark ? 0x20242c : 0xffffff), voice: color(0x0A7CFF), accent: ink, onAccent: color(dark ? 0x022259 : 0xffffff))
+    }
     static func of(_ t: Theme?) -> Palette {
         guard let t else { return apple }
         func mix(_ a: UInt32, _ b: UInt32, _ part: Double) -> UInt32 { [16, 8, 0].reduce(0) { $0 | UInt32(Double(a >> $1 & 255) * part + Double(b >> $1 & 255) * (1 - part)) << $1 } }
@@ -80,6 +86,11 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
     var voice: Voice? { didSet { if voice != oldValue { (voice == nil) == (oldValue == nil) && voice?.sound == oldValue?.sound ? setNeedsDisplay(top) : relayout() } } }
     let wave = WaveView()
     var paint = Palette.apple { didSet { drawn = ""; relayout() } }
+    /// The user's own picture. It is cut to size once, not at every tap.
+    var photo: UIImage? { didSet { if photo !== oldValue { cut = nil; drawn = ""; relayout() } } }
+    private var cut: UIImage?
+    /// White over a light picture, black over a dark one, so that the keys stand out.
+    var photoDark = true
     /// What can be done with the text just dictated, selected or copied. Takes the place of the suggested words.
     var offers: [Offer] = []
     /// The button that opens the app stands next to the voice button. Only when there is something to do in the app.
@@ -148,11 +159,23 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
         let close = CGRect(x: 7, y: 6, width: 44, height: Self.strip - 12)
         fill(close, 16, pressedSlot == 0 ? paint.down : paint.key); symbol("xmark", close, 15)
         let right = bounds.width - (opens ? 166 : 54)
+        if photo != nil { fill(CGRect(x: 56, y: 5, width: right - 60, height: Self.strip - 10), 12, paint.side) }
         if v.sound { label(v.note, CGRect(x: right - 44, y: 0, width: 44, height: Self.strip), 14, paint.text, .medium) }
         else { label(v.note, CGRect(x: 58, y: 0, width: right - 62, height: Self.strip), 16, paint.text, .medium) }
     }
     /// A theme's background has round corners: iOS draws its own around the keyboard.
     private func drawBack() {
+        if let photo {
+            if cut?.size != bounds.size {
+                cut = UIGraphicsImageRenderer(size: bounds.size).image { _ in
+                    UIBezierPath(roundedRect: bounds, cornerRadius: 20).addClip()
+                    let k = max(bounds.width / photo.size.width, bounds.height / photo.size.height), w = photo.size.width * k, h = photo.size.height * k
+                    photo.draw(in: CGRect(x: (bounds.width - w) / 2, y: (bounds.height - h) / 2, width: w, height: h))
+                    fill(bounds, 0, UIColor(white: photoDark ? 0 : 1, alpha: Picture.dim))
+                }
+            }
+            cut?.draw(at: .zero); return
+        }
         guard let first = paint.back.first, let last = paint.back.last, let c = UIGraphicsGetCurrentContext(),
               let g = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: [first.cgColor, last.cgColor] as CFArray, locations: [0, 1]) else { return }
         c.saveGState(); UIBezierPath(roundedRect: bounds, cornerRadius: 20).addClip(); c.drawLinearGradient(g, start: .zero, end: CGPoint(x: 0, y: bounds.height), options: []); c.restoreGState()
@@ -171,6 +194,7 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
                 fill(r, r.height / 2, s.primary ? paint.accent : i == pressedSlot ? paint.down : paint.key)
                 label(s.title, r.insetBy(dx: 8, dy: 0), toggle ? 14 : offers.count > 2 ? 15 : 16, s.primary ? paint.onAccent : paint.text, .medium); continue
             }
+            if photo != nil { fill(r, 9, i == pressedSlot ? paint.down : paint.side); label(s.title, r.insetBy(dx: 5, dy: 0), 17, paint.text); continue }
             // As Apple shows them: a hairline between the words, and a key under the one that the space bar will take.
             if s.primary || i == pressedSlot { fill(r, 8, paint.key) }
             else if i > 0, !slots[i - 1].primary, i != (english && convertible ? 1 : 0) { paint.line.setFill(); UIBezierPath(roundedRect: CGRect(x: s.rect.minX, y: 13, width: 1, height: Self.strip - 26), cornerRadius: 0.5).fill() }

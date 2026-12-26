@@ -1,3 +1,5 @@
+import Foundation
+
 /// How the keyboard looks. Number 0 is the phone's own keyboard: its background, its grays, by day or night.
 /// The others are the Android keyboard's (`Skin.java`), colour for colour; a test compares the two.
 public struct Theme: Equatable, Sendable {
@@ -18,6 +20,28 @@ public struct Theme: Equatable, Sendable {
     ]
     /// Nil: the phone's own look.
     public static func number(_ n: Int) -> Theme? { n > 0 && n <= all.count ? all[n - 1] : nil }
+}
+
+/// The user's own picture behind the keys, with Android's rule: a letter can always be read, whatever is behind it.
+public enum Picture {
+    public static let width = 1080.0, height = 820.0
+    /// How much the picture is dimmed.
+    public static let dim = 0.2
+    private static func gray(_ v: Double) -> Double {
+        if v <= 0.04045 { return v / 12.92 }
+        return pow((v + 0.055) / 1.055, 2.4)
+    }
+    private static func contrast(_ a: Double, _ b: Double) -> Double { (max(a, b) + 0.05) / (min(a, b) + 0.05) }
+    /// How solid a key must be for 4.5 to 1 on the worst spot of any picture. Dark keys carry white letters: the worst is
+    /// white. Light keys carry navy letters: the worst is black.
+    public static func needed(dim: Double = Picture.dim, dark: Bool) -> Double {
+        let navy = 0.2126 * gray(2.0 / 255) + 0.7152 * gray(34.0 / 255) + 0.0722 * gray(89.0 / 255)
+        for n in 0..<100 {
+            let left = (1 - dim) * (1 - Double(n) / 100)
+            if contrast(dark ? 1 : navy, gray(dark ? left : 1 - left)) >= 4.5 { return Double(n) / 100 }
+        }
+        return 1
+    }
 }
 
 /// The sound as a moving picture: every bar shows how loud it was a moment earlier than the bar before it. It is asked anew
