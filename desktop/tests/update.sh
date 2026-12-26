@@ -27,7 +27,10 @@ if [ $kind = deb ]; then
   # In place of the window that asks for the password.
   mkdir "$t/bin"; printf '#!/bin/sh\nexec %s "$@"\n' "$sudo" > "$t/bin/pkexec"; chmod +x "$t/bin/pkexec"
   installed() { dpkg-query -W -f '${Version}' zev-voice; }
-  start() { PATH="$t/bin:$PATH" xvfb-run -a dbus-run-session zev-voice --hidden > "$t/app.log" 2>&1 & }
+  # A screen and a message bus that outlive the app, as on a real computer: it closes and starts again.
+  Xvfb :77 -screen 0 1280x800x24 > /dev/null 2>&1 & screen=$!
+  eval "$(dbus-launch --sh-syntax)"
+  start() { DISPLAY=:77 PATH="$t/bin:$PATH" zev-voice --hidden > "$t/app.log" 2>&1 & }
 else
   app="/Applications/Zev Voice.app"
   rm -rf "$app"; cp -R "target/universal-apple-darwin/release/bundle/macos/Zev Voice.app" /Applications/
@@ -36,7 +39,7 @@ else
 fi
 stop() { pkill -x zev-voice || true; sleep 2; }
 python3 -m http.server 4777 --bind 127.0.0.1 --directory "$site" > "$t/site.log" 2>&1 & server=$!
-trap 'kill $server; pkill -x zev-voice || true' EXIT
+trap 'kill $server ${screen:-} ${DBUS_SESSION_BUS_PID:-}; pkill -x zev-voice || true' EXIT
 stop
 [ "$(installed)" = 0.0.1 ]
 offer 9.9.9; start; sleep 25

@@ -18,6 +18,22 @@ fn clipboard<T>(work: impl FnOnce(&mut Clipboard) -> Result<T, arboard::Error>) 
     work(slot.as_mut()?).ok()
 }
 
+/// How long the dictated text stays on the clipboard. A busy computer may read it late, and would then paste whatever the
+/// user had copied before, which can be private. 0.6 seconds was too short on GitHub's Windows (2026-12-26).
+const BACK: Duration = Duration::from_secs(3);
+
+struct Lent { ours: String, theirs: String, since: Instant }
+/// The clipboard is ours for a moment. What the user had there waits here.
+static LENT: Mutex<Option<Lent>> = Mutex::new(None);
+
+/// What the user had copied, also when the last dictated text is still on the clipboard.
+fn theirs(now: String, lent: Option<Lent>) -> String {
+    match lent {
+        Some(l) if l.ours == now => l.theirs,
+        _ => now,
+    }
+}
+
 pub fn copy(text: &str) -> bool {
     clipboard(|c| c.set_text(text)).is_some()
 }
@@ -37,7 +53,8 @@ pub enum Outcome {
 
 /// `window` is the one that was in front when the user stopped speaking.
 pub fn insert(text: &str, window: Option<u64>) -> Outcome {
-    let before = clipboard(|c| c.get_text());
+    let lent = LENT.lock().unwrap_or_else(|e| e.into_inner()).take();
+    let before = clipboard(|c| c.get_text()).map(|now| theirs(now, lent));
     if !put(text) {
         return Outcome::Failed;
     }
@@ -53,12 +70,16 @@ pub fn insert(text: &str, window: Option<u64>) -> Outcome {
         return Outcome::Copied;
     }
     // The other program reads the clipboard a moment later. Nobody has to wait for the old text to come back.
-    if let Some(old) = before {
-        let text = text.to_owned();
-        std::thread::spawn(move || {
-            sleep(Duration::from_millis(600));
-            if clipboard(|c| c.get_text()) == Some(text) {
-                copy(&old);
+    if let Some(theirs) = before {
+        *LENT.lock().unwrap_or_else(|e| e.into_inner()) = Some(Lent { ours: text.into(), theirs, since: Instant::now() });
+        std::thread::spawn(|| {
+            sleep(BACK);
+            let mut lent = LENT.lock().unwrap_or_else(|e| e.into_inner());
+            // Dictated again meanwhile: the later one gives it back.
+            if let Some(l) = lent.take_if(|l| l.since.elapsed() >= BACK) {
+                if clipboard(|c| c.get_text()).as_ref() == Some(&l.ours) {
+                    copy(&l.theirs);
+                }
             }
         });
     }
@@ -197,13 +218,21 @@ fn keys_held() -> bool {
 mod tests {
     use super::*;
 
+    #[test]
+    fn dictating_twice_in_a_row_gives_the_users_own_copy_back() {
+        let lent = || Some(Lent { ours: "нэг ".into(), theirs: "old".into(), since: Instant::now() });
+        assert_eq!(theirs("нэг ".into(), lent()), "old");
+        assert_eq!(theirs("copied since".into(), lent()), "copied since");
+        assert_eq!(theirs("old".into(), None), "old");
+    }
+
     /// Needs a desktop with a text box in front: desktop/tests/windows.ps1 opens one and reads it back.
     #[test]
     #[ignore]
     fn types_into_the_window_in_front() {
         assert!(copy("old"));
         assert_eq!(insert("GitHub дээр push хийлээ, 5% өслөө", front_window()), Outcome::Pasted);
-        sleep(Duration::from_millis(900));
+        sleep(BACK + Duration::from_millis(500));
         assert_eq!(clipboard(|c| c.get_text()).as_deref(), Some("old"));
         assert_eq!(insert("өөр цонх", Some(1)), Outcome::Copied);
     }
