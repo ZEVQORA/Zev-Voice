@@ -6,6 +6,7 @@ mod account;
 mod apps;
 mod insert;
 mod letters;
+mod live;
 mod mic;
 mod net;
 mod snippets;
@@ -268,8 +269,10 @@ fn start(app: &AppHandle, edit: bool) {
         let work = c.style.fit && c.mode == Mode::Raw && insert::front_app(insert::front_window()).is_some_and(|a| apps::kind(&a) == apps::Kind::Work);
         (if edit { Mode::Raw } else if work { Mode::Tidy } else { c.mode }, c.style.names())
     };
-    let signed = app.clone();
-    let speech = Speech::start(mode, words, Arc::new(move || lock(&signed.state::<App>().account).token()), asker(app, mode));
+    let (signed, saying) = (app.clone(), app.clone());
+    let speech = Speech::start(mode, words, Arc::new(move || lock(&signed.state::<App>().account).token()), asker(app, mode), Arc::new(move |text: &str| {
+        let _ = saying.emit("said", text);
+    }));
     let (levels, full, ear) = (app.clone(), app.clone(), speech.clone());
     let sound = mic::start(
         move |v| {

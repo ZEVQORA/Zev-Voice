@@ -4,7 +4,7 @@
   "regions": ["hnd1"],
   "functions": {
     "index.py": {
-      "maxDuration": 30,
+      "maxDuration": 60,
       "excludeFiles": "{android,benchmark,desktop,docs,firebase,ios,scripts,shared,site,supabase,tests,tools,training}/**"
     }
   }

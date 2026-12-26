@@ -25,7 +25,7 @@ class ClientAddress:
         self.asgi = asgi
 
     async def __call__(self, scope, receive, send):
-        if scope["type"] == "http":
+        if scope["type"] in ("http", "websocket"):
             for name, value in scope["headers"]:
                 if name == b"x-vercel-forwarded-for":
                     scope = {**scope, "client": (value.decode("latin-1").split(",")[0].strip(), 0)}

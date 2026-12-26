@@ -1,5 +1,6 @@
 //! HTTPS calls. Nothing said or typed is ever logged.
 
+use crate::live::Show;
 use crate::mic;
 use serde_json::Value;
 use std::io::{Cursor, Read};
@@ -120,7 +121,7 @@ pub struct Heard {
     pub usage: Option<Value>,
 }
 
-fn parse(status: u16, body: &Value) -> Result<Heard, String> {
+pub fn parse(status: u16, body: &Value) -> Result<Heard, String> {
     if status != 200 {
         return Err(match status {
             401 | 403 => "unauthorized".into(),
@@ -214,12 +215,12 @@ impl Read for Live {
 impl Upload {
     /// Gets everything ready at once: the sign-in token, the connection and the server itself.
     /// The sender takes the sound as 16-bit PCM and must be dropped when the recording ends.
-    pub fn start(mode: Mode, words: String, token: impl FnOnce() -> Result<String, &'static str> + Send + 'static) -> (Self, Sender<Vec<u8>>) {
+    pub fn start(mode: Mode, words: String, token: impl FnOnce() -> Result<String, &'static str> + Send + 'static, show: Show) -> (Self, Sender<Vec<u8>>) {
         let (sound, pieces) = channel();
         let (go, told) = channel();
         let (done, answer) = channel();
         std::thread::spawn(move || {
-            let _ = done.send(live(mode, &words, token, pieces, told));
+            let _ = done.send(live(mode, &words, token, pieces, told, &show));
         });
         (Self { go, answer }, sound)
     }
@@ -236,6 +237,7 @@ fn live(
     token: impl FnOnce() -> Result<String, &'static str>,
     pieces: Receiver<Vec<u8>>,
     go: Receiver<()>,
+    show: &Show,
 ) -> Option<Result<Heard, String>> {
     let base = api();
     let bearer = format!("Bearer {}", token().ok()?);
@@ -244,7 +246,21 @@ fn live(
         return None; // an older server: the connection is open now, which already helps
     }
     TAKES_WORDS.store(ready["words"] == true, Relaxed);
-    let now = Cursor::new([form_start(mode, words), mic::wav_header(u32::MAX)].concat());
+    let mut before = Vec::new();
+    if ready["live"] == true {
+        match crate::live::listen(&base, &bearer, mode, words, &pieces, &go, show) {
+            Ok(Some(heard)) => return Some(Ok(heard)),
+            Ok(None) => return None, // cancelled
+            Err(taken) => {
+                // The sound is all there again. If the end was already asked for, the whole recording goes at once.
+                if matches!(pieces.try_recv(), Err(std::sync::mpsc::TryRecvError::Disconnected)) {
+                    return None;
+                }
+                before = taken.concat();
+            }
+        }
+    }
+    let now = Cursor::new([form_start(mode, words), mic::wav_header(u32::MAX), before].concat());
     let mut sound = Live { now, pieces, end: Some(form_end()), go };
     let request = AGENT
         .post(format!("{base}/v1/transcribe"))
@@ -343,7 +359,7 @@ mod tests {
         let speak = |stream: bool, cancel: bool| {
             let (address, work) = server(stream);
             std::env::set_var("ZEV_API_BASE_URL", &address);
-            let (upload, sound) = Upload::start(Mode::Raw, "Тэнүүн\nZevqora".into(), || Ok("t".into()));
+            let (upload, sound) = Upload::start(Mode::Raw, "Тэнүүн\nZevqora".into(), || Ok("t".into()), Arc::new(|_: &str| {}));
             for _ in 0..3 {
                 let _ = sound.send(mic::pcm(&[0.5; 800]));
                 std::thread::sleep(Duration::from_millis(20));

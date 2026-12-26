@@ -11,7 +11,7 @@ import uuid
 from contextlib import asynccontextmanager
 from typing import Literal
 
-from fastapi import Depends, FastAPI, Request
+from fastapi import Depends, FastAPI, Request, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 from starlette.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse
@@ -19,14 +19,15 @@ from pydantic import BaseModel, ConfigDict, Field
 from starlette.background import BackgroundTask
 
 from . import __version__, errors, openapi_spec, plans, telemetry
-from .audio import decode_audio, tighten
+from .audio import AudioClip, decode_audio, tighten
 from .auth import FirebaseAuth, NoAuth, SupabaseAuth
 from .config import Settings
-from .engines import build_editor, build_engines, build_latin_stage
+from .engines import build_editor, build_engines, build_latin_stage, build_live
 from .engines.base import Recognizer, TextStage
 from .errors import ApiError, install_error_handlers
 from .mail import ConfirmationMail
 from .multipart_form import read_form
+from .loanwords import restore
 from .numbers import write_digits
 from .quota import FirestoreQuota, SupabaseQuota
 from .ratelimit import RateLimiter
@@ -110,6 +111,7 @@ def create_app(
     auth=None,
     quota=None,
     mail=None,
+    live=None,
 ) -> FastAPI:
     settings = settings or Settings.from_env()
     if auth is None:
@@ -134,6 +136,7 @@ def create_app(
 
     service = TranscriptionService(settings, recognizer, polisher, translator, latin or build_latin_stage(settings),
                                    editor or build_editor(settings))
+    live = live or build_live(settings)
     if quota is None and settings.quota_mode == "supabase":
         quota = SupabaseQuota(settings.supabase_url, settings.supabase_publishable_key)
     if quota is None and settings.quota_mode == "firebase":
@@ -269,7 +272,7 @@ def create_app(
         ready = getattr(recognizer, "warm", None)
         counts, _ = await asyncio.gather(left(request, authorization),
                                          run_in_threadpool(quietly, ready) if ready else asyncio.sleep(0))
-        return {"request_id": errors.request_id_of(request), "stream": True, "words": True,
+        return {"request_id": errors.request_id_of(request), "stream": True, "words": True, "live": live is not None,
                 "usage": plans.usage(request.state.plan, *counts) if counts else None}
 
     @app.post("/v1/transcribe", summary="Audio (WAV PCM16) to text",
@@ -335,6 +338,94 @@ def create_app(
             },
             "processing_ms": int((time.perf_counter() - started) * 1000),
         }, calls)
+
+    @app.websocket("/v1/live")
+    async def listen(ws: WebSocket) -> None:
+        """The same as /v1/transcribe, while the person is still speaking (docs/api-contract.md, 5b).
+
+        The app says how the text should come out, sends the sound as it is recorded, and says when it is over. It gets
+        the words so far, and at the end exactly what /v1/transcribe answers. Nothing is kept."""
+        rid = uuid.uuid4().hex
+        await ws.accept()
+
+        async def answer(status: int, body: dict) -> None:
+            try:
+                await ws.send_json({"status": status, "request_id": rid, **body})
+                await ws.close()
+            except (WebSocketDisconnect, RuntimeError):
+                pass  # nobody waits for it any more
+
+        sound, pcm = asyncio.Queue(), bytearray()
+        hearing = authorization = None
+        counted = True  # nothing to count yet
+        try:
+            if live is None:
+                raise ApiError(503, errors.ENGINE_NOT_READY, "Live recognition is not set up")
+            authorization = await check_in(ws, user_limiter)
+            before = await left(ws, authorization)
+            if before:
+                now = plans.usage(ws.state.plan, *before)
+                if now["left_seconds"] <= 0 and now["today_seconds"] <= 0:
+                    raise ApiError(429, errors.QUOTA_EXCEEDED, "Usage limit reached")
+            ask = await asyncio.wait_for(ws.receive_json(), 10)
+            if not isinstance(ask, dict):
+                raise ApiError(422, errors.INVALID_REQUEST, "The first message must be an object")
+            style, language = ask.get("style", "raw"), ask.get("output_language", "mn")
+            if style not in STYLES or language not in OUTPUT_LANGUAGES:
+                raise ApiError(422, errors.INVALID_REQUEST, "Unknown style or output_language")
+            words = tuple(dict.fromkeys(w.strip() for w in str(ask.get("words") or "").splitlines() if w.strip()))
+            if len(words) > MAX_WORDS or any(len(w) > MAX_WORD_CHARS for w in words):
+                raise ApiError(422, errors.INVALID_REQUEST, f"words: at most {MAX_WORDS} lines of {MAX_WORD_CHARS} characters")
+
+            async def show(text: str) -> None:
+                await ws.send_json({"partial": write_digits(restore(text))})
+
+            calls = telemetry.begin()
+            counted = False
+            hearing = asyncio.create_task(live.listen(sound, show, words))
+            most = int(settings.max_audio_seconds * 32_000)
+            while True:
+                message = await asyncio.wait_for(ws.receive(), 15)
+                if message["type"] == "websocket.disconnect":
+                    raise WebSocketDisconnect()
+                if (piece := message.get("bytes")) is None:
+                    break  # any text: that was all
+                pcm += piece
+                if len(pcm) > most:
+                    raise ApiError(413, errors.AUDIO_TOO_LONG, "Speech is too long for one piece")
+                sound.put_nowait(bytes(piece))
+            sound.put_nowait(None)
+            clip = tighten(AudioClip(bytes(pcm[:len(pcm) // 2 * 2]), 16_000, 1, len(pcm) / 32_000))
+            if clip.duration_seconds < 0.1:
+                raise ApiError(400, errors.AUDIO_EMPTY, "No audio")
+            counted = True
+            usage = await spend(ws, authorization, clip.duration_seconds)
+            try:
+                heard = await asyncio.wait_for(hearing, 6)
+            except Exception as exc:  # whatever it was, the ordinary way still works with the same sound
+                log.warning("live_failed type=%s", type(exc).__name__)
+                heard = None
+            result = await service.transcribe(clip, output_language=language, style=style, words=words, heard=heard)
+            await answer(200, {"raw_text": result.raw_text, "final_text": result.final_text, "output_language": language,
+                               "style": style, "mode": service.mode, "warnings": result.warnings, "usage": usage})
+            if zevqora and calls:
+                await run_in_threadpool(zevqora.send, calls, rid)
+        except ApiError as exc:
+            await answer(exc.status_code, {"error": {"code": exc.code, "message": exc.message}})
+        except (WebSocketDisconnect, asyncio.TimeoutError, KeyError, ValueError):
+            await answer(400, {"error": {"code": errors.INVALID_REQUEST, "message": "The connection was not used as described"}})
+        except Exception as exc:
+            log.error("live_error type=%s", type(exc).__name__)
+            await answer(500, {"error": {"code": errors.INTERNAL_ERROR, "message": "Unexpected error"}})
+        finally:
+            if hearing:
+                hearing.cancel()
+            if not counted and len(pcm) > 32_000:  # cancelled, but Google has heard it: it counts like any other
+                spoken = tighten(AudioClip(bytes(pcm[:len(pcm) // 2 * 2]), 16_000, 1, len(pcm) / 32_000)).duration_seconds
+                try:
+                    await spend(ws, authorization, min(spoken, settings.max_audio_seconds))
+                except Exception as exc:
+                    log.info("live_uncounted type=%s", type(exc).__name__)
 
     @app.post("/v1/text", summary="Tidy, translate, convert or edit a text the user chose",
               responses=openapi_spec.TEXT_RESPONSES)

@@ -178,6 +178,9 @@ button:disabled { opacity: .5; cursor: default; }
 .pill.ask[data-phase=listening] .words { position: static; width: auto; height: auto; flex: none; clip-path: none; }
 .pill[data-phase=writing] .words { flex: none; }
 .pill[data-phase=writing] .stop { display: none; }
+.pill.said[data-phase=listening] { gap: 9px; padding-right: 10px; } .pill.said[data-phase=listening] :is(.wave, .clock) { display: none; } .pill.said.ending[data-phase=listening] .clock { display: block; } .pill.said[data-phase=listening] img { width: 48px; height: 48px; } .pill.said[data-phase=listening] .round { width: 32px; height: 32px; }
+.pill.said[data-phase=listening] .words { position: static; width: auto; height: auto; flex: 1; clip-path: none; }
+.pill.said[data-phase=listening] b { font-weight: 500; font-size: 14px; line-height: 1.25; max-height: 2.5em; overflow: hidden; }
 .clock { flex: none; font-size: 14px; font-weight: 500; color: #cfe0f8; font-variant-numeric: tabular-nums; }
 .clock:empty { display: none; }
 .pill[data-phase=done] .clock { padding: 5px 10px; border-radius: 12px; background: rgba(255, 255, 255, .14); color: #fff; }

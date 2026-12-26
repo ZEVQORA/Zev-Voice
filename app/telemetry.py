@@ -20,7 +20,7 @@ log = logging.getLogger("zev.telemetry")
 PRICES = {"gemini-3.1-flash-lite": (0.25, 1.50), "gemini-3.5-flash-lite": (0.30, 2.50),
           "gemini-transcribe-1": (1.25, 7.50)}
 # Only when Google sent no token counts: its own estimate by length. Mongolian costs more, see docs/gemini-provider.md.
-PRICE_PER_AUDIO_MINUTE = {"gemini-transcribe-1": 0.0032}
+PRICE_PER_AUDIO_MINUTE = {"gemini-transcribe-live-1": 0.0064, "gemini-transcribe-1": 0.0032}
 
 _events: ContextVar[list[dict] | None] = ContextVar("zev_model_calls", default=None)
 

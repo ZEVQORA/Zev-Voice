@@ -19,6 +19,9 @@ serde_json = "1"
 base64 = "0.22"
 cpal = "0.18"
 ureq = { version = "3", features = ["json", "platform-verifier"] }
+tungstenite = { version = "0.30", default-features = false, features = ["handshake", "__rustls-tls"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+rustls-platform-verifier = "0.7"
 arboard = { version = "3", default-features = false }
 enigo = { version = "0.6", default-features = false, features = ["x11rb"] }
 tauri-plugin-updater = { version = "2.14.1", default-features = false, features = ["rustls-tls"] }
