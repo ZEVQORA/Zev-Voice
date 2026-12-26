@@ -226,6 +226,7 @@ def create_app(
             "mode": service.mode,
             "auth": settings.auth_mode,
             "components": components,
+            "confirmation_email": "own" if mail is not None else "firebase",
         }
         return JSONResponse(body, status_code=200 if ready else 503)
 

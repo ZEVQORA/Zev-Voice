@@ -11,7 +11,7 @@ from cryptography.hazmat.primitives import serialization
 from fastapi.testclient import TestClient
 
 from app.auth import FirebaseAuth
-from app.config import ConfigError, Settings
+from app.config import Settings
 from app.mail import PAGE, TOKEN, ConfirmationMail
 from app.main import create_app
 from tests.test_firebase import BASE, KEY, PROJECT, claims
@@ -87,10 +87,12 @@ def test_the_google_token_is_used_again():
     assert str(box.asked[3].url) == TOKEN
 
 
-@pytest.mark.parametrize("bad", [{"ZEV_MAIL_PASSWORD": ""}, {"ZEV_MAIL_GOOGLE_ACCOUNT": "{}"}, {"ZEV_MAIL_GOOGLE_ACCOUNT": "no"},
-                                 {"ZEV_MAIL_GOOGLE_ACCOUNT": ACCOUNT.replace(PROJECT, "another-project")}])
-def test_settings(bad):
-    ok = Settings.from_env(BASE | MAIL)
-    assert ok.mail_user == "zev@example.com" and "app-password" not in repr(ok) and "PRIVATE" not in repr(ok)
-    with pytest.raises(ConfigError):
-        Settings.from_env(BASE | MAIL | bad)
+@pytest.mark.parametrize("bad", [{"ZEV_MAIL_PASSWORD": ""}, {"ZEV_MAIL_USER": ""}, {"ZEV_MAIL_GOOGLE_ACCOUNT": "{}"}, {"ZEV_MAIL_GOOGLE_ACCOUNT": "no"},
+                                 {"ZEV_MAIL_GOOGLE_ACCOUNT": "[]"}, {"ZEV_MAIL_GOOGLE_ACCOUNT": ACCOUNT.replace(PROJECT, "another-project")}])
+def test_a_wrong_setting_only_turns_it_off(bad, caplog):
+    ok = Settings.from_env(BASE | MAIL | {"ZEV_MAIL_PASSWORD": "abcd efgh ijkl mnop"})
+    assert (ok.mail_user, ok.mail_password) == ("zev@example.com", "abcdefghijklmnop") and "efgh" not in repr(ok) and "PRIVATE" not in repr(ok)
+    off = Settings.from_env(BASE | MAIL | bad)
+    assert off.mail_account is None and off.mail_password is None and "confirmation_mail_off" in caplog.text and "app-password" not in caplog.text
+    assert TestClient(create_app(off)).get("/readyz").json()["confirmation_email"] == "firebase"
+    assert TestClient(create_app(ok)).get("/readyz").json()["confirmation_email"] == "own"

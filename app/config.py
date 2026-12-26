@@ -9,6 +9,7 @@ Safety rules enforced here (not left to callers):
 from __future__ import annotations
 
 import json
+import logging
 import os
 import re
 from dataclasses import dataclass, field
@@ -16,6 +17,8 @@ from pathlib import Path
 from typing import Mapping
 
 from .loanwords import LANGUAGES
+
+log = logging.getLogger("zev.config")
 
 ENVIRONMENTS = ("development", "production")
 ENGINES = ("mock", "asr", "gemini")
@@ -47,6 +50,21 @@ def _cors_origins(raw: str | None, development: bool) -> tuple[str, ...]:
             raise ConfigError("ZEV_CORS_ORIGINS entries must be exact https:// origins "
                               f"(no '*', path or http outside development), got {item.strip()!r}")
     return tuple(dict.fromkeys(out))
+
+
+def _mail(user: str | None, password: str | None, account: str | None, project: str | None) -> tuple[str | None, str | None, str | None]:
+    """Our own confirmation email needs all three settings. Anything missing or wrong only turns it off: Firebase's plain
+    email takes over, and speech must never stop because of an email."""
+    if not (user or password or account):
+        return None, None, None
+    try:
+        a = json.loads(account or "")
+        if user and "@" in user and password and project and a["project_id"] == project and a["client_email"] and "PRIVATE KEY" in a["private_key"]:
+            return user, "".join(password.split()), account  # Google shows the password in four groups
+    except (ValueError, KeyError, TypeError):
+        pass
+    log.warning("confirmation_mail_off: ZEV_MAIL_USER, ZEV_MAIL_PASSWORD and ZEV_MAIL_GOOGLE_ACCOUNT (the whole JSON key, same Firebase project) are all needed")
+    return None, None, None
 
 
 def _get_int(env: Mapping[str, str], key: str, default: int, *, minimum: int = 1) -> int:
@@ -232,17 +250,7 @@ class Settings:
         if not zevqora_url.startswith("https://"):
             raise ConfigError("ZEV_ZEVQORA_URL must start with https://")
 
-        mail = [opt("ZEV_MAIL_USER"), opt("ZEV_MAIL_PASSWORD"), opt("ZEV_MAIL_GOOGLE_ACCOUNT")]
-        if any(mail):
-            if not all(mail) or auth_mode != "firebase":
-                raise ConfigError("Our own confirmation email needs ZEV_MAIL_USER, ZEV_MAIL_PASSWORD, ZEV_MAIL_GOOGLE_ACCOUNT and ZEV_AUTH_MODE=firebase")
-            try:
-                account = json.loads(mail[2])
-                fits = account["project_id"] == firebase_project and account["client_email"] and "PRIVATE KEY" in account["private_key"]
-            except (ValueError, KeyError, TypeError):
-                fits = False
-            if not fits:
-                raise ConfigError("ZEV_MAIL_GOOGLE_ACCOUNT must be the whole JSON key of a service account of ZEV_FIREBASE_PROJECT_ID")
+        mail = _mail(opt("ZEV_MAIL_USER"), opt("ZEV_MAIL_PASSWORD"), opt("ZEV_MAIL_GOOGLE_ACCOUNT"), firebase_project if auth_mode == "firebase" else None)
 
         default_tls = "off" if app_env == "development" else "direct"
         tls_mode = env.get("ZEV_TLS_MODE", "").strip().lower() or default_tls

@@ -118,6 +118,6 @@ Firebase Console → **Security → Authentication → Templates**:
 
 1. `zevqora.ai@gmail.com` дээр 2-Step Verification асаагаад [App Password](https://myaccount.google.com/apppasswords) үүсгэ. `ZEV_MAIL_USER` = хаяг, `ZEV_MAIL_PASSWORD` = 16 тэмдэгт.
 2. Google Cloud Console → IAM → Service Accounts: шинэ account, зөвхөн **Firebase Authentication Admin** эрхтэй. Keys → Add key → JSON. Файлын бүх агуулга = `ZEV_MAIL_GOOGLE_ACCOUNT`. Энэ түлхүүр хэрэглэгчдийн бүртгэлийг өөрчилж чадна: чат, Git, утсанд бүү тавь.
-3. Vercel-ийн API төсөлд гурвууланг нь Sensitive болгож нэмээд дахин deploy.
+3. Vercel-ийн API төсөлд гурвууланг нь Sensitive болгож нэмээд дахин deploy. `/readyz` дээр `"confirmation_email": "own"` гарвал бэлэн. Дутуу, буруу бол API унахгүй, Firebase-ийн захидал явна.
 
 Үнэгүй Gmail өдөрт цөөн зуун захидал явуулдаг, хаяг нь `@gmail.com`. Олон хэрэглэгчтэй болоход өөрийн домэйн, имэйл илгээх үйлчилгээ рүү шилжинэ: `_deliver`-ийг солино.
