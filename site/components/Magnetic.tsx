@@ -1,4 +1,5 @@
 "use client";
+import { sfx } from "@/lib/sfx";
 import { motion, useMotionValue, useSpring } from "motion/react";
 import type { ReactNode } from "react";
 
@@ -13,6 +14,8 @@ export default function Magnetic({ children, onClick, className = "", label, kin
     <motion.button
       type="button" aria-label={label} onClick={onClick} className={`btn btn-${kind} ${className}`}
       style={{ x: sx, y: sy }} whileTap={{ scale: 0.955 }} transition={{ type: "spring", stiffness: 500, damping: 28 }}
+      onPointerDown={() => sfx.play("pop", 5)}
+      onPointerEnter={(e) => { if (e.pointerType === "mouse") sfx.play("tick", 2); }}
       onPointerMove={(e) => {
         if (e.pointerType !== "mouse") return;
         const r = e.currentTarget.getBoundingClientRect();

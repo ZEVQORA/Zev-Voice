@@ -1,7 +1,8 @@
 "use client";
+import { sfx } from "@/lib/sfx";
 import { useRef } from "react";
 import { useLang } from "@/lib/i18n";
-import { clamp, easeInOut, isReduced, lerp, ScrollTrigger, smooth, useGSAP, whileVisible } from "@/lib/motion";
+import { clamp, crossed, easeInOut, isReduced, lerp, ScrollTrigger, smooth, useGSAP, whileVisible } from "@/lib/motion";
 import { Head, T } from "../Type";
 
 /** Two voices, two waves in opposite phase. Scroll brings them into one line. */
@@ -24,11 +25,18 @@ export default function Bilingual() {
     const measure = () => { const l = line.offsetLeft - line.offsetWidth / 2; home = words.map((w) => ({ x: l + w.offsetLeft + w.offsetWidth / 2, y: line.offsetTop - line.offsetHeight / 2 + w.offsetTop + w.offsetHeight / 2 })); };
     const st = ScrollTrigger.create({ trigger: sec, start: "top top", end: "bottom bottom", onRefresh: measure });
     measure();
+    let was = -1;
     const frame = (time: number) => {
       const p = clamp((scrollY - st.start) / Math.max(1, st.end - st.start), -0.4, 1);
       const W = stage.clientWidth, H = stage.clientHeight, narrow = W < 768;
       const cy = home.length ? line.offsetTop : H * 0.6;
       const j = easeInOut(clamp((p + 0.12) / 0.74));               // 0 apart, 1 joined
+      if (was >= 0 && was !== j) {
+        if (crossed(was, j, 0.12)) sfx.play("whoosh");
+        words.forEach((_, i) => { const at = 0.18 + i * 0.035 + 0.4; if (was < at && j >= at) sfx.play("pop", i, i * 0.03); });
+        if (was < 0.985 && j >= 0.985) { sfx.play("boom"); sfx.play("bim", 7); }
+      }
+      was = j;
       const amp = H * (narrow ? 0.15 : 0.19) * (1 - j), k = (Math.PI * 2 * (narrow ? 0.9 : 1.35)) / W, ph = time * 0.35 + p * 4;
       const under = lerp(0, (home[home.length - 1]?.y ?? cy) - cy + (narrow ? 34 : 62), smooth(0.7, 1, j));
       const wave = (x: number, s: number) => cy + under + s * amp * Math.sin(x * k + ph) + Math.sin(x * 0.011 + time * 1.6) * 3.5 * j;

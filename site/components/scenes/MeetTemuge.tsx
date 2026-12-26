@@ -3,6 +3,7 @@ import { AnimatePresence, motion, useMotionValue, useSpring } from "motion/react
 import { useEffect, useRef, useState } from "react";
 import { useLang } from "@/lib/i18n";
 import { isReduced } from "@/lib/motion";
+import { sfx } from "@/lib/sfx";
 import Temuge, { type Pose } from "../Temuge";
 import { Head, T } from "../Type";
 
@@ -16,21 +17,32 @@ export default function MeetTemuge() {
   const near = useRef(false), timer = useRef(0), n = useRef(0);
   const x = useSpring(useMotionValue(0), { stiffness: 70, damping: 16 }), y = useSpring(useMotionValue(0), { stiffness: 70, damping: 16 }), r = useSpring(useMotionValue(0), { stiffness: 90, damping: 14 });
   useEffect(() => () => clearTimeout(timer.current), []);
-  const say = (m: Mood) => { setHi(false); setMood(m); };
+  const [asked, setAsked] = useState<number | null>(null);
+  const say = (m: Mood) => { setHi(false); setAsked(null); setMood(m); };
+  /** An example of what is said to Zev, and what comes back. */
+  const ask = (i: number) => {
+    clearTimeout(timer.current); say("listen"); sfx.play("pop", i * 2);
+    timer.current = window.setTimeout(() => {
+      setMood("think"); sfx.play("rise");
+      timer.current = window.setTimeout(() => { setMood("happy"); setAsked(i); sfx.play("bim", i + 4); timer.current = window.setTimeout(() => setMood("listen"), 2600); }, isReduced() ? 0 : 900);
+    }, isReduced() ? 0 : 450);
+  };
   const settle = (ms: number) => { clearTimeout(timer.current); timer.current = window.setTimeout(() => say(near.current ? "listen" : "think"), ms); };
   const tap = () => {
-    say("happy");
+    say("happy"); sfx.play("boom"); sfx.play("bim", 3 + (n.current % 4), 0.05);
     if (!isReduced()) { const id = ++n.current; setPops((p) => [...p.slice(-2), id]); setTimeout(() => setPops((p) => p.filter((v) => v !== id)), 1100); }
     settle(2300);
   };
-  const line = hi ? t.tem.hi : t.tem[mood];
+  const line = asked !== null ? t.tem.asks[asked][1] : hi ? t.tem.hi : t.tem[mood];
   return (
     <section className="mt" data-sky="cloudy">
       <div className="mt-copy">
         <Head lines={[t.tem.a, t.tem.b]} className="h-l" />
         <T as="p" className="lead">{t.tem.p}</T>
-        <T as="p" className="mt-hint for-mouse">{t.tem.hint}</T>
-        <T as="p" className="mt-hint for-touch">{t.tem.hintTouch}</T>
+        <div className="mt-asks" role="group" aria-label={t.tem.try}>
+          {t.tem.asks.map(([q], i) => <button key={i} type="button" data-on={asked === i || undefined} onClick={() => ask(i)}><T>{q}</T></button>)}
+        </div>
+        <T as="p" className="mt-hint">{t.tem.try}</T>
       </div>
       <div className="mt-stage">
       <motion.button type="button" className="mt-btn" aria-label={t.tem.btn} style={{ x, y, rotate: r }} whileTap={{ scale: 0.97 }}

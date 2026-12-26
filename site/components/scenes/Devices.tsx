@@ -1,4 +1,5 @@
 "use client";
+import { sfx } from "@/lib/sfx";
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
 import { useLang } from "@/lib/i18n";
@@ -79,14 +80,14 @@ export default function Devices() {
   }, []);
   useEffect(() => {
     if (!auto || !seen || isReduced()) return;
-    const id = setTimeout(() => setS((v) => (v + 1) % n), 2600);
+    const id = setTimeout(() => { sfx.play("pop", (s + 1) % n); setS((v) => (v + 1) % n); }, 2600);
     return () => clearTimeout(id);
   }, [s, auto, seen, n]);
   const pick = (o: OS) => {
     if (o === os) return;
     const el = root.current!, zoom = parseFloat(getComputedStyle(el.querySelector(".dv-phone")!).zoom) || 1;
     setDesk(Math.round(Math.min(620, el.querySelector(".dv-copy")!.clientWidth / zoom)));
-    setOs(o); setS(0); setAuto(true);
+    setOs(o); setS(0); setAuto(true); sfx.play("swipe"); sfx.play("pop", 4, 0.12);
   };
   const A = os === "android", C = os === "computer";
   const body = C ? { borderRadius: 24, padding: 10, width: desk, height: Math.round(desk * 0.64) } : A ? { borderRadius: 40, padding: 8, width: 330, height: 690 } : { borderRadius: 56, padding: 11, width: 336, height: 690 };

@@ -535,3 +535,42 @@ html[data-reduced] *, html[data-reduced] *::before, html[data-reduced] *::after 
 .gt-btn { position: relative; }
 .gt-mine { position: absolute; top: -11px; right: 16px; padding: 4px 11px; border-radius: 12px; background: #f3d791; color: #022259; font-size: 13px; font-style: normal; font-weight: 660; }
 @media (max-width: 767px) { .gt-desk { flex-wrap: wrap; } .gt-row .gt-btn.gt-apk { min-width: calc(50% - 4px); } }
+
+/* ZEVQORA, first thing on the first screen */
+.hero-by { display: inline-flex; align-items: center; gap: 15px; margin: 0 0 clamp(20px, 2.2vw, 40px); padding: 0; background: none; border: 0; color: #0f1115; font: inherit; font-size: clamp(17px, 1.6vw, 26px); font-weight: 600; cursor: pointer; transition: opacity 0.7s 0.2s, transform 0.9s 0.2s var(--ease-out); }
+.hero-by > span:not(.zq) { color: #0f2f66; }
+.hero-by .zq { transition: transform 0.5s var(--ease-voice); } .hero-by:hover .zq { transform: scale(1.04); }
+html[data-intro="play"] .hero-by { opacity: 0; transform: translateY(16px); }
+.intro { grid-template-rows: auto auto; align-content: center; row-gap: clamp(26px, 4.5vh, 46px); }
+.intro-by { opacity: 0; color: #0f1115; }
+@media (max-width: 767px) { .hero-by { margin-bottom: 16px; gap: 10px; font-size: 17px; } .hero-by .zq { zoom: 0.72; } .intro-by .zq { zoom: 0.8; } }
+
+/* the page's sounds, on or off */
+.sound { position: fixed; z-index: 55; left: max(24px, env(safe-area-inset-left)); bottom: max(28px, env(safe-area-inset-bottom)); display: inline-flex; align-items: center; height: 48px; min-width: 48px; padding: 0 15px; border: 0; border-radius: 24px; background: rgb(255 255 255 / 0.86); backdrop-filter: blur(14px); color: #022259; font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; box-shadow: 0 10px 30px rgb(2 34 89 / 0.16); transition: transform 0.35s var(--ease-voice), opacity 0.3s, background 0.3s; }
+.sound:hover { transform: translateY(-2px); } .sound:active { transform: scale(0.94); } .sound:focus-visible { outline: 3px solid #179bfc; outline-offset: 3px; }
+.sound-bars { display: flex; align-items: center; gap: 3px; height: 18px; width: 18px; justify-content: center; }
+.sound-bars i { width: 4px; height: 5px; border-radius: 2px; background: #179bfc; }
+.sound[data-on] .sound-bars i { animation: hear 0.9s ease-in-out infinite alternate; } .sound[data-on] .sound-bars i:nth-child(2) { animation-duration: 0.62s; } .sound[data-on] .sound-bars i:nth-child(3) { animation-duration: 0.78s; }
+.sound[data-asking] .sound-bars i { animation: hear 1.4s ease-in-out infinite alternate; } .sound[data-asking] .sound-bars i:nth-child(2) { animation-delay: -0.5s; }
+.sound:not([data-on], [data-asking]) .sound-bars i { background: #8299bd; }
+.sound-word { max-width: 0; overflow: hidden; white-space: nowrap; opacity: 0; transition: max-width 0.5s var(--ease-out), opacity 0.3s, margin 0.5s var(--ease-out); }
+.sound[data-asking][data-top] .sound-word { max-width: 14em; opacity: 1; margin-left: 10px; }
+@keyframes hear { from { height: 5px; } to { height: 17px; } }
+html[data-intro="play"] .sound { opacity: 0; }
+html[data-reduced] .sound-bars i { animation: none !important; }
+@media (max-width: 767px) { .sound { left: 14px; bottom: calc(max(18px, env(safe-area-inset-bottom)) + 70px); height: 44px; min-width: 44px; padding: 0 13px; } .sound[data-asking][data-top] .sound-word { max-width: 0; margin: 0; opacity: 0; } .sound[data-away] { opacity: 0; pointer-events: none; transform: translateY(12px); } }
+
+/* what can be asked of Zev */
+.mt-asks { display: grid; gap: 10px; justify-items: start; margin-top: 30px; }
+.mt-asks button { padding: 13px 20px 14px; border: 0; border-radius: 20px 20px 20px 6px; background: rgb(255 255 255 / 0.82); color: #022259; font: inherit; font-size: clamp(15px, 1.15vw, 18px); font-weight: 600; text-align: left; line-height: 1.35; cursor: pointer; box-shadow: 0 14px 30px -20px rgb(2 34 89 / 0.5); transition: transform 0.35s var(--ease-voice), background 0.25s, color 0.25s; }
+.mt-asks button:hover { transform: translateX(6px); background: #fff; } .mt-asks button:active { transform: scale(0.97); }
+.mt-asks button[data-on] { background: #022259; color: #fff; } .mt-asks button:focus-visible { outline: 3px solid #0a5fc0; outline-offset: 3px; }
+.mt-hint { margin-top: 16px; font-size: 15px; }
+.mt-say span { box-sizing: border-box; width: max-content; max-width: min(14.5em, 23vw); white-space: normal; text-wrap: balance; line-height: 1.3; }
+@media (max-width: 899px) { .mt-say span { max-width: min(17em, 78vw); } }
+@media (min-width: 900px) { .ed-field { margin-right: clamp(0px, calc((1700px - 100vw) * 0.2), 96px); } }
+
+/* a short phone: Temuge stands below the button instead of behind it */
+@media (max-height: 700px) and (max-width: 480px) {
+  .tem-rig { --tw: min(66vw, 36svh); bottom: 78px; } .hero-by { margin-bottom: 8px; } .hero-copy .hero-sub { margin-top: 10px; font-size: 15px; line-height: 1.4; }
+}

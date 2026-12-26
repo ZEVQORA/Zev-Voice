@@ -1,11 +1,12 @@
 "use client";
 // Plain links: a full page load, so the home page's motion never runs on a page that is gone.
+import { sfx } from "@/lib/sfx";
 import { useEffect, useRef, useState } from "react";
 import { useLang } from "@/lib/i18n";
 import { androidBeta } from "@/lib/android";
 import { useBackend } from "@/lib/backend";
 import { desktopBeta } from "@/lib/desktop";
-import { gsap, isReduced, scrollToY, useGSAP } from "@/lib/motion";
+import { crossed, gsap, isReduced, scrollToY, useGSAP } from "@/lib/motion";
 import { Mark, Wordmark } from "../Logo";
 import { LangSwitch } from "../Nav";
 import { CONTACT } from "@/lib/team";
@@ -34,7 +35,13 @@ export default function Download() {
   useGSAP(() => {
     if (isReduced()) return;
     const q = gsap.utils.selector(root);
-    const st = { trigger: root.current, start: "top 85%", end: "bottom bottom", scrub: true };
+    let was = -1;
+    const heard = (self: { progress: number }) => {
+      const p = self.progress;
+      if (was >= 0) { if (crossed(was, p, 0.12)) sfx.play("whoosh"); if (was < 0.9 && p >= 0.9) { sfx.play("boom"); sfx.play("bim", 5, 0.1); } }
+      was = p;
+    };
+    const st = { trigger: root.current, start: "top 85%", end: "bottom bottom", scrub: true, onUpdate: heard };
     gsap.timeline({ defaults: { ease: "none" }, scrollTrigger: st })
       .fromTo(q(".l-far"), { yPercent: 46 }, { yPercent: 0 }, 0)
       .fromTo(q(".l-mid"), { yPercent: 74 }, { yPercent: 0 }, 0)
