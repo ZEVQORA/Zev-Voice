@@ -222,14 +222,15 @@ private struct Speak: View {
                 title("Дуугаар бичих", 20)
                 if m.configured { words("Нэг удаа нэвтэрнэ."); SignIn() } else { words("Энэ хувилбарт сервер тохируулаагүй. Гар өөрөө бүрэн ажиллана.") }
             } else {
-                HStack { title(m.phase == .recording ? "Сонсож байна" : m.phase == .working ? "Бичвэр болгож байна…" : "Ярьж бичих", 20); Spacer(); if m.phase == .recording { Text("\(m.seconds) / 30").font(.zev(15, "Medium")).foregroundStyle(Brand.soft).monospacedDigit() } }
+                HStack { title(m.phase == .recording ? "Сонсож байна" : m.phase == .working ? "Бичвэр болгож байна…" : "Ярьж бичих", 20); Spacer(); if m.phase == .recording { Text("\(m.seconds / 60):\(m.seconds % 60 < 10 ? "0" : "")\(m.seconds % 60)").font(.zev(15, "Medium")).foregroundStyle(Brand.soft).monospacedDigit() } }
                 if m.phase == .recording { Wave(levels: m.levels) }
                 if m.phase == .working { ProgressView().controlSize(.large).tint(Brand.link).frame(maxWidth: .infinity, minHeight: 100) }
                 if m.phase == .idle && !m.text.isEmpty {
                     TextField("", text: $m.text, axis: .vertical).font(.zev(19, "Medium")).lineLimit(2...8).padding(16).background(Brand.field, in: RoundedRectangle(cornerRadius: 18, style: .continuous)).onChange(of: m.text) { m.offer() }
-                    HStack(spacing: 8) { Button("Цэгцлэх") { m.rewrite("natural") }.buttonStyle(Press(main: false)); Button("Англи руу") { m.rewrite("translate") }.buttonStyle(Press(main: false)) }
+                    HStack(spacing: 8) { Button("Цэгцлэх") { m.rewrite("natural") }.buttonStyle(Press(main: false)); Button("Англиар") { m.rewrite("translate") }.buttonStyle(Press(main: false)) }
                     if m.ready { words("Бэлэн. Чат руугаа буцаад гарын дээрх «Оруулах»-ыг дар.", 15) }
                 }
+                if m.lost != nil && m.phase == .idle { Button("Дахин илгээх") { m.again() }.buttonStyle(Press(main: true)) }
                 if !m.problem.isEmpty { Text(m.problem).font(.zev(15, "Medium")).foregroundStyle(Brand.link) }
                 if m.phase != .working && !m.lending { orb }
                 if m.phase == .recording && !m.lending { Button("Цуцлах") { m.cancel() }.buttonStyle(Press(main: false)) }
@@ -299,6 +300,29 @@ private struct StyleTab: View {
             words("Үгийн хэлбэр, тоо л утсанд үлдэнэ. Чатын бичвэр хадгалахгүй, бусдын мессежийг уншихгүй.", 13)
             Button("Сурсныг арилгах") { m.shared.wipes += 1 }.buttonStyle(Press(main: false)); words("Гар дараа нээгдэхэд арилна.", 13)
         }.onAppear { learn = m.shared.learn }
+        MyWords()
+    }
+}
+
+/// Names and terms: the recognizer gets them as a hint, and what it still hears wrong is written the user's way.
+private struct MyWords: View {
+    @EnvironmentObject private var m: Model
+    @State private var all = Words()
+    @State private var write = ""
+    @State private var heard = ""
+    private func field(_ hint: String, _ text: Binding<String>) -> some View {
+        TextField(hint, text: text).font(.zev(17)).autocorrectionDisabled().textInputAutocapitalization(.never).padding(15).background(Brand.field, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+    }
+    var body: some View {
+        Card {
+            title("Миний үгс", 25); words("Нэр, нэр томьёогоо нэг удаа зааж өг. Ярихад чинь таних систем эдгээрийг анхаарна.")
+            field("Зөв бичлэг: Claude", $write); field("Буруу сонсдог бол: клауд", $heard)
+            Button("Нэмэх") { if all.add(heard, write) { m.shared.words = all; write = ""; heard = "" } }.buttonStyle(Press(main: true)).disabled(write.isEmpty)
+            ForEach(all.pairs, id: \.self) { p in
+                Button { all.remove(p); m.shared.words = all } label: { HStack { Text(p.heard == p.write ? p.write : "\(p.heard) → \(p.write)"); Spacer(); Image(systemName: "xmark") } }
+                    .font(.zev(16, "Medium")).foregroundStyle(Brand.ink).padding(.vertical, 8).accessibilityHint("Арилгах")
+            }
+        }.onAppear { all = m.shared.words }
     }
 }
 
@@ -309,6 +333,7 @@ private struct SettingsTab: View {
     @State private var correct = true
     @State private var suggest = true
     @State private var capitals = true
+    @State private var copied = true
     private func option(_ name: String, _ on: Binding<Bool>) -> some View { Toggle(name, isOn: on).font(.zev(16, "Medium")).tint(Brand.blue) }
     var body: some View {
         if let email = m.email { Card { title("Бүртгэл", 20); words(email); Button("Гарах") { m.signOut() }.buttonStyle(Press(main: false)) } }
@@ -318,10 +343,12 @@ private struct SettingsTab: View {
             words("EN гар дээр «Кирилл» сонгосон үед зай дарахад sain → сайн болгоно. Унтраавал бичсэн үгэнд чинь огт хүрэхгүй.", 13)
             option("Үг санал болгох", $suggest).onChange(of: suggest) { _, on in m.shared.suggest = on }
             option("Том үсгээр эхлүүлэх", $capitals).onChange(of: capitals) { _, on in m.shared.capitals = on }
+            option("Хуулсан мессежид хариу бичих", $copied).onChange(of: copied) { _, on in m.shared.copied = on }
+            words("Мессеж хуулаад гараа нээхэд товч гарна. Түүнийг дарсны дараа л уншина.", 13)
             option("Ярианы дуу", $sounds)
             Button("Тохиргоо нээх") { if let u = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(u) } }.buttonStyle(Press(main: false))
         }
-        .onAppear { correct = m.shared.correct; suggest = m.shared.suggest; capitals = m.shared.capitals }
+        .onAppear { correct = m.shared.correct; suggest = m.shared.suggest; capitals = m.shared.capitals; copied = m.shared.copied }
         Card {
             title("Харагдац", 20)
             Picker("Харагдац", selection: $theme) { Text("Утастай ижил").tag(0); Text("Өдөр").tag(1); Text("Шөнө").tag(2) }.pickerStyle(.segmented)
@@ -329,7 +356,7 @@ private struct SettingsTab: View {
         }
         Card {
             title("Нууцлал", 20)
-            words("Дуу зөвхөн «Ярих» дарсан үед бичигдэж, Zev серверээр дамжин Google Gemini-д бичвэр болгуулахаар очно. «Цэгцлэх», «Англи руу» дарвал бичвэр мөн адил очно. Апп, Zev сервер дуу, бичвэр хадгалахгүй. Чат руу өөрөө илгээхгүй.", 15)
+            words("Дуу зөвхөн «Ярих» дарсан үед бичигдэж, Zev серверээр дамжин Google Gemini-д бичвэр болгуулахаар очно. «Цэгцлэх», «Англиар» дарах, Зэвээс засуулах, хариу бичүүлэхэд зөвхөн таны сонгосон бичвэр мөн адил очно. Апп, Zev сервер дуу, бичвэр хадгалахгүй. Чат руу өөрөө илгээхгүй.", 15)
             words("Үгийн жагсаалт: FineWeb, FineWeb-2 (Hugging Face), ODC-BY 1.0. Фонт: Onest, SIL OFL 1.1.", 12)
         }
     }

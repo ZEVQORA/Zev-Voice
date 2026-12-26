@@ -1,6 +1,6 @@
 [package]
 name = "zev-voice"
-version = "0.5.0"
+version = "0.5.1"
 description = "Zev Voice for Windows, Linux and Mac: press one shortcut, speak, the text appears where you type"
 edition = "2021"
 rust-version = "1.90"

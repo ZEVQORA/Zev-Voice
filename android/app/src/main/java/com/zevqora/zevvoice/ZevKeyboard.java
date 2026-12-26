@@ -347,27 +347,26 @@ public final class ZevKeyboard extends InputMethodService implements KeyboardVie
             LinearLayout after = row();
             if (said.instead.isEmpty()) action(after,"Устгах","Сая ярьсан бичвэрийг талбараас устгах",1.2f,true,this::takeBack);
             else action(after,"Буцаах","Өмнөх бичвэрийг буцаах",1.2f,true,this::takeBack);
+            // Three at most, and each says what it does. Typing on also means the text is fine.
             if (rewriting) action(after,"Засаж байна…","Засаж байна",2,false,() -> {});
+            else if (!said.original.equals(said.text) && said.styled.isEmpty()) { action(after,"Эх нь","Эх бичвэрийг сэргээх",1,false,() -> change(said.with(said.original))); action(after,"Болсон","Хэвээр үлдээх",1,false,this::keep); }
             else {
-                if (!said.styled.isEmpty()) action(after,Translit.hasCyrillic(said.text)?"Латин":"Кирилл","Үсгийн хэлбэр солих",1,false,() -> change(said.swapped()));
-                else if (!said.original.equals(said.text)) action(after,"Эх рүү","Эх бичвэрийг сэргээх",1,false,() -> change(said.with(said.original)));
-                if (!SystemDictation.enabled(this)) {
-                    action(after,"Цэгцлэх","Бөглөөс үг, цэг таслалыг цэгцлэх",1.1f,false,() -> rewriteSaid("natural"));
-                    action(after,"EN","Англи руу орчуулах",.7f,false,() -> rewriteSaid("translate"));
-                }
-                action(after,"✓","Хэвээр үлдээх",.6f,false,this::keep);
+                if (!said.styled.isEmpty()) action(after,Translit.hasCyrillic(said.text)?"Латинаар":"Кириллээр","Үсгийн хэлбэр солих",1.1f,false,() -> change(said.swapped()));
+                else if (server()) action(after,"Цэгцлэх","Бөглөөс үг, цэг таслалыг цэгцлэх",1.1f,false,() -> rewriteSaid("natural"));
+                if (server()) action(after,"Англиар","Англи руу орчуулах",1.1f,false,() -> rewriteSaid("translate"));
+                else action(after,"Болсон","Хэвээр үлдээх",1,false,this::keep);
             }
         } else if (!selection.isEmpty()) {
             LinearLayout about = row();
             if (rewriting) action(about,"Засаж байна…","Засаж байна",1,false,() -> {});
             else {
-                action(about,"Зэвээс гуйх","Сонгосон бичвэрийг яаж өөрчлөхийг дуугаар хэлэх",1.6f,true,() -> startVoice(new Ask(selection)));
+                action(about,"Дуугаар засах","Сонгосон бичвэрийг яаж өөрчлөхийг дуугаар хэлэх",1.4f,true,() -> startVoice(new Ask(selection)));
                 action(about,"Цэгцлэх","Сонгосон бичвэрийг цэгцлэх",1.1f,false,() -> rewriteSelection(selection, "natural"));
-                action(about,"EN","Сонгосон бичвэрийг англи руу орчуулах",.7f,false,() -> rewriteSelection(selection, "translate"));
+                action(about,"Англиар","Сонгосон бичвэрийг англи руу орчуулах",1,false,() -> rewriteSelection(selection, "translate"));
             }
         } else if (copied != null) {
             LinearLayout reply = row();
-            action(reply,"Хуулсан мессежид хариулах","Хуулсан мессежийг уншаад, таны хэлснээр хариу бичнэ",3,true,this::answerCopied);
+            action(reply,"Хуулсан мессежид хариу бичих","Хуулсан мессежийг уншаад, таны хэлснээр хариу бичнэ",3,true,this::answerCopied);
             action(reply,"✕","Нуух",.6f,false,() -> { clipSeen = clipTime(); draw(); });
         } else if (voiceAllowed && !idle) {
             boolean stage = flow.state == DraftFlow.State.RECORDING || flow.state == DraftFlow.State.PROCESSING;
@@ -388,8 +387,8 @@ public final class ZevKeyboard extends InputMethodService implements KeyboardVie
                     else if (!flow.original.equals(flow.draft))
                         action(actions,"Эх рүү","Эх бичвэрийг сэргээх",1,false,() -> { flow.restore(); draw(); });
                     if (!demoRun && !rewriting && !SystemDictation.enabled(this)) {
-                        action(actions,"Цэгцлэх","Бөглөөс үг, цэг таслалыг цэгцлэх",1.1f,false,() -> rewrite("natural"));
-                        action(actions,"EN","Англи руу орчуулах",.7f,false,() -> rewrite("translate"));
+                        if (flow.styled.isEmpty() && flow.original.equals(flow.draft)) action(actions,"Цэгцлэх","Бөглөөс үг, цэг таслалыг цэгцлэх",1.1f,false,() -> rewrite("natural"));
+                        action(actions,"Англиар","Англи руу орчуулах",1,false,() -> rewrite("translate"));
                     }
                     break;
                 case ERROR:

@@ -53,6 +53,30 @@ final class CoreTests: XCTestCase {
         let s = (0..<48000).map { $0 >= 16000 && $0 < 32000 ? Int16(6000 * sin(Double($0) * 0.2)) : 0 }
         XCTAssertEqual(Double(Wav.trim(s)!.count) / 16000, 1.6, accuracy: 0.1)
     }
+    func testLongSpeech() async throws {
+        func sound(_ seconds: Double, _ loud: Double) -> [Int16] { (0..<Int(seconds * 16000)).map { Int16(sin(Double($0) * 0.17) * loud * 32767) } }
+        final class Server: @unchecked Sendable { let lock = NSLock(); var lengths: [Double] = [], broken = true
+            func ask(_ s: [Int16]) throws -> String { try lock.withLock { let n = Double(s.count) / 16000; lengths.append(n); if n > 27, broken { throw BackendError("busy") }; return n > 27 ? "хоёр" : n > 20 ? "нэг" : "гурав" } } }
+        let server = Server(), talk = Speech { try server.ask($0) }, all = sound(23, 0.3) + sound(1, 0.001) + sound(40, 0.3)
+        for i in stride(from: 0, to: all.count, by: 1024) { talk.hear(Array(all[i..<min(all.count, i + 1024)])) }
+        XCTAssertTrue(talk.end())
+        do { _ = try await talk.answer(); XCTFail("a text with a hole in it") } catch { XCTAssertEqual(error as? BackendError, BackendError("busy")) }
+        server.lock.withLock { XCTAssertEqual(server.lengths.count, 3); XCTAssertTrue(server.lengths.allSatisfy { $0 < 29 }, "\(server.lengths)"); server.broken = false }
+        let heard = try await talk.answer(); XCTAssertEqual(heard, .init(text: "нэг хоёр гурав", cut: false)); XCTAssertEqual(server.lock.withLock { server.lengths.count }, 4, "only the lost piece is sent again")
+        let nobody = Speech { try server.ask($0) }; nobody.hear(sound(2, 0)); XCTAssertFalse(nobody.end())
+        let out = Speech { s in if s.count > 25 * 16000 { throw BackendError("quota_exceeded") }; return "нэг" }
+        for part in [sound(23, 0.3), sound(1, 0.001), sound(27, 0.3)] { for i in stride(from: 0, to: part.count, by: 800) { out.hear(Array(part[i..<min(part.count, i + 800)])) } }
+        out.end(); let cut = try await out.answer(); XCTAssertEqual(cut, .init(text: "нэг", cut: true))
+    }
+    func testCalledByName() {
+        for t in ["Зэв ээ, үүнийг засаач.", "зэвээ үүнийг засаач.", "Zev ээ: үүнийг засаач.", "Зев э үүнийг засаач."] { XCTAssertEqual(Speech.told(t), "үүнийг засаач.", t) }
+        for t in ["Zev Voice дээр уулзъя", "Зэв маргааш ирнэ", "Зэв ээ.", "Зэвсэг ээ", "Сайн уу, Зэв ээ", "Зэв ээж ирлээ"] { XCTAssertNil(Speech.told(t), t) }
+    }
+    func testOwnWords() {
+        var w = Words(); XCTAssertTrue(w.add(" клауд ", "Claude") && w.add("болоогүй", "блоогүй") && w.add("", "Тэнүүн") && !w.add("x", " "))
+        XCTAssertEqual(w.apply("Клауд уу? Болоогүй, болоогүйгээ. Тэнүүн"), "Claude уу? блоогүй, болоогүйгээ. Тэнүүн")
+        w.add("КЛАУД", "Claude $1"); XCTAssertEqual(w.names, "блоогүй\nТэнүүн\nClaude $1"); XCTAssertEqual(w.apply("клауд"), "Claude $1")
+    }
     func testSpeed() {
         let (t, f) = make(true), begin = Date(); for w in ["zugeer", "margaash", "holbogdohgui", "uulzaltad", "medeelliin"] { for n in 1...w.count { f.before = "bi " + w.prefix(n); _ = t.suggestions() } }
         print("ms per key press:", Date().timeIntervalSince(begin) * 1000 / 42)

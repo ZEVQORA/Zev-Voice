@@ -60,5 +60,6 @@ cd desktop && cargo test
 ## Working here
 
 - Smallest change that solves the problem. No new library in the Android keyboard without a strong reason.
+- At most three buttons at a time, shown only when they are of use. Each says in full what it does ("Англиар", not "EN"). A new feature must not make the first screen busier.
 - UI text is Mongolian, short and in plain words. Do not name a capability that does not work yet.
 - Roles: Nero — API, speech, data, infrastructure, API deploys. Хүслэн — site, mobile design, site deploys. Бат-Очир — hackathon operations.

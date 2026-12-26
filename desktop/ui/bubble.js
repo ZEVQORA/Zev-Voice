@@ -38,7 +38,7 @@ listen("bubble", ({ payload: { phase, text, sounds, took, usage, again } }) => {
   $("face").src = pet || `gen/temuge_${face}.webp`;
   // Getting low: say so together with the good news, before it is a surprise.
   const left = PUT.includes(phase) && usage && month(usage).low ? ` · ${month(usage).brief}` : "";
-  $("title").textContent = phase === "error" ? say(text) : phase === "listening" && text === "edit" ? "Юу хийх вэ?" : title + left;
+  $("title").textContent = phase === "error" ? say(text) : phase === "listening" && text === "edit" ? "Юу хийх вэ? Хэл" : title + left;
   $("pill").classList.toggle("ask", phase === "listening" && text === "edit");
   $("again").hidden = !again;
   $("text").textContent = PUT.includes(phase) ? text : "";

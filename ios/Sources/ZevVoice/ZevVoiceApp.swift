@@ -37,15 +37,15 @@ extension Brand {
     }
 }
 
-/// Up to 30 seconds of 16 kHz mono speech, in memory only. It can stay open without keeping anything: between two
+/// 16 kHz mono sound for one dictation at a time, in memory only. It can stay open without keeping anything: between two
 /// dictations from the keyboard every sound is thrown away as it comes.
 final class Recorder {
-    private var keeping = false
+    private var speech: Speech?
     private let engine = AVAudioEngine(), lock = NSLock()
-    private var samples: [Int16] = [], loud: Float = 0
+    private var loud: Float = 0
     /// How loud the last moment was, 0 to 1. Drives the wave; never stored.
     var level: Float { lock.withLock { loud } }
-    func start() throws { try open(); begin() }
+    func start(_ s: Speech) throws { try open(); begin(s) }
     /// `forKeyboard`: stays open in the background and leaves the user's music playing.
     func open(forKeyboard: Bool = false) throws {
         let s = AVAudioSession.sharedInstance()
@@ -53,7 +53,7 @@ final class Recorder {
         try s.setActive(true)
         let input = engine.inputNode, from = input.outputFormat(forBus: 0)
         guard from.sampleRate > 0, let to = AVAudioFormat(commonFormat: .pcmFormatInt16, sampleRate: 16000, channels: 1, interleaved: true), let converter = AVAudioConverter(from: from, to: to) else { throw BackendError("microphone") }
-        lock.withLock { samples = []; loud = 0; keeping = false }
+        lock.withLock { loud = 0; speech = nil }
         input.installTap(onBus: 0, bufferSize: 1024, format: from) { [weak self] buffer, _ in
             guard let self, let out = AVAudioPCMBuffer(pcmFormat: to, frameCapacity: AVAudioFrameCount(Double(buffer.frameLength) * 16000 / from.sampleRate) + 32) else { return }
             var given = false
@@ -65,17 +65,18 @@ final class Recorder {
             let chunk = UnsafeBufferPointer(start: p, count: Int(out.frameLength))
             var sum: Float = 0; for v in chunk { let f = Float(v) / 32768; sum += f * f }
             let now = min(1, (sum / Float(max(1, chunk.count))).squareRoot() * 6)
-            self.lock.withLock { guard self.keeping else { return }; self.loud = now; if self.samples.count < 30 * 16000 { self.samples.append(contentsOf: chunk.prefix(30 * 16000 - self.samples.count)) } }
+            let to: Speech? = self.lock.withLock { if self.speech != nil { self.loud = now }; return self.speech }
+            to?.hear(Array(chunk))
         }
         engine.prepare()
         do { try engine.start() } catch { stopEngine(); throw error }
     }
     private func stopEngine() { engine.inputNode.removeTap(onBus: 0); engine.stop(); try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation) }
     var open: Bool { engine.isRunning }
-    func begin() { lock.withLock { samples = []; loud = 0; keeping = true } }
+    func begin(_ s: Speech) { lock.withLock { loud = 0; speech = s } }
     /// What was said since `begin`. The microphone stays open.
-    func take() -> [Int16] { lock.withLock { defer { samples = []; keeping = false }; return samples } }
-    func stop() -> [Int16] { stopEngine(); return take() }
+    func take() -> Speech? { lock.withLock { defer { speech = nil }; return speech } }
+    func stop() -> Speech? { stopEngine(); return take() }
 }
 
 @MainActor final class Model: ObservableObject {
@@ -89,6 +90,9 @@ final class Recorder {
     @Published var ready = false
     @Published var seconds = 0
     @Published var usage: Usage?
+    /// Speech that did not get through. In memory, until it does or the user goes on. `before`: the text it may be about.
+    @Published private(set) var lost: Speech?
+    private var before = ""
     /// Newest first; real microphone input only.
     @Published var levels = [Float](repeating: 0, count: 20)
     /// The microphone is open for the keyboard. iOS shows its orange dot all this time.
@@ -150,35 +154,53 @@ final class Recorder {
     func record() {
         guard phase == .idle, !opening else { return }
         stopLending() // one microphone, one owner
+        lost?.cancel(); lost = nil
         opening = true
         run { [self] in
             defer { opening = false }
             guard await AVAudioApplication.requestRecordPermission() else { problem = "Тохиргооноос микрофоныг зөвшөөрнө үү"; return }
             if Sfx.shared.on { Sfx.shared.play("voice_start"); try await Task.sleep(for: .milliseconds(150)) } // the cue ends before the microphone opens
             guard opening else { return } // the app went to the background meanwhile
-            try recorder.start(); text = ""; ready = false; seconds = 0; phase = .recording
+            try recorder.start(dictation()); before = text; text = ""; ready = false; seconds = 0; phase = .recording
             levels = [Float](repeating: 0, count: 20); let began = Date()
             clock = Task {
                 while !Task.isCancelled {
                     try? await Task.sleep(for: .milliseconds(60)); if Task.isCancelled { return }
                     levels = [recorder.level] + levels.dropLast()
                     let s = Int(Date().timeIntervalSince(began)); if s != seconds { seconds = s }
-                    if s >= 30 { finish(); return }
+                    if s >= Speech.most { finish(); return }
                 }
             }
         }
     }
     func cancel() {
         if take != nil { return } // the keyboard is speaking through us; only it, or the user here, stops that
-        opening = false; clock?.cancel(); if phase == .recording { _ = lending ? recorder.take() : recorder.stop(); phase = .idle }
+        opening = false; clock?.cancel(); if phase == .recording { (lending ? recorder.take() : recorder.stop())?.cancel(); phase = .idle; text = before }
+    }
+    private func dictation() -> Speech {
+        let names = shared.words.names, backend = backend
+        return Speech { let t = try await backend.transcribe(Wav.pack($0), words: names); return t.final ?? t.raw }
     }
     func finish() {
         if take != nil { answer(); return }
         guard phase == .recording else { return }
-        clock?.cancel(); let samples = lending ? recorder.take() : recorder.stop(); phase = .working; Sfx.shared.play("voice_stop")
+        clock?.cancel(); let speech = lending ? recorder.take() : recorder.stop(); phase = .working; Sfx.shared.play("voice_stop")
+        guard let speech, speech.end() else { text = before; run { throw BackendError("empty_result") }; return }
+        write(speech)
+    }
+    /// The same speech once more, after the network or the server failed.
+    func again() { guard phase == .idle, let speech = lost else { return }; lost = nil; phase = .working; write(speech) }
+    private func write(_ speech: Speech) {
         run { [self] in
-            guard let speech = Wav.trim(samples) else { throw BackendError("empty_result") }
-            let t = try await backend.transcribe(Wav.pack(speech)); text = t.final ?? t.raw; await heard(); offer(); Sfx.shared.play("voice_ready")
+            do {
+                let h = try await speech.answer()
+                if !h.cut, let told = Speech.told(h.text) { text = try await backend.edit(before, told).text } // "Зэв ээ, ...": about the text that was here
+                else { text = shared.words.apply(h.text); if h.cut { problem = "Хязгаар дууслаа. Энд хүртэл бичлээ" } }
+                await heard(); offer(); Sfx.shared.play("voice_ready")
+            } catch {
+                text = before; if Speech.retryable((error as? BackendError)?.code ?? "engine_error") { lost = speech }
+                throw error
+            }
         }
     }
     // MARK: speaking from the keyboard
@@ -204,7 +226,7 @@ final class Recorder {
     }
     private func interrupted() { if lending && !recorder.open { stopLending() } }
     private func listen(to id: String) {
-        take = id; recorder.begin(); problem = ""; seconds = 0; levels = [Float](repeating: 0, count: 20); lent = Date(); phase = .recording
+        take = id; recorder.begin(dictation()); problem = ""; seconds = 0; levels = [Float](repeating: 0, count: 20); lent = Date(); phase = .recording
     }
     /// Runs in the background for as long as the microphone is open.
     private func lend() async {
@@ -214,14 +236,14 @@ final class Recorder {
                 switch ask.act {
                 case .start: if phase == .idle { listen(to: ask.id) }
                 case .finish: answer()
-                case .cancel: if phase == .recording { _ = recorder.take(); take = nil; phase = .idle; last = .distantPast }
+                case .cancel: if phase == .recording { recorder.take()?.cancel(); take = nil; phase = .idle; last = .distantPast }
                 case .taken: shared.clearDraft(); ready = false; text = ""
                 }
             }
             if phase == .recording, let take {
                 levels = [recorder.level] + levels.dropLast(); seconds = Int(Date().timeIntervalSince(lent))
                 shared.voice.say(.init(.listening, take: take, seconds: seconds, levels: Array(levels.prefix(16))))
-                if seconds >= 30 { answer() }
+                if seconds >= Speech.most { answer() }
             } else if phase == .idle, Date().timeIntervalSince(last) > 1 {
                 last = Date(); shared.voice.say(outcome)
                 if Date().timeIntervalSince(lent) > Self.patience { stopLending() }
@@ -232,14 +254,14 @@ final class Recorder {
     private var outcome = VoiceLink.State(.ready)
     private func answer() {
         guard phase == .recording, let id = take else { return }
-        let samples = recorder.take(); phase = .working; lent = Date()
+        let speech = recorder.take(); phase = .working; lent = Date()
         shared.voice.say(.init(.writing, take: id))
         Task {
             // The server may need longer than the keyboard believes in a silent app.
             let pulse = Task { while !Task.isCancelled { shared.voice.say(.init(.writing, take: id)); try? await Task.sleep(for: .seconds(1)) } }
             do {
-                guard let speech = Wav.trim(samples) else { throw BackendError("empty_result") }
-                let t = try await backend.transcribe(Wav.pack(speech)); text = t.final ?? t.raw; ready = true; await heard()
+                guard let speech, speech.end() else { throw BackendError("empty_result") }
+                text = try await speech.answer().text; ready = true; await heard()
                 outcome = .init(.done, take: id, draft: shared.offer(text.trimmingCharacters(in: .whitespacesAndNewlines)))
             } catch {
                 let e = (error as? BackendError) ?? BackendError("engine_error"); problem = e.message
@@ -251,7 +273,7 @@ final class Recorder {
     func stopLending() {
         guard lending else { return }
         lending = false; take = nil; outcome = .init(.ready); if phase == .recording { phase = .idle }
-        _ = recorder.stop(); shared.voice.leave(); tail.forEach(NotificationCenter.default.removeObserver); tail = []
+        recorder.stop()?.cancel(); shared.voice.leave(); tail.forEach(NotificationCenter.default.removeObserver); tail = []
     }
 
     func rewrite(_ task: String) {

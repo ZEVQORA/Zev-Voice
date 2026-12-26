@@ -43,6 +43,13 @@ public final class Shared {
         get { d?.data(forKey: "usage").flatMap { try? JSONDecoder().decode(Usage.self, from: $0) }.flatMap { $0.stands() ? $0 : nil } }
         set { d?.set(newValue.flatMap { try? JSONEncoder().encode($0) }, forKey: "usage") }
     }
+    /// The user's own names and terms, written in the app.
+    public var words: Words {
+        get { d?.data(forKey: "words").flatMap { try? JSONDecoder().decode(Words.self, from: $0) } ?? Words() }
+        set { d?.set(try? JSONEncoder().encode(newValue), forKey: "words") }
+    }
+    /// The keyboard may offer to answer a message that was just copied.
+    public var copied: Bool { get { d?.object(forKey: "copied") as? Bool ?? true } set { d?.set(newValue, forKey: "copied") } }
     /// Raised by the app's "forget" button; the keyboard then empties its own store.
     public var wipes: Int { get { d?.integer(forKey: "wipes") ?? 0 } set { d?.set(newValue, forKey: "wipes") } }
 
