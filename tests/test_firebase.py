@@ -16,6 +16,7 @@ from app.auth import FirebaseAuth
 from app.config import ConfigError, Settings
 from app.errors import ApiError
 from app.quota import FirestoreQuota
+from app.words import FirestoreWords, merge
 
 PROJECT = "demo-zev-voice"
 KEY = rsa.generate_private_key(public_exponent=65537, key_size=2048)
@@ -123,6 +124,39 @@ def test_unreachable_or_odd_user_fails_closed():
         assert e.value.status_code == status
 
 
+def test_what_changed_on_one_device_changes_on_the_others():
+    a, b, c, new = ["А", "1"], ["б", "2"], ["в", "3"], ["а", "9"]
+    assert merge(None, [a], [b]) == [b, a]  # the first time nothing is removed
+    assert merge([a, b], [a], [a, b, c]) == [a, c]  # removed here, added there
+    assert merge([a, b], [a, b], [b]) == [b]  # removed there
+    assert merge([a], [new], [a]) == [new] and merge([a], [a], [new]) == [new]
+    assert merge([a], [new], [["а", "7"]]) == [new] and merge([a], [], [new]) == [new]
+    assert merge([a], [], []) == [] and merge([a], [a], [a]) == [a]
+
+
+def test_the_list_is_asked_for_as_the_user_and_limits_hold():
+    api = TestClient(create_app_with_words())
+    assert api.post("/v1/words", json={"words": [], "snippets": []}).status_code == 503
+    for bad in ({"words": [["a"]], "snippets": []}, {"words": [["a", "b"]] * 201, "snippets": []}, {"words": []}, {"words": [], "snippets": [["a", "b" * 1001]]}):
+        assert api.post("/v1/words", json=bad, headers={"Authorization": bearer()}).status_code == 422
+    out = api.post("/v1/words", json={"words": [["клауд", "Claude"]], "snippets": []}, headers={"Authorization": bearer()})
+    assert out.json()["words"] == [["клауд", "Claude"]] and api.delete("/v1/words", headers={"Authorization": bearer()}).json()["words"] == []
+
+
+def create_app_with_words():
+    from app.main import create_app
+    kept = {}
+
+    def firestore(request):
+        assert request.url.path.endswith("/voice_words/user123") and request.headers["authorization"] == bearer()
+        if request.method == "PATCH":
+            kept["fields"] = json.loads(request.content)["fields"]
+        if request.method == "DELETE":
+            kept.clear()
+        return httpx.Response(200, json=kept | {"updateTime": "t"}) if kept or request.method != "GET" else httpx.Response(404, json={})
+    return create_app(Settings.from_env({"ZEV_ENV": "development", "ZEV_RATE_LIMIT_BURST_10S": "20"}), lists=FirestoreWords(PROJECT, transport=httpx.MockTransport(firestore)))
+
+
 HOST = os.environ.get("FIRESTORE_EMULATOR_HOST")
 DOCS = f"projects/{PROJECT}/databases/(default)/documents"
 
@@ -167,6 +201,23 @@ class TestRules:
         assert self.read(f"voice_totals/{self.day}") == {"requests": 3, "ms": 32345}
         assert self.quota.used(bearer()) == ({"requests": 2, "seconds": 2}, {"requests": 2, "seconds": 2})
         assert self.quota.used(bearer("new")) == ({"requests": 0, "seconds": 0}, {"requests": 0, "seconds": 0})
+
+    def test_own_words_are_the_owners_only(self):
+        phone = laptop = FirestoreWords(PROJECT, base_url=f"http://{HOST}")
+        first = phone.sync(bearer(), {"words": [["клауд", "Claude"]], "snippets": [["миний хаяг", "Дархан\n5-р баг"]]}, None)
+        both = laptop.sync(bearer(), {"words": [["гитхаб", "GitHub"]], "snippets": []}, None)
+        assert both == {"words": [["клауд", "Claude"], ["гитхаб", "GitHub"]], "snippets": first["snippets"]}
+        assert laptop.sync(bearer(), {"words": both["words"], "snippets": []}, both)["snippets"] == []  # removed on one
+        assert phone.sync(bearer(), first, first) == {"words": both["words"], "snippets": []}  # and so on the other
+        path = f"/v1/{DOCS}/voice_words/user123"
+        for who in (bearer("other"), bearer(email_verified=False), None):
+            head = {"Authorization": who} if who else {}
+            assert self.http.get(path, headers=head).status_code == 403 and self.http.delete(path, headers=head).status_code == 403
+            assert self.http.patch(path, json={"fields": {"list": {"stringValue": "x"}}}, headers=head).status_code == 403
+        assert self.http.get(f"/v1/{DOCS}/voice_words", headers={"Authorization": bearer()}).status_code == 403
+        assert self.put("voice_words/user123", bearer(), list="x" * 200001) == 403 and self.put("voice_words/user123", bearer(), more="x") == 403
+        phone.forget(bearer()); phone.forget(bearer())
+        assert self.http.get(path, headers={"Authorization": bearer()}).status_code == 404
 
     def test_a_whole_month_may_go_in_one_day(self):
         limit = plans.LIMITS["free"]

@@ -163,6 +163,20 @@ public actor Backend {
         if t.raw.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { throw BackendError("empty_result") }
         return t
     }
+    /// Speech recognized while it is spoken. An older server, a slow network or a refusal: it gives nil, and the sound goes
+    /// the ordinary way, which says why.
+    public nonisolated func line(words: String, show: @escaping @Sendable (String) -> Void) -> LivePiece {
+        LiveLine(words: words, request: { [weak self] in await self?.liveRequest() }, answered: { [weak self] in await self?.liveAnswer($0) }, show: show)
+    }
+    private func liveRequest() async -> URLRequest? {
+        guard config.ready, let access = try? await token(), let u = URL(string: config.api.replacingOccurrences(of: "http", with: "ws", options: .anchored) + "/v1/live") else { return nil }
+        var r = URLRequest(url: u, timeoutInterval: 30); r.setValue("Bearer " + access, forHTTPHeaderField: "Authorization"); return r
+    }
+    private func liveAnswer(_ d: Data) -> String? {
+        struct Good: Decodable { let mode: String?, raw_text: String?, final_text: String?; let usage: Usage? }
+        guard let r = try? JSONDecoder().decode(Good.self, from: d), r.mode == "asr" else { return nil }
+        usage = r.usage ?? usage; let t = r.final_text ?? r.raw_text ?? ""; return t.isEmpty ? nil : t
+    }
     /// task: natural or translate. `final` is nil when the server would have changed the meaning.
     public func rewrite(_ text: String, _ task: String) async throws -> Text {
         try await api("text", JSONSerialization.data(withJSONObject: ["text": text, "task": task]), "application/json")

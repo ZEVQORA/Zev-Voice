@@ -100,3 +100,82 @@ pub fn listen(base: &str, bearer: &str, mode: Mode, words: &str, pieces: &Receiv
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::{mpsc::channel, Mutex};
+
+    /// A server on this computer. `how`: what it does at the end, or when it breaks off.
+    fn server(how: &'static str) -> (String, std::thread::JoinHandle<(Vec<u8>, Vec<String>)>) {
+        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let base = format!("http://{}", l.local_addr().unwrap());
+        (base, std::thread::spawn(move || {
+            let mut key = String::new();
+            #[allow(clippy::result_large_err)]
+            let look = |r: &tungstenite::handshake::server::Request, a| {
+                key = r.headers()["Authorization"].to_str().unwrap().to_owned();
+                Ok(a)
+            };
+            let mut s = tungstenite::accept_hdr(l.accept().unwrap().0, look).unwrap();
+            let (mut sound, mut texts) = (Vec::new(), Vec::new());
+            while let Ok(m) = s.read() {
+                match m {
+                    Message::Binary(b) => {
+                        sound.extend_from_slice(&b);
+                        if how == "cut" {
+                            break;
+                        }
+                        let _ = s.send(Message::text(r#"{"partial":"маргааш"}"#));
+                    }
+                    Message::Text(t) => {
+                        texts.push(t.to_string());
+                        if t.contains("end") {
+                            let _ = s.send(Message::text(if how == "good" { r#"{"status":200,"mode":"asr","raw_text":"Маргааш.","final_text":"Маргааш."}"# } else { r#"{"status":429,"error":{"code":"quota_exceeded"}}"# }));
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            texts.push(key);
+            (sound, texts)
+        }))
+    }
+
+    #[test]
+    fn words_come_while_speaking() {
+        for how in ["good", "refused", "cut", "cancelled"] {
+            let (base, work) = server(how);
+            let ((sound, pieces), (go, told)) = (channel(), channel());
+            let shown = Arc::new(Mutex::new(Vec::new()));
+            let seen = shown.clone();
+            let show: Show = Arc::new(move |t: &str| seen.lock().unwrap().push(t.to_owned()));
+            let speaking = std::thread::spawn(move || {
+                for n in 1..=4u8 {
+                    let _ = sound.send(vec![n; 3200]);
+                    std::thread::sleep(Duration::from_millis(60));
+                }
+                drop(sound);
+                if how != "cancelled" {
+                    let _ = go.send(());
+                }
+            });
+            let answer = listen(&base, "Bearer t", Mode::Tidy, "Тэнүүн", &pieces, &told, &show);
+            speaking.join().unwrap();
+            let all: Vec<u8> = (1..=4u8).flat_map(|n| vec![n; 3200]).collect();
+            match how {
+                "good" => {
+                    assert_eq!(answer.unwrap().unwrap().text, "Маргааш.");
+                    let (sound, texts) = work.join().unwrap();
+                    assert_eq!(sound, all);
+                    assert!(texts[0].contains("Тэнүүн") && texts[0].contains("natural") && texts[2] == "Bearer t");
+                    assert!(shown.lock().unwrap().contains(&"маргааш".to_owned()));
+                }
+                "cancelled" => assert!(answer.unwrap().is_none()),
+                // Nothing of the sound is lost: what was taken, and what still waits.
+                _ => assert_eq!(answer.err().unwrap().into_iter().chain(pieces.try_iter()).flatten().collect::<Vec<_>>(), all),
+            }
+        }
+        assert!(listen("http://127.0.0.1:1", "Bearer t", Mode::Raw, "", &channel().1, &channel().1, &(Arc::new(|_: &str| {}) as Show)).is_err());
+    }
+}

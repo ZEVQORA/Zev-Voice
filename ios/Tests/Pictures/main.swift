@@ -24,6 +24,7 @@ MainActor.assumeIsolated {
         ("numbers", 393, { $0.page = .numbers }), ("emoji", 393, { $0.page = .emoji }),
         ("said", 393, { $0.offers = [.remove, .tidy, .english] }),
         ("speaking", 393, { $0.voice = .init(sound: true, note: "0:07") }),
+        ("saying", 393, { $0.voice = .init(said: true, note: "Маргааш арван цагт GitHub дээр шинэ хувилбараа гаргана") }),
         ("need", 393, { $0.opens = true; $0.voice = .init(note: "Аппад нэг удаа нэвтэр") }),
     ]
     func save(_ name: String, _ k: KeyboardView, _ style: UIUserInterfaceStyle, _ back: UIColor, pressed: Keys.Key? = nil, long: Bool = false) {

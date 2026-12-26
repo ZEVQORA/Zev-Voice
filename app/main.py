@@ -9,7 +9,7 @@ import threading
 import time
 import uuid
 from contextlib import asynccontextmanager
-from typing import Literal
+from typing import Annotated, Literal
 
 from fastapi import Depends, FastAPI, Request, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
@@ -19,6 +19,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from starlette.background import BackgroundTask
 
 from . import __version__, errors, openapi_spec, plans, telemetry
+from . import words as words_of
 from .audio import AudioClip, decode_audio, tighten
 from .auth import FirebaseAuth, NoAuth, SupabaseAuth
 from .config import Settings
@@ -47,6 +48,19 @@ class TextRequest(BaseModel):
     text: str = Field(max_length=MAX_TEXT_CHARS)
     task: Literal[TEXT_TASKS]
     instruction: str | None = Field(default=None, min_length=1, max_length=500)
+
+
+Pair = Annotated[list[Annotated[str, Field(min_length=1, max_length=1000)]], Field(min_length=2, max_length=2)]
+
+
+class Lists(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    words: list[Pair] = Field(max_length=words_of.MOST["words"])
+    snippets: list[Pair] = Field(max_length=words_of.MOST["snippets"])
+
+
+class SyncRequest(Lists):
+    before: Lists | None = None
 
 
 class RequestContextMiddleware:
@@ -112,6 +126,7 @@ def create_app(
     quota=None,
     mail=None,
     live=None,
+    lists=None,
 ) -> FastAPI:
     settings = settings or Settings.from_env()
     if auth is None:
@@ -141,6 +156,8 @@ def create_app(
         quota = SupabaseQuota(settings.supabase_url, settings.supabase_publishable_key)
     if quota is None and settings.quota_mode == "firebase":
         quota = FirestoreQuota(settings.firebase_project_id)
+    if lists is None and settings.quota_mode == "firebase":
+        lists = words_of.FirestoreWords(settings.firebase_project_id)
     zevqora = telemetry.Zevqora(settings.zevqora_url, settings.zevqora_token) if settings.zevqora_token else None
 
     if mail is None and settings.mail_account:
@@ -245,6 +262,25 @@ def create_app(
         plan = request.state.plan
         return {"request_id": errors.request_id_of(request), "plan": plan, "limit": plans.LIMITS[plan],
                 "used": counts[0] if counts else None, "usage": plans.usage(plan, *counts) if counts else None}
+
+    async def own(request: Request) -> str:
+        authorization = await check_in(request, warm_limiter)
+        if lists is None or not authorization:
+            raise ApiError(503, errors.ENGINE_NOT_READY, "Lists are not kept here")
+        return authorization
+
+    @app.post("/v1/words", summary="The user's own words and short phrases, the same on all of their devices", responses=openapi_spec.WORDS_RESPONSES)
+    async def words(request: Request, body: SyncRequest, authorization: str = Depends(own)) -> dict:
+        """Only when the user turned it on. `before` is the last answer this device got, so that a word removed here is
+        removed everywhere. Without it nothing is removed."""
+        mine = body.model_dump()
+        out = await run_in_threadpool(lists.sync, authorization, mine, mine.pop("before"))
+        return {"request_id": errors.request_id_of(request), **out}
+
+    @app.delete("/v1/words", summary="Delete the list from the server", responses=openapi_spec.WORDS_RESPONSES)
+    async def forget_words(request: Request, authorization: str = Depends(own)) -> dict:
+        await run_in_threadpool(lists.forget, authorization)
+        return {"request_id": errors.request_id_of(request), "words": [], "snippets": []}
 
     @app.post("/v1/confirm-email", summary="Send the confirmation email in our own design", responses=openapi_spec.CONFIRM_RESPONSES)
     async def confirm_email(request: Request) -> dict:

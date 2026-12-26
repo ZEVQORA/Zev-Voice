@@ -9,18 +9,28 @@ public final class Speech: @unchecked Sendable {
     public typealias Ask = @Sendable ([Int16]) async throws -> String
     private static let rate = 16000, frame = 800, soft = 20 * rate, hard = 28 * rate
     private struct Piece { var sound: [Int16]; var text: String?; var work: Task<String, Error>? }
-    private let ask: Ask, lock = NSLock()
+    /// Makes a line for the next piece. It is told the words so far.
+    public typealias Line = @Sendable (@escaping @Sendable (String) -> Void) -> LivePiece
+    private let ask: Ask, line: Line?, show: @Sendable (String) -> Void, lock = NSLock()
+    private var live: LivePiece?, said: [String] = []
     private var sound: [Int16] = [], loud: [Double] = [], pieces: [Piece] = [], over = false
 
-    public init(_ ask: @escaping Ask) { self.ask = ask }
+    /// `show`: all the words so far, for the screen only. Called on any thread.
+    public init(line: Line? = nil, show: @escaping @Sendable (String) -> Void = { _ in }, _ ask: @escaping Ask) { self.ask = ask; self.line = line; self.show = show; lock.withLock { next() } }
+    private func next() {
+        guard let line else { return }
+        let n = said.count; said.append("")
+        live = line { [weak self] t in self?.say(n, t) }
+    }
+    private func say(_ n: Int, _ text: String) { let all = lock.withLock { said[n] = text; return over ? nil : Self.join(said) }; if let all { show(all) } }
 
     /// The next sound from the microphone.
     public func hear(_ new: [Int16]) {
         lock.withLock {
             guard !over, !new.isEmpty else { return }
-            sound.append(contentsOf: new)
+            sound.append(contentsOf: new); live?.hear(new)
             while (loud.count + 1) * Self.frame <= sound.count { loud.append(Self.rms(sound[loud.count * Self.frame..<(loud.count + 1) * Self.frame])) }
-            if Self.pause(loud, sound.count) { close() }
+            if Self.pause(loud, sound.count) { close(); next() }
         }
     }
     private static func rms(_ s: ArraySlice<Int16>) -> Double { (s.reduce(0.0) { let v = Double($1) / 32768; return $0 + v * v } / Double(max(1, s.count))).squareRoot() }
@@ -33,12 +43,13 @@ public final class Speech: @unchecked Sendable {
     }
     private func close() {
         let all = sound; sound = []; loud = []
-        guard let speech = Wav.trim(all) else { return } // nobody spoke: the server does not hear about it
-        let ask = ask; pieces.append(Piece(sound: speech, text: nil, work: Task { try await ask(speech) }))
+        let live = live; self.live = nil
+        guard let speech = Wav.trim(all) else { live?.cancel(); return } // nobody spoke: the server does not hear about it
+        let ask = ask; pieces.append(Piece(sound: speech, text: nil, work: Task { if let t = await live?.finish() { return t }; return try await ask(speech) }))
     }
     /// The microphone is closed. False when nobody spoke.
     @discardableResult public func end() -> Bool { lock.withLock { if !over { over = true; close() }; return !pieces.isEmpty } }
-    public func cancel() { lock.withLock { over = true; pieces.forEach { $0.work?.cancel() }; pieces = []; sound = [] } }
+    public func cancel() { lock.withLock { over = true; live?.cancel(); live = nil; pieces.forEach { $0.work?.cancel() }; pieces = []; sound = [] } }
 
     public struct Heard: Equatable, Sendable {
         public let text: String

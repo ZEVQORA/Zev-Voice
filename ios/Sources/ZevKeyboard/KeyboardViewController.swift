@@ -33,6 +33,8 @@ final class KeyboardViewController: UIInputViewController, @preconcurrency Edito
     private var mayListen = false
     /// How loud the app hears it, when somebody speaks through the app.
     private var appLoud: Float = 0
+    /// The words so far, while they are spoken. They go into the field when the speech is over.
+    private var saying = ""
     /// The user tapped before the page was ready: it starts as soon as it is.
     private var wanted: (about: About, until: Date)?
     private var triedAgain = false
@@ -321,7 +323,8 @@ final class KeyboardViewController: UIInputViewController, @preconcurrency Edito
         guard mayListen, ear.ready else { begin(about); return }
         let names = shared.words.names, backend = backend
         speech?.cancel(); lost = nil; note = nil; self.about = about
-        speech = Speech { let t = try await backend.transcribe(Wav.pack($0), words: names); return t.final ?? t.raw }
+        saying = ""
+        speech = Speech(line: { backend.line(words: names, show: $0) }, show: { [weak self] t in Task { @MainActor in self?.saying = t } }) { let t = try await backend.transcribe(Wav.pack($0), words: names); return t.final ?? t.raw }
         here = .listening(since: Date(), field: textDocumentProxy.documentIdentifier); ear.start(); watch()
     }
     /// What the strip shows while speaking here. Nil: not speaking here.
@@ -334,6 +337,7 @@ final class KeyboardViewController: UIInputViewController, @preconcurrency Edito
             if s >= Speech.most { send(from: field); return (.writing, .init(note: waiting)) }
             // Two seconds to read what is expected, then the wave.
             if about.asked, s < 2 { return (.listening, .init(note: "Юу хийхээ хэлээрэй")) }
+            if !about.asked, !saying.isEmpty { return (.listening, .init(said: true, note: shared.words.apply(saying))) }
             return (.listening, .init(sound: true, note: Self.clock(s)))
         }
     }

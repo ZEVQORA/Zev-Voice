@@ -24,8 +24,13 @@ final class Speech {
     private AsrClient client; private AsrClient.Live live;
     private boolean canceled, ended; private volatile Usage usage;
 
-    Speech(Supplier<AsrClient> clients) { this.clients = clients; next(); }
-    private void next() { pcm = new ByteArrayOutputStream(SECOND * 10); frames = 0; client = clients.get(); open.add(client); live = client.new Live(); }
+    /** The words so far, all pieces together. For the screen only; called on any thread. */
+    private final java.util.function.Consumer<String> show; private final List<String> said = new ArrayList<>();
+
+    Speech(Supplier<AsrClient> clients) { this(clients, t -> {}); }
+    Speech(Supplier<AsrClient> clients, java.util.function.Consumer<String> show) { this.clients = clients; this.show = show; next(); }
+    private void said(int n, String text) { String all; synchronized (said) { said.set(n, text); all = String.join(" ", said).trim().replaceAll(" +", " "); } show.accept(all); }
+    private void next() { pcm = new ByteArrayOutputStream(SECOND * 10); frames = 0; client = clients.get(); open.add(client); int n; synchronized (said) { n = said.size(); said.add(""); } client.show = t -> said(n, t); live = client.new Live(); }
 
     /** The next sound from the microphone. */
     synchronized void hear(byte[] sound, int length) {

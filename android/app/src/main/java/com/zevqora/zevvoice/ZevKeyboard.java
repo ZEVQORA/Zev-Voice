@@ -437,6 +437,12 @@ public final class ZevKeyboard extends InputMethodService implements KeyboardVie
 
     /** The answer is here. It goes in at the cursor, unless the user wants to look first or it looks wrong. Never sends.
      *  Everyone who calls this has just checked valid(). */
+    /** The words as they are spoken, on the keyboard. They go into the field only when the speech is over. */
+    private String saying = "";
+    private void saying(String text) {
+        if (label == null || flow.state != DraftFlow.State.RECORDING || stopping || ask != null || text.isEmpty()) return;
+        String all = words.apply(text); saying = all.length() > 90 ? "…" + all.substring(all.length() - 88).replaceFirst("^\\S*\\s", "") : all; label.setText(saying);
+    }
     private Apps.Kind place(EditorInfo info) {
         if (info == null || !store.flag("fit", false)) return Apps.Kind.OTHER;
         try { return Apps.kind(getAssets().open("apps.tsv"), info.packageName); } catch (java.io.IOException e) { return Apps.Kind.OTHER; }
@@ -549,10 +555,10 @@ public final class ZevKeyboard extends InputMethodService implements KeyboardVie
             flow.refuse(ic, "permission_denied"); draw(); return;
         }
         if (!flow.start(ic)) return;
-        dropSpeech(); demoRun = false; stopping = false; ask = about; chosen = selection; earlier = before;
+        dropSpeech(); saying = ""; demoRun = false; stopping = false; ask = about; chosen = selection; earlier = before;
         draw();
         Account a = account; String base = baseUrl(), names = words.names(); boolean tidy = place == Apps.Kind.WORK && about == null;
-        speech = new Speech(() -> { AsrClient c = new AsrClient(base, 10_000, 30_000, debuggable, a); c.words = names; c.tidy = tidy; return c; }); // connects while the start sound plays
+        speech = new Speech(() -> { AsrClient c = new AsrClient(base, 10_000, 30_000, debuggable, a); c.words = names; c.tidy = tidy; return c; }, t -> handler.post(() -> saying(t))); // connects while the start sound plays
         sfx.play(sfx.start);
         opening = () -> { opening = null; record(); };
         if (sfx.on) handler.postDelayed(opening, Sfx.START_MS); else opening.run();
@@ -725,6 +731,7 @@ public final class ZevKeyboard extends InputMethodService implements KeyboardVie
             case RECORDING:
                 if (demoRun) label.setText("Mock · Бичлэгийн туршилт, микрофон идэвхгүй");
                 else if (stopping) label.setText("Бичлэгийг дуусгаж байна…");
+                else if (!saying.isEmpty()) label.setText(saying);
                 else { long s = elapsedMs / 1000; label.setText(String.format(Locale.ROOT, "%s · %d:%02d / 5:00", ask != null ? "Юу хийх вэ?" : "Сонсож байна", s / 60, s % 60)); }
                 break;
             case PROCESSING: label.setText(tag + "Бичвэр болгож байна…"); break;

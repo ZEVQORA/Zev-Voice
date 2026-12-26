@@ -359,7 +359,7 @@ mod tests {
         let speak = |stream: bool, cancel: bool| {
             let (address, work) = server(stream);
             std::env::set_var("ZEV_API_BASE_URL", &address);
-            let (upload, sound) = Upload::start(Mode::Raw, "Тэнүүн\nZevqora".into(), || Ok("t".into()), Arc::new(|_: &str| {}));
+            let (upload, sound) = Upload::start(Mode::Raw, "Тэнүүн\nZevqora".into(), || Ok("t".into()), std::sync::Arc::new(|_: &str| {}));
             for _ in 0..3 {
                 let _ = sound.send(mic::pcm(&[0.5; 800]));
                 std::thread::sleep(Duration::from_millis(20));

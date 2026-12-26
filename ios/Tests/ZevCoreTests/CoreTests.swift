@@ -46,6 +46,8 @@ final class CoreTests: XCTestCase {
         for globe in [false, true] { for p in [Keys.Page.mn, .en, .numbers, .more, .emoji] { for w in [320.0, 375, 393, 430, 852] {
             let keys = Keys.layout(p, width: w, top: 44, row: 54, globe: globe)
             for x in stride(from: 1.0, to: w, by: 7) { for y in stride(from: 45.0, to: 44 + 4 * 54, by: 9) { XCTAssertEqual(keys.filter { $0.contains(x, y) }.count, 1, "\(p) \(w) \(x) \(y)") } }
+            let drawn = keys.filter { $0.kind == .text && p != .emoji && $0.y < 44 + 2 * 54 }.map { $0.width - $0.before - $0.after }
+            for d in drawn { XCTAssertEqual(d, drawn[0], accuracy: 0.001, "letters are drawn equally wide") }
         } } }
     }
     func testThemes() throws {
@@ -95,6 +97,36 @@ final class CoreTests: XCTestCase {
         let out = Speech { s in if s.count > 25 * 16000 { throw BackendError("quota_exceeded") }; return "нэг" }
         for part in [sound(23, 0.3), sound(1, 0.001), sound(27, 0.3)] { for i in stride(from: 0, to: part.count, by: 800) { out.hear(Array(part[i..<min(part.count, i + 800)])) } }
         out.end(); let cut = try await out.answer(); XCTAssertEqual(cut, .init(text: "нэг", cut: true))
+    }
+    func testLiveSpeech() async throws {
+        final class Line: LivePiece, @unchecked Sendable { let show: @Sendable (String) -> Void, text: String?; var heard = 0, gone = false
+            init(_ text: String?, _ show: @escaping @Sendable (String) -> Void) { self.text = text; self.show = show }
+            func hear(_ s: [Int16]) { heard += s.count }; func finish() async -> String? { text }; func cancel() { gone = true } }
+        final class Seen: @unchecked Sendable { let lock = NSLock(); var shown: [String] = [], lines: [Line] = [], asked = 0 }
+        for (texts, want, asked) in [(["Нэг хоёр.", "Гурав."], "Нэг хоёр. Гурав.", 0), (["Нэг хоёр.", nil], "Нэг хоёр. энгийн", 1)] as [([String?], String, Int)] {
+            let seen = Seen()
+            let talk = Speech(line: { show in seen.lock.withLock { let l = Line(texts[min(seen.lines.count, 1)], show); seen.lines.append(l); return l } }, show: { t in seen.lock.withLock { seen.shown.append(t) } }) { _ in seen.lock.withLock { seen.asked += 1 }; return "энгийн" }
+            let sound = { (n: Int, loud: Double) in (0..<n * 16000).map { Int16(sin(Double($0) * 0.17) * loud * 32767) } }
+            for part in [sound(23, 0.3), sound(1, 0.001), sound(3, 0.3)] { for i in stride(from: 0, to: part.count, by: 800) { talk.hear(Array(part[i..<min(part.count, i + 800)])) } }
+            for l in seen.lock.withLock({ seen.lines }) { l.show("нэг") } // the words come on another thread, never from inside hear()
+            XCTAssertTrue(talk.end()); let h = try await talk.answer(); XCTAssertEqual(h.text, want)
+            seen.lock.withLock { XCTAssertEqual(seen.asked, asked, "only what did not get through is sent again"); XCTAssertEqual(seen.lines.count, 2); XCTAssertEqual(seen.lines.map(\.heard).reduce(0, +), 27 * 16000); XCTAssertTrue(seen.shown.contains("нэг нэг"), "both pieces together") }
+        }
+    }
+    /// Against ios/Tests/live_server.py: ZEV_LIVE_TEST=http://127.0.0.1:8123. On a Mac only: Swift on Linux has no WebSocket.
+    func testLiveLine() async throws {
+        guard let base = ProcessInfo.processInfo.environment["ZEV_LIVE_TEST"] else { throw XCTSkip("no server") }
+        final class Seen: @unchecked Sendable { let lock = NSLock(); var all: [String] = [] }
+        let seen = Seen(), address = URL(string: base.replacingOccurrences(of: "http", with: "ws") + "/v1/live")!
+        let line = LiveLine(words: "Zevqora", request: { var r = URLRequest(url: address); r.setValue("Bearer t", forHTTPHeaderField: "Authorization"); return r },
+                            answered: { d in (try? JSONSerialization.jsonObject(with: d) as? [String: Any])?["raw_text"] as? String },
+                            show: { t in seen.lock.withLock { seen.all.append(t) } })
+        for _ in 0..<50 { line.hear([Int16](repeating: 7, count: 341)); try await Task.sleep(nanoseconds: 5_000_000) }
+        let last = await line.finish()
+        XCTAssertEqual(last, "\(50 * 341 * 2) Zevqora Bearer t", "all of the sound, the words and the sign-in")
+        XCTAssertGreaterThan(seen.lock.withLock { seen.all.count }, 3, "the words so far")
+        let none = LiveLine(words: "", request: { nil }, answered: { _ in "x" }, show: { _ in })
+        none.hear([1, 2, 3]); let nothing = await none.finish(); XCTAssertNil(nothing, "not signed in: the ordinary way")
     }
     func testCalledByName() {
         for t in ["Зэв ээ, үүнийг засаач.", "зэвээ үүнийг засаач.", "Zev ээ: үүнийг засаач.", "Зев э үүнийг засаач."] { XCTAssertEqual(Speech.told(t), "үүнийг засаач.", t) }
