@@ -239,7 +239,7 @@ final class Recorder {
         switch order {
         case .undo: text = before
         case .clear: text = ""
-        case .latin: text = Translit.toLatin(before)
+        case .latin: text = Translit.toLatin(before, nil)
         case .cyrillic: return false
         case .remember(let say, let write):
             var short = shared.snippets
