@@ -8,8 +8,13 @@ struct Palette {
     var back: [UIColor] = []
     var key, side, down, text, quiet, line, bubble, voice, accent, onAccent: UIColor
 
-    static func color(_ v: UInt32, _ a: CGFloat = 1) -> UIColor { UIColor(red: CGFloat(v >> 16 & 255) / 255, green: CGFloat(v >> 8 & 255) / 255, blue: CGFloat(v & 255) / 255, alpha: a) }
-    private static func pair(_ light: UInt32, _ a: CGFloat, _ dark: UInt32, _ b: CGFloat) -> UIColor { UIColor { $0.userInterfaceStyle == .dark ? color(dark, b) : color(light, a) } }
+    static func color(_ v: UInt32, _ a: CGFloat = 1) -> UIColor {
+        func part(_ shift: UInt32) -> CGFloat { let byte: UInt32 = (v >> shift) & 255; return CGFloat(byte) / 255.0 }
+        return UIColor(red: part(16), green: part(8), blue: part(0), alpha: a)
+    }
+    private static func pair(_ light: UInt32, _ a: CGFloat, _ dark: UInt32, _ b: CGFloat) -> UIColor {
+        let day = color(light, a), night = color(dark, b); return UIColor { (t: UITraitCollection) -> UIColor in t.userInterfaceStyle == .dark ? night : day }
+    }
     static let apple = Palette(key: pair(0xFFFFFF, 1, 0xFFFFFF, 0.22), side: pair(0xFFFFFF, 0.55, 0xFFFFFF, 0.11), down: pair(0xB4B9C3, 1, 0xFFFFFF, 0.36),
                                text: pair(0x000000, 1, 0xFFFFFF, 1), quiet: pair(0x3C3C43, 0.6, 0xEBEBF5, 0.6), line: pair(0x3C3C43, 0.2, 0xEBEBF5, 0.18), bubble: pair(0xFFFFFF, 1, 0x6B6B70, 1),
                                voice: color(0x0A7CFF), accent: pair(0x0759C4, 1, 0x0A6FD8, 1), onAccent: color(0xFFFFFF))
@@ -21,7 +26,15 @@ struct Palette {
     }
     static func of(_ t: Theme?) -> Palette {
         guard let t else { return apple }
-        func mix(_ a: UInt32, _ b: UInt32, _ part: Double) -> UInt32 { [16, 8, 0].reduce(0) { $0 | UInt32(Double(a >> $1 & 255) * part + Double(b >> $1 & 255) * (1 - part)) << $1 } }
+        func mix(_ a: UInt32, _ b: UInt32, _ part: Double) -> UInt32 {
+            var out: UInt32 = 0
+            for shift: UInt32 in [16, 8, 0] {
+                let x = Double((a >> shift) & 255), y = Double((b >> shift) & 255)
+                let one: Double = x * part + y * (1 - part)
+                out |= UInt32(one) << shift
+            }
+            return out
+        }
         return Palette(back: [color(t.top), color(t.bottom)], key: color(t.key), side: color(t.side), down: color(mix(t.text, t.key, 0.22)), text: color(t.text), quiet: color(t.text),
                        line: color(t.text, 0.2), bubble: color(t.dark ? mix(0xFFFFFF, t.key, 0.14) : t.key), voice: color(t.voice), accent: color(t.accent), onAccent: color(t.on))
     }
@@ -375,8 +388,10 @@ final class WaveView: UIView {
         let half = bars.count / 2, still = UIAccessibility.isReduceMotionEnabled, v = flow.bars(half + 1, at: now), middle = bounds.midX
         CATransaction.begin(); CATransaction.setDisableActions(true)
         for (i, b) in bars.enumerated() {
-            let n = abs(i - half), h = max(Self.wide, CGFloat(v[still ? 0 : n]) * (1 - 0.75 * CGFloat(n) / CGFloat(half + 1)) * (bounds.height - 12))
-            b.frame = CGRect(x: middle + CGFloat(i - half) * Self.each - Self.wide / 2, y: (bounds.height - h) / 2, width: Self.wide, height: h)
+            let n = abs(i - half), loud = CGFloat(v[still ? 0 : n]), room: CGFloat = bounds.height - 12
+            let fade: CGFloat = 1 - 0.75 * CGFloat(n) / CGFloat(half + 1)
+            let h: CGFloat = max(Self.wide, loud * fade * room), x: CGFloat = middle + CGFloat(i - half) * Self.each - Self.wide / 2
+            b.frame = CGRect(x: x, y: (bounds.height - h) / 2, width: Self.wide, height: h)
         }
         CATransaction.commit()
     }

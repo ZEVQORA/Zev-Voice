@@ -360,7 +360,8 @@ private struct SettingsTab: View {
                 c?.draw(small, in: CGRect(x: 0, y: 0, width: 27, height: 21))
             }
         }
-        let sum = stride(from: 0, to: dots.count, by: 4).reduce(0) { $0 + Int(dots[$1]) + Int(dots[$1 + 1]) + Int(dots[$1 + 2]) }
+        var sum = 0
+        for i in stride(from: 0, to: dots.count, by: 4) { sum += Int(dots[i]); sum += Int(dots[i + 1]); sum += Int(dots[i + 2]) }
         m.shared.photoDark = sum < 165 * 3 * 27 * 21; m.shared.photo += 1; solid = m.shared.solid; photo = out; photoNote = ""
     }
     private func option(_ name: String, _ on: Binding<Bool>) -> some View { Toggle(name, isOn: on).font(.zev(16, "Medium")).tint(Brand.blue) }

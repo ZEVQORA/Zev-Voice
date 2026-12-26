@@ -33,7 +33,7 @@ MainActor.assumeIsolated {
             UITraitCollection(userInterfaceStyle: style).performAsCurrent {
                 k.draw(k.bounds)
                 if !k.wave.isHidden {
-                    k.wave.color = k.paint.voice; k.wave.pretend((0..<30).map { 0.45 + 0.4 * sin(Double($0) * 0.9) * cos(Double($0) * 0.37) })
+                    k.wave.color = k.paint.voice; k.wave.pretend((0..<30).map { (i: Int) -> Double in let t = Double(i), a = sin(t * 0.9), b = cos(t * 0.37); return 0.45 + 0.4 * a * b })
                     c.cgContext.saveGState(); c.cgContext.translateBy(x: k.wave.frame.minX, y: k.wave.frame.minY); k.wave.layer.render(in: c.cgContext); c.cgContext.restoreGState()
                 }
                 // The voice button is SwiftUI and lives in the controller: a plain circle shows where it stands.
