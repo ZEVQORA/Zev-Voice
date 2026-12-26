@@ -1,29 +1,77 @@
-"""FastAPI application: /healthz, /readyz, /v1/transcribe."""
+"""FastAPI application: /healthz, /readyz, /v1/config, /v1/account, /v1/warm, /v1/transcribe, /v1/text."""
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import re
 import threading
 import time
 import uuid
 from contextlib import asynccontextmanager
+from typing import Annotated, Literal
 
-from fastapi import FastAPI, Request
+from fastapi import Depends, FastAPI, Request, WebSocket, WebSocketDisconnect
+from fastapi.middleware.cors import CORSMiddleware
+from starlette.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse
+from pydantic import BaseModel, ConfigDict, Field
+from starlette.background import BackgroundTask
 
-from . import __version__, errors
-from .audio import decode_audio
+from . import __version__, errors, openapi_spec, plans, telemetry
+from . import words as words_of
+from .audio import AudioClip, decode_audio, tighten
+from .auth import FirebaseAuth, NoAuth, SupabaseAuth
 from .config import Settings
-from .engines import build_engines
+from .engines import build_editor, build_engines, build_latin_stage, build_live
 from .engines.base import Recognizer, TextStage
 from .errors import ApiError, install_error_handlers
+from .mail import ConfirmationMail
 from .multipart_form import read_form
-from .service import MOCK_SCENARIOS, OUTPUT_LANGUAGES, STYLES, TranscriptionService
+from .loanwords import restore
+from .numbers import write_digits
+from .quota import FirestoreQuota, SupabaseQuota
+from .ratelimit import RateLimiter
+from .service import MOCK_SCENARIOS, OUTPUT_LANGUAGES, STYLES, TEXT_TASKS, TranscriptionService
 
 log = logging.getLogger("zev.http")
 
 _REQUEST_ID_RE = re.compile(r"^[A-Za-z0-9._-]{8,64}$")
+
+
+MAX_TEXT_CHARS = 2000
+MAX_WORDS, MAX_WORD_CHARS = 100, 60
+
+
+class Manner(BaseModel):
+    """How the user writes in chats, worked out on their own device: choices and single words, never a message."""
+    model_config = ConfigDict(extra="forbid")
+    small: bool = False
+    open: bool = False
+    length: int | None = Field(default=None, ge=1, le=60)
+    forms: list[Annotated[str, Field(pattern=r"^[^\W\d_]{1,16}$")]] = Field(default=[], max_length=16)
+    emoji: list[Annotated[str, Field(pattern=r"^[^\w\s\x00-\x7f]{1,8}$")]] = Field(default=[], max_length=4)
+
+
+class TextRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    text: str = Field(max_length=MAX_TEXT_CHARS)
+    task: Literal[TEXT_TASKS]
+    instruction: str | None = Field(default=None, min_length=1, max_length=500)
+    manner: Manner | None = None
+
+
+Pair = Annotated[list[Annotated[str, Field(min_length=1, max_length=1000)]], Field(min_length=2, max_length=2)]
+
+
+class Lists(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    words: list[Pair] = Field(max_length=words_of.MOST["words"])
+    snippets: list[Pair] = Field(max_length=words_of.MOST["snippets"])
+
+
+class SyncRequest(Lists):
+    before: Lists | None = None
 
 
 class RequestContextMiddleware:
@@ -32,8 +80,15 @@ class RequestContextMiddleware:
     Never logs bodies, query strings, audio or text.
     """
 
-    def __init__(self, app) -> None:
+    def __init__(self, app, hsts: bool = False) -> None:
         self.app = app
+        self.extra_headers = [
+            (b"cache-control", b"no-store"),
+            (b"x-content-type-options", b"nosniff"),
+            (b"referrer-policy", b"no-referrer"),
+        ]
+        if hsts:
+            self.extra_headers.append((b"strict-transport-security", b"max-age=31536000"))
 
     async def __call__(self, scope, receive, send):
         if scope["type"] != "http":
@@ -53,8 +108,10 @@ class RequestContextMiddleware:
         async def send_wrapper(message):
             if message["type"] == "http.response.start":
                 status_holder["status"] = message["status"]
-                headers = [(k, v) for k, v in message.get("headers", []) if k.lower() != b"x-request-id"]
+                drop = {b"x-request-id"} | {k for k, _ in self.extra_headers}
+                headers = [(k, v) for k, v in message.get("headers", []) if k.lower() not in drop]
                 headers.append((b"x-request-id", rid.encode("latin-1")))
+                headers.extend(self.extra_headers)
                 message["headers"] = headers
             await send(message)
 
@@ -74,15 +131,82 @@ def create_app(
     recognizer: Recognizer | None = None,
     polisher: TextStage | None = None,
     translator: TextStage | None = None,
+    latin: TextStage | None = None,
+    editor=None,
+    auth=None,
+    quota=None,
+    mail=None,
+    live=None,
+    lists=None,
 ) -> FastAPI:
     settings = settings or Settings.from_env()
+    if auth is None:
+        if settings.auth_mode == "firebase":
+            auth = FirebaseAuth(settings.firebase_project_id)
+        elif settings.auth_mode == "supabase":
+            auth = SupabaseAuth(settings.supabase_url, settings.supabase_jwt_secret,
+                                settings.supabase_jwt_audience,
+                                allow_anonymous=settings.allow_anonymous_users)
+        elif settings.is_development:
+            auth = NoAuth()
+        else:
+            raise RuntimeError("auth disabled outside development")
+    user_limiter = RateLimiter(settings.rate_limit_per_minute, settings.rate_limit_burst_10s)
+    warm_limiter = RateLimiter(settings.rate_limit_per_minute, settings.rate_limit_burst_10s)
+    ip_limiter = RateLimiter(settings.rate_limit_per_minute * 3, settings.rate_limit_burst_10s * 3)
     if recognizer is None or polisher is None or translator is None:
         r, p, t = build_engines(settings)
         recognizer = recognizer or r
         polisher = polisher or p
         translator = translator or t
 
-    service = TranscriptionService(settings, recognizer, polisher, translator)
+    service = TranscriptionService(settings, recognizer, polisher, translator, latin or build_latin_stage(settings),
+                                   editor or build_editor(settings))
+    live = live or build_live(settings)
+    if quota is None and settings.quota_mode == "supabase":
+        quota = SupabaseQuota(settings.supabase_url, settings.supabase_publishable_key)
+    if quota is None and settings.quota_mode == "firebase":
+        quota = FirestoreQuota(settings.firebase_project_id)
+    if lists is None and settings.quota_mode == "firebase":
+        lists = words_of.FirestoreWords(settings.firebase_project_id)
+    zevqora = telemetry.Zevqora(settings.zevqora_url, settings.zevqora_token) if settings.zevqora_token else None
+
+    if mail is None and settings.mail_account:
+        mail = ConfirmationMail(settings.firebase_project_id, settings.mail_account, settings.mail_user, settings.mail_password)
+    mail_limiter = RateLimiter(2, 1)
+
+    async def check_in(request: Request, limiter: RateLimiter) -> str | None:
+        """Rate limits and sign-in. Returns the Authorization header for the quota check."""
+        client_ip = request.client.host if request.client else "unknown"
+        ip_limiter.check("ip:" + client_ip)
+        authorization = request.headers.get("authorization")
+        # JWKS refresh is blocking network I/O: keep it off the event loop.
+        principal = await run_in_threadpool(auth.verify, authorization)
+        limiter.check(("sub:" + principal.subject_hash) if principal else ("ip:" + client_ip))
+        request.state.plan = principal.plan if principal else "free"
+        return authorization
+
+    async def admit(request: Request) -> str | None:
+        return await check_in(request, user_limiter)
+
+    async def spend(request: Request, authorization: str | None, seconds: float) -> dict | None:
+        """Counted after the input is known to be valid and before the paid call. Returns what is left, for the apps."""
+        counts = await run_in_threadpool(quota.consume, authorization, seconds) if quota is not None else None
+        return plans.usage(request.state.plan, *counts) if counts else None
+
+    async def left(request: Request, authorization: str | None) -> tuple[dict, dict] | None:
+        if not hasattr(quota, "used"):
+            return None
+        try:
+            return await run_in_threadpool(quota.used, authorization)
+        except Exception as exc:
+            log.info("usage_unreadable type=%s", type(exc).__name__)
+            return None
+
+    def reply(request: Request, body: dict, calls: list[dict]) -> JSONResponse:
+        rid = errors.request_id_of(request)
+        after = BackgroundTask(zevqora.send, calls, rid) if zevqora and calls else None
+        return JSONResponse({"request_id": rid, **body}, background=after)
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI):
@@ -93,7 +217,7 @@ def create_app(
                  settings.host, settings.port)
         yield
 
-    docs = settings.is_development
+    docs = settings.is_development and settings.tls_mode == "off"  # on this computer only, never on a public address
     app = FastAPI(
         title="ZEV Voice backend",
         version=__version__,
@@ -105,30 +229,110 @@ def create_app(
     app.state.settings = settings
     app.state.service = service
     install_error_handlers(app)
-    app.add_middleware(RequestContextMiddleware)
+    app.add_middleware(RequestContextMiddleware, hsts=settings.tls_mode != "off")
+    if settings.cors_origins:
+        # Outermost, so preflight and error responses carry CORS headers for allowed origins only.
+        app.add_middleware(
+            CORSMiddleware,
+            allow_origins=list(settings.cors_origins),
+            allow_methods=["GET", "POST", "OPTIONS"],
+            allow_headers=["Authorization", "Content-Type", "X-Request-ID"],
+            expose_headers=["X-Request-ID", "Retry-After"],
+            allow_credentials=False,
+            max_age=600,
+        )
+    if getattr(auth, "enabled", False):
+        openapi_spec.install_bearer_security(app)
 
     @app.get("/healthz")
     async def healthz() -> dict:
         return {"status": "ok", "version": __version__}
 
-    @app.get("/readyz")
+    @app.get("/readyz", responses=openapi_spec.READY_RESPONSES)
     async def readyz(request: Request) -> JSONResponse:
         ready, components = service.readiness()
         body = {
             "request_id": errors.request_id_of(request),
             "status": "ready" if ready else "not_ready",
             "mode": service.mode,
+            "auth": settings.auth_mode,
             "components": components,
+            "confirmation_email": "own" if mail is not None else "firebase",
         }
         return JSONResponse(body, status_code=200 if ready else 503)
 
-    @app.post("/v1/transcribe")
-    async def transcribe(request: Request) -> dict:
+    @app.get("/v1/config", summary="What an app needs before sign-in", responses=openapi_spec.CONFIG_RESPONSES)
+    async def config(request: Request) -> dict:
+        """The Firebase web key is public by design; it only names the project. Apps fetch it here, so nobody types it."""
+        ip_limiter.check("ip:" + (request.client.host if request.client else "unknown"))
+        return {"request_id": errors.request_id_of(request), "firebase_web_key": settings.firebase_web_key}
+
+    @app.get("/v1/account", summary="The user's plan and this month's use", responses=openapi_spec.ACCOUNT_RESPONSES)
+    async def account(request: Request) -> dict:
+        counts = await left(request, await check_in(request, warm_limiter))
+        plan = request.state.plan
+        return {"request_id": errors.request_id_of(request), "plan": plan, "limit": plans.LIMITS[plan],
+                "used": counts[0] if counts else None, "usage": plans.usage(plan, *counts) if counts else None}
+
+    async def own(request: Request) -> str:
+        authorization = await check_in(request, warm_limiter)
+        if lists is None or not authorization:
+            raise ApiError(503, errors.ENGINE_NOT_READY, "Lists are not kept here")
+        return authorization
+
+    @app.post("/v1/words", summary="The user's own words and short phrases, the same on all of their devices", responses=openapi_spec.WORDS_RESPONSES)
+    async def words(request: Request, body: SyncRequest, authorization: str = Depends(own)) -> dict:
+        """Only when the user turned it on. `before` is the last answer this device got, so that a word removed here is
+        removed everywhere. Without it nothing is removed."""
+        mine = body.model_dump()
+        out = await run_in_threadpool(lists.sync, authorization, mine, mine.pop("before"))
+        return {"request_id": errors.request_id_of(request), **out}
+
+    @app.delete("/v1/words", summary="Delete the list from the server", responses=openapi_spec.WORDS_RESPONSES)
+    async def forget_words(request: Request, authorization: str = Depends(own)) -> dict:
+        await run_in_threadpool(lists.forget, authorization)
+        return {"request_id": errors.request_id_of(request), "words": [], "snippets": []}
+
+    @app.post("/v1/confirm-email", summary="Send the confirmation email in our own design", responses=openapi_spec.CONFIRM_RESPONSES)
+    async def confirm_email(request: Request) -> dict:
+        """Only to the address of the signed-in, not yet confirmed user. On any other answer than 200 the app asks Firebase for its plain email."""
+        ip_limiter.check("ip:" + (request.client.host if request.client else "unknown"))
+        if mail is None or not hasattr(auth, "unconfirmed"):
+            raise ApiError(503, errors.MAIL_UNAVAILABLE, "Our own email is not set up")
+        who, address = await run_in_threadpool(auth.unconfirmed, request.headers.get("authorization"))
+        mail_limiter.check("sub:" + who)
+        await run_in_threadpool(mail.send, address)
+        return {"request_id": errors.request_id_of(request), "sent": True}
+
+    @app.get("/v1/warm", summary="Get ready while the user is still speaking", responses=openapi_spec.WARM_RESPONSES)
+    async def warm(request: Request) -> dict:
+        """Apps call this when the microphone opens: it wakes the server, loads the sign-in keys and opens the
+        connections, so that none of it is left for after the last word. It never fails because of them."""
+        authorization = await check_in(request, warm_limiter)
+
+        def quietly(work, *args) -> None:
+            try:
+                work(*args)
+            except Exception as exc:
+                log.info("warm_failed type=%s", type(exc).__name__)
+
+        ready = getattr(recognizer, "warm", None)
+        counts, _ = await asyncio.gather(left(request, authorization),
+                                         run_in_threadpool(quietly, ready) if ready else asyncio.sleep(0))
+        return {"request_id": errors.request_id_of(request), "stream": True, "words": True, "live": live is not None,
+                "usage": plans.usage(request.state.plan, *counts) if counts else None}
+
+    @app.post("/v1/transcribe", summary="Audio (WAV PCM16) to text",
+              openapi_extra={"requestBody": openapi_spec.TRANSCRIBE_REQUEST},
+              responses=openapi_spec.TRANSCRIBE_RESPONSES)
+    async def transcribe(request: Request) -> JSONResponse:
         started = time.perf_counter()
+        # Cheap checks before reading up to 8 MiB of body.
+        authorization = await admit(request)
         form = await read_form(
             request,
             file_fields={"audio"},
-            text_fields={"output_language", "style", "mock_scenario"},
+            text_fields={"output_language", "style", "mock_scenario", "words"},
             max_file_bytes=settings.max_upload_bytes,
         )
         output_language = form.fields.get("output_language", "mn").strip().lower()
@@ -144,6 +348,11 @@ def create_app(
         if scenario not in MOCK_SCENARIOS:
             raise ApiError(422, errors.INVALID_REQUEST, f"mock_scenario must be one of {list(MOCK_SCENARIOS)}")
 
+        # The user's own names and terms, one a line. Used for this request only, never kept or logged.
+        words = tuple(dict.fromkeys(w.strip() for w in form.fields.get("words", "").splitlines() if w.strip()))
+        if len(words) > MAX_WORDS or any(len(w) > MAX_WORD_CHARS for w in words):
+            raise ApiError(422, errors.INVALID_REQUEST, f"words: at most {MAX_WORDS} lines of {MAX_WORD_CHARS} characters")
+
         audio_bytes = form.files.get("audio")
         if audio_bytes is None:
             raise ApiError(400, errors.AUDIO_MISSING, "Form field 'audio' (file) is required")
@@ -155,22 +364,135 @@ def create_app(
             del audio_bytes
             form.files.clear()
 
+        spoken = clip.duration_seconds
+        clip = tighten(clip)
+        usage = await spend(request, authorization, clip.duration_seconds)
+        calls = telemetry.begin()
         result = await service.transcribe(clip, output_language=output_language,
-                                          style=style, scenario=scenario)
-        return {
-            "request_id": errors.request_id_of(request),
+                                          style=style, scenario=scenario, words=words)
+        return reply(request, {
             "raw_text": result.raw_text,
             "final_text": result.final_text,
             "output_language": output_language,
             "style": style,
             "mode": service.mode,
             "warnings": result.warnings,
+            "usage": usage,
             "audio": {
-                "duration_seconds": clip.duration_seconds,
+                "duration_seconds": spoken,
                 "sample_rate": clip.sample_rate,
                 "channels": clip.channels,
             },
             "processing_ms": int((time.perf_counter() - started) * 1000),
-        }
+        }, calls)
+
+    @app.websocket("/v1/live")
+    async def listen(ws: WebSocket) -> None:
+        """The same as /v1/transcribe, while the person is still speaking (docs/api-contract.md, 5b).
+
+        The app says how the text should come out, sends the sound as it is recorded, and says when it is over. It gets
+        the words so far, and at the end exactly what /v1/transcribe answers. Nothing is kept."""
+        rid = uuid.uuid4().hex
+        await ws.accept()
+
+        async def answer(status: int, body: dict) -> None:
+            try:
+                await ws.send_json({"status": status, "request_id": rid, **body})
+                await ws.close()
+            except (WebSocketDisconnect, RuntimeError):
+                pass  # nobody waits for it any more
+
+        sound, pcm = asyncio.Queue(), bytearray()
+        hearing = authorization = None
+        counted = True  # nothing to count yet
+        try:
+            if live is None:
+                raise ApiError(503, errors.ENGINE_NOT_READY, "Live recognition is not set up")
+            authorization = await check_in(ws, user_limiter)
+            before = await left(ws, authorization)
+            if before:
+                now = plans.usage(ws.state.plan, *before)
+                if now["left_seconds"] <= 0 and now["today_seconds"] <= 0:
+                    raise ApiError(429, errors.QUOTA_EXCEEDED, "Usage limit reached")
+            ask = await asyncio.wait_for(ws.receive_json(), 10)
+            if not isinstance(ask, dict):
+                raise ApiError(422, errors.INVALID_REQUEST, "The first message must be an object")
+            style, language = ask.get("style", "raw"), ask.get("output_language", "mn")
+            if style not in STYLES or language not in OUTPUT_LANGUAGES:
+                raise ApiError(422, errors.INVALID_REQUEST, "Unknown style or output_language")
+            words = tuple(dict.fromkeys(w.strip() for w in str(ask.get("words") or "").splitlines() if w.strip()))
+            if len(words) > MAX_WORDS or any(len(w) > MAX_WORD_CHARS for w in words):
+                raise ApiError(422, errors.INVALID_REQUEST, f"words: at most {MAX_WORDS} lines of {MAX_WORD_CHARS} characters")
+
+            async def show(text: str) -> None:
+                await ws.send_json({"partial": write_digits(restore(text))})
+
+            calls = telemetry.begin()
+            counted = False
+            hearing = asyncio.create_task(live.listen(sound, show, words))
+            most = int(settings.max_audio_seconds * 32_000)
+            while True:
+                message = await asyncio.wait_for(ws.receive(), 15)
+                if message["type"] == "websocket.disconnect":
+                    raise WebSocketDisconnect()
+                if (piece := message.get("bytes")) is None:
+                    break  # any text: that was all
+                pcm += piece
+                if len(pcm) > most:
+                    raise ApiError(413, errors.AUDIO_TOO_LONG, "Speech is too long for one piece")
+                sound.put_nowait(bytes(piece))
+            sound.put_nowait(None)
+            clip = tighten(AudioClip(bytes(pcm[:len(pcm) // 2 * 2]), 16_000, 1, len(pcm) / 32_000))
+            if clip.duration_seconds < 0.1:
+                raise ApiError(400, errors.AUDIO_EMPTY, "No audio")
+            counted = True
+            usage = await spend(ws, authorization, clip.duration_seconds)
+            try:
+                heard = await asyncio.wait_for(hearing, 6)
+            except Exception as exc:  # whatever it was, the ordinary way still works with the same sound
+                log.warning("live_failed type=%s", type(exc).__name__)
+                heard = None
+            result = await service.transcribe(clip, output_language=language, style=style, words=words, heard=heard)
+            await answer(200, {"raw_text": result.raw_text, "final_text": result.final_text, "output_language": language,
+                               "style": style, "mode": service.mode, "warnings": result.warnings, "usage": usage})
+            if zevqora and calls:
+                await run_in_threadpool(zevqora.send, calls, rid)
+        except ApiError as exc:
+            await answer(exc.status_code, {"error": {"code": exc.code, "message": exc.message}})
+        except (WebSocketDisconnect, asyncio.TimeoutError, KeyError, ValueError):
+            await answer(400, {"error": {"code": errors.INVALID_REQUEST, "message": "The connection was not used as described"}})
+        except Exception as exc:
+            log.error("live_error type=%s", type(exc).__name__)
+            await answer(500, {"error": {"code": errors.INTERNAL_ERROR, "message": "Unexpected error"}})
+        finally:
+            if hearing:
+                hearing.cancel()
+            if not counted and len(pcm) > 32_000:  # cancelled, but Google has heard it: it counts like any other
+                spoken = tighten(AudioClip(bytes(pcm[:len(pcm) // 2 * 2]), 16_000, 1, len(pcm) / 32_000)).duration_seconds
+                try:
+                    if quota is not None:  # goes on in its own thread even if this connection is torn down now
+                        await asyncio.get_running_loop().run_in_executor(None, quota.consume, authorization, min(spoken, settings.max_audio_seconds))
+                except Exception as exc:
+                    log.info("live_uncounted type=%s", type(exc).__name__)
+
+    @app.post("/v1/text", summary="Tidy, translate, convert or edit a text the user chose",
+              responses=openapi_spec.TEXT_RESPONSES)
+    async def text(request: Request, body: TextRequest, authorization: str | None = Depends(admit)) -> JSONResponse:
+        # `admit` is a dependency so that sign-in and the rate limits answer before the fields are checked.
+        started = time.perf_counter()
+        source = body.text.strip()
+        if not source and body.task != "edit":  # an edit without a text writes a new one
+            raise ApiError(422, errors.INVALID_REQUEST, "text must not be blank")
+        told = write_digits((body.instruction or "").strip())
+        if (body.task == "edit") != bool(told):
+            raise ApiError(422, errors.INVALID_REQUEST, "instruction goes with task=edit, and only with it")
+        usage = await spend(request, authorization, 0)
+        calls = telemetry.begin()
+        result = await (service.edit(source, told, body.manner.model_dump() if body.manner else None) if told else service.rewrite(source, body.task))
+        return reply(request, {
+            "raw_text": source, "final_text": result.final_text, "task": body.task,
+            "new_text": result.new_text,
+            "warnings": result.warnings, "usage": usage, "processing_ms": int((time.perf_counter() - started) * 1000),
+        }, calls)
 
     return app

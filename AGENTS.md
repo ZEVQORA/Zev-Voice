@@ -1,0 +1,65 @@
+# ZEV Voice: guide for agents and new contributors
+
+Mongolian-first keyboard with voice typing. Speak or type, check the text, insert it. Nothing is ever sent for the user.
+
+## Map
+
+| Path | What | Notes |
+|---|---|---|
+| `app/`, `index.py`, `vercel.json` | API: FastAPI, Python 3.12 | `python -m app` locally, `index.py` on Vercel |
+| `site/` | Website: Next.js | Read `site/AGENTS.md` before touching it. Owner: Хүслэн |
+| `android/` | Keyboard: plain Java, no libraries | API 26+, `android/README.md` |
+| `ios/` | Keyboard + app: Swift, built with xtool | `ios/README.md`. `project.yml` and `.github/workflows/ios.yml` build it on a Mac, `docs/iphone-free.md`, `docs/testflight.md` |
+| `desktop/` | Windows, Mac and Linux app: Rust + Tauri, one shortcut | `desktop/README.md`, built by `.github/workflows/desktop.yml` and `mac.yml` |
+| `shared/` | Word list, chat spellings, snippet, app and manner cases, golden cases, sounds (`sfx/`), font (`fonts/`) | Used by Android **and** iOS |
+| `firebase/` | Firestore rules: usage limits, download links | `sh firebase/test.sh` runs them in Google's emulator |
+| `supabase/` | Not used since 2026-12-22, kept as a fallback | `supabase/README.md` |
+| `benchmark/`, `training/`, `tools/` | Measurements, own-model work, word list builder | Not deployed |
+| `docs/` | `deploy.md`, `api-contract.md`, `gemini-provider.md` | `payments.md` is a proposal, nothing is connected. `roadmap.md`: what to build next, measured and read. User-facing docs are in Mongolian |
+
+Voice: phone → `wss /v1/live` (sound while speaking, words back) → `gemini-transcribe-live-1`; if anything fails, the same sound goes `POST /v1/transcribe` (WAV + Firebase ID token) → `gemini-transcribe-1` → text → straight into the field at the cursor, with a button that takes exactly that back.
+Tidy, translate, hard Latin text: `POST /v1/text` → `gemini-3.1-flash-lite`, checked by `gemini_text.check`.
+Typing, Latin ↔ Cyrillic and the learned style run on the phone, offline and free.
+
+## Rules that must not break
+
+1. Never auto-send, press Enter for the user, or change text that is already sent.
+2. MN/EN typing works offline. Do not promise offline speech recognition.
+3. No audio or text in logs, databases, telemetry or files. One exception, off until the user turns it on: their own words and short phrases, `voice_words/{uid}`, which no other user can read. ZEVQORA gets model, latency, tokens, cost, status only.
+4. Style learning is off by default, stays encrypted on the device, never reads other people's messages, skips password and incognito fields.
+5. Never weaken sign-in, TLS, rate or daily limits. `index.py` refuses to start without sign-in and the shared limit.
+6. The Gemini key lives only on the server. Apps get the Firebase Web API key, restricted to sign-in, from `/v1/config` or `app/web-key.txt`; nobody types it. Never the Gemini key or a service account.
+7. Free Gemini tier: public or team test clips only, because Google may read them. Real users need the paid tier.
+8. Gemini output must not become training labels for our own model (Google's terms).
+9. A rewrite may not change numbers, names, negation or certainty. If a check fails, keep the original text. When the user says how to change a selected text (`task=edit`), only that may change; a number nobody said is refused. With nothing selected, "it" is the field the user is writing in, and it is read only when they ask to change it. Zev reads what the user selected, never a chat by itself. Of their style only `manner` goes along (counts, single short forms, emoji), never a message and never their age.
+10. State what was measured and what was not. A mock or stub result is never reported as quality.
+
+## Checks
+
+Run what you touched, all of it before a pull request:
+
+```bash
+pip install -r requirements-dev.txt && python -m pytest -q tests
+sh firebase/test.sh
+npm --prefix site ci && npm --prefix site run build
+sh android/tests/run.sh
+cd android && gradle :app:testDebugUnitTest :app:assembleDebug
+cd ios && swift test
+cd desktop && cargo test
+```
+
+- Changed a route or a reply? Run `python scripts/export_openapi.py` and update `docs/api-contract.md`.
+- Numbers and clock times: `app/numbers.py`. A phrase with a second meaning ("хоёр сая ирлээ", "гурван цаг хүлээсэн") stays as heard; add both sides to `tests/test_numbers.py`.
+- Plans: one amount a month for everybody, every feature for everybody, and a minute a day when it is gone. `app/plans.py` and `firebase/firestore.rules` hold the same numbers: publish the rules first, the API right after. Only a signed claim gives a plan, never the app.
+- English words in speech: `app/vocabulary.txt`. Add a Cyrillic spelling only if it cannot mean anything else. Other English words are known by their sound: `tools/english/words.txt`, then `tools/english/build.py`, never `app/english.tsv` by hand.
+- Changed the Latin ↔ Cyrillic code? Change Java (`Translit`, `Style`, `Lexicon`), Swift and the desktop's `letters.rs` together; `shared/translit.tsv` must pass in all three.
+- Brand: the site leads. Colours come from `site/app/globals.css`, the mark from `site/app/icon.svg`; copies live in `ZevUi.java`, `res/drawable/`, `ios/Sources/ZevCore/Brand.swift` and the two Swift palettes. The name is written "Zev Voice", the character "Temuge". Sky and Temuge art (`res/drawable-nodpi/`) and `shared/fonts/` are cut from the site and used by both apps. Motion uses the site's two curves (`ZevUi.OUT`, `ZevUi.VOICE`) and stops when the phone says "no animations". `#179bfc` is for shapes only, never for text or under text.
+- New desktop version: `docs/desktop-updates.md`. Installed apps take only files signed with a key that is not in the repository; never print it, commit it or put it on GitHub.
+- Changed the keyboard's look? The Robolectric tests write pictures to `android/app/build/screens/`. Look at them.
+
+## Working here
+
+- Smallest change that solves the problem. No new library in the Android keyboard without a strong reason.
+- At most three buttons at a time, shown only when they are of use. Each says in full what it does ("Англиар", not "EN"). A new feature must not make the first screen busier.
+- UI text is Mongolian, short and in plain words. Do not name a capability that does not work yet.
+- Roles: Nero — API, speech, data, infrastructure, API deploys. Хүслэн — site, mobile design, site deploys. Бат-Очир — hackathon operations.

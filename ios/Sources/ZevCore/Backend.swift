@@ -1,0 +1,241 @@
+import Foundation
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
+
+/// 16 kHz mono PCM16 WAVE, the format docs/api-contract.md asks for.
+public enum Wav {
+    public static func pack(_ samples: [Int16], rate: Int = 16000) -> Data {
+        var d = Data()
+        func n<T: FixedWidthInteger>(_ v: T) { withUnsafeBytes(of: v.littleEndian) { d.append(contentsOf: $0) } }
+        let bytes = samples.count * 2
+        d.append(contentsOf: "RIFF".utf8); n(UInt32(36 + bytes)); d.append(contentsOf: "WAVEfmt ".utf8)
+        n(UInt32(16)); n(UInt16(1)); n(UInt16(1)); n(UInt32(rate)); n(UInt32(rate * 2)); n(UInt16(2)); n(UInt16(16))
+        d.append(contentsOf: "data".utf8); n(UInt32(bytes)); for s in samples { n(s) }
+        return d
+    }
+    /// Cuts silence from both ends, keeps 300 ms around speech. Nil when nobody spoke. Same rule as Wav.java.
+    public static func trim(_ s: [Int16], rate: Int = 16000) -> [Int16]? {
+        let frame = rate / 50, n = s.count / frame
+        if n < 10 { return nil }
+        let rms = (0..<n).map { f in (s[f * frame..<(f + 1) * frame].reduce(0.0) { let v = Double($1) / 32768; return $0 + v * v } / Double(frame)).squareRoot() }
+        let loudest = rms.max()!
+        if loudest < 0.002 { return nil }
+        let limit = min(loudest * 0.25, max(0.0015, rms.sorted()[n / 10] * 2))
+        let first = max(0, rms.firstIndex { $0 >= limit }! - 15), last = min(n - 1, rms.lastIndex { $0 >= limit }! + 15)
+        return Array(s[first * frame..<(last == n - 1 ? s.count : (last + 1) * frame)])
+    }
+}
+
+public struct BackendError: Error, Equatable {
+    public let code: String
+    public init(_ code: String) { self.code = code }
+    public var message: String {
+        switch code {
+        case "no_network": return "Сүлжээний холболт алга"
+        case "unauthorized": return "Дахин нэвтэрнэ үү"
+        case "bad_email": return "Имэйл хаягаа шалгана уу"
+        case "weak_password": return "Нууц үг 8-аас доошгүй тэмдэгттэй байна"
+        case "wrong_password": return "Имэйл эсвэл нууц үг буруу байна"
+        case "exists": return "Энэ имэйл бүртгэлтэй. «Нэвтрэх» дарна уу"
+        case "unconfirmed": return "Холбоосыг хараахан нээгээгүй байна. Спам хавтсаа бас шалгаарай"
+        case "rate_limited": return "Хэт олон хүсэлт. Түр хүлээнэ үү"
+        case "quota_exceeded": return "Өнөөдрийнх дууслаа. Маргааш 1 минут нэмэгдэнэ"
+        case "empty_result": return "Яриа танигдсангүй"
+        case "not_configured": return "Сервер тохируулаагүй байна"
+        case "no_selection": return "Эхлээд бичвэрээ сонгоорой"
+        case "selection_long": return "Хэт урт. 2000 тэмдэгт хүртэл сонгоорой"
+        case "edit_failed": return "Болсонгүй. Өөрөөр хэлээд үзээрэй"
+        case "busy": return "Сервер завгүй. Түр хүлээнэ үү"
+        case "timeout": return "Хугацаа хэтэрлээ. Дахин оролдоно уу"
+        default: return "Алдаа гарлаа. Дахин оролдоно уу"
+        }
+    }
+}
+
+public protocol Vault: Sendable { func load() -> Data?; func save(_ d: Data?) }
+
+/// Firebase email and password sign-in and the ZEV API. The Firebase web key is public by design; the password is never stored.
+public actor Backend {
+    public struct Config: Sendable {
+        let api, key, users, tokens: String
+        /// `users` and `tokens` change only in tests.
+        public init(api: String, key: String, users: String = "https://identitytoolkit.googleapis.com", tokens: String = "https://securetoken.googleapis.com") {
+            func clean(_ s: String) -> String { var s = s.trimmingCharacters(in: .whitespaces); while s.hasSuffix("/") { s.removeLast() }; return s }
+            self.api = clean(api); self.key = clean(key); self.users = users; self.tokens = tokens
+        }
+        public var ready: Bool { (api.hasPrefix("https://") || api.hasPrefix("http://127.0.0.1:")) && key.hasPrefix("AIza") }
+    }
+    struct Session: Codable { var access: String, refresh: String, expires: Date, email: String }
+    private let config: Config, vault: Vault
+    private var session: Session?, refreshing: Task<String, Error>?
+    /// What the last answer said about the month.
+    public private(set) var usage: Usage?
+
+    public init(_ config: Config, _ vault: Vault) {
+        self.config = config; self.vault = vault
+        session = vault.load().flatMap { try? JSONDecoder().decode(Session.self, from: $0) }
+    }
+    /// Nil until the email is confirmed: the server refuses such accounts.
+    public var email: String? { confirmed ? session?.email : nil }
+    public var waiting: String? { confirmed ? nil : session?.email }
+    /// For the screen only. The server checks the signature.
+    private var confirmed: Bool {
+        guard let part = session?.access.split(separator: ".").dropFirst().first else { return false }
+        var b = part.replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/"); while b.count % 4 != 0 { b += "=" }
+        struct C: Decodable { let email_verified: Bool? }
+        return Data(base64Encoded: b).flatMap { try? JSONDecoder().decode(C.self, from: $0) }?.email_verified == true
+    }
+    /// Reads the session again: the app may have signed in or out since. For the keyboard.
+    public func reload() { session = vault.load().flatMap { try? JSONDecoder().decode(Session.self, from: $0) } }
+    public func signOut() { session = nil; usage = nil; vault.save(nil) }
+
+    public func signIn(_ email: String, _ password: String) async throws { try await enter("signInWithPassword", email, password) }
+    public func create(_ email: String, _ password: String) async throws { try await enter("signUp", email, password) }
+    private func enter(_ how: String, _ email: String, _ password: String) async throws {
+        let (s, d) = try await auth(config.users + "/v1/accounts:" + how, ["email": email, "password": password, "returnSecureToken": true])
+        _ = try keep(s, d, email)
+        if !confirmed { try await sendLink() }
+    }
+    /// Our own email if the server can send it, otherwise Firebase's plain one.
+    public func sendLink() async throws {
+        let token = try await token()
+        if let (s, _) = try? await post(config.api + "/v1/confirm-email", Data(), ["Authorization": "Bearer " + token]), s == 200 { return }
+        let (s, d) = try await auth(config.users + "/v1/accounts:sendOobCode", ["requestType": "VERIFY_EMAIL", "idToken": token])
+        if s != 200 { throw Self.refusal(s, d) }
+    }
+    /// The answer is the same for an unknown address, so nobody can find out who has an account.
+    public func resetPassword(_ email: String) async throws {
+        let (s, d) = try await auth(config.users + "/v1/accounts:sendOobCode", ["requestType": "PASSWORD_RESET", "email": email])
+        if s != 200 { let e = Self.refusal(s, d); if e.code != "wrong_password" { throw e } }
+    }
+    /// After the link was opened: only a new token says so.
+    public func confirm() async throws {
+        session?.expires = .distantPast; _ = try await token()
+        if !confirmed { throw BackendError("unconfirmed") }
+    }
+    private static func says(_ d: Data, _ codes: String...) -> Bool {
+        struct R: Decodable { struct E: Decodable { let message: String }; let error: E }
+        guard let m = (try? JSONDecoder().decode(R.self, from: d))?.error.message else { return false }
+        return codes.contains { m == $0 || m.hasPrefix($0 + " ") }
+    }
+    private static func refusal(_ status: Int, _ d: Data) -> BackendError {
+        if says(d, "INVALID_LOGIN_CREDENTIALS", "INVALID_PASSWORD", "EMAIL_NOT_FOUND") { return BackendError("wrong_password") }
+        if says(d, "EMAIL_EXISTS") { return BackendError("exists") }
+        if says(d, "WEAK_PASSWORD", "PASSWORD_DOES_NOT_MEET_REQUIREMENTS") { return BackendError("weak_password") }
+        if says(d, "INVALID_EMAIL") { return BackendError("bad_email") }
+        return BackendError(status == 429 || says(d, "TOO_MANY_ATTEMPTS_TRY_LATER", "RESET_PASSWORD_EXCEED_LIMIT", "QUOTA_EXCEEDED") ? "rate_limited" : "engine_error")
+    }
+    private func keep(_ status: Int, _ d: Data, _ email: String) throws -> String {
+        struct R: Decodable { let idToken, refreshToken, expiresIn, id_token, refresh_token, expires_in: String? }
+        guard status == 200, let r = try? JSONDecoder().decode(R.self, from: d), let access = r.idToken ?? r.id_token,
+              let refresh = r.refreshToken ?? r.refresh_token, let life = Double(r.expiresIn ?? r.expires_in ?? "") else { throw Self.refusal(status, d) }
+        session = Session(access: access, refresh: refresh, expires: Date() + life, email: email)
+        vault.save(try? JSONEncoder().encode(session))
+        return access
+    }
+    /// Simultaneous callers share one refresh.
+    private func token() async throws -> String {
+        guard let session else { throw BackendError("unauthorized") }
+        if session.expires.timeIntervalSinceNow > 60 { return session.access }
+        if let refreshing { return try await refreshing.value }
+        let task = Task { () throws -> String in
+            let (s, d) = try await auth(config.tokens + "/v1/token", ["grant_type": "refresh_token", "refresh_token": session.refresh])
+            if Self.says(d, "TOKEN_EXPIRED", "USER_DISABLED", "USER_NOT_FOUND", "INVALID_REFRESH_TOKEN") { signOut(); throw BackendError("unauthorized") }
+            return try keep(s, d, session.email)
+        }
+        refreshing = task; defer { refreshing = nil }
+        return try await task.value
+    }
+
+    public struct Text: Sendable { public let raw: String; public let final: String?; var warnings: [String] = [], new = false }
+    /// `words`: the user's own names, one a line. A hint for this one request.
+    public func transcribe(_ wav: Data, words: String = "") async throws -> Text {
+        do { return try await transcribe(wav, hint: words) }
+        catch let e as BackendError where e.code == "invalid_request" && !words.isEmpty { return try await transcribe(wav, hint: "") } // a server that does not take them
+    }
+    private func transcribe(_ wav: Data, hint: String) async throws -> Text {
+        let edge = "zev" + UUID().uuidString; var body = Data()
+        for (k, v) in [("output_language", "mn"), ("style", "raw"), ("words", hint)] where !v.isEmpty { body.append(Data("--\(edge)\r\nContent-Disposition: form-data; name=\"\(k)\"\r\n\r\n\(v)\r\n".utf8)) }
+        body.append(Data("--\(edge)\r\nContent-Disposition: form-data; name=\"audio\"; filename=\"speech.wav\"\r\nContent-Type: audio/wav\r\n\r\n".utf8))
+        body.append(wav); body.append(Data("\r\n--\(edge)--\r\n".utf8))
+        let t = try await api("transcribe", body, "multipart/form-data; boundary=\(edge)")
+        if t.raw.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { throw BackendError("empty_result") }
+        return t
+    }
+    /// Speech recognized while it is spoken. An older server, a slow network or a refusal: it gives nil, and the sound goes
+    /// the ordinary way, which says why.
+    public nonisolated func line(words: String, show: @escaping @Sendable (String) -> Void) -> LivePiece {
+        LiveLine(words: words, request: { [weak self] in await self?.liveRequest() }, answered: { [weak self] in await self?.liveAnswer($0) }, show: show)
+    }
+    private func liveRequest() async -> URLRequest? {
+        guard config.ready, let access = try? await token(), let u = URL(string: config.api.replacingOccurrences(of: "http", with: "ws", options: .anchored) + "/v1/live") else { return nil }
+        var r = URLRequest(url: u, timeoutInterval: 30); r.setValue("Bearer " + access, forHTTPHeaderField: "Authorization"); return r
+    }
+    private func liveAnswer(_ d: Data) -> String? {
+        struct Good: Decodable { let mode: String?, raw_text: String?, final_text: String?; let usage: Usage? }
+        guard let r = try? JSONDecoder().decode(Good.self, from: d), r.mode == "asr" else { return nil }
+        usage = r.usage ?? usage; let t = r.final_text ?? r.raw_text ?? ""; return t.isEmpty ? nil : t
+    }
+    /// task: natural or translate. `final` is nil when the server would have changed the meaning.
+    public func rewrite(_ text: String, _ task: String) async throws -> Text {
+        try await api("text", JSONSerialization.data(withJSONObject: ["text": text, "task": task]), "application/json")
+    }
+    public struct Edited: Sendable { public let text: String; public let look, new: Bool }
+    /// Does what the user said with a text they chose: changes, translates or answers it, or writes a new one when it is empty.
+    /// `look`: a number or a "not" changed, the user should read it again. `new`: not a change of the text but a new one.
+    public func edit(_ text: String, _ told: String, manner: Manner? = nil) async throws -> Edited {
+        let t = text.trimmingCharacters(in: .whitespacesAndNewlines); if t.unicodeScalars.count > 2000 { throw BackendError("selection_long") }
+        struct Ask: Encodable { let text, task, instruction: String; let manner: Manner? }
+        let r = try await api("text", JSONEncoder().encode(Ask(text: t, task: "edit", instruction: told, manner: manner)), "application/json")
+        guard let out = r.final, !out.isEmpty else { throw BackendError(r.warnings.contains("no_selection") ? "no_selection" : "edit_failed") }
+        return Edited(text: out, look: r.warnings.contains("check_meaning"), new: r.new)
+    }
+    private func api(_ path: String, _ body: Data, _ type: String) async throws -> Text {
+        guard config.ready else { throw BackendError("not_configured") }
+        let access = try await token()
+        let (s, d) = try await post(config.api + "/v1/" + path, body, ["Content-Type": type, "Authorization": "Bearer " + access])
+        struct Good: Decodable { let raw_text: String?; let final_text: String?; let usage: Usage?; struct W: Decodable { let code: String }; let warnings: [W]?; let new_text: Bool? }
+        struct Bad: Decodable { struct E: Decodable { let code: String }; let error: E }
+        if s == 200, let r = try? JSONDecoder().decode(Good.self, from: d) { usage = r.usage ?? usage; return Text(raw: r.raw_text ?? "", final: r.final_text, warnings: r.warnings?.map(\.code) ?? [], new: r.new_text ?? false) }
+        if s == 401 || s == 403 { throw BackendError("unauthorized") }
+        throw BackendError((try? JSONDecoder().decode(Bad.self, from: d))?.error.code ?? "engine_error")
+    }
+    /// The user's lists with what their other devices changed.
+    public func sync(_ mine: Lists, before: Lists?) async throws -> Lists {
+        struct Ask: Encodable { let words, snippets: [[String]]; let before: Lists? }
+        let body = try JSONEncoder().encode(Ask(words: mine.words, snippets: mine.snippets, before: before))
+        return try JSONDecoder().decode(Lists.self, from: try await lists("POST", body))
+    }
+    /// Deletes them from the server. They stay on this phone.
+    public func forgetLists() async throws { _ = try await lists("DELETE", nil) }
+    private func lists(_ method: String, _ body: Data?) async throws -> Data {
+        guard config.ready, let u = URL(string: config.api + "/v1/words") else { throw BackendError("not_configured") }
+        let access = try await token()
+        var r = URLRequest(url: u, timeoutInterval: 15); r.httpMethod = method; r.httpBody = body
+        r.setValue("Bearer " + access, forHTTPHeaderField: "Authorization"); r.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        guard let (d, a) = try? await URLSession.shared.data(for: r) else { throw BackendError("no_network") }
+        guard (a as? HTTPURLResponse)?.statusCode == 200 else { throw BackendError("engine_error") }
+        return d
+    }
+    /// Asks how full the month is. Nil when it cannot be known now.
+    public func month() async -> Usage? {
+        guard config.ready, session != nil, let access = try? await token(), let u = URL(string: config.api + "/v1/account") else { return nil }
+        var r = URLRequest(url: u, timeoutInterval: 15); r.setValue("Bearer " + access, forHTTPHeaderField: "Authorization")
+        struct R: Decodable { let usage: Usage? }
+        guard let (d, a) = try? await URLSession.shared.data(for: r), (a as? HTTPURLResponse)?.statusCode == 200 else { return nil }
+        usage = (try? JSONDecoder().decode(R.self, from: d))?.usage ?? usage
+        return usage
+    }
+    private func auth(_ url: String, _ json: [String: Any]) async throws -> (Int, Data) {
+        guard config.ready else { throw BackendError("not_configured") }
+        return try await post(url, JSONSerialization.data(withJSONObject: json), ["Content-Type": "application/json", "X-Goog-Api-Key": config.key])
+    }
+    private func post(_ url: String, _ body: Data, _ headers: [String: String]) async throws -> (Int, Data) {
+        guard let u = URL(string: url) else { throw BackendError("not_configured") }
+        var r = URLRequest(url: u, timeoutInterval: 30); r.httpMethod = "POST"; r.httpBody = body
+        for (k, v) in headers { r.setValue(v, forHTTPHeaderField: k) }
+        do { let (d, a) = try await URLSession.shared.data(for: r); return ((a as? HTTPURLResponse)?.statusCode ?? 0, d) }
+        catch let e as URLError { throw BackendError(e.code == .timedOut ? "timeout" : "no_network") }
+    }
+}

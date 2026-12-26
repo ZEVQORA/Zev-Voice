@@ -1,0 +1,32 @@
+{
+  "kind": "batch",
+  "model": "gemini-transcribe-1",
+  "mode": "VERBATIM",
+  "languages": [
+    "mn-MN"
+  ],
+  "vocabulary": 0,
+  "measured_at": "2026-12-22T11:39:48Z",
+  "accuracy": {
+    "clips": 12,
+    "char_errors": 67,
+    "chars": 1437,
+    "word_errors": 37,
+    "words": 233,
+    "reviewed": 0,
+    "critical_errors": 0,
+    "no_output": 0,
+    "cer": 0.04662491301322199,
+    "wer": 0.15879828326180256,
+    "critical_rate": null
+  },
+  "failures": 0,
+  "seconds": {
+    "final_s": {
+      "median": 0.599,
+      "max": 0.753,
+      "p95": 0.753,
+      "n": 12
+    }
+  }
+}

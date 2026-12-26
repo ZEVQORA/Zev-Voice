@@ -29,3 +29,8 @@ logs
 *.onnx
 *.ckpt
 kaggle.json
+site
+*.pem
+*.key
+*.crt
+tls

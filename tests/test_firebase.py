@@ -1,0 +1,296 @@
+"""Firebase tokens and the Firestore daily limit. The rules run in Google's emulator: firebase/test.sh."""
+
+import base64
+import json
+import os
+import time
+
+import httpx
+import jwt
+import pytest
+from cryptography.hazmat.primitives.asymmetric import rsa
+from fastapi.testclient import TestClient
+
+from app import plans
+from app.auth import FirebaseAuth
+from app.config import ConfigError, Settings
+from app.errors import ApiError
+from app.quota import FirestoreQuota
+from app.words import FirestoreWords, merge
+
+PROJECT = "demo-zev-voice"
+KEY = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+
+
+def claims(**over):
+    now = int(time.time())
+    out = {"sub": "user123", "aud": PROJECT, "iss": f"https://securetoken.google.com/{PROJECT}", "iat": now,
+           "exp": now + 600, "email_verified": True, "firebase": {"sign_in_provider": "password"}} | over
+    return {k: v for k, v in out.items() if v is not None}
+
+
+@pytest.fixture
+def verify(monkeypatch):
+    auth = FirebaseAuth(PROJECT)
+
+    class Keys:
+        def get_signing_key_from_jwt(self, token):
+            return KEY.public_key()
+
+    monkeypatch.setattr(auth, "_jwks", Keys())
+    return lambda key=KEY, alg="RS256", **over: auth.verify("Bearer " + jwt.encode(claims(**over), key, algorithm=alg))
+
+
+def test_confirmed_user_is_accepted(verify):
+    assert len(verify().subject_hash) == 16
+
+
+@pytest.mark.parametrize("over,status", [
+    ({"aud": "other-project"}, 401), ({"iss": "https://securetoken.google.com/other-project"}, 401),
+    ({"exp": 1}, 401), ({"exp": None}, 401), ({"sub": None}, 401), ({"sub": ""}, 401),
+    ({"key": rsa.generate_private_key(public_exponent=65537, key_size=2048)}, 401),
+    ({"key": "s" * 40, "alg": "HS256"}, 401), ({"key": None, "alg": "none"}, 401),
+    ({"email_verified": False}, 403), ({"email_verified": None}, 403), ({"email_verified": "true"}, 403),
+    ({"firebase": {"sign_in_provider": "anonymous"}}, 403), ({"firebase": None}, 403), ({"firebase": "x"}, 403)])
+def test_everything_else_is_refused(verify, over, status):
+    with pytest.raises(ApiError) as e:
+        verify(**over)
+    assert e.value.status_code == status
+
+
+BASE = {"ZEV_ENV": "development", "ZEV_ENGINE": "gemini", "ZEV_GEMINI_TIER": "free", "ZEV_TLS_MODE": "proxy",
+        "ZEV_AUTH_MODE": "firebase", "ZEV_QUOTA_MODE": "firebase", "ZEV_FIREBASE_PROJECT_ID": PROJECT}
+
+
+@pytest.mark.parametrize("bad", [{"ZEV_FIREBASE_PROJECT_ID": ""}, {"ZEV_FIREBASE_PROJECT_ID": "a/../b"},
+                                 {"ZEV_AUTH_MODE": "none"}, {"ZEV_AUTH_MODE": "supabase"}])
+def test_config(bad):
+    assert Settings.from_env(BASE).firebase_project_id == PROJECT
+    with pytest.raises(ConfigError):
+        Settings.from_env(BASE | bad)
+
+
+@pytest.mark.parametrize("quota", ["firebase", "off"])
+def test_vercel_entrypoint(monkeypatch, quota):
+    import importlib
+    import sys
+    for k, v in (BASE | {"ZEV_ENV": "development", "ZEV_QUOTA_MODE": quota, "ZEV_GEMINI_API_KEY": "test-key"}).items():
+        monkeypatch.setenv(k, v)
+    sys.modules.pop("index", None)
+    if quota == "off":
+        with pytest.raises(ConfigError):
+            importlib.import_module("index")
+        return
+    c = TestClient(importlib.import_module("index").app)
+    assert c.get("/readyz").json()["auth"] == "firebase"
+    assert c.get("/docs").status_code == c.get("/openapi.json").status_code == 404
+    assert c.get("/v1/warm").status_code == c.get("/v1/account").status_code == 401
+    assert "firebase_web_key" in c.get("/v1/config").json()
+    for path in ("/v1/transcribe", "/v1/text"):
+        # Sign-in answers first, also when the fields are wrong.
+        for body in ({"text": "а", "task": "natural"}, {}, {"text": "а", "task": "x", "extra": 1}):
+            assert c.post(path, json=body).status_code == 401
+
+
+def bearer(uid="user123", **over):
+    """Unsigned, as the emulator expects. FirestoreQuota only ever sees tokens that auth.py has verified."""
+    now = int(time.time())
+    part = [{"alg": "none"}, claims(sub=uid, user_id=uid, auth_time=now, **over)]
+    return "Bearer " + ".".join(base64.urlsafe_b64encode(json.dumps(p).encode()).decode().rstrip("=") for p in part) + "."
+
+
+@pytest.mark.parametrize("commit,read,expected", [
+    ([200], None, None), ([409, 200], None, None), ([403], 200, 429), ([403], 404, 429), ([403], 403, 503),
+    ([409, 409, 409], None, 503), ([500], None, 503), ([401], None, 503)])
+def test_answers(commit, read, expected):
+    left = list(commit)
+    quota = FirestoreQuota(PROJECT, transport=httpx.MockTransport(
+        lambda r: httpx.Response(left.pop(0) if r.url.path.endswith(":commit") else read, json={})))
+    if expected is None:
+        assert quota.consume(bearer(), 3) is None  # counted, but this answer names no numbers
+        return
+    with pytest.raises(ApiError) as e:
+        quota.consume(bearer(), 3)
+    assert e.value.status_code == expected and not left
+
+
+def test_unreachable_or_odd_user_fails_closed():
+    def down(request):
+        raise httpx.ConnectError("down")
+    quota = FirestoreQuota(PROJECT, transport=httpx.MockTransport(down))
+    for uid, status in (("user123", 503), ("a/../b", 401)):
+        with pytest.raises(ApiError) as e:
+            quota.consume(bearer(uid), 3)
+        assert e.value.status_code == status
+
+
+def test_what_changed_on_one_device_changes_on_the_others():
+    a, b, c, new = ["А", "1"], ["б", "2"], ["в", "3"], ["а", "9"]
+    assert merge(None, [a], [b]) == [b, a]  # the first time nothing is removed
+    assert merge([a, b], [a], [a, b, c]) == [a, c]  # removed here, added there
+    assert merge([a, b], [a, b], [b]) == [b]  # removed there
+    assert merge([a], [new], [a]) == [new] and merge([a], [a], [new]) == [new]
+    assert merge([a], [new], [["а", "7"]]) == [new] and merge([a], [], [new]) == [new]
+    assert merge([a], [], []) == [] and merge([a], [a], [a]) == [a]
+
+
+def test_the_list_is_asked_for_as_the_user_and_limits_hold():
+    api = TestClient(create_app_with_words())
+    assert api.post("/v1/words", json={"words": [], "snippets": []}).status_code == 503
+    for bad in ({"words": [["a"]], "snippets": []}, {"words": [["a", "b"]] * 201, "snippets": []}, {"words": []}, {"words": [], "snippets": [["a", "b" * 1001]]}):
+        assert api.post("/v1/words", json=bad, headers={"Authorization": bearer()}).status_code == 422
+    out = api.post("/v1/words", json={"words": [["клауд", "Claude"]], "snippets": []}, headers={"Authorization": bearer()})
+    assert out.json()["words"] == [["клауд", "Claude"]] and api.delete("/v1/words", headers={"Authorization": bearer()}).json()["words"] == []
+
+
+def create_app_with_words():
+    from app.main import create_app
+    kept = {}
+
+    def firestore(request):
+        assert request.url.path.endswith(("/voice_words/user123", ":commit"))
+        if request.method == "POST":
+            [write] = json.loads(request.content)["writes"]
+            assert write["update"]["name"].endswith("/voice_words/user123") and write["currentDocument"] == {"exists": False}
+            kept["fields"] = write["update"]["fields"]
+        if request.method == "DELETE":
+            kept.clear()
+        return httpx.Response(200, json=kept | {"updateTime": "t"}) if kept or request.method != "GET" else httpx.Response(404, json={})
+    return create_app(Settings.from_env({"ZEV_ENV": "development", "ZEV_RATE_LIMIT_BURST_10S": "20"}), lists=FirestoreWords(PROJECT, transport=httpx.MockTransport(firestore)))
+
+
+HOST = os.environ.get("FIRESTORE_EMULATOR_HOST")
+DOCS = f"projects/{PROJECT}/databases/(default)/documents"
+
+
+@pytest.mark.skipif(not HOST, reason="run firebase/test.sh")
+class TestRules:
+    @pytest.fixture(autouse=True)
+    def clean(self):
+        self.http = httpx.Client(base_url=f"http://{HOST}", timeout=20)
+        self.http.delete(f"/emulator/v1/{DOCS}")
+        self.quota = FirestoreQuota(PROJECT, base_url=f"http://{HOST}")
+        self.day = int((time.time() + 8 * 3600) // 86400)
+        at = plans.local()
+        self.month = at.tm_year * 100 + at.tm_mon
+
+    def put(self, path, owner="Bearer owner", **fields):
+        kinds = {int: "integerValue", str: "stringValue"}
+        body = {"fields": {k: v if isinstance(v, dict) else {kinds[type(v)]: str(v)} for k, v in fields.items()}}
+        return self.http.patch(f"/v1/{DOCS}/{path}", json=body, headers={"Authorization": owner}).status_code
+
+    def read(self, path, who="Bearer owner"):
+        r = self.http.get(f"/v1/{DOCS}/{path}", headers={"Authorization": who} if who else {})
+        return {k: int(v["integerValue"]) for k, v in r.json()["fields"].items()} if r.status_code == 200 else r.status_code
+
+    def refused(self, who, seconds=1.0):
+        with pytest.raises(ApiError) as e:
+            self.quota.consume(who, seconds)
+        return e.value.status_code
+
+    def spent(self, month=(0, 0), day=(0, 0), total=None, uid="user123"):
+        """Sets the counters: (requests, milliseconds)."""
+        for path, (requests, ms) in ((f"voice_usage/{uid}/months/{self.month}", month), (f"voice_usage/{uid}/days/{self.day}", day),
+                                     (f"voice_totals/{self.day}", total or day)):
+            self.put(path, requests=requests, ms=ms)
+
+    def test_counts_all_three_and_says_so(self):
+        for who, seconds in ((bearer(), 2.345), (bearer(), 0), (bearer("other"), 30)):
+            counts = self.quota.consume(who, seconds)
+        assert counts == ({"requests": 1, "seconds": 30}, {"requests": 1, "seconds": 30})
+        assert self.read(f"voice_usage/user123/days/{self.day}") == {"requests": 2, "ms": 2345}
+        assert self.read(f"voice_usage/user123/months/{self.month}") == {"requests": 2, "ms": 2345}
+        assert self.read(f"voice_totals/{self.day}") == {"requests": 3, "ms": 32345}
+        assert self.quota.used(bearer()) == ({"requests": 2, "seconds": 2}, {"requests": 2, "seconds": 2})
+        assert self.quota.used(bearer("new")) == ({"requests": 0, "seconds": 0}, {"requests": 0, "seconds": 0})
+
+    def test_own_words_are_the_owners_only(self):
+        phone = laptop = FirestoreWords(PROJECT, base_url=f"http://{HOST}")
+        first = phone.sync(bearer(), {"words": [["клауд", "Claude"]], "snippets": [["миний хаяг", "Дархан\n5-р баг"]]}, None)
+        both = laptop.sync(bearer(), {"words": [["гитхаб", "GitHub"]], "snippets": []}, None)
+        assert both == {"words": [["клауд", "Claude"], ["гитхаб", "GitHub"]], "snippets": first["snippets"]}
+        assert laptop.sync(bearer(), {"words": both["words"], "snippets": []}, both)["snippets"] == []  # removed on one
+        assert phone.sync(bearer(), first, first) == {"words": both["words"], "snippets": []}  # and so on the other
+        path = f"/v1/{DOCS}/voice_words/user123"
+        for who in (bearer("other"), bearer(email_verified=False), None):
+            head = {"Authorization": who} if who else {}
+            assert self.http.get(path, headers=head).status_code == 403 and self.http.delete(path, headers=head).status_code == 403
+            assert self.http.patch(path, json={"fields": {"list": {"stringValue": "x"}}}, headers=head).status_code == 403
+        assert self.http.get(f"/v1/{DOCS}/voice_words", headers={"Authorization": bearer()}).status_code == 403
+        assert self.put("voice_words/user123", bearer(), list="x" * 200001) == 403 and self.put("voice_words/user123", bearer(), more="x") == 403
+        phone.forget(bearer()); phone.forget(bearer())
+        assert self.http.get(path, headers={"Authorization": bearer()}).status_code == 404
+
+    def test_a_whole_month_may_go_in_one_day(self):
+        limit = plans.LIMITS["free"]
+        self.spent((limit["requests"] - 1, limit["seconds"] * 1000 - 1000), (limit["requests"] - 1, limit["seconds"] * 1000 - 1000))
+        self.quota.consume(bearer(), 20)  # longer than what is left: the last words go in whole
+        assert self.refused(bearer(), 0) == 429
+
+    def test_a_little_is_left_every_day(self):
+        full = (5, plans.LIMITS["free"]["seconds"] * 1000)
+        self.spent(full, (0, 0))
+        self.quota.consume(bearer(), 40)
+        assert self.refused(bearer(), 21) == 429
+        self.quota.consume(bearer(), 20)
+        assert self.refused(bearer(), 1) == 429
+        self.quota.consume(bearer(), 0)  # a text costs no seconds
+        self.spent(full, (plans.DAILY["requests"], 0))
+        assert self.refused(bearer(), 0) == 429
+
+    @pytest.mark.parametrize("total", [(20000, 0), (9, 35_999_500)])
+    def test_everybody_together(self, total):
+        self.spent(total=total)
+        assert self.refused(bearer()) == 429
+        assert self.read(f"voice_totals/{self.day}") == {"requests": total[0], "ms": total[1]}
+
+    @pytest.mark.parametrize("plan", ["plus", "pro"])
+    def test_plans(self, plan):
+        soon, limit, free = int(time.time()) + 600, plans.LIMITS[plan], plans.LIMITS["free"]
+        busy = (plans.DAILY["requests"], plans.DAILY["seconds"] * 1000)
+        self.spent((free["requests"], free["seconds"] * 1000), busy)
+        for claims in ({}, {"plan": plan}, {"plan": plan, "until": 1}, {"plan": "gold", "until": soon}):
+            assert self.refused(bearer(**claims)) == 429
+        self.quota.consume(bearer(plan=plan, until=soon), 1)
+        for month in ((limit["requests"], 0), (1, limit["seconds"] * 1000)):
+            self.spent(month, busy)
+            assert self.refused(bearer(plan=plan, until=soon)) == 429
+
+    def test_who(self):
+        assert self.refused(bearer(email_verified=False)) == 429  # auth.py answers 403 before this point
+        assert self.refused(bearer(firebase={"sign_in_provider": "anonymous"})) == 429
+        assert self.read(f"voice_totals/{self.day}") == 404
+        assert self.refused(bearer(), 121) == 429
+
+    def test_a_user_cannot_cheat_directly(self):
+        self.quota.consume(bearer(), 5)
+        me, other = f"voice_usage/user123/days/{self.day}", f"voice_usage/other/days/{self.day}"
+        assert self.put(me, bearer(), requests=0, ms=0) == 403
+        assert self.put(me, bearer(), requests=2, ms=5000) == 403  # without the total
+        assert self.put(f"voice_totals/{self.day}", bearer(), requests=2, ms=5000) == 403  # without their own
+        assert self.put(other, bearer(), requests=1, ms=0) == 403
+        month = f"voice_usage/user123/months/{self.month}"
+        assert self.put(month, bearer(), requests=0, ms=0) == self.put(month, bearer(), requests=2, ms=5000) == 403
+        assert self.put(f"voice_usage/user123/months/{self.month + 1}", bearer(), requests=1, ms=0) == 403
+        assert self.read(month, bearer("other")) == 403 and self.read(month, bearer()) == {"requests": 1, "ms": 5000}
+        assert self.put(f"voice_usage/user123/days/{self.day - 1}", bearer(), requests=1, ms=0) == 403
+        assert self.http.delete(f"/v1/{DOCS}/{me}", headers={"Authorization": bearer()}).status_code == 403
+        assert self.read(me, bearer("other")) == 403 and self.read(f"voice_totals/{self.day}", bearer()) == 403
+        assert self.read(me, bearer()) == {"requests": 1, "ms": 5000}
+
+    def test_simultaneous_requests_are_all_counted(self):
+        from concurrent.futures import ThreadPoolExecutor
+        with ThreadPoolExecutor(8) as pool:
+            list(pool.map(lambda i: self.quota.consume(bearer(f"u{i % 4}"), 1), range(24)))
+        assert self.read(f"voice_totals/{self.day}") == {"requests": 24, "ms": 24000}
+
+    def test_releases(self):
+        past, future = {"timestampValue": "2026-01-01T00:00:00Z"}, {"timestampValue": "2099-01-01T00:00:00Z"}
+        good, other = "https://play.google.com/store/apps/details?id=x", "https://example.com/zev.apk"
+        for state, when, url, status in (("published", past, good, 200), ("draft", past, good, 403), ("published", future, good, 403), ("published", past, other, 403)):
+            self.put("app_releases/android", state=state, published_at=when, version="1.0", url=url)
+            assert self.http.get(f"/v1/{DOCS}/app_releases/android").status_code == status
+        assert self.http.get(f"/v1/{DOCS}/app_releases/ios").status_code == 404
+        assert self.http.get(f"/v1/{DOCS}/app_releases/windows").status_code == 403
+        assert self.put("app_releases/android", bearer(), state="published") == 403
+        assert self.read("anything/else", bearer()) == 403

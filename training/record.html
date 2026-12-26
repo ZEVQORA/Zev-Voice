@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="mn"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Zev Voice: сургалтын бичлэг</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; media-src blob:">
+<style>
+body { font: 17px/1.5 system-ui, sans-serif; color: #022259; background: #e8f1fe; margin: 0; padding: 24px 16px; }
+main { max-width: 640px; margin: auto; background: #fff; border-radius: 22px; padding: 24px; }
+h1 { font-size: 24px; margin: 0 0 8px; } label { display: block; margin: 12px 0; } select, input[type=text] { font: inherit; padding: 8px 12px; border: 1.5px solid #c3d5ee; border-radius: 10px; }
+button { font: inherit; font-weight: 600; border: 0; border-radius: 14px; padding: 12px 18px; background: #022259; color: #fff; cursor: pointer; margin: 4px 4px 4px 0; }
+button.soft { background: #e8f1fe; color: #022259; } button:disabled { opacity: .4; } #say { font-size: 28px; line-height: 1.35; font-weight: 700; min-height: 3.2em; margin: 16px 0; } #note { min-height: 1.5em; } .rec { background: #a3261c; }
+</style>
+<!-- Records consented sentences for training/experiment.py. Nothing leaves the browser: the result is one ZIP on this computer. -->
+<main>
+<section id="intro">
+<h1>Дуугаа бичүүлэх</h1>
+<p>Дэлгэц дээрх өгүүлбэрийг ердөө л найздаа хэлж байгаа юм шиг уншина. Ойролцоогоор 15 минут болно. Бичлэг хаашаа ч илгээгдэхгүй, төгсгөлд нь нэг ZIP файл болж таны компьютерт хадгалагдана.</p>
+<label>Хүний дугаар <input id="speaker" type="text" placeholder="s01" size="6" maxlength="8"> <small>Нэрээ бүү бичээрэй</small></label>
+<label>Багц <select id="split"><option value="train">1. Сургалт</option><option value="holdout">2. Шалгалт</option></select> <small>Нэг хүн зөвхөн нэг багц уншина</small></label>
+<label><input id="consent" type="checkbox"> Би 18 нас хүрсэн. Энэ бичлэгийг Zev Voice-ийн яриа таних загварыг сургах, шалгахад ашиглахыг, үүний тулд Google Colab-ийн машин дээр түр боловсруулахыг зөвшөөрч байна. Хүссэн үедээ устгуулж болно.</label>
+<button id="begin" disabled>Эхлэх</button>
+</section>
+<section id="work" hidden>
+<div id="count"></div><div id="say"></div>
+<button id="rec">Бичих</button><button id="keep" disabled>Болсон, дараагийнх</button><button id="skip" class="soft">Алгасах</button>
+<p><audio id="play" controls hidden></audio></p>
+<button id="save" class="soft">ZIP татах</button>
+</section>
+<p id="note" role="status"></p>
+</main>
+<script>
+// "english terms | numbers | sentence". The two lists share no sentence, so the check stays honest.
+const TEXT = {
+train: `GitHub,push||GitHub дээрээ push хийчихээд надад хэлээрэй
+pull request,review||Миний pull request дээр review хийж өгөөч
+merge||Тест нь унаад байхад яагаад merge хийсэн юм бэ
+branch||Шинэ branch дээр ажиллаад байгаа, удахгүй дуусна
+deploy||Өглөө deploy хийсэн хувилбар ажиллахгүй байна
+bug||Энэ bug-ийг өчигдөр зассан гэж бодсон юм
+error||Яг ямар error гарч байгааг нь зураад явуулчих
+Slack||Slack дээр бичсэн, чи харсан уу
+Zoom,link||Zoom link-ээ групп руу хийчихээрэй
+meeting|гурван|Meeting гурван цагт эхэлнэ, битгий хоцроорой
+deadline||Deadline хойшлоогүй шүү, баасан гарагтаа хэвээрээ
+Figma||Figma дээрх өнгийг нь жаахан цайруулъя
+feature||Хэрэглэгчид энэ feature-г огт ашиглахгүй байна
+backend,frontend||Backend талд асуудал алга, frontend-ээ шалгаарай
+API key||API key-гээ код дотроо бүү бич
+database||Database руу холбогдохгүй болохоор нь дахин асаасан
+ChatGPT||ChatGPT-ээс асуусан чинь буруу хариулчихлаа
+Google Drive||Google Drive дээр хуваалцсан хавтас нээгдэхгүй байна
+budget|хоёр сая|Энэ сарын budget хоёр саяас хэтэрч болохгүй
+laptop,update||Миний laptop update хийгээд л удаан болчихсон
+||Өнөөдөр гадаа их хүйтэн байна, дулаан хувцаслаарай
+||Би түүнд тэгж хэлээгүй, чи буруу ойлгосон байна
+|арван таван|Арван таван минутын дараа гарлаа, түр хүлээж байгаарай
+||Маргааш ирж чадахгүй байх аа, амжихгүй нь
+||Ээж рүүгээ залгаад хэзээ ирэхийг нь асуучих
+||Замын түгжрээ их байна, жаахан хоцорно
+|гурван мянга таван зуун|Нэг нь гурван мянга таван зуун төгрөг гэсэн
+||Энэ номыг уншаад дууссан, маш их таалагдсан
+||Хоолоо идчихсэн үү, үгүй бол хамт гарах уу
+||Тэр хоёр нэг нэгнийгээ танихгүй юм билээ
+|долоон|Долоон цагаас өмнө заавал ирээрэй
+||Яах вэ дээ, дараа дахиад оролдоод үзье
+||Түлхүүрээ гэртээ мартчихаад гадаа зогсож байна
+||Дүү маань ирэх жил сургуульд орно
+||Уучлаарай, дуу чинь тасраад сайн сонсогдохгүй байна
+||Хэрвээ бороо орвол явахгүй шүү
+|хорин зургаа|Уулзалт хорин зургаанд биш, дараа долоо хоногт болсон
+||Надад энэ санаа тийм ч сайн биш санагдаж байна
+||Чи түрүүлээд яв, би араас чинь очъё
+||Баярлалаа, их тус боллоо`,
+holdout: `commit||Commit хийхээ мартаад компьютерээ унтраачихжээ
+Vercel,build||Vercel дээр build яваад дуусахгүй байна
+sprint|арван|Дараагийн sprint арван хоногийн дараа эхэлнэ
+password||Password-оо солиод ч нэвтэрч чадахгүй байна
+screenshot||Screenshot аваад энд тавиад өгөөч
+startup,pitch||Манай startup маргааш хөрөнгө оруулагчдад pitch хийнэ
+Instagram,story||Instagram дээр story оруулсан чинь олон хүн үзжээ
+Windows||Windows дээр ажиллаж байгаа, утсан дээр ажиллахгүй байна
+feedback||Хэрэглэгчдээс ирсэн feedback-ийг нэгтгэж бичлээ
+server|хоёр|Шөнө хоёр цагт server унасан байсан
+||Цонхоо хаагаарай, салхи орж байна
+|зургаан зуун|Нийт зургаан зуун хүн бүртгүүлсэн гэж сонслоо
+||Би худлаа хэлээгүй, үнэхээр мэдэхгүй байсан
+||Өвөө маань мал дээрээ гарчихсан, орой ирнэ
+|дөрөв|Дөрөвдөх давхарт гараад баруун тийш эргээрэй
+||Энэ асуудлыг би өөрөө шийдье, та санаа бүү зов
+||Кино эхлэхээс өмнө амжиж очих байх
+|мянга есөн зуун ерэн|Аав мянга есөн зуун ерэн онд төгссөн
+||Нохой нь хуцаад унтуулсангүй ээ
+||Тийм биш ээ, эсрэгээрээ шүү дээ`
+};
+const $ = (id) => document.getElementById(id), RATE = 16000;
+let list = [], at = 0, sound = null, stop = null, done = [];
+$("consent").onchange = $("speaker").oninput = () => ($("begin").disabled = !$("consent").checked || !/^[a-z0-9]{2,8}$/i.test($("speaker").value));
+$("begin").onclick = () => {
+  list = TEXT[$("split").value].split("\n").map((l, i) => { const [t, n, text] = l.split("|"); return { n: i + 1, terms: t ? t.split(",") : [], numbers: n ? [n] : [], text }; });
+  $("intro").hidden = true; $("work").hidden = false; show();
+};
+// Labels must be written exactly as in the sentence.
+const exact = (text, term) => { const i = text.toLowerCase().indexOf(term.toLowerCase()); return i < 0 ? null : text.slice(i, i + term.length); };
+function show() {
+  const end = at >= list.length;
+  $("count").textContent = end ? `${done.length} бичлэг бэлэн` : `${at + 1} / ${list.length}`;
+  $("say").textContent = end ? "Баярлалаа! ZIP файлаа татаарай." : list[at].text;
+  $("rec").disabled = $("skip").disabled = end; $("keep").disabled = true; $("play").hidden = true; sound = null; $("note").textContent = "";
+}
+async function record() {
+  const mic = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, noiseSuppression: false, autoGainControl: false } });
+  const ctx = new AudioContext({ sampleRate: RATE });
+  // Browsers refuse audio worklets on a page opened from disk, so this uses the older node.
+  const tap = ctx.createScriptProcessor(4096, 1, 1), parts = [];
+  tap.onaudioprocess = (e) => parts.push(e.inputBuffer.getChannelData(0).slice());
+  ctx.createMediaStreamSource(mic).connect(tap); tap.connect(ctx.destination);
+  return () => { mic.getTracks().forEach((t) => t.stop()); ctx.close(); const out = new Float32Array(parts.reduce((n, p) => n + p.length, 0)); let i = 0; for (const p of parts) { out.set(p, i); i += p.length; } return out; };
+}
+$("rec").onclick = async () => {
+  if (stop) {
+    const x = stop(); stop = null; $("rec").textContent = "Дахин бичих"; $("rec").classList.remove("rec"); $("skip").disabled = false;
+    const s = x.length / RATE, peak = x.reduce((m, v) => Math.max(m, Math.abs(v)), 0);
+    if (s < 0.8 || s > 15) return ($("note").textContent = "0.8–15 секунд байх ёстой. Дахин бичнэ үү.");
+    if (peak < 0.03) return ($("note").textContent = "Дуу хэт сул байна. Микрофондоо ойртоорой.");
+    if (peak > 0.99) return ($("note").textContent = "Дуу хэт чанга байна. Микрофоноосоо холдоорой.");
+    sound = wav(x); $("play").src = URL.createObjectURL(new Blob([sound], { type: "audio/wav" })); $("play").hidden = false; $("keep").disabled = false; return;
+  }
+  try { stop = await record(); } catch { return ($("note").textContent = "Микрофон нээгдсэнгүй. Зөвшөөрлөө шалгана уу."); }
+  $("rec").textContent = "Зогсоох"; $("rec").classList.add("rec"); $("skip").disabled = $("keep").disabled = true; $("note").textContent = "";
+};
+$("keep").onclick = () => { done.push({ ...list[at], sound }); at++; $("rec").textContent = "Бичих"; show(); };
+$("skip").onclick = () => { at++; $("rec").textContent = "Бичих"; show(); };
+$("save").onclick = () => {
+  if (!done.length) return ($("note").textContent = "Бичлэг алга байна.");
+  const who = $("speaker").value.toLowerCase(), split = $("split").value;
+  const rows = done.map((d) => { const id = `${who}-${String(d.n).padStart(2, "0")}`; return { id, speaker: who, group: `${split}-${d.n}`, wav: `audio/${id}.wav`, text: d.text, kind: d.terms.length ? "mixed" : "mn", split, terms: d.terms.map((t) => exact(d.text, t)), numbers: d.numbers.map((t) => exact(d.text, t)), consent: true, fresh: true, native_review: false }; });
+  const files = rows.map((r, i) => [r.wav, new Uint8Array(done[i].sound)]);
+  files.push([`${who}.jsonl`, new TextEncoder().encode(rows.map((r) => JSON.stringify(r)).join("\n") + "\n")]);
+  Object.assign(document.createElement("a"), { href: URL.createObjectURL(zip(files)), download: `zev-voice-${who}.zip` }).click();
+};
+function wav(x) {
+  const v = new DataView(new ArrayBuffer(44 + x.length * 2)), put = (o, s) => [...s].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0)));
+  put(0, "RIFF"); v.setUint32(4, 36 + x.length * 2, true); put(8, "WAVEfmt "); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, RATE, true); v.setUint32(28, RATE * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); put(36, "data"); v.setUint32(40, x.length * 2, true);
+  x.forEach((s, i) => v.setInt16(44 + i * 2, Math.max(-1, Math.min(1, s)) * 32767, true));
+  return v.buffer;
+}
+/** A ZIP without compression. */
+function zip(files) {
+  const table = Array.from({ length: 256 }, (_, n) => { for (let k = 0; k < 8; k++) n = n & 1 ? 0xedb88320 ^ (n >>> 1) : n >>> 1; return n >>> 0; });
+  const crc = (b) => { let c = ~0; for (const x of b) c = table[(c ^ x) & 255] ^ (c >>> 8); return ~c >>> 0; };
+  const parts = [], index = []; let at = 0;
+  for (const [name, data] of files) {
+    const n = new TextEncoder().encode(name), sum = crc(data);
+    const head = (sig, extra) => { const h = new DataView(new ArrayBuffer(sig === 0x04034b50 ? 30 : 46)); let o = 4; h.setUint32(0, sig, true); if (extra) { h.setUint16(o, 20, true); o += 2; } h.setUint16(o, 20, true); h.setUint16(o + 2, 0x800, true); h.setUint16(o + 8, 0x21, true); h.setUint32(o + 10, sum, true); h.setUint32(o + 14, data.length, true); h.setUint32(o + 18, data.length, true); h.setUint16(o + 22, n.length, true); if (extra) h.setUint32(42, at, true); return h; };
+    index.push(head(0x02014b50, true), n); parts.push(head(0x04034b50), n, data); at += 30 + n.length + data.length;
+  }
+  const size = index.reduce((s, p) => s + p.byteLength, 0), end = new DataView(new ArrayBuffer(22));
+  end.setUint32(0, 0x06054b50, true); end.setUint16(8, files.length, true); end.setUint16(10, files.length, true); end.setUint32(12, size, true); end.setUint32(16, at, true);
+  return new Blob([...parts, ...index, end], { type: "application/zip" });
+}
+</script>

@@ -1,0 +1,3039 @@
+{
+  "components": {
+    "schemas": {
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "title": "Detail",
+            "type": "array"
+          }
+        },
+        "title": "HTTPValidationError",
+        "type": "object"
+      },
+      "Lists": {
+        "additionalProperties": false,
+        "properties": {
+          "snippets": {
+            "items": {
+              "items": {
+                "maxLength": 1000,
+                "minLength": 1,
+                "type": "string"
+              },
+              "maxItems": 2,
+              "minItems": 2,
+              "type": "array"
+            },
+            "maxItems": 100,
+            "title": "Snippets",
+            "type": "array"
+          },
+          "words": {
+            "items": {
+              "items": {
+                "maxLength": 1000,
+                "minLength": 1,
+                "type": "string"
+              },
+              "maxItems": 2,
+              "minItems": 2,
+              "type": "array"
+            },
+            "maxItems": 200,
+            "title": "Words",
+            "type": "array"
+          }
+        },
+        "required": [
+          "words",
+          "snippets"
+        ],
+        "title": "Lists",
+        "type": "object"
+      },
+      "Manner": {
+        "additionalProperties": false,
+        "description": "How the user writes in chats, worked out on their own device: choices and single words, never a message.",
+        "properties": {
+          "emoji": {
+            "default": [],
+            "items": {
+              "pattern": "^[^\\w\\s\\x00-\\x7f]{1,8}$",
+              "type": "string"
+            },
+            "maxItems": 4,
+            "title": "Emoji",
+            "type": "array"
+          },
+          "forms": {
+            "default": [],
+            "items": {
+              "pattern": "^[^\\W\\d_]{1,16}$",
+              "type": "string"
+            },
+            "maxItems": 16,
+            "title": "Forms",
+            "type": "array"
+          },
+          "length": {
+            "anyOf": [
+              {
+                "maximum": 60.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Length"
+          },
+          "open": {
+            "default": false,
+            "title": "Open",
+            "type": "boolean"
+          },
+          "small": {
+            "default": false,
+            "title": "Small",
+            "type": "boolean"
+          }
+        },
+        "title": "Manner",
+        "type": "object"
+      },
+      "SyncRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "before": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Lists"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "snippets": {
+            "items": {
+              "items": {
+                "maxLength": 1000,
+                "minLength": 1,
+                "type": "string"
+              },
+              "maxItems": 2,
+              "minItems": 2,
+              "type": "array"
+            },
+            "maxItems": 100,
+            "title": "Snippets",
+            "type": "array"
+          },
+          "words": {
+            "items": {
+              "items": {
+                "maxLength": 1000,
+                "minLength": 1,
+                "type": "string"
+              },
+              "maxItems": 2,
+              "minItems": 2,
+              "type": "array"
+            },
+            "maxItems": 200,
+            "title": "Words",
+            "type": "array"
+          }
+        },
+        "required": [
+          "words",
+          "snippets"
+        ],
+        "title": "SyncRequest",
+        "type": "object"
+      },
+      "TextRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "instruction": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Instruction"
+          },
+          "manner": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Manner"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "task": {
+            "enum": [
+              "natural",
+              "translate",
+              "cyrillic",
+              "edit"
+            ],
+            "title": "Task",
+            "type": "string"
+          },
+          "text": {
+            "maxLength": 2000,
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text",
+          "task"
+        ],
+        "title": "TextRequest",
+        "type": "object"
+      },
+      "ValidationError": {
+        "properties": {
+          "ctx": {
+            "title": "Context",
+            "type": "object"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "title": "Location",
+            "type": "array"
+          },
+          "msg": {
+            "title": "Message",
+            "type": "string"
+          },
+          "type": {
+            "title": "Error Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError",
+        "type": "object"
+      }
+    },
+    "securitySchemes": {
+      "bearerAuth": {
+        "bearerFormat": "JWT",
+        "description": "Firebase Authentication ID token of a user with a confirmed email.",
+        "scheme": "bearer",
+        "type": "http"
+      }
+    }
+  },
+  "info": {
+    "title": "ZEV Voice backend",
+    "version": "0.3.0"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/healthz": {
+      "get": {
+        "operationId": "healthz_healthz_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Healthz Healthz Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Healthz"
+      }
+    },
+    "/readyz": {
+      "get": {
+        "operationId": "readyz_readyz_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Recognizer ready"
+          },
+          "503": {
+            "description": "Recognizer not ready; same body shape with status=not_ready"
+          }
+        },
+        "summary": "Readyz"
+      }
+    },
+    "/v1/account": {
+      "get": {
+        "operationId": "account_v1_account_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "properties": {
+                    "limit": {
+                      "properties": {
+                        "requests": {
+                          "type": "integer"
+                        },
+                        "seconds": {
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "requests",
+                        "seconds"
+                      ],
+                      "type": "object"
+                    },
+                    "plan": {
+                      "enum": [
+                        "free",
+                        "plus",
+                        "pro"
+                      ],
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "usage": {
+                      "description": "How full the month is. Null when it cannot be read now.",
+                      "properties": {
+                        "left_seconds": {
+                          "description": "Speech left this month.",
+                          "type": "integer"
+                        },
+                        "plan": {
+                          "enum": [
+                            "free",
+                            "plus",
+                            "pro"
+                          ],
+                          "type": "string"
+                        },
+                        "resets": {
+                          "description": "The date the month starts again, YYYY-MM-DD, in Ulaanbaatar.",
+                          "type": "string"
+                        },
+                        "share": {
+                          "description": "0 to 1, the part of the month that is used.",
+                          "type": "number"
+                        },
+                        "today_seconds": {
+                          "description": "Speech that is still there today when the month is used up.",
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "plan",
+                        "share",
+                        "left_seconds",
+                        "today_seconds",
+                        "resets"
+                      ],
+                      "type": [
+                        "object",
+                        "null"
+                      ]
+                    },
+                    "used": {
+                      "anyOf": [
+                        {
+                          "properties": {
+                            "requests": {
+                              "type": "integer"
+                            },
+                            "seconds": {
+                              "type": "integer"
+                            }
+                          },
+                          "required": [
+                            "requests",
+                            "seconds"
+                          ],
+                          "type": "object"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "request_id",
+                    "plan",
+                    "limit",
+                    "used"
+                  ],
+                  "title": "Response Account V1 Account Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Limits are per calendar month in Ulaanbaatar. used is null when it cannot be read now"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error": {
+                      "properties": {
+                        "code": {
+                          "enum": [
+                            "invalid_request",
+                            "audio_missing",
+                            "audio_empty",
+                            "audio_too_large",
+                            "audio_too_long",
+                            "unsupported_audio_format",
+                            "engine_not_ready",
+                            "engine_error",
+                            "busy",
+                            "timeout",
+                            "not_found",
+                            "method_not_allowed",
+                            "internal_error",
+                            "unauthorized",
+                            "forbidden",
+                            "rate_limited",
+                            "quota_exceeded",
+                            "auth_unavailable"
+                          ],
+                          "type": "string"
+                        },
+                        "message": {
+                          "description": "Developer-facing English text. Do not show to users; switch on code.",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "request_id",
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "unauthorized: missing, malformed, expired or wrongly signed Firebase ID token (WWW-Authenticate: Bearer). Only when auth is enabled."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error": {
+                      "properties": {
+                        "code": {
+                          "enum": [
+                            "invalid_request",
+                            "audio_missing",
+                            "audio_empty",
+                            "audio_too_large",
+                            "audio_too_long",
+                            "unsupported_audio_format",
+                            "engine_not_ready",
+                            "engine_error",
+                            "busy",
+                            "timeout",
+                            "not_found",
+                            "method_not_allowed",
+                            "internal_error",
+                            "unauthorized",
+                            "forbidden",
+                            "rate_limited",
+                            "quota_exceeded",
+                            "auth_unavailable"
+                          ],
+                          "type": "string"
+                        },
+                        "message": {
+                          "description": "Developer-facing English text. Do not show to users; switch on code.",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "request_id",
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "forbidden: email not confirmed, or an anonymous account"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error": {
+                      "properties": {
+                        "code": {
+                          "enum": [
+                            "invalid_request",
+                            "audio_missing",
+                            "audio_empty",
+                            "audio_too_large",
+                            "audio_too_long",
+                            "unsupported_audio_format",
+                            "engine_not_ready",
+                            "engine_error",
+                            "busy",
+                            "timeout",
+                            "not_found",
+                            "method_not_allowed",
+                            "internal_error",
+                            "unauthorized",
+                            "forbidden",
+                            "rate_limited",
+                            "quota_exceeded",
+                            "auth_unavailable"
+                          ],
+                          "type": "string"
+                        },
+                        "message": {
+                          "description": "Developer-facing English text. Do not show to users; switch on code.",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "request_id",
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "rate_limited (Retry-After seconds): per user and per client IP; quota_exceeded: the month and today's share are used up"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error": {
+                      "properties": {
+                        "code": {
+                          "enum": [
+                            "invalid_request",
+                            "audio_missing",
+                            "audio_empty",
+                            "audio_too_large",
+                            "audio_too_long",
+                            "unsupported_audio_format",
+                            "engine_not_ready",
+                            "engine_error",
+                            "busy",
+                            "timeout",
+                            "not_found",
+                            "method_not_allowed",
+                            "internal_error",
+                            "unauthorized",
+                            "forbidden",
+                            "rate_limited",
+                            "quota_exceeded",
+                            "auth_unavailable"
+                          ],
+                          "type": "string"
+                        },
+                        "message": {
+                          "description": "Developer-facing English text. Do not show to users; switch on code.",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "request_id",
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "engine_not_ready / busy (with Retry-After) / auth_unavailable (signing keys unreachable; never fails open)"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "The user's plan and this month's use"
+      }
+    },
+    "/v1/config": {
+      "get": {
+        "description": "The Firebase web key is public by design; it only names the project. Apps fetch it here, so nobody types it.",
+        "operationId": "config_v1_config_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "properties": {
+                    "firebase_web_key": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "request_id": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "request_id",
+                    "firebase_web_key"
+                  ],
+                  "title": "Response Config V1 Config Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "firebase_web_key is null when this server has none"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error": {
+                      "properties": {
+                        "code": {
+                          "enum": [
+                            "invalid_request",
+                            "audio_missing",
+                            "audio_empty",
+                            "audio_too_large",
+                            "audio_too_long",
+                            "unsupported_audio_format",
+                            "engine_not_ready",
+                            "engine_error",
+                            "busy",
+                            "timeout",
+                            "not_found",
+                            "method_not_allowed",
+                            "internal_error",
+                            "unauthorized",
+                            "forbidden",
+                            "rate_limited",
+                            "quota_exceeded",
+                            "auth_unavailable"
+                          ],
+                          "type": "string"
+                        },
+                        "message": {
+                          "description": "Developer-facing English text. Do not show to users; switch on code.",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "request_id",
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "rate_limited (Retry-After seconds): per user and per client IP; quota_exceeded: the month and today's share are used up"
+          }
+        },
+        "summary": "What an app needs before sign-in"
+      }
+    },
+    "/v1/confirm-email": {
+      "post": {
+        "description": "Only to the address of the signed-in, not yet confirmed user. On any other answer than 200 the app asks Firebase for its plain email.",
+        "operationId": "confirm_email_v1_confirm_email_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "properties": {
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "sent": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "request_id",
+                    "sent"
+                  ],
+                  "title": "Response Confirm Email V1 Confirm Email Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Sent to the user's own address"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error": {
+                      "properties": {
+                        "code": {
+                          "enum": [
+                            "invalid_request",
+                            "audio_missing",
+                            "audio_empty",
+                            "audio_too_large",
+                            "audio_too_long",
+                            "unsupported_audio_format",
+                            "engine_not_ready",
+                            "engine_error",
+                            "busy",
+                            "timeout",
+                            "not_found",
+                            "method_not_allowed",
+                            "internal_error",
+                            "unauthorized",
+                            "forbidden",
+                            "rate_limited",
+                            "quota_exceeded",
+                            "auth_unavailable"
+                          ],
+                          "type": "string"
+                        },
+                        "message": {
+                          "description": "Developer-facing English text. Do not show to users; switch on code.",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "request_id",
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "unauthorized: missing, malformed, expired or wrongly signed Firebase ID token (WWW-Authenticate: Bearer). Only when auth is enabled."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error": {
+                      "properties": {
+                        "code": {
+                          "enum": [
+                            "invalid_request",
+                            "audio_missing",
+                            "audio_empty",
+                            "audio_too_large",
+                            "audio_too_long",
+                            "unsupported_audio_format",
+                            "engine_not_ready",
+                            "engine_error",
+                            "busy",
+                            "timeout",
+                            "not_found",
+                            "method_not_allowed",
+                            "internal_error",
+                            "unauthorized",
+                            "forbidden",
+                            "rate_limited",
+                            "quota_exceeded",
+                            "auth_unavailable"
+                          ],
+                          "type": "string"
+                        },
+                        "message": {
+                          "description": "Developer-facing English text. Do not show to users; switch on code.",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "request_id",
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "forbidden: email not confirmed, or an anonymous account"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error": {
+                      "properties": {
+                        "code": {
+                          "enum": [
+                            "invalid_request",
+                            "audio_missing",
+                            "audio_empty",
+                            "audio_too_large",
+                            "audio_too_long",
+                            "unsupported_audio_format",
+                            "engine_not_ready",
+                            "engine_error",
+                            "busy",
+                            "timeout",
+                            "not_found",
+                            "method_not_allowed",
+                            "internal_error",
+                            "unauthorized",
+                            "forbidden",
+                            "rate_limited",
+                            "quota_exceeded",
+                            "auth_unavailable"
+                          ],
+                          "type": "string"
+                        },
+                        "message": {
+                          "description": "Developer-facing English text. Do not show to users; switch on code.",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "request_id",
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "rate_limited (Retry-After seconds): per user and per client IP; quota_exceeded: the month and today's share are used up"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error": {
+                      "properties": {
+                        "code": {
+                          "enum": [
+                            "invalid_request",
+                            "audio_missing",
+                            "audio_empty",
+                            "audio_too_large",
+                            "audio_too_long",
+                            "unsupported_audio_format",
+                            "engine_not_ready",
+                            "engine_error",
+                            "busy",
+                            "timeout",
+                            "not_found",
+                            "method_not_allowed",
+                            "internal_error",
+                            "unauthorized",
+                            "forbidden",
+                            "rate_limited",
+                            "quota_exceeded",
+                            "auth_unavailable"
+                          ],
+                          "type": "string"
+                        },
+                        "message": {
+                          "description": "Developer-facing English text. Do not show to users; switch on code.",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "request_id",
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "engine_not_ready / busy (with Retry-After) / auth_unavailable (signing keys unreachable; never fails open)"
+          }
+        },
+        "summary": "Send the confirmation email in our own design"
+      }
+    },
+    "/v1/text": {
+      "post": {
+        "operationId": "text_v1_text_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TextRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "final_text": {
+                      "description": "Ready-to-insert text, or null when a requested stage is unavailable or nothing was recognized. On null, show raw_text.",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "new_text": {
+                      "description": "task=edit: a new text, such as a reply, and not a change of the given one",
+                      "type": "boolean"
+                    },
+                    "processing_ms": {
+                      "type": "integer"
+                    },
+                    "raw_text": {
+                      "description": "Recognized text; empty string if nothing was recognized.",
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "task": {
+                      "enum": [
+                        "natural",
+                        "translate",
+                        "cyrillic",
+                        "edit"
+                      ],
+                      "type": "string"
+                    },
+                    "usage": {
+                      "description": "How full the month is. Null when it cannot be read now.",
+                      "properties": {
+                        "left_seconds": {
+                          "description": "Speech left this month.",
+                          "type": "integer"
+                        },
+                        "plan": {
+                          "enum": [
+                            "free",
+                            "plus",
+                            "pro"
+                          ],
+                          "type": "string"
+                        },
+                        "resets": {
+                          "description": "The date the month starts again, YYYY-MM-DD, in Ulaanbaatar.",
+                          "type": "string"
+                        },
+                        "share": {
+                          "description": "0 to 1, the part of the month that is used.",
+                          "type": "number"
+                        },
+                        "today_seconds": {
+                          "description": "Speech that is still there today when the month is used up.",
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "plan",
+                        "share",
+                        "left_seconds",
+                        "today_seconds",
+                        "resets"
+                      ],
+                      "type": [
+                        "object",
+                        "null"
+                      ]
+                    },
+                    "warnings": {
+                      "items": {
+                        "properties": {
+                          "code": {
+                            "enum": [
+                              "mock_output",
+                              "no_speech_recognized",
+                              "unexpected_script",
+                              "polish_unavailable",
+                              "polish_failed",
+                              "polish_empty",
+                              "translation_unavailable",
+                              "translation_failed",
+                              "translation_empty",
+                              "cyrillic_unavailable",
+                              "cyrillic_failed",
+                              "cyrillic_empty"
+                            ],
+                            "type": "string"
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "code",
+                          "message"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "request_id",
+                    "raw_text",
+                    "final_text",
+                    "task",
+                    "warnings",
+                    "processing_ms"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "final_text is null when the step is unavailable or its answer changed the meaning; keep raw_text then"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error": {
+                      "properties": {
+                        "code": {
+                          "enum": [
+                            "invalid_request",
+                            "audio_missing",
+                            "audio_empty",
+                            "audio_too_large",
+                            "audio_too_long",
+                            "unsupported_audio_format",
+                            "engine_not_ready",
+                            "engine_error",
+                            "busy",
+                            "timeout",
+                            "not_found",
+                            "method_not_allowed",
+                            "internal_error",
+                            "unauthorized",
+                            "forbidden",
+                            "rate_limited",
+                            "quota_exceeded",
+                            "auth_unavailable"
+                          ],
+                          "type": "string"
+                        },
+                        "message": {
+                          "description": "Developer-facing English text. Do not show to users; switch on code.",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "request_id",
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "unauthorized: missing, malformed, expired or wrongly signed Firebase ID token (WWW-Authenticate: Bearer). Only when auth is enabled."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error": {
+                      "properties": {
+                        "code": {
+                          "enum": [
+                            "invalid_request",
+                            "audio_missing",
+                            "audio_empty",
+                            "audio_too_large",
+                            "audio_too_long",
+                            "unsupported_audio_format",
+                            "engine_not_ready",
+                            "engine_error",
+                            "busy",
+                            "timeout",
+                            "not_found",
+                            "method_not_allowed",
+                            "internal_error",
+                            "unauthorized",
+                            "forbidden",
+                            "rate_limited",
+                            "quota_exceeded",
+                            "auth_unavailable"
+                          ],
+                          "type": "string"
+                        },
+                        "message": {
+                          "description": "Developer-facing English text. Do not show to users; switch on code.",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "request_id",
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "forbidden: email not confirmed, or an anonymous account"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error": {
+                      "properties": {
+                        "code": {
+                          "enum": [
+                            "invalid_request",
+                            "audio_missing",
+                            "audio_empty",
+                            "audio_too_large",
+                            "audio_too_long",
+                            "unsupported_audio_format",
+                            "engine_not_ready",
+                            "engine_error",
+                            "busy",
+                            "timeout",
+                            "not_found",
+                            "method_not_allowed",
+                            "internal_error",
+                            "unauthorized",
+                            "forbidden",
+                            "rate_limited",
+                            "quota_exceeded",
+                            "auth_unavailable"
+                          ],
+                          "type": "string"
+                        },
+                        "message": {
+                          "description": "Developer-facing English text. Do not show to users; switch on code.",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "request_id",
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "invalid_request: blank or too long text, unknown task or field"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error": {
+                      "properties": {
+                        "code": {
+                          "enum": [
+                            "invalid_request",
+                            "audio_missing",
+                            "audio_empty",
+                            "audio_too_large",
+                            "audio_too_long",
+                            "unsupported_audio_format",
+                            "engine_not_ready",
+                            "engine_error",
+                            "busy",
+                            "timeout",
+                            "not_found",
+                            "method_not_allowed",
+                            "internal_error",
+                            "unauthorized",
+                            "forbidden",
+                            "rate_limited",
+                            "quota_exceeded",
+                            "auth_unavailable"
+                          ],
+                          "type": "string"
+                        },
+                        "message": {
+                          "description": "Developer-facing English text. Do not show to users; switch on code.",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "request_id",
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "rate_limited (Retry-After seconds): per user and per client IP; quota_exceeded: the month and today's share are used up"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error": {
+                      "properties": {
+                        "code": {
+                          "enum": [
+                            "invalid_request",
+                            "audio_missing",
+                            "audio_empty",
+                            "audio_too_large",
+                            "audio_too_long",
+                            "unsupported_audio_format",
+                            "engine_not_ready",
+                            "engine_error",
+                            "busy",
+                            "timeout",
+                            "not_found",
+                            "method_not_allowed",
+                            "internal_error",
+                            "unauthorized",
+                            "forbidden",
+                            "rate_limited",
+                            "quota_exceeded",
+                            "auth_unavailable"
+                          ],
+                          "type": "string"
+                        },
+                        "message": {
+                          "description": "Developer-facing English text. Do not show to users; switch on code.",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "request_id",
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "engine_not_ready / busy (with Retry-After) / auth_unavailable (signing keys unreachable; never fails open)"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Tidy, translate, convert or edit a text the user chose"
+      }
+    },
+    "/v1/transcribe": {
+      "post": {
+        "operationId": "transcribe_v1_transcribe_post",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "audio": {
+                    "description": "RIFF/WAVE, 16-bit PCM, mono or stereo, 8-48 kHz; <= ZEV_MAX_UPLOAD_BYTES (8 MiB) and <= ZEV_MAX_AUDIO_SECONDS (30 s). Client MIME type is ignored; bytes are decoded.",
+                    "format": "binary",
+                    "type": "string"
+                  },
+                  "mock_scenario": {
+                    "default": "ok",
+                    "description": "Development mock mode only; 400 in asr mode.",
+                    "enum": [
+                      "ok",
+                      "empty_result",
+                      "stage_unavailable",
+                      "timeout",
+                      "busy",
+                      "not_ready"
+                    ],
+                    "type": "string"
+                  },
+                  "output_language": {
+                    "default": "mn",
+                    "enum": [
+                      "mn",
+                      "en"
+                    ],
+                    "type": "string"
+                  },
+                  "style": {
+                    "default": "raw",
+                    "enum": [
+                      "raw",
+                      "natural"
+                    ],
+                    "type": "string"
+                  },
+                  "words": {
+                    "description": "The user's own names and terms, one a line: at most 100 lines of 60 characters. A hint for this request, never kept. Only when /v1/warm says words=true.",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "audio"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "audio": {
+                      "properties": {
+                        "channels": {
+                          "type": "integer"
+                        },
+                        "duration_seconds": {
+                          "type": "number"
+                        },
+                        "sample_rate": {
+                          "type": "integer"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "final_text": {
+                      "description": "Ready-to-insert text, or null when a requested stage is unavailable or nothing was recognized. On null, show raw_text.",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "mode": {
+                      "description": "mock = fixed development fixture, NOT recognized from the audio.",
+                      "enum": [
+                        "mock",
+                        "asr"
+                      ],
+                      "type": "string"
+                    },
+                    "output_language": {
+                      "enum": [
+                        "mn",
+                        "en"
+                      ],
+                      "type": "string"
+                    },
+                    "processing_ms": {
+                      "type": "integer"
+                    },
+                    "raw_text": {
+                      "description": "Recognized text; empty string if nothing was recognized.",
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "style": {
+                      "enum": [
+                        "raw",
+                        "natural"
+                      ],
+                      "type": "string"
+                    },
+                    "usage": {
+                      "description": "How full the month is. Null when it cannot be read now.",
+                      "properties": {
+                        "left_seconds": {
+                          "description": "Speech left this month.",
+                          "type": "integer"
+                        },
+                        "plan": {
+                          "enum": [
+                            "free",
+                            "plus",
+                            "pro"
+                          ],
+                          "type": "string"
+                        },
+                        "resets": {
+                          "description": "The date the month starts again, YYYY-MM-DD, in Ulaanbaatar.",
+                          "type": "string"
+                        },
+                        "share": {
+                          "description": "0 to 1, the part of the month that is used.",
+                          "type": "number"
+                        },
+                        "today_seconds": {
+                          "description": "Speech that is still there today when the month is used up.",
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "plan",
+                        "share",
+                        "left_seconds",
+                        "today_seconds",
+                        "resets"
+                      ],
+                      "type": [
+                        "object",
+                        "null"
+                      ]
+                    },
+                    "warnings": {
+                      "items": {
+                        "properties": {
+                          "code": {
+                            "enum": [
+                              "mock_output",
+                              "no_speech_recognized",
+                              "unexpected_script",
+                              "polish_unavailable",
+                              "polish_failed",
+                              "polish_empty",
+                              "translation_unavailable",
+                              "translation_failed",
+                              "translation_empty",
+                              "cyrillic_unavailable",
+                              "cyrillic_failed",
+                              "cyrillic_empty"
+                            ],
+                            "type": "string"
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "code",
+                          "message"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "request_id",
+                    "raw_text",
+                    "final_text",
+                    "output_language",
+                    "style",
+                    "mode",
+                    "warnings",
+                    "audio",
+                    "processing_ms"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Transcription (check mode and warnings)"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error": {
+                      "properties": {
+                        "code": {
+                          "enum": [
+                            "invalid_request",
+                            "audio_missing",
+                            "audio_empty",
+                            "audio_too_large",
+                            "audio_too_long",
+                            "unsupported_audio_format",
+                            "engine_not_ready",
+                            "engine_error",
+                            "busy",
+                            "timeout",
+                            "not_found",
+                            "method_not_allowed",
+                            "internal_error",
+                            "unauthorized",
+                            "forbidden",
+                            "rate_limited",
+                            "quota_exceeded",
+                            "auth_unavailable"
+                          ],
+                          "type": "string"
+                        },
+                        "message": {
+                          "description": "Developer-facing English text. Do not show to users; switch on code.",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "request_id",
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "audio_missing / invalid_request (unknown, duplicate or malformed fields; mock_scenario outside mock)"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error": {
+                      "properties": {
+                        "code": {
+                          "enum": [
+                            "invalid_request",
+                            "audio_missing",
+                            "audio_empty",
+                            "audio_too_large",
+                            "audio_too_long",
+                            "unsupported_audio_format",
+                            "engine_not_ready",
+                            "engine_error",
+                            "busy",
+                            "timeout",
+                            "not_found",
+                            "method_not_allowed",
+                            "internal_error",
+                            "unauthorized",
+                            "forbidden",
+                            "rate_limited",
+                            "quota_exceeded",
+                            "auth_unavailable"
+                          ],
+                          "type": "string"
+                        },
+                        "message": {
+                          "description": "Developer-facing English text. Do not show to users; switch on code.",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "request_id",
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "unauthorized: missing, malformed, expired or wrongly signed Firebase ID token (WWW-Authenticate: Bearer). Only when auth is enabled."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error": {
+                      "properties": {
+                        "code": {
+                          "enum": [
+                            "invalid_request",
+                            "audio_missing",
+                            "audio_empty",
+                            "audio_too_large",
+                            "audio_too_long",
+                            "unsupported_audio_format",
+                            "engine_not_ready",
+                            "engine_error",
+                            "busy",
+                            "timeout",
+                            "not_found",
+                            "method_not_allowed",
+                            "internal_error",
+                            "unauthorized",
+                            "forbidden",
+                            "rate_limited",
+                            "quota_exceeded",
+                            "auth_unavailable"
+                          ],
+                          "type": "string"
+                        },
+                        "message": {
+                          "description": "Developer-facing English text. Do not show to users; switch on code.",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "request_id",
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "forbidden: email not confirmed, or an anonymous account"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error": {
+                      "properties": {
+                        "code": {
+                          "enum": [
+                            "invalid_request",
+                            "audio_missing",
+                            "audio_empty",
+                            "audio_too_large",
+                            "audio_too_long",
+                            "unsupported_audio_format",
+                            "engine_not_ready",
+                            "engine_error",
+                            "busy",
+                            "timeout",
+                            "not_found",
+                            "method_not_allowed",
+                            "internal_error",
+                            "unauthorized",
+                            "forbidden",
+                            "rate_limited",
+                            "quota_exceeded",
+                            "auth_unavailable"
+                          ],
+                          "type": "string"
+                        },
+                        "message": {
+                          "description": "Developer-facing English text. Do not show to users; switch on code.",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "request_id",
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "audio_too_large"
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error": {
+                      "properties": {
+                        "code": {
+                          "enum": [
+                            "invalid_request",
+                            "audio_missing",
+                            "audio_empty",
+                            "audio_too_large",
+                            "audio_too_long",
+                            "unsupported_audio_format",
+                            "engine_not_ready",
+                            "engine_error",
+                            "busy",
+                            "timeout",
+                            "not_found",
+                            "method_not_allowed",
+                            "internal_error",
+                            "unauthorized",
+                            "forbidden",
+                            "rate_limited",
+                            "quota_exceeded",
+                            "auth_unavailable"
+                          ],
+                          "type": "string"
+                        },
+                        "message": {
+                          "description": "Developer-facing English text. Do not show to users; switch on code.",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "request_id",
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "unsupported_audio_format, or invalid_request when Content-Type is not multipart/form-data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error": {
+                      "properties": {
+                        "code": {
+                          "enum": [
+                            "invalid_request",
+                            "audio_missing",
+                            "audio_empty",
+                            "audio_too_large",
+                            "audio_too_long",
+                            "unsupported_audio_format",
+                            "engine_not_ready",
+                            "engine_error",
+                            "busy",
+                            "timeout",
+                            "not_found",
+                            "method_not_allowed",
+                            "internal_error",
+                            "unauthorized",
+                            "forbidden",
+                            "rate_limited",
+                            "quota_exceeded",
+                            "auth_unavailable"
+                          ],
+                          "type": "string"
+                        },
+                        "message": {
+                          "description": "Developer-facing English text. Do not show to users; switch on code.",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "request_id",
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "audio_empty / audio_too_long / invalid_request (bad enum value)"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error": {
+                      "properties": {
+                        "code": {
+                          "enum": [
+                            "invalid_request",
+                            "audio_missing",
+                            "audio_empty",
+                            "audio_too_large",
+                            "audio_too_long",
+                            "unsupported_audio_format",
+                            "engine_not_ready",
+                            "engine_error",
+                            "busy",
+                            "timeout",
+                            "not_found",
+                            "method_not_allowed",
+                            "internal_error",
+                            "unauthorized",
+                            "forbidden",
+                            "rate_limited",
+                            "quota_exceeded",
+                            "auth_unavailable"
+                          ],
+                          "type": "string"
+                        },
+                        "message": {
+                          "description": "Developer-facing English text. Do not show to users; switch on code.",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "request_id",
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "rate_limited (Retry-After seconds): per user and per client IP; quota_exceeded: the month and today's share are used up"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error": {
+                      "properties": {
+                        "code": {
+                          "enum": [
+                            "invalid_request",
+                            "audio_missing",
+                            "audio_empty",
+                            "audio_too_large",
+                            "audio_too_long",
+                            "unsupported_audio_format",
+                            "engine_not_ready",
+                            "engine_error",
+                            "busy",
+                            "timeout",
+                            "not_found",
+                            "method_not_allowed",
+                            "internal_error",
+                            "unauthorized",
+                            "forbidden",
+                            "rate_limited",
+                            "quota_exceeded",
+                            "auth_unavailable"
+                          ],
+                          "type": "string"
+                        },
+                        "message": {
+                          "description": "Developer-facing English text. Do not show to users; switch on code.",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "request_id",
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "engine_error / internal_error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error": {
+                      "properties": {
+                        "code": {
+                          "enum": [
+                            "invalid_request",
+                            "audio_missing",
+                            "audio_empty",
+                            "audio_too_large",
+                            "audio_too_long",
+                            "unsupported_audio_format",
+                            "engine_not_ready",
+                            "engine_error",
+                            "busy",
+                            "timeout",
+                            "not_found",
+                            "method_not_allowed",
+                            "internal_error",
+                            "unauthorized",
+                            "forbidden",
+                            "rate_limited",
+                            "quota_exceeded",
+                            "auth_unavailable"
+                          ],
+                          "type": "string"
+                        },
+                        "message": {
+                          "description": "Developer-facing English text. Do not show to users; switch on code.",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "request_id",
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "engine_not_ready / busy (with Retry-After) / auth_unavailable (signing keys unreachable; never fails open)"
+          },
+          "504": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error": {
+                      "properties": {
+                        "code": {
+                          "enum": [
+                            "invalid_request",
+                            "audio_missing",
+                            "audio_empty",
+                            "audio_too_large",
+                            "audio_too_long",
+                            "unsupported_audio_format",
+                            "engine_not_ready",
+                            "engine_error",
+                            "busy",
+                            "timeout",
+                            "not_found",
+                            "method_not_allowed",
+                            "internal_error",
+                            "unauthorized",
+                            "forbidden",
+                            "rate_limited",
+                            "quota_exceeded",
+                            "auth_unavailable"
+                          ],
+                          "type": "string"
+                        },
+                        "message": {
+                          "description": "Developer-facing English text. Do not show to users; switch on code.",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "request_id",
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "timeout (ZEV_REQUEST_TIMEOUT_SECONDS, default 20 s)"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Audio (WAV PCM16) to text"
+      }
+    },
+    "/v1/warm": {
+      "get": {
+        "description": "Apps call this when the microphone opens: it wakes the server, loads the sign-in keys and opens the\nconnections, so that none of it is left for after the last word. It never fails because of them.",
+        "operationId": "warm_v1_warm_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "properties": {
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "stream": {
+                      "type": "boolean"
+                    },
+                    "usage": {
+                      "description": "How full the month is. Null when it cannot be read now.",
+                      "properties": {
+                        "left_seconds": {
+                          "description": "Speech left this month.",
+                          "type": "integer"
+                        },
+                        "plan": {
+                          "enum": [
+                            "free",
+                            "plus",
+                            "pro"
+                          ],
+                          "type": "string"
+                        },
+                        "resets": {
+                          "description": "The date the month starts again, YYYY-MM-DD, in Ulaanbaatar.",
+                          "type": "string"
+                        },
+                        "share": {
+                          "description": "0 to 1, the part of the month that is used.",
+                          "type": "number"
+                        },
+                        "today_seconds": {
+                          "description": "Speech that is still there today when the month is used up.",
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "plan",
+                        "share",
+                        "left_seconds",
+                        "today_seconds",
+                        "resets"
+                      ],
+                      "type": [
+                        "object",
+                        "null"
+                      ]
+                    },
+                    "words": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "request_id",
+                    "stream"
+                  ],
+                  "title": "Response Warm V1 Warm Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Ready. stream=true: /v1/transcribe takes a chunked body whose WAV header names no length (0xFFFFFFFF), so sound can be sent while the user speaks. words=true: it takes the field words"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error": {
+                      "properties": {
+                        "code": {
+                          "enum": [
+                            "invalid_request",
+                            "audio_missing",
+                            "audio_empty",
+                            "audio_too_large",
+                            "audio_too_long",
+                            "unsupported_audio_format",
+                            "engine_not_ready",
+                            "engine_error",
+                            "busy",
+                            "timeout",
+                            "not_found",
+                            "method_not_allowed",
+                            "internal_error",
+                            "unauthorized",
+                            "forbidden",
+                            "rate_limited",
+                            "quota_exceeded",
+                            "auth_unavailable"
+                          ],
+                          "type": "string"
+                        },
+                        "message": {
+                          "description": "Developer-facing English text. Do not show to users; switch on code.",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "request_id",
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "unauthorized: missing, malformed, expired or wrongly signed Firebase ID token (WWW-Authenticate: Bearer). Only when auth is enabled."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error": {
+                      "properties": {
+                        "code": {
+                          "enum": [
+                            "invalid_request",
+                            "audio_missing",
+                            "audio_empty",
+                            "audio_too_large",
+                            "audio_too_long",
+                            "unsupported_audio_format",
+                            "engine_not_ready",
+                            "engine_error",
+                            "busy",
+                            "timeout",
+                            "not_found",
+                            "method_not_allowed",
+                            "internal_error",
+                            "unauthorized",
+                            "forbidden",
+                            "rate_limited",
+                            "quota_exceeded",
+                            "auth_unavailable"
+                          ],
+                          "type": "string"
+                        },
+                        "message": {
+                          "description": "Developer-facing English text. Do not show to users; switch on code.",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "request_id",
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "forbidden: email not confirmed, or an anonymous account"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error": {
+                      "properties": {
+                        "code": {
+                          "enum": [
+                            "invalid_request",
+                            "audio_missing",
+                            "audio_empty",
+                            "audio_too_large",
+                            "audio_too_long",
+                            "unsupported_audio_format",
+                            "engine_not_ready",
+                            "engine_error",
+                            "busy",
+                            "timeout",
+                            "not_found",
+                            "method_not_allowed",
+                            "internal_error",
+                            "unauthorized",
+                            "forbidden",
+                            "rate_limited",
+                            "quota_exceeded",
+                            "auth_unavailable"
+                          ],
+                          "type": "string"
+                        },
+                        "message": {
+                          "description": "Developer-facing English text. Do not show to users; switch on code.",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "request_id",
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "rate_limited (Retry-After seconds): per user and per client IP; quota_exceeded: the month and today's share are used up"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error": {
+                      "properties": {
+                        "code": {
+                          "enum": [
+                            "invalid_request",
+                            "audio_missing",
+                            "audio_empty",
+                            "audio_too_large",
+                            "audio_too_long",
+                            "unsupported_audio_format",
+                            "engine_not_ready",
+                            "engine_error",
+                            "busy",
+                            "timeout",
+                            "not_found",
+                            "method_not_allowed",
+                            "internal_error",
+                            "unauthorized",
+                            "forbidden",
+                            "rate_limited",
+                            "quota_exceeded",
+                            "auth_unavailable"
+                          ],
+                          "type": "string"
+                        },
+                        "message": {
+                          "description": "Developer-facing English text. Do not show to users; switch on code.",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "request_id",
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "engine_not_ready / busy (with Retry-After) / auth_unavailable (signing keys unreachable; never fails open)"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Get ready while the user is still speaking"
+      }
+    },
+    "/v1/words": {
+      "delete": {
+        "operationId": "forget_words_v1_words_delete",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "properties": {
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "snippets": {
+                      "items": {
+                        "items": {
+                          "type": "string"
+                        },
+                        "maxItems": 2,
+                        "minItems": 2,
+                        "type": "array"
+                      },
+                      "type": "array"
+                    },
+                    "words": {
+                      "items": {
+                        "items": {
+                          "type": "string"
+                        },
+                        "maxItems": 2,
+                        "minItems": 2,
+                        "type": "array"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "request_id",
+                    "words",
+                    "snippets"
+                  ],
+                  "title": "Response Forget Words V1 Words Delete",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "The list as it is now on the account. Take it over as it is and send it as `before` next time"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error": {
+                      "properties": {
+                        "code": {
+                          "enum": [
+                            "invalid_request",
+                            "audio_missing",
+                            "audio_empty",
+                            "audio_too_large",
+                            "audio_too_long",
+                            "unsupported_audio_format",
+                            "engine_not_ready",
+                            "engine_error",
+                            "busy",
+                            "timeout",
+                            "not_found",
+                            "method_not_allowed",
+                            "internal_error",
+                            "unauthorized",
+                            "forbidden",
+                            "rate_limited",
+                            "quota_exceeded",
+                            "auth_unavailable"
+                          ],
+                          "type": "string"
+                        },
+                        "message": {
+                          "description": "Developer-facing English text. Do not show to users; switch on code.",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "request_id",
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "unauthorized: missing, malformed, expired or wrongly signed Firebase ID token (WWW-Authenticate: Bearer). Only when auth is enabled."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error": {
+                      "properties": {
+                        "code": {
+                          "enum": [
+                            "invalid_request",
+                            "audio_missing",
+                            "audio_empty",
+                            "audio_too_large",
+                            "audio_too_long",
+                            "unsupported_audio_format",
+                            "engine_not_ready",
+                            "engine_error",
+                            "busy",
+                            "timeout",
+                            "not_found",
+                            "method_not_allowed",
+                            "internal_error",
+                            "unauthorized",
+                            "forbidden",
+                            "rate_limited",
+                            "quota_exceeded",
+                            "auth_unavailable"
+                          ],
+                          "type": "string"
+                        },
+                        "message": {
+                          "description": "Developer-facing English text. Do not show to users; switch on code.",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "request_id",
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "forbidden: email not confirmed, or an anonymous account"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error": {
+                      "properties": {
+                        "code": {
+                          "enum": [
+                            "invalid_request",
+                            "audio_missing",
+                            "audio_empty",
+                            "audio_too_large",
+                            "audio_too_long",
+                            "unsupported_audio_format",
+                            "engine_not_ready",
+                            "engine_error",
+                            "busy",
+                            "timeout",
+                            "not_found",
+                            "method_not_allowed",
+                            "internal_error",
+                            "unauthorized",
+                            "forbidden",
+                            "rate_limited",
+                            "quota_exceeded",
+                            "auth_unavailable"
+                          ],
+                          "type": "string"
+                        },
+                        "message": {
+                          "description": "Developer-facing English text. Do not show to users; switch on code.",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "request_id",
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "rate_limited (Retry-After seconds): per user and per client IP; quota_exceeded: the month and today's share are used up"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error": {
+                      "properties": {
+                        "code": {
+                          "enum": [
+                            "invalid_request",
+                            "audio_missing",
+                            "audio_empty",
+                            "audio_too_large",
+                            "audio_too_long",
+                            "unsupported_audio_format",
+                            "engine_not_ready",
+                            "engine_error",
+                            "busy",
+                            "timeout",
+                            "not_found",
+                            "method_not_allowed",
+                            "internal_error",
+                            "unauthorized",
+                            "forbidden",
+                            "rate_limited",
+                            "quota_exceeded",
+                            "auth_unavailable"
+                          ],
+                          "type": "string"
+                        },
+                        "message": {
+                          "description": "Developer-facing English text. Do not show to users; switch on code.",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "request_id",
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "engine_not_ready / busy (with Retry-After) / auth_unavailable (signing keys unreachable; never fails open)"
+          }
+        },
+        "summary": "Delete the list from the server"
+      },
+      "post": {
+        "description": "Only when the user turned it on. `before` is the last answer this device got, so that a word removed here is\nremoved everywhere. Without it nothing is removed.",
+        "operationId": "words_v1_words_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SyncRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "properties": {
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "snippets": {
+                      "items": {
+                        "items": {
+                          "type": "string"
+                        },
+                        "maxItems": 2,
+                        "minItems": 2,
+                        "type": "array"
+                      },
+                      "type": "array"
+                    },
+                    "words": {
+                      "items": {
+                        "items": {
+                          "type": "string"
+                        },
+                        "maxItems": 2,
+                        "minItems": 2,
+                        "type": "array"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "request_id",
+                    "words",
+                    "snippets"
+                  ],
+                  "title": "Response Words V1 Words Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "The list as it is now on the account. Take it over as it is and send it as `before` next time"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error": {
+                      "properties": {
+                        "code": {
+                          "enum": [
+                            "invalid_request",
+                            "audio_missing",
+                            "audio_empty",
+                            "audio_too_large",
+                            "audio_too_long",
+                            "unsupported_audio_format",
+                            "engine_not_ready",
+                            "engine_error",
+                            "busy",
+                            "timeout",
+                            "not_found",
+                            "method_not_allowed",
+                            "internal_error",
+                            "unauthorized",
+                            "forbidden",
+                            "rate_limited",
+                            "quota_exceeded",
+                            "auth_unavailable"
+                          ],
+                          "type": "string"
+                        },
+                        "message": {
+                          "description": "Developer-facing English text. Do not show to users; switch on code.",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "request_id",
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "unauthorized: missing, malformed, expired or wrongly signed Firebase ID token (WWW-Authenticate: Bearer). Only when auth is enabled."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error": {
+                      "properties": {
+                        "code": {
+                          "enum": [
+                            "invalid_request",
+                            "audio_missing",
+                            "audio_empty",
+                            "audio_too_large",
+                            "audio_too_long",
+                            "unsupported_audio_format",
+                            "engine_not_ready",
+                            "engine_error",
+                            "busy",
+                            "timeout",
+                            "not_found",
+                            "method_not_allowed",
+                            "internal_error",
+                            "unauthorized",
+                            "forbidden",
+                            "rate_limited",
+                            "quota_exceeded",
+                            "auth_unavailable"
+                          ],
+                          "type": "string"
+                        },
+                        "message": {
+                          "description": "Developer-facing English text. Do not show to users; switch on code.",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "request_id",
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "forbidden: email not confirmed, or an anonymous account"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error": {
+                      "properties": {
+                        "code": {
+                          "enum": [
+                            "invalid_request",
+                            "audio_missing",
+                            "audio_empty",
+                            "audio_too_large",
+                            "audio_too_long",
+                            "unsupported_audio_format",
+                            "engine_not_ready",
+                            "engine_error",
+                            "busy",
+                            "timeout",
+                            "not_found",
+                            "method_not_allowed",
+                            "internal_error",
+                            "unauthorized",
+                            "forbidden",
+                            "rate_limited",
+                            "quota_exceeded",
+                            "auth_unavailable"
+                          ],
+                          "type": "string"
+                        },
+                        "message": {
+                          "description": "Developer-facing English text. Do not show to users; switch on code.",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "request_id",
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "rate_limited (Retry-After seconds): per user and per client IP; quota_exceeded: the month and today's share are used up"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error": {
+                      "properties": {
+                        "code": {
+                          "enum": [
+                            "invalid_request",
+                            "audio_missing",
+                            "audio_empty",
+                            "audio_too_large",
+                            "audio_too_long",
+                            "unsupported_audio_format",
+                            "engine_not_ready",
+                            "engine_error",
+                            "busy",
+                            "timeout",
+                            "not_found",
+                            "method_not_allowed",
+                            "internal_error",
+                            "unauthorized",
+                            "forbidden",
+                            "rate_limited",
+                            "quota_exceeded",
+                            "auth_unavailable"
+                          ],
+                          "type": "string"
+                        },
+                        "message": {
+                          "description": "Developer-facing English text. Do not show to users; switch on code.",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "request_id",
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "engine_not_ready / busy (with Retry-After) / auth_unavailable (signing keys unreachable; never fails open)"
+          }
+        },
+        "summary": "The user's own words and short phrases, the same on all of their devices"
+      }
+    }
+  }
+}

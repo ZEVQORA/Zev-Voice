@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleDisplayName</key><string>Zev Voice</string>
+    <key>NSMicrophoneUsageDescription</key><string>Таны яриаг бичвэр болгоход ашиглана. Зөвхөн та ярих товч дарсан үед бичнэ.</string>
+    <!-- The same public values as in App-Info.plist; scripts/web_key.py writes both. -->
+    <key>ZevAPIBaseURL</key><string>https://zev-voice-api-lovat.vercel.app</string>
+    <key>ZevFirebaseWebKey</key><string>AIzaSyAMyBhXzhi02LSNVwyye0-nl4UZ60bZ7oc</string>
+    <key>NSExtension</key>
+    <dict>
+        <key>NSExtensionPointIdentifier</key><string>com.apple.keyboard-service</string>
+        <key>NSExtensionPrincipalClass</key><string>KeyboardViewController</string>
+        <key>NSExtensionAttributes</key>
+        <dict>
+            <key>IsASCIICapable</key><true/>
+            <key>PrefersRightToLeft</key><false/>
+            <key>PrimaryLanguage</key><string>mn</string>
+            <key>RequestsOpenAccess</key><true/>
+        </dict>
+    </dict>
+</dict>
+</plist>

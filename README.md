@@ -1,10 +1,17 @@
-# ZEV Voice backend (by ZEVQORA)
+# ZEV Voice (by ZEVQORA)
 
-Яриаг текст болгох backend: FastAPI/Python. Windows дээр локал ажиллана, Linux сервер дээр контейнерээр асааж болно.
+Монгол хэлний гар: ярьж эсвэл бичээд, шалгаад, оруулна. Чат руу өөрөө илгээхгүй.
 
-**Одоогийн төлөв (2026-12-19):** HTTP гэрээ, хязгаар, алдаа, нууцлал mock горимоор ажиллаж, тестлэгдсэн. Бодит ASR (BuzzASR) adapter бичигдсэн боловч **загвартай ажиллуулж шалгаагүй**. Найруулга, mn→en орчуулга хараахан байхгүй. Docker image **build хийж шалгаагүй**.
+| Хэсэг | Хавтас | Төлөв (2026-12-25) |
+|---|---|---|
+| API | `app/`, `index.py` | Байршсан: zev-voice-api-lovat.vercel.app, `/readyz` ready. Багийн нэг хүн нэвтэрч, Windows аппаар ярьж ашигласан (2026-12-24) |
+| Сайт | [site/](site/README.md) | Ажиллаж байна: zev-voice.vercel.app. Android 0.15, iPhone 0.13, Windows, Mac, Linux 0.7.0 татагдана |
+| Android гар | [android/](android/README.md) | 0.15, Zev API-тай. Загварчилсан Android дээр шалгасан, бодит утсан дээр хараахан шалгаагүй |
+| iOS гар, апп | [ios/](ios/README.md) | 0.13. Гараасаа шууд ярих нь нэг бодит iPhone дээр ажилласан (0.10). Шинэ загвар симулятор дээр шалгагдсан, сайтаас IPA татна |
+| Windows, Mac, Linux апп | [desktop/](desktop/README.md) | Нэг товч дараад ярина. Linux дээр бодит Gemini-ээр шалгасан, Windows дээр багийн нэг хүн ашигласан. Түлхүүр асуухгүй |
+| Нэвтрэлт, өдрийн хязгаар | [firebase/](firebase/firestore.rules) | Google-ийн emulator дээр шалгасан. Дүрэм `zev-voice` төсөлд нийтлэгдсэн (2026-12-22) |
 
-API гэрээ: [docs/api-contract.md](docs/api-contract.md)
+**Эхлэх:** [AGENTS.md](AGENTS.md) (дүрэм, шалгалт) · [docs/deploy.md](docs/deploy.md) (Vercel) · [docs/api-contract.md](docs/api-contract.md) · [docs/gemini-provider.md](docs/gemini-provider.md) (хэмжилт, үнэ, нөхцөл)
 
 ## Windows дээр асаах (PowerShell)
 
@@ -48,7 +55,13 @@ curl.exe -X POST http://127.0.0.1:8000/v1/transcribe -F "audio=@clip.wav;type=au
 - asr горимд загвар бэлэн биш бол `/readyz` 503, `/v1/transcribe` 503 `engine_not_ready`. Fixture руу чимээгүй шилжихгүй.
 - Анхдагч host `127.0.0.1`. Гадагш нээхгүй.
 
-## Бодит ASR (шалгаагүй)
+## Gemini-ээр асаах
+
+```powershell
+$env:ZEV_ENV='development'; $env:ZEV_ENGINE='gemini'; $env:ZEV_GEMINI_API_KEY='…'; .\.venv\Scripts\python.exe -m app
+```
+
+## BuzzASR (нөөц хувилбар)
 
 1. Загварын файлуудыг зөвшөөрсөн локал хавтаст байрлуул (сервер өөрөө татахгүй). Weights-ийг Git-д бүү оруул.
 2. `pip install -r requirements-asr.txt` (pin хийгдээгүй — эхний амжилттай ажиллуулалтын дараа pin хийнэ).
@@ -75,7 +88,9 @@ app/
   audio.py          WAV декод + шалгалт (MIME-д найдахгүй)
   multipart_form.py санах ойд multipart уншигч, stream үеийн хэмжээний хязгаар
   service.py        recognize -> polish -> translate, timeout, зэрэг ажлын хязгаар
-  engines/          mock fixture, BuzzASR adapter, interface
+  auth.py, quota.py Firebase токен, өдрийн хязгаар
+  telemetry.py      ZEVQORA руу зөвхөн metadata
+  engines/          Gemini (яриа, текст), BuzzASR, mock
   errors.py         нэг алдааны envelope
   main.py           FastAPI app, request-id, metadata-only лог
 scripts/smoke.py    бодит HTTP smoke (stdlib)

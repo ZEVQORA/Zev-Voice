@@ -1,0 +1,101 @@
+package com.zevqora.zevvoice;
+
+import java.io.ByteArrayOutputStream;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Locale;
+import java.util.concurrent.FutureTask;
+import java.util.function.Supplier;
+
+/**
+ * One dictation of up to five minutes. The server takes 30 seconds at a time, so the sound is cut at the pauses and every
+ * piece is recognized while the user goes on speaking. A piece that did not get through stays in memory until it does,
+ * or until the user goes on: nobody has to say it again. Same as speech.rs and Speech.swift.
+ */
+final class Speech {
+    private static final int SECOND = Wav.RATE * 2, FRAME = SECOND / 20, SOFT = 20 * SECOND, HARD = 28 * SECOND;
+
+    private static final class Piece { byte[] wav; FutureTask<AsrClient.Result> work; AsrClient.Result answer; }
+    private final Supplier<AsrClient> clients;
+    private final List<Piece> pieces = new ArrayList<>(); private final List<AsrClient> open = new ArrayList<>();
+    private ByteArrayOutputStream pcm = new ByteArrayOutputStream(SECOND * 10);
+    private double[] loud = new double[600]; private int frames;
+    private AsrClient client; private AsrClient.Live live;
+    private boolean canceled, ended; private volatile Usage usage;
+
+    /** The words so far, all pieces together. For the screen only; called on any thread. */
+    private final java.util.function.Consumer<String> show; private final List<String> said = new ArrayList<>();
+
+    Speech(Supplier<AsrClient> clients) { this(clients, t -> {}); }
+    Speech(Supplier<AsrClient> clients, java.util.function.Consumer<String> show) { this.clients = clients; this.show = show; next(); }
+    private void said(int n, String text) { String all; synchronized (said) { said.set(n, text); all = String.join(" ", said).trim().replaceAll(" +", " "); } show.accept(all); }
+    private void next() { pcm = new ByteArrayOutputStream(SECOND * 10); frames = 0; client = clients.get(); open.add(client); int n; synchronized (said) { n = said.size(); said.add(""); } client.show = t -> said(n, t); live = client.new Live(); }
+
+    /** The next sound from the microphone. */
+    synchronized void hear(byte[] sound, int length) {
+        if (canceled || ended || length <= 0) return;
+        pcm.write(sound, 0, length); live.add(sound, length);
+        if (frames < loud.length) loud[frames++] = rms(sound, length);
+        if (pause(loud, frames, pcm.size())) { close(); next(); }
+    }
+    private static double rms(byte[] b, int n) { double sum = 0; for (int k = 0; k + 1 < n; k += 2) { double v = (short) ((b[k + 1] << 8) | (b[k] & 0xff)) / 32768.0; sum += v * v; } return Math.sqrt(sum / Math.max(1, n / 2)); }
+    /** A good place to cut: quiet for a moment compared with the speech before. The longer it lasts, the shorter a pause will do. */
+    static boolean pause(double[] loud, int n, int bytes) {
+        if (bytes < SOFT || n == 0) return false;
+        if (bytes >= HARD) return true;
+        int quiet = bytes < SOFT + 4 * SECOND ? 7 : 3; double last = 0;
+        for (int i = Math.max(0, n - quiet); i < n; i++) last = Math.max(last, loud[i]);
+        double[] sorted = Arrays.copyOf(loud, n); Arrays.sort(sorted);
+        return last < sorted[n * 9 / 10] * .15;
+    }
+    private void close() {
+        byte[] all = pcm.toByteArray(), wav = Wav.trim(Wav.pcm16Mono(all, all.length - all.length % 2)); AsrClient c = client; AsrClient.Live l = live; client = null; live = null;
+        if (wav == null) { l.cancel(); return; } // nobody spoke: the server does not hear about it
+        Piece p = new Piece(); p.wav = wav; p.work = new FutureTask<>(() -> { AsrClient.Result early = l.finish(); AsrClient.Result r = early != null ? early : c.transcribe(wav, null); usage(c); return r; });
+        pieces.add(p); new Thread(p.work, "zev-piece").start();
+    }
+    private void usage(AsrClient c) { if (c.usage != null) usage = c.usage; }
+    Usage usage() { return usage; }
+
+    /** The microphone is closed. False when nobody spoke. */
+    synchronized boolean end() { if (!ended && !canceled) { ended = true; close(); } return !pieces.isEmpty(); }
+
+    /** Waits for the text. Pieces that failed before are sent again. Off the main thread. */
+    AsrClient.Result answer() {
+        List<Piece> all; synchronized (this) { all = new ArrayList<>(pieces); }
+        for (Piece p : all) {
+            if (p.answer == null) try { p.answer = p.work.get(); } catch (Exception e) { p.answer = new AsrClient.Result(0, null, null, "engine_error"); }
+            else if (failed(p.answer)) { AsrClient c; synchronized (this) { if (canceled) break; c = clients.get(); open.add(c); } p.answer = c.transcribe(p.wav, null); usage(c); if (failed(p.answer)) break; }
+        }
+        List<AsrClient.Result> answers = new ArrayList<>(); for (Piece p : all) if (p.answer != null) answers.add(p.answer);
+        return whole(answers);
+    }
+    private static boolean blank(String s) { return s == null || s.trim().isEmpty(); }
+    /** A piece in which nobody spoke is not a failure. */
+    private static boolean failed(AsrClient.Result r) { return blank(r.raw) && blank(r.cleaned) && r.code != null && !Arrays.asList("no_speech_recognized", "audio_empty", "empty_result", "mock_output").contains(r.code); }
+    /** Never a text with a hole in it: the first piece that failed is the answer. Only when the month ran out does what came before it count. */
+    static AsrClient.Result whole(List<AsrClient.Result> answers) {
+        StringBuilder raw = new StringBuilder(), clean = new StringBuilder(); String code = null;
+        for (AsrClient.Result r : answers) {
+            if (failed(r)) { if (!"quota_exceeded".equals(r.code) || raw.length() == 0) return new AsrClient.Result(r.status, null, null, r.code); code = "cut"; break; }
+            String a = blank(r.raw) ? r.cleaned : r.raw, b = blank(r.cleaned) ? r.raw : r.cleaned; if (blank(a)) continue;
+            if (raw.length() > 0) { raw.append(' '); clean.append(' '); }
+            raw.append(a.trim()); clean.append(b.trim()); if (r.code != null && code == null) code = r.code;
+        }
+        return raw.length() == 0 ? new AsrClient.Result(200, null, null, "no_speech_recognized") : new AsrClient.Result(200, raw.toString(), clean.toString(), code);
+    }
+    void cancel() {
+        List<AsrClient> all; AsrClient.Live l; synchronized (this) { canceled = true; all = new ArrayList<>(open); l = live; live = null; }
+        if (l != null) l.cancel();
+        for (AsrClient c : all) c.markCanceled();
+        new Thread(() -> { for (AsrClient c : all) c.disconnectActive(); }, "zev-cancel").start();
+    }
+
+    /** What the user asks of Zev: "Зэв ээ, үүнийг англиар болго" is "үүнийг англиар болго". Only when called by name with "ээ". */
+    static String told(String text) {
+        if (text == null) return null;
+        java.util.regex.Matcher m = CALLED.matcher(text.trim()); return m.matches() && !m.group(1).isEmpty() ? m.group(1) : null;
+    }
+    private static final java.util.regex.Pattern CALLED = java.util.regex.Pattern.compile("(?:(?:зэв|зев|zev)[ -](?:э{1,3}|ee)|зэвээ|зевээ|зэвэ|zevээ|zevee)(?![\\p{L}])[^\\p{L}\\p{N}]*(.*)", java.util.regex.Pattern.CASE_INSENSITIVE | java.util.regex.Pattern.UNICODE_CASE | java.util.regex.Pattern.DOTALL);
+}

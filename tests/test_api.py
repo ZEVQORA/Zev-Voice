@@ -6,9 +6,16 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 
+from app.auth import NoAuth
 from app.engines.buzz import BuzzAsrRecognizer
 from app.engines.mock import MOCK_NATURAL_TEXT_MN, MOCK_RAW_TEXT_MN, MOCK_TEXT_EN
-from app.main import create_app
+from app.main import create_app as _create_app
+
+
+def create_app(settings, **kw):
+    # Contract tests run without auth; auth itself is covered in test_auth.py.
+    kw.setdefault("auth", NoAuth())
+    return _create_app(settings, **kw)
 from tests.conftest import (FakeRecognizer, asr_settings, dev_mock_settings, make_wav,
                             post_audio, unavailable_stages)
 
@@ -156,6 +163,32 @@ def test_asr_natural_and_en_unavailable_keep_raw(wav_bytes):
         b = post_audio(c, wav_bytes, output_language="en").json()
         assert b["final_text"] is None
         assert [w["code"] for w in b["warnings"]] == ["translation_unavailable"]
+
+
+@pytest.mark.parametrize("text", ["", "   ", "\n"])
+def test_asr_empty_text_is_200_with_warning(wav_bytes, text):
+    # A real recognizer can return nothing; that is not an error, and no mock text appears.
+    with _asr_client(FakeRecognizer(text)) as c:
+        r = post_audio(c, wav_bytes)
+        assert r.status_code == 200
+        b = r.json()
+        assert b["mode"] == "asr" and b["raw_text"] == "" and b["final_text"] is None
+        assert [w["code"] for w in b["warnings"]] == ["no_speech_recognized"]
+        assert "MOCK" not in r.text
+
+
+def test_asr_not_ready_recognizer_is_503(wav_bytes):
+    with _asr_client(FakeRecognizer("x", ready=False)) as c:
+        assert_error(post_audio(c, wav_bytes), 503, "engine_not_ready")
+        assert c.get("/readyz").status_code == 503
+
+
+def test_asr_invalid_wav_never_reaches_recognizer():
+    rec = FakeRecognizer("should not run")
+    with _asr_client(rec) as c:
+        assert_error(post_audio(c, b"RIFF\x00\x00\x00\x00WAVEjunk"), 415, "unsupported_audio_format")
+        assert_error(post_audio(c, make_wav(0.5, sample_width=1)), 415, "unsupported_audio_format")
+    assert rec.calls == 0
 
 
 def test_asr_recognizer_exception_is_engine_error(wav_bytes):

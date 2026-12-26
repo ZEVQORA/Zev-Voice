@@ -7,10 +7,15 @@ measured and replaced on its own.
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from typing import Protocol
 
 from ..audio import AudioClip
+
+# Letters that belong to neither Mongolian Cyrillic nor Latin. The ranges are for their marks, which are no letters
+# themselves: "ру" with an Arabic vowel sign looks right and is not.
+FOREIGN_LETTER = re.compile(r"[^\W\d_A-Za-zÀ-ɏА-Яа-яЁёӨөҮү]|[\u0483-\u0489\u0530-\u1fff]")
 
 
 @dataclass(frozen=True)

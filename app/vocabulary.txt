@@ -1,0 +1,334 @@
+# English words that Mongolian speakers mix into their speech, spelled as they should be written. One per line.
+# The words go to Gemini as customVocabulary (at most 1,000); ZEV_GEMINI_VOCABULARY adds to them.
+# After "=": Cyrillic spellings that are turned back into the word (app/loanwords.py). List one only when it
+# cannot mean anything else: "баг" is also "team", so "bug" has none.
+ZEV
+Zev Voice = зев войс, зэв войс
+ZEVQORA = зевкора
+Temuge
+GitHub = гитхаб, гит хаб
+GitLab = гитлаб
+Git
+Google
+Google Drive = гүүгл драйв
+Google Docs = гүүгл докс
+Google Sheets = гүүгл шийтс
+Google Meet = гүүгл мийт
+Google Maps
+Google Cloud
+Gmail = жимэйл, жи мэйл
+Gemini
+Chrome = хром браузер
+YouTube = ютуб, юутүб
+Android = андройд
+Play Store
+Apple
+App Store = апп стор
+TestFlight
+iPhone = айфон, айпон
+iPad
+MacBook = макбук
+Mac
+AirPods
+Microsoft = майкрософт
+Windows = виндовс, виндоус
+Word
+Excel
+PowerPoint = пауэрпойнт, повер пойнт
+Outlook
+Teams
+VS Code = ви эс код
+Linux = линукс
+Ubuntu
+OpenAI
+ChatGPT = чат жи пи ти, чатжипити, чат жипити
+Claude
+Claude Code = клауд код
+Anthropic
+Codex
+Cursor
+Copilot
+Midjourney
+Hugging Face
+Kaggle
+Colab
+NVIDIA
+Facebook = фэйсбүүк, фейсбүүк, фэйсбук, фейсбук
+Messenger = мессенжер
+Instagram = инстаграм, инстаграмм
+WhatsApp
+Telegram = телеграм
+Viber
+TikTok = тикток, тик ток
+Twitter
+LinkedIn = линкдин
+Reddit
+Discord = дискорд
+Slack
+Zoom = зүүм, зуум
+Notion = ноушн, ноушин
+Figma = фигма
+Canva
+Photoshop = фотошоп
+Illustrator
+CapCut
+Todoist
+Trello
+Jira
+Vercel = версэл, версел, версель, вёрсэл
+Firebase = файрбэйс, файрбейс, файрбэйз
+Firestore
+Supabase = супабэйс, супабейс
+Cloudflare
+AWS
+Azure
+Docker = докер
+Kubernetes
+Postman
+Stripe
+PayPal
+Netflix = нетфликс, нэтфликс
+Spotify
+Steam
+Wi-Fi
+Bluetooth = блютуүс, блютүүт
+# Software work
+push = пуш
+pull
+pull request = пул реквест, пулл реквест, пул риквест, пулл риквест
+PR
+merge = мерж, мёрж, мэрж
+merge conflict
+commit = коммит, комит
+branch = бранч, брэнч
+main branch = мэйн бранч, мейн бранч
+rebase
+clone
+fork
+repo
+repository
+issue
+review = ревью, ривью
+code review = код ревью
+deploy = деплой, диплой, дэплой
+deployment
+release
+version
+build
+test
+testing
+debug = дебаг, дибаг
+bug
+fix = фикс
+error = эррор
+crash
+log
+server
+client
+backend = бэкенд, бэкэнд, бекенд, бэк энд, back end
+frontend = фронтенд, фронтэнд, фронт энд, front end
+fullstack
+database
+API = эй пи ай, эйпиай
+API key = эй пи ай кий, эйпиай кий
+SDK
+CLI
+endpoint
+request
+response
+token
+login = логин
+logout
+sign in
+sign up
+password
+account
+admin
+user
+interface
+UI
+UX
+design
+prototype
+framework = фреймворк, фрэймворк
+library
+package
+plugin = плагин
+extension
+script = скрипт
+function
+class
+variable
+array
+string
+loop
+refactor = рефактор
+update = апдэйт, апдейт
+upgrade
+install
+download = даунлоуд, даунлод
+upload = аплоуд, аплод
+backup
+cache
+cookie
+browser
+website
+web
+landing page
+domain
+hosting
+link
+URL
+file
+folder
+PDF
+screenshot = скриншот
+shortcut
+keyboard
+desktop
+laptop
+app
+feature = фийчер, фичер, фийче, фьючер, фьючэр
+cyber security = кибер секюрити, кибер секьюрити, кибэр секюрити, сайбер секюрити, сайбер секьюрити, кибер сэкюрити
+sprint = спринт
+roadmap = роадмап, роудмап
+MVP
+demo
+beta
+production
+staging
+local
+localhost = локалхост
+terminal
+Python = пайтон
+JavaScript = жаваскрипт, жава скрипт
+TypeScript
+Java
+Kotlin
+Swift
+Rust
+React
+Next.js
+Node.js
+HTML
+CSS
+SQL
+JSON
+AI
+AI agent
+agent
+prompt = промпт
+model
+fine-tuning
+training
+dataset = датасет, дата сет
+benchmark
+GPU
+CPU
+RAM
+SSD
+hackathon
+open source
+# Office and business
+meeting
+call
+video call
+calendar
+deadline = дедлайн, дэдлайн
+task
+project
+project manager
+manager
+team
+team lead
+CEO
+CTO
+CFO
+HR
+startup
+founder
+co-founder
+investor
+pitch
+pitch deck = питч дек, пич дек
+budget
+invoice
+contract
+marketing
+sales
+brand
+branding
+content
+campaign
+customer
+feedback = фийдбэк, фидбэк, фийдбек
+report
+dashboard = дашборд, дашбоард
+KPI
+OKR
+strategy
+workshop = воркшоп
+webinar
+presentation
+slide
+template
+email
+message
+chat
+group chat
+channel
+thread
+notification
+schedule
+reminder
+online
+offline
+remote
+freelance = фриланс
+part-time = парт тайм
+full-time = фул тайм
+interview
+CV
+portfolio
+internship
+partner
+data room
+due diligence
+# Everyday
+post
+story
+reel
+live
+stream
+share = шэйр
+like
+comment
+follow
+follower
+subscribe
+hashtag
+profile
+status
+trend
+vlog
+podcast
+playlist
+game
+gaming
+event
+party
+weekend
+okay
+sorry
+thank you
+birthday
+shopping
+sale
+delivery
+order
+size
+style
+fitness
+gym
+coffee
+menu

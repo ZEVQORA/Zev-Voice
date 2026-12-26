@@ -1,0 +1,124 @@
+# API байршуулах
+
+Сайт (`zev-voice.vercel.app`) ба API нь **тусдаа** хоёр Vercel төсөл. Сайтыг GitHub-аас байршуулахдаа Root Directory-г `site` гэж заана; `site/vercel.json` үндсэн хавтсын API тохиргоог авахаас хамгаална. Хүслэнгийн AI-д өгөх бэлэн заавар: [huslen-prompt.md](huslen-prompt.md).
+
+## 1. Firebase (нэвтрэлт, өдрийн хязгаар)
+
+Сайтын ашиглаж байгаа төслийг ашиглана.
+
+1. Authentication → Sign-in method: **Email/Password on**, Email link off, **Anonymous off**.
+2. Authentication → Settings → User actions: **Email enumeration protection on**. Password policy: доод тал нь 8.
+3. Firestore: `firebase/firestore.rules`-ийг одоогийн дүрэмтэй **нэгтгээд** publish хийнэ. Одоо байгаа `match`-уудыг устгахгүй. Хүснэгт, migration хэрэггүй: баримтууд анхны хүсэлтээр өөрөө үүснэ.
+4. Google Cloud Console → Credentials → Web API key → API restrictions: зөвхөн **Identity Toolkit API**, **Token Service API**. Сайт энэ key-ээр өөр API дуудаж байвал түүнийг мөн үлдээнэ. Gemini API-г нээж болохгүй, учир нь энэ key апп дотор ил байна.
+
+## 2. Vercel (API)
+
+Root Directory **хоосон** (repo-гийн үндэс), framework FastAPI, `vercel.json` Токиог (`hnd1`) сонгоно: Firestore тэнд (`asia-northeast1`) байгаа тул өдрийн хязгаарын шалгалт далай дамжихгүй, Монголоос ч ойр.
+
+| Env (Production) | Утга |
+|---|---|
+| `ZEV_AUTH_MODE`, `ZEV_QUOTA_MODE` | `firebase` |
+| `ZEV_FIREBASE_PROJECT_ID` | Firebase төслийн ID |
+| `ZEV_GEMINI_API_KEY` | Google AI Studio-гийн key, Sensitive. Nero өөрөө оруулна. Git, чатад бичихгүй |
+| `ZEV_ENV`, `ZEV_GEMINI_TIER` | Багийн тест: `development`, `free`. Жинхэнэ хэрэглэгч: `production`, `paid` |
+| `ZEV_ZEVQORA_TOKEN` | Заавал биш |
+| `ZEV_GEMINI_LIVE` | `false` бол ярьж байхад үг гарахгүй, минут нь хоёр дахин хямд. Өгөөгүй бол `true` |
+| `ZEV_MAIL_USER`, `ZEV_MAIL_PASSWORD`, `ZEV_MAIL_GOOGLE_ACCOUNT` | Заавал биш, гурвуулаа хамт. «Имэйл» хэсгийг үз. Sensitive |
+
+`free` үед Google агуулгыг уншиж болно, мөн Google өөрөө бүх хэрэглэгчид нийлээд өдөрт 300 хүсэлт л өгнө (доорх 20,000 бол `paid` үеийн зардлын таг, тусдаа хязгаар). Тиймээс зөвхөн баг, хувийн биш яриа. `paid` болгохын өмнө Google төсөлд billing асаана.
+Нэвтрэлт, өдрийн хязгаар тохируулаагүй бол API асахгүй. Hobby багц байгууллагын хувийн repo-г Git-ээр холбохгүй байж магадгүй; тэгвэл `vercel --prod`.
+
+**Шалгах:**
+
+```bash
+curl https://<api-хаяг>/readyz
+```
+
+`"status":"ready"`, `"auth":"firebase"` гарна. `/healthz`-ийн `version` нь `app/__init__.py`-тай ижил бол шинэ код гарсан гэсэн үг.
+
+```bash
+curl -i -X POST https://<api-хаяг>/v1/text -H 'content-type: application/json' -d '{"text":"сайн уу","task":"natural"}'
+```
+
+Нэвтрээгүй тул ZEV-ийн JSON-той **401** гарна. 200 гарвал шууд зогсоо. HTML хуудас гарвал Vercel Deployment Protection хааж байна.
+
+## 3. Апптай холбох
+
+Хоёр нийтийн утга: API хаяг, Firebase Web API key. Түлхүүрийг нэг команд шалгаад дөрвөн апп бүгдэд нь тавина:
+
+```bash
+python scripts/web_key.py < key.txt
+```
+
+Түлхүүр Firestore эсвэл Gemini-д нээлттэй хэвээр бол татгалзаж, §1-ийн 4-р алхамыг хийхийг сануулна. Амжилттай бол `app/web-key.txt`, `ios/Support/App-Info.plist`-ийг commit хийнэ: GitHub дээр Windows, Linux, iPhone файл өөрөө угсрагдана. `key.txt`-ийг commit хийхгүй.
+
+- Android (тест APK):
+
+```bash
+cd android && gradle :app:assembleDebug -PzevApiBaseUrlDebug=https://<api-хаяг>
+```
+
+- iPhone: [iphone-free.md](iphone-free.md) эсвэл [testflight.md](testflight.md).
+
+Гарын үсэгтэй APK: [android/README.md](../android/README.md). `.beta`, `.team` хувилбарын түлхүүр Хүслэнд байгаа.
+
+Сайтын Android файл нь `com.zevqora.zevvoice` нэртэй, өөр түлхүүртэй (Nero-д байгаа, SHA-256 `1d1ab997…c92fd`). Түлхүүрээ алдвал суулгасан хүмүүс шинэчилж чадахгүй, дахин суулгана. Repo-д хэзээ ч бүү оруул:
+
+```bash
+cd android && gradle :app:assembleRelease -PzevApiBaseUrl=https://zev-voice-api-lovat.vercel.app
+zipalign -p -f 4 app/build/outputs/apk/release/app-release-unsigned.apk aligned.apk
+apksigner sign --ks zev-voice-android.keystore --out Zev-Voice.apk aligned.apk
+```
+
+## Сайт
+
+Root Directory `site`. Татах товчийг нээхэд `ZEV_FIREBASE_PROJECT_ID`, `ZEV_DOWNLOAD_HOSTS` ([site/README.md](../site/README.md)). Сайт дууны API-г дууддаггүй.
+
+Temuge-ийн чат `claude-haiku-5.5` загварыг Vercel AI Gateway-ээр ашиглана (`site/app/api/temuge`). Түлхүүр хэрэггүй: Vercel → AI Gateway дээр карт бүртгүүлэхэд сарын $5 үнэгүй кредит нээгдэнэ. Энэ загвар үнэгүй кредитэд багтах эсэхийг карт нэмсний дараа шалгана; багтахгүй бол `route.ts`-ийн `MODEL`-ийг [үнэгүй жагсаалтаас](https://vercel.com/ai-gateway/models?freeTier=true) солино. Нэг хариулт ~$0.0003. Кредит дуусвал эсвэл карт байхгүй бол Temuge `TemugeChat.tsx` доторх бэлэн хариултаа өгнө. Кредит **худалдаж аваагүй** цагт нэмэлт төлбөр гарахгүй.
+
+## Free, Plus, Pro
+
+| | Сард | |
+|---|---|---|
+| Free | 30 минут, 900 хүсэлт | Бүх шинэ бүртгэл |
+| Plus | 2 цаг, 1800 хүсэлт | 3'000₮/сар |
+| Pro | 9 цаг, 4500 хүсэлт | 10'000₮/сар |
+
+Сарынх дууссан ч өдөр бүр 1 минут, 20 хүсэлт үлдэнэ. Тоолуур: `voice_usage/{uid}/months/{yyyymm}`, `…/days/{өдөр}`, `voice_totals/{өдөр}`.
+
+**Дараалал:** эхлээд `firebase/firestore.rules`-ийг, дараа нь шууд API-г гарга. Шинэ API хуучин дүрэмтэй ажиллахгүй (бүх яриа «хязгаар дууссан» болно).
+
+Тоонууд `app/plans.py`, `firebase/firestore.rules` хоёрт ижил байна; өөрчилсний дараа хоёуланг нь гаргана. Төлбөр авах үйлчилгээ холбоогүй: [payments.md](payments.md). Одоогоор эзэн нь гараар өгнө, хугацаа дуусмагц өөрөө Free болно:
+
+```bash
+gcloud auth print-access-token | python scripts/set_plan.py someone@example.com plus 30
+```
+
+## Зардал
+
+| Зүйл | Үнэ |
+|---|---|
+| Яриа таних | ~$0.0040/мин (монгол, хэмжсэн) |
+| Найруулах, орчуулах | ~$0.0001/удаа |
+| Латин ↔ кирилл, шивэлт, стиль | $0, утсан дээр |
+
+Хязгаар: хүн бүрийнх төлөвлөгөөгөөрөө (дээр); нийт өдөрт 20,000 хүсэлт, 10 цаг. Дээд тал нь өдөрт ойролцоогоор $5. `firebase/firestore.rules`-ийн `userLimit`, `totalLimit`-ээс өөрчилнө.
+Vercel-ийн үнэгүй Hobby багцыг арилжааны зорилгоор ашиглаж болох эсэхийг [нөхцлөөс](https://vercel.com/legal/terms) шалга.
+
+## Имэйл (Firebase)
+
+Firebase Console → **Security → Authentication → Templates**:
+
+1. **Email address verification**: Sender name `Zev Voice`, Reply to `zevqora.ai@gmail.com`, Subject `Zev Voice: имэйлээ баталгаажуулна уу`. Их биеийг Firebase өөрчлүүлдэггүй (спамаас сэргийлдэг).
+2. Мөн цонхонд **Customize action URL** → `https://zev-voice.vercel.app/auth`. Энэ нь бүх захидалд үйлчилнэ. Хуудас нь `site/app/auth`.
+3. **Password reset**: ижил нэр, Subject `Zev Voice: нууц үгээ солих`, Message талбарт `firebase/emails/reset-password.html`-ийг бүтнээр нь хуулна.
+
+### Баталгаажуулах захидал өөрийн загвараар
+
+`POST /v1/confirm-email` (`app/mail.py`, загвар `app/confirm-email.html`). Google холбоосыг үүсгэж, Gmail хүргэнэ. Тохируулаагүй, эсвэл илгээж чадаагүй үед апп Firebase-ийн энгийн захидлыг өөрөө хүснэ. **Бодит Gmail-ээр хараахан илгээж үзээгүй.**
+
+1. `zev.voice@gmail.com` дээр 2-Step Verification асаагаад [App Password](https://myaccount.google.com/apppasswords) үүсгэ. `ZEV_MAIL_USER` = хаяг, `ZEV_MAIL_PASSWORD` = 16 тэмдэгт.
+2. Google Cloud Console → IAM → Service Accounts: шинэ account, зөвхөн **Firebase Authentication Admin** эрхтэй. Keys → Add key → JSON. Файлын бүх агуулга = `ZEV_MAIL_GOOGLE_ACCOUNT`. Энэ түлхүүр хэрэглэгчдийн бүртгэлийг өөрчилж чадна: чат, Git, утсанд бүү тавь.
+3. Vercel-ийн API төсөлд гурвууланг нь Sensitive болгож нэмээд дахин deploy. `/readyz` дээр `"confirmation_email": "own"` гарвал бэлэн. Дутуу, буруу бол API унахгүй, Firebase-ийн захидал явна.
+
+Үнэгүй Gmail өдөрт цөөн зуун захидал явуулдаг, хаяг нь `@gmail.com`. Олон хэрэглэгчтэй болоход өөрийн домэйн, имэйл илгээх үйлчилгээ рүү шилжинэ: `_deliver`-ийг солино.

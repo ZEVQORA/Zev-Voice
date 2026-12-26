@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="mn"><meta charset="utf-8"><title>Zev Voice</title><link rel="stylesheet" href="style.css">
+<body class="bubble">
+<div class="pill" id="pill">
+  <img id="face" src="gen/temuge_listen.webp" alt="">
+  <canvas class="wave" id="wave" aria-hidden="true"></canvas>
+  <div class="words"><b id="title" role="status"></b><small id="text"></small></div>
+  <span class="clock" id="clock"></span>
+  <button class="undo" id="undo">Устгах</button>
+  <button class="undo" id="again" hidden>Дахин</button>
+  <button class="round stop" id="stop" aria-label="Дуусгах"><svg viewBox="0 0 14 14"><rect x="1" y="1" width="12" height="12" rx="3" fill="#022259"/></svg></button>
+  <button class="round" id="cancel" aria-label="Болих"><svg viewBox="0 0 14 14"><path d="M2 2l10 10M12 2L2 12" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/></svg></button>
+</div>
+<script src="words.js"></script><script src="wave.js"></script><script src="bubble.js"></script>

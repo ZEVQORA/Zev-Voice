@@ -1,0 +1,313 @@
+"""Text steps, stray letters, quota and ZEVQORA metadata. The stub replies are fixed: no quality claim."""
+
+import time
+import json
+
+import httpx
+import pytest
+from fastapi.testclient import TestClient
+
+from app import telemetry
+from app.config import ConfigError, Settings
+from app.engines.gemini_text import GeminiTextStage, check, check_edit
+from app.errors import ApiError
+from app.main import create_app
+from app.quota import SupabaseQuota
+from tests.conftest import FakeRecognizer, make_wav, unavailable_stages
+from tests.test_gemini import KEY, client, stub  # noqa: F401
+
+
+def edited(kind, text):
+    return said(json.dumps({"kind": kind, "result": text}))
+
+
+def said(text):
+    return 200, {"candidates": [{"finishReason": "STOP", "content": {"parts": [{"text": text}]}}],
+                 "usageMetadata": {"promptTokenCount": 100, "candidatesTokenCount": 20}}
+
+
+@pytest.mark.parametrize("task,before,after,reason", [
+    ("natural", "ааа маргааш 10 цагт ирнэ", "Маргааш 10 цагт ирнэ.", None),
+    ("natural", "маргааш 10 цагт ирнэ", "Маргааш 11 цагт ирнэ.", "numbers"),
+    ("natural", "би маргааш ирэхгүй", "Би маргааш ирнэ.", "negation"),
+    ("natural", "би тийм биш гэсэн", "Би тийм гэсэн.", "negation"),
+    ("natural", "би маргааш ирнэ", "Хүндэт захирал аа, би маргааш заавал хүрэлцэн ирэх болно.", "new_words"),
+    ("natural", "бид маргааш уулзаж ярилцана шүү дээ", "Бид маргааш хурал зохион байгуулна шүү дээ.", "new_words"),
+    ("natural", "тэгээд ч юмуу дараа нь болно", "Тэгээд ч юм уу дараа нь болно.", None),
+    ("translate", "15 хүн ирнэ", "15 people are coming.", None),
+    ("translate", "250 мянган төгрөг", "250,000 tugriks", None),
+    ("translate", "10:30-д 2 сая", "2 million at 10:30", None),
+    ("translate", "250 мянган төгрөг", "250 tugriks", "numbers"),
+    ("translate", "15 хүн ирнэ", "50 people are coming.", "numbers"),
+    ("cyrillic", "bi margaash 9 tsagt ochno", "би маргааш 9 цагт очно", None),
+])
+def test_check(task, before, after, reason):
+    assert check(task, before, after) == reason
+
+
+def app_with(stub, **kw):
+    stage = GeminiTextStage("natural", KEY, model="m", base_url=f"http://127.0.0.1:{stub.server_port}")
+    _, translator = unavailable_stages()
+    kw.setdefault("settings", Settings(env="development", engine="asr"))
+    return TestClient(create_app(kw.pop("settings"), recognizer=kw.pop("recognizer", FakeRecognizer()),
+                                 polisher=stage, translator=translator, **kw))
+
+
+def test_text_endpoint_returns_the_original_and_the_proposal(stub):
+    stub.reply = said("Маргааш 10 цагт ирнэ.")
+    body = app_with(stub).post("/v1/text", json={"text": " ааа маргааш 10 цагт ирнэ ", "task": "natural"}).json()
+    assert (body["raw_text"], body["final_text"]) == ("ааа маргааш 10 цагт ирнэ", "Маргааш 10 цагт ирнэ.")
+    path, headers, sent = stub.seen[0]
+    assert KEY not in path and headers["x-goog-api-key"] == KEY
+    assert sent["contents"][0]["parts"][0]["text"] == "ааа маргааш 10 цагт ирнэ"
+
+
+def test_a_changed_meaning_is_refused_and_the_original_kept(stub):
+    stub.reply = said("Маргааш 11 цагт ирнэ.")
+    body = app_with(stub).post("/v1/text", json={"text": "маргааш 10 цагт ирнэ", "task": "natural"}).json()
+    assert body["final_text"] is None and body["warnings"][0]["code"] == "polish_failed"
+
+
+@pytest.mark.parametrize("body", [{}, {"text": "", "task": "natural"}, {"text": "  ", "task": "natural"},
+                                  {"text": "а" * 2001, "task": "natural"}, {"text": "а", "task": "chat"},
+                                  {"text": "а", "task": "natural", "x": 1}])
+def test_bad_text_requests(stub, body):
+    r = app_with(stub).post("/v1/text", json=body)
+    assert r.status_code == 422 and r.json()["error"]["code"] == "invalid_request" and not stub.seen
+
+
+def test_text_never_reaches_the_log(stub, caplog):
+    caplog.set_level("DEBUG", "zev")
+    stub.reply = said("нууц үг 7")
+    app_with(stub).post("/v1/text", json={"text": "нууц үг 8", "task": "natural"})
+    assert "changed_" in caplog.text or "refused" in caplog.text
+    assert "нууц" not in caplog.text and KEY not in caplog.text
+
+
+def transcript(text):
+    return 200, {"candidates": [{"finishReason": "STOP", "content": {"parts": [{"text": text}]}}]}
+
+
+def test_a_stray_foreign_letter_is_retried_once_and_reported(stub):
+    c = client(stub)
+    stub.reply = transcript("цэнгэ의 газар")
+    body = c.post("/v1/transcribe", files={"audio": ("a.wav", make_wav(1), "audio/wav")}).json()
+    configs = [s[2]["generationConfig"]["audioTranscriptionConfig"]["languageCodes"] for s in stub.seen]
+    assert configs == [[], ["mn-MN"]]
+    assert body["raw_text"] == "цэнгэ의 газар" and body["warnings"][0]["code"] == "unexpected_script"
+
+
+class Quota:
+    def __init__(self, error=None):
+        self.error, self.seen = error, []
+
+    def consume(self, authorization, seconds):
+        self.seen.append((authorization, seconds))
+        if self.error:
+            raise self.error
+
+
+def test_quota_is_checked_before_the_paid_call(stub):
+    recognizer, quota = FakeRecognizer(), Quota(ApiError(429, "quota_exceeded", "x"))
+    c = app_with(stub, recognizer=recognizer, quota=quota)
+    r = c.post("/v1/transcribe", files={"audio": ("a.wav", make_wav(2), "audio/wav")}, headers={"Authorization": "Bearer t"})
+    assert r.status_code == 429 and r.json()["error"]["code"] == "quota_exceeded"
+    assert recognizer.calls == 0 and quota.seen == [("Bearer t", 2.0)]
+    c.post("/v1/transcribe", files={"audio": ("a.wav", b"junk", "audio/wav")})
+    assert len(quota.seen) == 1  # unusable audio costs nothing
+
+
+@pytest.mark.parametrize("status,body,expected", [
+    (200, {"allowed": True}, None), (200, {"allowed": False}, 429), (200, {}, 503), (200, [], 503),
+    (500, {}, 503), (401, {}, 503)])
+def test_supabase_quota(status, body, expected):
+    seen = []
+
+    def handler(request):
+        seen.append(request)
+        return httpx.Response(status, json=body)
+
+    quota = SupabaseQuota("https://p.supabase.co", "sb_publishable_x", transport=httpx.MockTransport(handler))
+    if expected is None:
+        quota.consume("Bearer t", 3)
+    else:
+        with pytest.raises(ApiError) as e:
+            quota.consume("Bearer t", 3)
+        assert e.value.status_code == expected
+    assert seen[0].headers["authorization"] == "Bearer t" and json.loads(seen[0].content) == {"p_seconds": 3}
+
+
+def test_unreachable_quota_fails_closed():
+    def handler(request):
+        raise httpx.ConnectError("down")
+    with pytest.raises(ApiError) as e:
+        SupabaseQuota("https://p.supabase.co", "k", transport=httpx.MockTransport(handler)).consume("Bearer t", 3)
+    assert e.value.status_code == 503
+
+
+def test_telemetry_is_metadata_only_and_sent_after_the_reply(stub, monkeypatch):
+    sent = []
+    monkeypatch.setattr(telemetry.Zevqora, "send", lambda self, events, trace: sent.append((events, trace)))
+    monkeypatch.setitem(telemetry.PRICES, "m", (0.30, 2.50))
+    stub.reply = said("Нууц үг.")
+    settings = Settings(env="development", engine="asr", zevqora_token="t")
+    r = app_with(stub, settings=settings).post("/v1/text", json={"text": "нууц үг", "task": "natural"})
+    (event,), trace = sent[0]
+    assert trace == r.json()["request_id"] and event["status"] == "ok"
+    assert (event["input_tokens"], event["output_tokens"], event["cost_usd"]) == (100, 20, 0.00008)
+    assert "ууц" not in json.dumps(event, ensure_ascii=False)
+    assert set(event) == {"occurred_at", "provider", "model", "operation", "status", "latency_ms", "input_tokens",
+                          "output_tokens", "cost_usd"}
+
+
+def test_every_call_of_one_request_has_its_own_span():
+    seen = []
+    z = telemetry.Zevqora("https://z.example/ingest", "t")
+    z._http = httpx.Client(transport=httpx.MockTransport(lambda r: seen.append(json.loads(r.content)) or httpx.Response(200)))
+    z.send([{"model": "a"}, {"model": "b"}], "rid")
+    assert [(e["trace_id"], e["span_id"]) for e in seen[0]["events"]] == [("rid", "rid-0"), ("rid", "rid-1")]
+
+
+def test_speech_is_priced_by_the_tokens_google_counted():
+    events = telemetry.begin()
+    telemetry.record("gemini-transcribe-1", "ok", 700, {"promptTokenCount": 1000, "candidatesTokenCount": 200}, 60)
+    telemetry.record("gemini-transcribe-1", "ok", 700, None, 60)
+    assert [e["cost_usd"] for e in events] == [0.00275, 0.0032]
+
+
+BASE = {"ZEV_ENV": "production", "ZEV_ENGINE": "gemini", "ZEV_GEMINI_TIER": "paid", "ZEV_TLS_MODE": "proxy",
+        "ZEV_SUPABASE_URL": "https://p.supabase.co"}
+
+
+def test_quota_config():
+    assert Settings.from_env(BASE | {"ZEV_QUOTA_MODE": "supabase", "ZEV_SUPABASE_PUBLISHABLE_KEY": "sb_publishable_x"})
+    for bad in ({"ZEV_QUOTA_MODE": "supabase"}, {"ZEV_QUOTA_MODE": "memory"},
+                {"ZEV_SUPABASE_PUBLISHABLE_KEY": "sb_secret_x"}, {"ZEV_ZEVQORA_URL": "http://x"}):
+        with pytest.raises(ConfigError):
+            Settings.from_env(BASE | bad)
+
+
+def test_vercel_entrypoint(monkeypatch):
+    import importlib
+    import sys
+    for k, v in (BASE | {"ZEV_GEMINI_API_KEY": KEY}).items():
+        monkeypatch.setenv(k, v)
+    sys.modules.pop("index", None)
+    with pytest.raises(ConfigError):  # no shared limit, no start
+        importlib.import_module("index")
+    monkeypatch.setenv("ZEV_QUOTA_MODE", "supabase")
+    monkeypatch.setenv("ZEV_SUPABASE_PUBLISHABLE_KEY", "sb_publishable_x")
+    c = TestClient(importlib.import_module("index").app)
+    assert c.get("/readyz").json()["auth"] == "supabase"
+    for path in ("/v1/transcribe", "/v1/text"):
+        r = c.post(path, json={"text": "а", "task": "natural"})
+        assert r.status_code == 401
+        assert "strict-transport-security" in r.headers
+    # One address cannot use up everybody's allowance.
+    codes = [c.post("/v1/text", json={"text": "а", "task": "natural"}, headers={"x-vercel-forwarded-for": "9.9.9.9"}).status_code
+             for _ in range(16)]
+    assert codes[-1] == 429
+    assert c.post("/v1/text", json={"text": "а", "task": "natural"}, headers={"x-vercel-forwarded-for": "8.8.8.8"}).status_code == 401
+
+
+@pytest.mark.parametrize("auth,quota", [("none", "supabase"), ("supabase", "off")])
+def test_vercel_never_starts_open_even_in_development(monkeypatch, auth, quota):
+    import importlib
+    import sys
+    for k, v in (BASE | {"ZEV_GEMINI_API_KEY": KEY, "ZEV_ENV": "development", "ZEV_GEMINI_TIER": "free",
+                         "ZEV_SUPABASE_PUBLISHABLE_KEY": "sb_publishable_x",
+                         "ZEV_AUTH_MODE": auth, "ZEV_QUOTA_MODE": quota}).items():
+        monkeypatch.setenv(k, v)
+    sys.modules.pop("index", None)
+    with pytest.raises(ConfigError):
+        importlib.import_module("index")
+
+
+@pytest.mark.parametrize("first", ["slow", "503"])
+def test_a_slow_or_failed_first_answer_is_raced_by_a_second(first):
+    calls = []
+
+    def handler(request):
+        calls.append(1)
+        if len(calls) == 1:
+            if first == "503":
+                return httpx.Response(503)
+            time.sleep(1)
+        return httpx.Response(200, json=said("Маргааш уулзъя.")[1])
+
+    stage = GeminiTextStage("natural", KEY, model="m", hedge_seconds=0.05)
+    stage._http = httpx.Client(base_url="http://x", timeout=4, transport=httpx.MockTransport(handler))
+    started = time.perf_counter()
+    assert stage.apply("маргааш уулзъя") == "Маргааш уулзъя."
+    assert len(calls) == 2 and time.perf_counter() - started < 0.8
+
+
+def test_no_second_request_when_the_first_is_quick():
+    calls = []
+
+    def handler(request):
+        calls.append(1)
+        return httpx.Response(200, json=said("Маргааш уулзъя.")[1])
+
+    stage = GeminiTextStage("natural", KEY, model="m")
+    stage._http = httpx.Client(base_url="http://x", timeout=4, transport=httpx.MockTransport(handler))
+    stage.apply("маргааш уулзъя")
+    assert len(calls) == 1
+
+
+@pytest.mark.parametrize("before,after,told,reason", [
+    ("маргааш 10 цагт ир", "Та маргааш 10 цагт ирнэ үү.", "эелдэг болго", None),
+    ("маргааш 10 цагт ир", "Та маргааш 11 цагт ирнэ үү.", "эелдэг болго", "refuse"),
+    ("маргааш 10 цагт ир", "Маргааш 11:00 цагт ир.", "цагийг 11:00 болго", "look"),
+    ("маргааш 10 цагт ир", "Маргааш 11:00 цагт ир.", "11 цаг болго", "look"),
+    ("маргааш 10 цагт ир", "Маргааш ирээрэй.", "товчил", "look"),
+    ("би ирэхгүй", "Би ирнэ.", "эелдэг болго", "look"),
+    ("би ирэхгүй", "I will not come.", "англиар болго", None),
+    ("сүү талх өндөг", "1. Сүү\n2. Талх\n3. Өндөг", "жагсаалт болго", None),
+    ("за", "а" * 500, "дэлгэрүүл", "refuse"),
+])
+def test_what_an_edit_may_change(before, after, told, reason):
+    assert check_edit(before, after, told) == reason
+
+
+def test_edit_by_voice(stub):
+    editor = GeminiTextStage("edit", KEY, model="m", base_url=f"http://127.0.0.1:{stub.server_port}")
+    c = app_with(stub, editor=editor, settings=Settings(env="development", engine="asr", rate_limit_burst_10s=20))
+    ask = lambda **kw: c.post("/v1/text", json={"text": "маргааш 10 цагт ир", "task": "edit"} | kw)
+    stub.reply = edited("EDIT", "Та маргааш 10 цагт ирнэ үү.")
+    body = ask(instruction="эелдэг болго").json()
+    assert (body["final_text"], body["warnings"]) == ("Та маргааш 10 цагт ирнэ үү.", [])
+    sent = stub.seen[0][2]["contents"][0]["parts"][0]["text"]
+    assert sent == "INSTRUCTION:\nэелдэг болго\n\nTEXT:\nмаргааш 10 цагт ир"
+    stub.reply = edited("EDIT", "Маргааш ирээрэй.")
+    assert [w["code"] for w in ask(instruction="товчил").json()["warnings"]] == ["check_meaning"]
+    stub.reply = edited("EDIT", "Маргааш 12 цагт ир.")
+    body = ask(instruction="эелдэг болго").json()
+    assert body["final_text"] is None and body["warnings"][0]["code"] == "edit_failed"
+    assert ask().status_code == ask(instruction=" ").status_code == ask(instruction="а" * 501).status_code == 422
+    assert ask(task="natural", instruction="эелдэг болго").status_code == 422
+
+
+def test_a_reply_or_a_new_text_by_voice(stub):
+    editor = GeminiTextStage("edit", KEY, model="m", base_url=f"http://127.0.0.1:{stub.server_port}")
+    c = app_with(stub, editor=editor, settings=Settings(env="development", engine="asr", rate_limit_burst_10s=20))
+    ask = lambda text, told: c.post("/v1/text", json={"text": text, "task": "edit", "instruction": told}).json()
+    stub.reply = edited("WRITE", "Маргааш 10 цагт завтай байна.")
+    body = ask("Болд: маргааш хэдэн цагт завтай вэ?", "Зэв ээ, арван цагт завтай гэж хариул")
+    assert (body["final_text"], body["new_text"]) == ("Маргааш 10 цагт завтай байна.", True)
+    assert ask("", "арван цагт завтай гэж бич")["final_text"]
+    assert ask("Болд: хэдэн цагт завтай вэ?", "хариул")["final_text"] is None, "an hour that nobody said"
+    stub.reply = said("Маргааш завтай.")
+    assert ask("", "завтай гэж бич")["final_text"] is None, "an answer in another shape is not trusted"
+    stub.reply = edited("NEEDS_TEXT", "")
+    assert [w["code"] for w in ask("", "англиар болго")["warnings"]] == ["no_selection"]
+    assert c.post("/v1/text", json={"text": "", "task": "natural"}).status_code == 422
+
+
+def test_a_missing_text_is_never_made_up(monkeypatch):
+    """Whatever kind the model answers, there is nothing to edit without a text."""
+    from app.engines.gemini_text import GeminiTextStage, NeedsText
+    stage = GeminiTextStage("edit", "key", model="stub")
+    monkeypatch.setattr(stage, "_ask", lambda *a: '{"kind": "EDIT", "result": "Танд хэрхэн туслах вэ?"}')
+    with pytest.raises(NeedsText):
+        stage.edit("", "Can you make it more gentle?")

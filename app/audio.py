@@ -9,9 +9,17 @@ from __future__ import annotations
 
 import io
 import sys
+import warnings
 import wave
 from array import array
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+
+try:
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", DeprecationWarning)
+        import audioop  # part of Python up to 3.12, which the server runs
+except ImportError:
+    audioop = None
 
 from . import errors
 from .errors import ApiError
@@ -61,7 +69,8 @@ def decode_audio(data: bytes, *, max_bytes: int, max_seconds: float) -> AudioCli
             channels = wav.getnchannels()
             sample_width = wav.getsampwidth()
             sample_rate = wav.getframerate()
-            declared_frames = wav.getnframes()
+            # Sound that is sent while the user speaks cannot name its length up front: count what arrived.
+            declared_frames = min(wav.getnframes(), len(data) // max(1, wav.getsampwidth() * wav.getnchannels()))
 
             if sample_width != 2:
                 raise ApiError(415, errors.UNSUPPORTED_AUDIO_FORMAT,
@@ -103,3 +112,33 @@ def decode_audio(data: bytes, *, max_bytes: int, max_seconds: float) -> AudioCli
 
     return AudioClip(pcm16=pcm, sample_rate=sample_rate, channels=channels,
                      duration_seconds=round(duration, 3))
+
+
+FRAME_MS, EDGE_FRAMES, PAUSE_FRAMES = 20, 15, 60
+
+
+def tighten(clip: AudioClip) -> AudioClip:
+    """Leaves out silence: nobody has to wait for it or pay for it. Speech keeps 300 ms on both sides, and only pauses
+    longer than 1.2 s get shorter, so sentences stay apart. The same limits as Wav.trim in the apps, which cannot do
+    this any more when the sound leaves while the user is still speaking. Keeps everything when speech cannot be told
+    from noise."""
+    size = clip.sample_rate * FRAME_MS // 1000 * 2 * clip.channels
+    count = len(clip.pcm16) // size
+    if audioop is None or count < 25:
+        return clip
+    loud = [audioop.rms(clip.pcm16[i * size:(i + 1) * size], 2) / 32768 for i in range(count)]
+    peak = max(loud)
+    limit = min(peak * 0.25, max(0.0015, sorted(loud)[count // 10] * 2))
+    speech = [i for i, v in enumerate(loud) if v >= limit]
+    if peak < 0.002 or not speech:
+        return clip
+    spans = [[max(0, speech[0] - EDGE_FRAMES), speech[0]]]
+    for i in speech[1:]:
+        if i - spans[-1][1] > PAUSE_FRAMES:
+            spans[-1][1] += EDGE_FRAMES
+            spans.append([i - EDGE_FRAMES, i])
+        spans[-1][1] = i
+    spans[-1][1] = min(count - 1, spans[-1][1] + EDGE_FRAMES)
+    last = spans[-1][1] == count - 1
+    pcm = b"".join(clip.pcm16[a * size:(b + 1) * size] for a, b in spans) + (clip.pcm16[count * size:] if last else b"")
+    return replace(clip, pcm16=pcm, duration_seconds=round(len(pcm) / (2 * clip.channels * clip.sample_rate), 3))

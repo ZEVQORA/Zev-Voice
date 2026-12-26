@@ -1,0 +1,547 @@
+#if canImport(UIKit)
+import AVFoundation
+import PhotosUI
+import SwiftUI
+import UIKit
+import ZevCore
+
+// The app's screens. Same order and look as the Android app: one step per screen the first time, then three tabs.
+
+extension Font {
+    static func zev(_ size: CGFloat, _ weight: String = "Regular") -> Font { .custom("Onest-" + weight, size: size, relativeTo: .body) }
+}
+extension Animation {
+    /// The site's springy curve.
+    static let voice = Animation.timingCurve(0.2, 1.25, 0.35, 1, duration: 0.5)
+    static let settle = Animation.timingCurve(0.16, 1, 0.3, 1, duration: 0.6)
+}
+
+private struct Art: View {
+    let name: String
+    var body: some View {
+        if let path = Bundle.main.path(forResource: name, ofType: "webp"), let image = UIImage(contentsOfFile: path) { Image(uiImage: image).resizable() } else { Color.clear }
+    }
+}
+
+/// Morning over the steppe by day, stars at night.
+private struct Sky: View {
+    @Environment(\.colorScheme) private var scheme
+    var body: some View {
+        GeometryReader { g in Art(name: scheme == .dark ? "sky_night" : "sky_day").scaledToFill().frame(width: g.size.width, height: g.size.height, alignment: .bottom).clipped() }
+            .ignoresSafeArea().accessibilityHidden(true)
+    }
+}
+
+/// Temuge floats as on the site. Tap for a smile.
+struct Temuge: View {
+    var pose = "wink"
+    @Environment(\.accessibilityReduceMotion) private var still
+    @State private var smiling = false
+    var body: some View {
+        TimelineView(.animation(minimumInterval: nil, paused: still)) { time in
+            let t: Double = still ? 0 : time.date.timeIntervalSinceReferenceDate / 7 * 2 * Double.pi
+            let side: Double = sin(t), up: Double = cos(t)
+            Art(name: "temuge_" + (smiling ? "happy" : pose)).scaledToFit()
+                .rotationEffect(.degrees(0.7 * side)).offset(x: CGFloat(2 * side), y: CGFloat(5 * up))
+        }
+        .scaleEffect(smiling ? 1.05 : 1).animation(still ? nil : .voice, value: smiling)
+        .onTapGesture { smiling = true; Task { try? await Task.sleep(for: .seconds(1.6)); smiling = false } }
+        .accessibilityHidden(true)
+    }
+}
+
+private struct Press: ButtonStyle {
+    var main = true
+    @Environment(\.isEnabled) private var enabled
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.font(.zev(17, "Medium")).foregroundStyle(main ? Color.white : Brand.ink)
+            .frame(maxWidth: .infinity, minHeight: main ? 56 : 50)
+            .background(main ? Brand.navy : Brand.field, in: RoundedRectangle(cornerRadius: 19, style: .continuous))
+            .opacity(enabled ? 1 : 0.5).scaleEffect(configuration.isPressed ? 0.955 : 1).animation(.voice, value: configuration.isPressed)
+    }
+}
+
+private struct Card<Content: View>: View {
+    @ViewBuilder let content: Content
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) { content }.padding(20).frame(maxWidth: .infinity, alignment: .leading)
+            .background(Brand.card, in: RoundedRectangle(cornerRadius: 28, style: .continuous)).shadow(color: Color(red: 0.01, green: 0.13, blue: 0.35).opacity(0.14), radius: 16, y: 8)
+    }
+}
+private func title(_ s: String, _ size: CGFloat) -> some View { Text(s).font(.zev(size, "Bold")).tracking(-0.035 * size).foregroundStyle(Brand.ink).accessibilityAddTraits(.isHeader) }
+private func words(_ s: String, _ size: CGFloat = 16) -> some View { Text(s).font(.zev(size)).foregroundStyle(Brand.soft).fixedSize(horizontal: false, vertical: true) }
+
+private struct TopBar: View {
+    var step = 0
+    var body: some View {
+        HStack(spacing: 10) {
+            ZevMark().fill(.white).padding(8).frame(width: 36, height: 36)
+                .background(LinearGradient(colors: [Color(red: 0.357, green: 0.725, blue: 0.984), Color(red: 0.039, green: 0.518, blue: 0.941)], startPoint: .top, endPoint: .bottom), in: RoundedRectangle(cornerRadius: 10))
+            title("Zev Voice", 20)
+            Spacer()
+            if step > 0 {
+                HStack(spacing: 5) { ForEach(1..<5, id: \.self) { i in Capsule().fill(i <= step ? Brand.ink : Brand.soft.opacity(0.35)).frame(width: 4, height: i == step ? 26 : 10) } }
+                    .animation(.voice, value: step).accessibilityElement(children: .ignore).accessibilityLabel("Алхам \(step), нийт 4")
+            }
+        }.frame(height: 44).padding(.horizontal, 6)
+    }
+}
+private struct Slogan: View {
+    let size: CGFloat
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            title("Чөлөөтэй ярь.", size)
+            Text("Хялбар бич.").font(.zev(size, "Bold")).tracking(-0.035 * size).foregroundStyle(Brand.link)
+        }.minimumScaleFactor(0.6).lineLimit(1)
+    }
+}
+
+struct Root: View {
+    @EnvironmentObject private var m: Model
+    @Environment(\.scenePhase) private var scene
+    @AppStorage("welcomed") private var welcomed = false
+    @AppStorage("theme") private var theme = 0
+    var body: some View {
+        ZStack { Sky(); if welcomed || m.fromKeyboard { Main() } else { Welcome { withAnimation(.settle) { welcomed = true } } } }
+            .onChange(of: scene) { _, now in if now == .background { m.cancel() } }
+            .preferredColorScheme(theme == 1 ? .light : theme == 2 ? .dark : nil)
+    }
+}
+
+/// First run. iOS does not tell an app whether its keyboard is on, so that step ends with a button.
+private struct Welcome: View {
+    @EnvironmentObject private var m: Model
+    let done: () -> Void
+    @State private var step = 0
+    var body: some View {
+        VStack(spacing: 12) {
+            TopBar(step: step)
+            if step == 0 {
+                VStack(alignment: .leading, spacing: 10) { Slogan(size: 44); Text("Ярьж эсвэл бичээд, шалгаад, өөрөө оруулна. Монгол, англи хольж болно.").font(.zev(17)).foregroundStyle(Brand.ink) }
+                    .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 6).padding(.top, 14)
+            }
+            Temuge(pose: ["wink", "think", "listen", "wink", "happy"][step]).frame(maxWidth: .infinity, maxHeight: .infinity)
+            if step == 0 { Button("Эхлэх", action: next).buttonStyle(Press()) } else { Card { content }.id(step).transition(.move(edge: .bottom).combined(with: .opacity)) }
+        }.padding(.horizontal, 16).padding(.bottom, 10)
+    }
+    private func next() {
+        var n = step + 1
+        if n == 2, AVAudioApplication.shared.recordPermission == .granted { n = 3 }
+        if n == 3, !m.configured || m.email != nil { n = 4 }
+        if n > 4 { done() } else { withAnimation(.settle) { step = n } }
+    }
+    @ViewBuilder private var content: some View {
+        switch step {
+        case 1:
+            title("Zev гараа асаая", 27); words("Нээгдэх тохиргооноос Keyboards → Zev Voice-ыг асаагаад буцаж ирээрэй. Чатаасаа гаралгүй ярих бол «Allow Full Access»-ыг бас асаана. Гар өөрөө интернэт ашиглахгүй.")
+            Button("Тохиргоо нээх") { if let u = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(u) } }.buttonStyle(Press())
+            Button("Асаасан, үргэлжлүүлэх", action: next).buttonStyle(Press(main: false))
+        case 2:
+            title("Микрофоноо асаая", 27); words("Энэ апп дээр «Ярих» дарсан үед л сонсоно. Дуу Zev серверээр дамжин Google Gemini-д бичвэр болгуулахаар очно. Zev дууг хадгалахгүй.")
+            Button("Үргэлжлүүлэх") { Task { _ = await AVAudioApplication.requestRecordPermission(); next() } }.buttonStyle(Press())
+        case 3:
+            title("Имэйлээр нэвтэрье", 27); words("Дуугаар бичихэд л хэрэгтэй. Гар нэвтрэхгүйгээр ажиллана."); SignIn()
+            Button("Одоо биш", action: next).buttonStyle(Press(main: false)).onChange(of: m.email) { _, now in if now != nil { next() } }
+        default:
+            title("Бэлэн боллоо", 27); words("Гарын дээрх цэнхэр микрофон дээр дараад ярь. Чатаасаа гарахгүй.")
+            Button("Нээх", action: next).buttonStyle(Press())
+        }
+    }
+}
+
+private struct SignIn: View {
+    @EnvironmentObject private var m: Model
+    @Environment(\.scenePhase) private var scene
+    @State private var address = ""
+    @State private var password = ""
+    private func go(_ how: Model.Entry) { m.enter(how, address, password); password = "" }
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if let p = m.pending {
+                words(p + " хаяг руу холбоос илгээлээ. Түүнийг нээгээд энд буцаж ирээрэй.", 15); note
+                Button("Баталгаажуулсан") { m.confirm() }.buttonStyle(Press())
+                Button("Дахин илгээх", action: m.sendLink).buttonStyle(Press(main: false))
+                Button("Өөр имэйл", action: m.signOut).buttonStyle(Press(main: false))
+            } else {
+                box(TextField("Имэйл хаяг", text: $address).keyboardType(.emailAddress).textContentType(.username).textInputAutocapitalization(.never).autocorrectionDisabled())
+                box(SecureField("Нууц үг", text: $password).textContentType(.password)); note
+                Button("Нэвтрэх") { go(.signIn) }.buttonStyle(Press()).disabled(password.isEmpty)
+                Button("Шинэ бүртгэл үүсгэх") { go(.create) }.buttonStyle(Press(main: false))
+                Button("Нууц үгээ мартсан") { go(.reset) }.buttonStyle(Press(main: false))
+            }
+        }
+        .onChange(of: scene) { _, now in if now == .active { m.confirm(quietly: true) } }
+    }
+    @ViewBuilder private var note: some View { if !m.problem.isEmpty { Text(m.problem).font(.zev(14, "Medium")).foregroundStyle(Brand.link) } }
+    private func box(_ field: some View) -> some View { field.font(.zev(17)).padding(16).background(Brand.field, in: RoundedRectangle(cornerRadius: 18, style: .continuous)) }
+}
+
+private struct Main: View {
+    @State private var tab = 0
+    @Namespace private var pill
+    private let names = ["Ярих", "Хэв маяг", "Тохиргоо"]
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 14) { TopBar(); if tab == 0 { Speak() } else if tab == 1 { StyleTab() } else { SettingsTab() } }
+                .padding(.horizontal, 16).padding(.bottom, 20)
+        }
+        .scrollDismissesKeyboard(.interactively)
+        .safeAreaInset(edge: .bottom) {
+            HStack(spacing: 0) {
+                ForEach(0..<3, id: \.self) { i in
+                    Button { withAnimation(.voice) { tab = i } } label: {
+                        Text(names[i]).font(.zev(15, "Medium")).foregroundStyle(i == tab ? Color.white : Brand.ink).frame(maxWidth: .infinity, minHeight: 52)
+                            .background { if i == tab { RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Brand.navy).matchedGeometryEffect(id: "pill", in: pill) } }.contentShape(Rectangle())
+                    }.buttonStyle(.plain).accessibilityAddTraits(i == tab ? .isSelected : [])
+                }
+            }.padding(6).background(Brand.card, in: RoundedRectangle(cornerRadius: 24, style: .continuous)).shadow(color: Color.black.opacity(0.15), radius: 14, y: 6).padding(.horizontal, 16)
+        }
+    }
+}
+
+/// Bars follow the microphone: the newest sound is in the middle.
+private struct Wave: View {
+    let levels: [Float]
+    var body: some View {
+        HStack(spacing: 4) {
+            ForEach(0..<39, id: \.self) { i in
+                let n = abs(i - 19)
+                Capsule().fill(LinearGradient(colors: [Color(red: 0.36, green: 0.73, blue: 0.98), Color(red: 0.04, green: 0.45, blue: 0.86)], startPoint: .top, endPoint: .bottom))
+                    .frame(width: 4, height: max(4, CGFloat(levels[n]) * (1 - CGFloat(n) / 27) * 96))
+            }
+        }.frame(height: 100).frame(maxWidth: .infinity).animation(.easeOut(duration: 0.12), value: levels).accessibilityHidden(true)
+    }
+}
+
+private struct Speak: View {
+    @EnvironmentObject private var m: Model
+    var body: some View {
+        if m.lending { Lending() }
+        if !m.lending && m.phase == .idle && m.text.isEmpty { HStack { Slogan(size: 30); Temuge().frame(height: 150) }.padding(.leading, 6) }
+        Card {
+            if m.email == nil {
+                title("Дуугаар бичих", 20)
+                if m.configured { words("Нэг удаа нэвтэрнэ."); SignIn() } else { words("Энэ хувилбарт сервер тохируулаагүй. Гар өөрөө бүрэн ажиллана.") }
+            } else {
+                HStack { title(m.phase == .recording ? "Сонсож байна" : m.phase == .working ? "Бичвэр болгож байна…" : "Ярьж бичих", 20); Spacer(); if m.phase == .recording { Text("\(m.seconds / 60):\(m.seconds % 60 < 10 ? "0" : "")\(m.seconds % 60)").font(.zev(15, "Medium")).foregroundStyle(Brand.soft).monospacedDigit() } }
+                if m.phase == .recording { Wave(levels: m.levels) }
+                if m.phase == .working { ProgressView().controlSize(.large).tint(Brand.link).frame(maxWidth: .infinity, minHeight: 100) }
+                if m.phase == .idle && !m.text.isEmpty {
+                    TextField("", text: $m.text, axis: .vertical).font(.zev(19, "Medium")).lineLimit(2...8).padding(16).background(Brand.field, in: RoundedRectangle(cornerRadius: 18, style: .continuous)).onChange(of: m.text) { m.offer() }
+                    HStack(spacing: 8) { Button("Цэгцлэх") { m.rewrite("natural") }.buttonStyle(Press(main: false)); Button("Англиар") { m.rewrite("translate") }.buttonStyle(Press(main: false)) }
+                    if m.ready { words("Бэлэн. Чат руугаа буцаад гарын дээрх «Оруулах»-ыг дар.", 15) }
+                }
+                if m.lost != nil && m.phase == .idle { Button("Дахин илгээх") { m.again() }.buttonStyle(Press(main: true)) }
+                if !m.problem.isEmpty { Text(m.problem).font(.zev(15, "Medium")).foregroundStyle(Brand.link) }
+                if m.phase != .working && !m.lending { orb }
+                if m.phase == .recording && !m.lending { Button("Цуцлах") { m.cancel() }.buttonStyle(Press(main: false)) }
+                else if m.phase == .idle && m.text.isEmpty && !m.lending { words("Товчийг дарж ярь. Дахин дарахад дуусна.", 15).frame(maxWidth: .infinity) }
+            }
+        }
+        if m.email != nil { Month() }
+    }
+    /// The round voice button from the site. Navy while listening.
+    private var orb: some View {
+        let on = m.phase == .recording, loud = on ? CGFloat(m.levels[0]) : 0
+        return Button { on ? m.finish() : m.record() } label: {
+            ZevMark().fill(.white).frame(width: 34, height: 40).frame(width: 84, height: 84)
+                .background(LinearGradient(colors: on ? [Color(red: 0.05, green: 0.25, blue: 0.58), Color(red: 0.01, green: 0.13, blue: 0.35)] : [Color(red: 0.36, green: 0.73, blue: 0.98), Color(red: 0.04, green: 0.52, blue: 0.94)], startPoint: .top, endPoint: .bottom), in: Circle())
+                .background { Circle().fill(Brand.blue.opacity(0.2)).padding(-8 - loud * 14) }
+        }.buttonStyle(.plain).animation(.easeOut(duration: 0.12), value: loud).animation(.voice, value: on)
+            .frame(maxWidth: .infinity).padding(.vertical, 18).accessibilityLabel(on ? "Дуусгах" : "Ярих")
+    }
+}
+
+/// How full the month is. Always on the first screen, so that it never ends by surprise.
+private struct Month: View {
+    @EnvironmentObject private var m: Model
+    @Environment(\.scenePhase) private var scene
+    var body: some View {
+        Card {
+            HStack {
+                title("Энэ сарын хэрэглээ", 20); Spacer()
+                if let u = m.usage { Text(u.name).font(.zev(13, "Medium")).foregroundStyle(.white).padding(.horizontal, 12).padding(.vertical, 5).background(Brand.navy, in: Capsule()) }
+            }
+            title(m.usage.map { "\($0.percent)%" } ?? "–", 34)
+            Capsule().fill(Brand.field).frame(height: 10).overlay(alignment: .leading) {
+                GeometryReader { g in if let u = m.usage { Capsule().fill(u.low ? Color(red: 0.93, green: 0.75, blue: 0.36) : Brand.blue).frame(width: max(10, g.size.width * CGFloat(u.percent) / 100)) } }
+            }.accessibilityHidden(true).animation(.voice, value: m.usage)
+            words(m.usage?.line ?? "Интернэтэд холбогдоход харагдана.", 14)
+        }
+        .onAppear { m.refreshUsage(); Task { await m.share() } }.onChange(of: scene) { _, now in if now == .active { m.refreshUsage(); Task { await m.share() } } }
+    }
+}
+
+/// The microphone is open for the keyboard: say so plainly, show the way back, and let the user close it.
+private struct Lending: View {
+    @EnvironmentObject private var m: Model
+    @Environment(\.accessibilityReduceMotion) private var still
+    @State private var gone = false
+    var body: some View {
+        Card {
+            Temuge(pose: "listen").frame(height: 140).frame(maxWidth: .infinity)
+            title("Чат руугаа буцаад ярь", 25)
+            words("Дэлгэцийн доод ирмэгийг баруун тийш гүйлгэ. Дараа нь гар дээрээ л дарж ярина, апп дахин нээгдэхгүй.")
+            Capsule().fill(Brand.field).frame(height: 10).overlay(alignment: .leading) {
+                GeometryReader { g in Capsule().fill(Brand.blue).frame(width: 92).offset(x: gone && !still ? g.size.width - 92 : 0) }
+            }.accessibilityHidden(true).onAppear { if !still { withAnimation(.easeInOut(duration: 1.3).repeatForever(autoreverses: false)) { gone = true } } }
+            words("Микрофон нээлттэй, дэлгэцийн дээр улбар шар цэг харагдана. Гар дээр дарсан үед л дуу бичнэ. 5 минут ашиглахгүй бол өөрөө унтарна.", 13)
+            Button("Микрофоныг унтраах") { m.stopLending() }.buttonStyle(Press(main: false))
+        }
+    }
+}
+
+private struct StyleTab: View {
+    @EnvironmentObject private var m: Model
+    @State private var learn = false
+    @State private var begin = 0
+    var body: some View {
+        Card {
+            title("Миний хэв маяг", 25); words("Монгол үгийг латинаар хэрхэн бичдэгийг тань сурна: kh эсвэл h, bna эсвэл baina. Дараа нь ярьсан үг чинь яг таны бичдэгээр гарна.")
+            Toggle("Хэв маягийг минь сур", isOn: $learn).font(.zev(16, "Medium")).tint(Brand.blue).onChange(of: learn) { _, on in m.shared.learn = on }
+            words("Үгийн хэлбэр, тоо л утсанд үлдэнэ. Чатын бичвэр хадгалахгүй, бусдын мессежийг уншихгүй.", 13)
+            title("Чатын хэв маяг", 20); words("Чиний өмнөөс хариу бичихдээ наснаас чинь эхэлнэ. «Минь сур» асаалттай бол явуулсан 5 мессежийн дараа чиний өөрийн хэв маяг орлоно.", 13)
+            HStack(spacing: 6) { ForEach(1..<5) { n in age(n) } }
+            Button("Сурсныг арилгах") { m.shared.wipes += 1 }.buttonStyle(Press(main: false)); words("Гар дараа нээгдэхэд арилна.", 13)
+        }.onAppear { learn = m.shared.learn; begin = m.shared.age }
+        SnippetsCard()
+        MyWords()
+        if m.email != nil { SyncCard() }
+    }
+    private static let ages = ["", "13–17", "18–24", "25–39", "40+"]
+    /// Another tap takes it back.
+    private func age(_ n: Int) -> some View {
+        let on = begin == n
+        return Button { begin = on ? 0 : n; m.shared.age = begin } label: {
+            Text(Self.ages[n]).font(.zev(15, "Medium")).frame(maxWidth: .infinity, minHeight: 46)
+                .foregroundStyle(on ? Color.white : Brand.ink)
+                .background(on ? Brand.navy : Brand.field, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        }.buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : [])
+    }
+}
+
+/// Own words and short phrases on the user's other devices. Off until they say so.
+private struct SyncCard: View {
+    @EnvironmentObject private var m: Model
+    @State private var on = false
+    @State private var note = ""
+    @State private var busy = false
+    var body: some View {
+        Card {
+            title("Бүх төхөөрөмж дээрээ", 25)
+            Toggle("Миний үгс, товч үгийг ижил байлгах", isOn: Binding(get: { on }, set: { turn($0) })).font(.zev(16, "Medium")).tint(Brand.blue).disabled(busy)
+            words("Асаавал энэ хоёр жагсаалт таны бүртгэлд хадгалагдаж, зөвхөн таны төхөөрөмжүүдэд очно. Унтраавал серверээс арчина. Чат, ярьсан зүйл орохгүй.", 13)
+            if !note.isEmpty { words(note, 14) }
+        }.onAppear { on = m.shared.sync }
+    }
+    private func turn(_ to: Bool) {
+        on = to; busy = true; note = ""
+        Task {
+            let done = await m.sync(to)
+            on = m.shared.sync; busy = false
+            note = !done ? "Одоо болсонгүй. Дараа дахин оролдоно уу." : to ? "Ижил боллоо." : "Серверээс арчлаа."
+        }
+    }
+}
+
+/// Names and terms: the recognizer gets them as a hint, and what it still hears wrong is written the user's way.
+private struct MyWords: View {
+    @EnvironmentObject private var m: Model
+    @State private var all = Words()
+    @State private var write = ""
+    @State private var heard = ""
+    private func field(_ hint: String, _ text: Binding<String>) -> some View {
+        TextField(hint, text: text).font(.zev(17)).autocorrectionDisabled().textInputAutocapitalization(.never).padding(15).background(Brand.field, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+    }
+    var body: some View {
+        Card {
+            title("Миний үгс", 25); words("Нэр, нэр томьёогоо нэг удаа зааж өг. Ярихад чинь таних систем эдгээрийг анхаарна.")
+            field("Зөв бичлэг: Claude", $write); field("Буруу сонсдог бол: клауд", $heard)
+            Button("Нэмэх") { if all.add(heard, write) { m.shared.words = all; write = ""; heard = "" } }.buttonStyle(Press(main: true)).disabled(write.isEmpty)
+            ForEach(all.pairs, id: \.self) { p in
+                Button { all.remove(p); m.shared.words = all } label: { HStack { Text(p.heard == p.write ? p.write : "\(p.heard) → \(p.write)"); Spacer(); Image(systemName: "xmark") } }
+                    .font(.zev(16, "Medium")).foregroundStyle(Brand.ink).padding(.vertical, 8).accessibilityHint("Арилгах")
+            }
+        }.onAppear { all = m.shared.words }.onChange(of: m.lists) { all = m.shared.words }.onChange(of: all) { _, now in if now != m.shared.common?.own { Task { await m.share() } } }
+    }
+}
+
+/// Said for short, written in full.
+private struct SnippetsCard: View {
+    @EnvironmentObject private var m: Model
+    @State private var all = Snippets()
+    @State private var say = ""
+    @State private var full = ""
+    var body: some View {
+        Card {
+            title("Товч үг", 25); words("Богинохон хэлэхэд бүтэн бичвэр орно: «миний хаяг» гэхэд хаяг чинь. Таних системд явуулахгүй.")
+            TextField("Ингэж хэлнэ: миний хаяг", text: $say).font(.zev(17)).autocorrectionDisabled().textInputAutocapitalization(.never).padding(15).background(Brand.field, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            TextField("Энэ орно: Сүхбаатар дүүрэг, 1-р хороо…", text: $full, axis: .vertical).lineLimit(1...5).font(.zev(17)).padding(15).background(Brand.field, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            Button("Нэмэх") { if all.add(say, full) { m.shared.snippets = all; say = ""; full = "" } }.buttonStyle(Press(main: true)).disabled(say.isEmpty || full.isEmpty)
+            ForEach(all.all, id: \.self) { one in
+                Button { all.remove(one); m.shared.snippets = all } label: { HStack { Text("\(one.say) → \(one.write)").lineLimit(1); Spacer(); Image(systemName: "xmark") } }
+                    .font(.zev(16, "Medium")).foregroundStyle(Brand.ink).padding(.vertical, 8).accessibilityHint("Арилгах")
+            }
+        }.onAppear { all = m.shared.snippets }.onChange(of: m.lists) { all = m.shared.snippets }.onChange(of: all) { _, now in if now != m.shared.common?.short { Task { await m.share() } } }
+    }
+}
+
+private struct SettingsTab: View {
+    @EnvironmentObject private var m: Model
+    @AppStorage("sounds") private var sounds = true
+    @AppStorage("theme") private var theme = 0
+    @State private var correct = true
+    @State private var look = 0
+    @State private var photo: UIImage?
+    @State private var picked: PhotosPickerItem?
+    @State private var solid = 0.6
+    @State private var photoNote = ""
+    @State private var suggest = true
+    @State private var capitals = true
+    @State private var copied = true
+    @State private var haptics = true
+    private func forgetPhoto() { m.shared.photo = 0; photo = nil; photoNote = ""; if let f = m.shared.photoFile { try? FileManager.default.removeItem(at: f) } }
+    /// Copies the chosen picture, cut to the keyboard's shape, and looks whether it is dark.
+    private func keep(_ item: PhotosPickerItem) async {
+        guard let data = try? await item.loadTransferable(type: Data.self), let from = UIImage(data: data), let file = m.shared.photoFile else { photoNote = "Энэ зургийг нээж чадсангүй. Өөр зураг сонгоно уу."; return }
+        func draw(_ size: CGSize) -> UIImage {
+            let f = UIGraphicsImageRendererFormat(); f.scale = 1; f.opaque = true
+            return UIGraphicsImageRenderer(size: size, format: f).image { _ in
+                let k = max(size.width / from.size.width, size.height / from.size.height), w = from.size.width * k, h = from.size.height * k
+                from.draw(in: CGRect(x: (size.width - w) / 2, y: (size.height - h) / 2, width: w, height: h))
+            }
+        }
+        let out = draw(CGSize(width: Picture.width, height: Picture.height))
+        guard let jpeg = out.jpegData(compressionQuality: 0.88), (try? jpeg.write(to: file, options: .atomic)) != nil else { photoNote = "Зургийг хадгалж чадсангүй."; return }
+        var dots = [UInt8](repeating: 0, count: 27 * 21 * 4)
+        if let small = draw(CGSize(width: 27, height: 21)).cgImage {
+            dots.withUnsafeMutableBytes { room in
+                let c = CGContext(data: room.baseAddress, width: 27, height: 21, bitsPerComponent: 8, bytesPerRow: 27 * 4, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)
+                c?.draw(small, in: CGRect(x: 0, y: 0, width: 27, height: 21))
+            }
+        }
+        var sum = 0
+        for i in stride(from: 0, to: dots.count, by: 4) { sum += Int(dots[i]); sum += Int(dots[i + 1]); sum += Int(dots[i + 2]) }
+        m.shared.photoDark = sum < 165 * 3 * 27 * 21; m.shared.photo += 1; solid = m.shared.solid; photo = out; photoNote = ""
+    }
+    private func option(_ name: String, _ on: Binding<Bool>) -> some View { Toggle(name, isOn: on).font(.zev(16, "Medium")).tint(Brand.blue) }
+    var body: some View {
+        if let email = m.email { Card { title("Бүртгэл", 20); words(email); Button("Гарах") { m.signOut() }.buttonStyle(Press(main: false)) } }
+        Card {
+            title("Гарын загвар", 20)
+            LookPreview(theme: Theme.number(look), photo: photo, dark: m.shared.photoDark, solid: solid)
+                .onChange(of: picked) { _, item in if let item { picked = nil; Task { await keep(item) } } }
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(alignment: .top, spacing: 14) {
+                    PhotosPicker(selection: $picked, matching: .images) { LookFace(name: "Зураг", on: photo != nil) { PhotoFace(photo: photo) } }.buttonStyle(.plain)
+                    ForEach(0...Theme.all.count, id: \.self) { n in LookButton(theme: Theme.number(n), on: photo == nil && n == look) { forgetPhoto(); look = n; m.shared.look = n } }
+                }.padding(.vertical, 4)
+            }
+            if photo != nil {
+                words("Товчны тод байдал", 14)
+                Slider(value: $solid, in: Picture.needed(dark: m.shared.photoDark)...1).tint(Brand.blue).onChange(of: solid) { _, now in m.shared.solid = now }.accessibilityLabel("Товчны тод байдал")
+                words("Зураг зөвхөн энэ утсанд хадгалагдана.", 13)
+            }
+            if !photoNote.isEmpty { words(photoNote, 13) }
+            if look == 0 && photo == nil { words("Утасны чинь өөрийн гартай ижил. Өдөр, шөнөөрөө солигдоно.", 13) }
+        }
+        Card {
+            title("Гар", 20)
+            option("Автомат засвар", $correct).onChange(of: correct) { _, on in m.shared.correct = on }
+            words("EN гар дээр «Кирилл» сонгосон үед зай дарахад sain → сайн болгоно. Унтраавал бичсэн үгэнд чинь огт хүрэхгүй.", 13)
+            option("Үг санал болгох", $suggest).onChange(of: suggest) { _, on in m.shared.suggest = on }
+            option("Том үсгээр эхлүүлэх", $capitals).onChange(of: capitals) { _, on in m.shared.capitals = on }
+            option("Хуулсан мессежид хариу бичих", $copied).onChange(of: copied) { _, on in m.shared.copied = on }
+            words("Мессеж хуулаад гараа нээхэд товч гарна. Түүнийг дарсны дараа л уншина.", 13)
+            option("Товч дарахад чичрэх", $haptics).onChange(of: haptics) { _, on in m.shared.haptics = on }
+            option("Ярианы дуу", $sounds)
+            Button("Тохиргоо нээх") { if let u = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(u) } }.buttonStyle(Press(main: false))
+        }
+        .onAppear { look = m.shared.look; solid = m.shared.solid; photo = m.shared.photo > 0 ? m.shared.photoFile.flatMap { UIImage(contentsOfFile: $0.path) } : nil; correct = m.shared.correct; suggest = m.shared.suggest; capitals = m.shared.capitals; haptics = m.shared.haptics; copied = m.shared.copied }
+        Card {
+            title("Аппын харагдац", 20)
+            Picker("Харагдац", selection: $theme) { Text("Утастай ижил").tag(0); Text("Өдөр").tag(1); Text("Шөнө").tag(2) }.pickerStyle(.segmented)
+                .onChange(of: theme) { _, now in m.shared.theme = now }
+        }
+        Card {
+            title("Нууцлал", 20)
+            words("Дуу зөвхөн «Ярих» дарсан үед бичигдэж, Zev серверээр дамжин Google Gemini-д бичвэр болгуулахаар очно. «Цэгцлэх», «Англиар» дарах, Зэвээс засуулах, хариу бичүүлэхэд зөвхөн таны сонгосон бичвэр мөн адил очно. Апп, Zev сервер дуу, бичвэр хадгалахгүй. Чат руу өөрөө илгээхгүй.", 15)
+            words("Үгийн жагсаалт: FineWeb, FineWeb-2 (Hugging Face), ODC-BY 1.0. Фонт: Onest, SIL OFL 1.1.", 12)
+        }
+    }
+}
+
+/// The colours of one look, as `Palette` in the keyboard has them.
+private struct LookColors {
+    let back: [Color], key: Color, side: Color, text: Color, voice: Color
+    init(photoDark dark: Bool, solid: Double) {
+        let base: Color = dark ? .black : .white
+        back = [base, base]; key = base.opacity(solid); side = base.opacity(min(1, solid + 0.16)); text = dark ? .white : Color(red: 0.008, green: 0.133, blue: 0.349); voice = Color(red: 0.039, green: 0.486, blue: 1)
+    }
+    init(_ t: Theme?, night: Bool) {
+        func c(_ v: UInt32) -> Color {
+            func part(_ shift: UInt32) -> Double { let byte: UInt32 = (v >> shift) & 255; return Double(byte) / 255.0 }
+            return Color(red: part(16), green: part(8), blue: part(0))
+        }
+        if let t { back = [c(t.top), c(t.bottom)]; key = c(t.key); side = c(t.side); text = c(t.text); voice = c(t.voice) }
+        else { back = night ? [c(0x212121), c(0x212121)] : [c(0xD1D4DB), c(0xD1D4DB)]; key = .white.opacity(night ? 0.22 : 1); side = .white.opacity(night ? 0.11 : 0.55); text = night ? .white : .black; voice = c(0x0A7CFF) }
+    }
+}
+/// The real key positions, small.
+private struct LookPreview: View {
+    let theme: Theme?, photo: UIImage?, dark: Bool, solid: Double
+    @Environment(\.colorScheme) private var scheme
+    var body: some View {
+        let l = photo == nil ? LookColors(theme, night: scheme == .dark) : LookColors(photoDark: dark, solid: solid)
+        Canvas { c, size in
+            c.fill(Path(CGRect(origin: .zero, size: size)), with: .linearGradient(Gradient(colors: l.back), startPoint: .zero, endPoint: CGPoint(x: 0, y: size.height)))
+            if let photo {
+                let k = max(size.width / photo.size.width, size.height / photo.size.height), w = photo.size.width * k, h = photo.size.height * k
+                c.draw(Image(uiImage: photo), in: CGRect(x: (size.width - w) / 2, y: (size.height - h) / 2, width: w, height: h))
+                c.fill(Path(CGRect(origin: .zero, size: size)), with: .color((dark ? Color.black : Color.white).opacity(Picture.dim)))
+            }
+            c.fill(Path(ellipseIn: CGRect(x: size.width - 39, y: 5, width: 32, height: 32)), with: .color(l.voice))
+            c.draw(Text(Image(systemName: "mic.fill")).font(.system(size: 14)).foregroundStyle(.white), at: CGPoint(x: size.width - 23, y: 21))
+            let wide = Double(size.width), row: Double = (Double(size.height) - 44.0) / 4.0
+            for k in Keys.layout(.mn, width: wide, top: 40.0, row: row) {
+                let r = CGRect(x: k.x, y: k.y, width: k.width, height: k.height).insetBy(dx: 2.5, dy: 4)
+                c.fill(Path(roundedRect: r, cornerRadius: 7), with: .color(k.kind == .text || k.kind == .space ? l.key : l.side))
+                let name: String? = switch k.kind { case .shift: "shift"; case .delete: "delete.left"; case .enter: "return"; case .emoji: "face.smiling"; default: nil }
+                if let name { c.draw(Text(Image(systemName: name)).font(.system(size: 14)).foregroundStyle(l.text), at: CGPoint(x: r.midX, y: r.midY)) }
+                else { c.draw(Text(k.kind == .space ? "Монгол" : k.kind == .language ? "EN" : k.text).font(.system(size: k.kind == .text ? 19 : 13)).foregroundStyle(l.text), at: CGPoint(x: r.midX, y: r.midY)) }
+            }
+        }
+        .frame(height: 212).clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous)).accessibilityHidden(true).animation(.easeOut(duration: 0.2), value: theme)
+    }
+}
+private struct LookButton: View {
+    let theme: Theme?, on: Bool, pick: () -> Void
+    @Environment(\.colorScheme) private var scheme
+    var body: some View {
+        let l = LookColors(theme, night: scheme == .dark)
+        Button(action: pick) {
+            LookFace(name: theme?.name ?? Theme.plain, on: on) {
+                LinearGradient(colors: l.back, startPoint: .top, endPoint: .bottom)
+                    .overlay { RoundedRectangle(cornerRadius: 7, style: .continuous).fill(l.key).frame(width: 30, height: 34).overlay { Text("З").font(.system(size: 19)).foregroundStyle(l.text) } }
+            }
+        }.buttonStyle(.plain)
+    }
+}
+private struct PhotoFace: View {
+    let photo: UIImage?
+    var body: some View {
+        if let photo { Image(uiImage: photo).resizable().scaledToFill() } else { Brand.blue.opacity(0.14).overlay { Image(systemName: "photo").font(.system(size: 22)).foregroundStyle(Brand.link) } }
+    }
+}
+private struct LookFace<Face: View>: View {
+    let name: String, on: Bool
+    @ViewBuilder let face: Face
+    var body: some View {
+        VStack(spacing: 7) {
+            face.frame(width: 60, height: 60).clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .padding(4).overlay { RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(on ? Brand.blue : .clear, lineWidth: 2.5) }
+            Text(name).font(.zev(12, "Medium")).lineLimit(1)
+        }.frame(width: 80).accessibilityElement(children: .combine).accessibilityAddTraits(on ? .isSelected : [])
+    }
+}
+#endif

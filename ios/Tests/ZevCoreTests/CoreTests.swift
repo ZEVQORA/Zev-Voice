@@ -1,0 +1,223 @@
+import XCTest
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
+@testable import ZevCore
+
+final class Field: Editor {
+    var before = ""; var hasSelection = false
+    func replace(_ n: Int, _ t: String) { before = String(before.dropLast(n)) + t }
+}
+final class CoreTests: XCTestCase {
+    static let shared = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../../shared").standardized
+    static let words = Lexicon(words: try! Data(contentsOf: shared.appendingPathComponent("lexicon.tsv")), chat: try! Data(contentsOf: shared.appendingPathComponent("chat.tsv")))
+
+    func make(_ english: Bool, _ convert: Bool = false) -> (Typist, Field) {
+        let t = Typist(), f = Field(); t.words = Self.words; t.english = english; t.convert = convert; t.editor = f; return (t, f)
+    }
+    func write(_ t: Typist, _ s: String) { for c in s { c == " " ? t.space(quick: false) : t.type(String(c)) } }
+
+    func testSharedCases() throws {
+        for line in try String(contentsOf: Self.shared.appendingPathComponent("translit.tsv"), encoding: .utf8).split(separator: "\n") where !line.hasPrefix("#") {
+            let p = line.split(separator: "\t").map(String.init)
+            XCTAssertEqual(p[0] == "read" ? Self.words.toCyrillic(p[1]) : Translit.toLatin(p[1], nil), p[2], p[1])
+        }
+    }
+    func testTyping() {
+        var (t, f) = make(true)
+        write(t, "sain bna"); XCTAssertTrue(t.suggestions().contains { $0.text == "байна" }); write(t, " uu"); XCTAssertEqual(f.before, "sain bna uu")
+        (t, f) = make(true); write(t, "zugeer"); t.pick("зүгээр"); t.type("."); XCTAssertEqual(f.before, "зүгээр. ")
+        (t, f) = make(true, true); write(t, "bi margaash ochno deploy hiihgui "); XCTAssertEqual(f.before, "би маргааш очно deploy хийхгүй ")
+        XCTAssertTrue(t.delete()); XCTAssertEqual(f.before, "би маргааш очно deploy hiihgui "); XCTAssertFalse(t.delete())
+        (t, f) = make(false); write(t, "сайн"); t.space(quick: false); t.space(quick: true); XCTAssertEqual(f.before, "сайн. ")
+        (t, f) = make(false); write(t, "маргаа"); XCTAssertTrue(t.suggestions().contains { $0.text == "маргааш" })
+        XCTAssertFalse(t.capital); f.before = ""; XCTAssertTrue(t.capital); f.before = "Hi. "; XCTAssertTrue(t.capital)
+    }
+    func testLearning() {
+        let (t, f) = make(true); t.learning = true
+        for m in ["khaana baigaa we", "bi khool idseen", "khun ikh baina", "bi khurdan ochno", "khairtai shuu", "bna bna bna", "khamag yum"] { write(t, m); t.space(quick: false); f.before = ""; t.fieldChanged() }
+        XCTAssertEqual(t.dictated("Би хотод байна."), "bi khotod bna"); XCTAssertEqual(t.dictated("Чи 15:30-д ирэх үү?"), "chi 15:30-d irekh uu?")
+        let again = Style.decode(t.style.encode())
+        XCTAssertEqual(again.finish(Translit.toLatin("хотод байна.", again)), "khotod bna"); XCTAssertFalse(t.style.encode().contains("khaana baigaa"))
+        t.learning = false; let n = t.style.learnedWords; write(t, "ajil ikhtei bsn "); XCTAssertEqual(t.style.learnedWords, n)
+        t.assist = false; f.before = ""; write(t, "bna "); XCTAssertEqual(f.before, "bna "); XCTAssertTrue(t.suggestions().isEmpty)
+    }
+    func testKeys() {
+        for globe in [false, true] { for p in [Keys.Page.mn, .en, .numbers, .more, .emoji] { for w in [320.0, 375, 393, 430, 852] {
+            let keys = Keys.layout(p, width: w, top: 44, row: 54, globe: globe)
+            for x in stride(from: 1.0, to: w, by: 7) { for y in stride(from: 45.0, to: 44 + 4 * 54, by: 9) { XCTAssertEqual(keys.filter { $0.contains(x, y) }.count, 1, "\(p) \(w) \(x) \(y)") } }
+            let drawn = keys.filter { $0.kind == .text && p != .emoji && $0.y < 44 + 2 * 54 }.map { $0.width - $0.before - $0.after }
+            for d in drawn { XCTAssertEqual(d, drawn[0], accuracy: 0.001, "letters are drawn equally wide") }
+        } } }
+    }
+    func testThemes() throws {
+        // The same looks on both phones. Android's own test checks that every pair of colours can be read.
+        let java = try String(contentsOf: Self.shared.deletingLastPathComponent().appendingPathComponent("android/app/src/main/java/com/zevqora/zevvoice/Skin.java"), encoding: .utf8)
+        func hex(_ v: UInt32) -> String { let s = String(v, radix: 16); return "0x" + String(repeating: "0", count: 6 - s.count) + s }
+        for t in Theme.all { XCTAssertTrue(java.contains("new Theme(\"\(t.name)\", \(t.dark), " + [t.top, t.bottom, t.key, t.side, t.text, t.accent, t.on, t.voice].map(hex).joined(separator: ", ") + ")"), t.name) }
+        XCTAssertEqual(java.components(separatedBy: "new Theme(\"").count - 1, Theme.all.count); XCTAssertNil(Theme.number(0)); XCTAssertNil(Theme.number(99)); XCTAssertEqual(Theme.number(1)?.name, "Тэнгэр")
+    }
+    func testPicture() {
+        // The same numbers as KeyboardServiceTest on Android.
+        XCTAssertGreaterThan(Picture.needed(dim: 0, dark: true), 0.5); XCTAssertGreaterThan(Picture.needed(dim: 0, dark: false), 0.5); XCTAssertEqual(Picture.needed(dim: 0.7, dark: true), 0)
+        XCTAssertLessThan(Picture.needed(dark: true), 0.6); XCTAssertLessThan(Picture.needed(dark: false), 0.6)
+    }
+    func testSnippets() throws {
+        var s = Snippets()
+        for (a, b) in [("миний хаяг", "СБД, 1-р хороо, 5-р байр"), ("Миний хаяг  хот", "Дархан, 7-р баг"), ("данс", "x"), ("гарын үсэг", "Хүндэтгэсэн,\nНэро"), ("данс", " 5001234567 ")] { XCTAssertTrue(s.add(a, b)) }
+        XCTAssertFalse(s.add("", "x")); XCTAssertFalse(s.add("...", "x")); XCTAssertFalse(s.add("a", " ")); XCTAssertEqual(s.all.count, 4)
+        for line in try String(contentsOf: Self.shared.appendingPathComponent("snippets.tsv"), encoding: .utf8).split(separator: "\n") where !line.hasPrefix("#") {
+            let p = line.components(separatedBy: "\t"); XCTAssertEqual(s.fill(s.mark(p[0])), p[1].replacingOccurrences(of: "\\n", with: "\n"), p[0])
+        }
+        XCTAssertEqual(try JSONDecoder().decode(Snippets.self, from: JSONEncoder().encode(s)), s)
+    }
+    func testFlow() {
+        var f = Flow(), last = [Double](), jump = 0.0
+        // Loudness comes twelve times a second, as rough as it gets; the screen asks sixty times.
+        for frame in 0..<240 { let now = Double(frame) / 60; f.hear(frame / 5 % 2 == 0 ? 1 : 0, at: now); let b = f.bars(20, at: now); if frame > 0 { for (x, y) in zip(b, last) { jump = max(jump, abs(x - y)) } }; last = b }
+        XCTAssertLessThan(jump, 0.4, "no bar leaps from one frame to the next"); XCTAssertGreaterThan(last.max()!, 0.3)
+        for frame in 240..<360 { f.hear(0, at: Double(frame) / 60) }; XCTAssertLessThan(f.bars(20, at: 359.0 / 60).max()!, 0.05, "silence is still")
+    }
+    func testWav() {
+        XCTAssertEqual(Wav.pack([1, -1]).count, 48); XCTAssertNil(Wav.trim([Int16](repeating: 0, count: 48000)))
+        let s = (0..<48000).map { $0 >= 16000 && $0 < 32000 ? Int16(6000 * sin(Double($0) * 0.2)) : 0 }
+        XCTAssertEqual(Double(Wav.trim(s)!.count) / 16000, 1.6, accuracy: 0.1)
+    }
+    func testLongSpeech() async throws {
+        func sound(_ seconds: Double, _ loud: Double) -> [Int16] { (0..<Int(seconds * 16000)).map { Int16(sin(Double($0) * 0.17) * loud * 32767) } }
+        final class Server: @unchecked Sendable { let lock = NSLock(); var lengths: [Double] = [], broken = true
+            func ask(_ s: [Int16]) throws -> String { try lock.withLock { let n = Double(s.count) / 16000; lengths.append(n); if n > 27, broken { throw BackendError("busy") }; return n > 27 ? "хоёр" : n > 20 ? "нэг" : "гурав" } } }
+        let server = Server(), talk = Speech { try server.ask($0) }, all = sound(23, 0.3) + sound(1, 0.001) + sound(40, 0.3)
+        for i in stride(from: 0, to: all.count, by: 1024) { talk.hear(Array(all[i..<min(all.count, i + 1024)])) }
+        XCTAssertTrue(talk.end())
+        do { _ = try await talk.answer(); XCTFail("a text with a hole in it") } catch { XCTAssertEqual(error as? BackendError, BackendError("busy")) }
+        server.lock.withLock { XCTAssertEqual(server.lengths.count, 3); XCTAssertTrue(server.lengths.allSatisfy { $0 < 29 }, "\(server.lengths)"); server.broken = false }
+        let heard = try await talk.answer(); XCTAssertEqual(heard, .init(text: "нэг хоёр гурав", cut: false)); XCTAssertEqual(server.lock.withLock { server.lengths.count }, 4, "only the lost piece is sent again")
+        let nobody = Speech { try server.ask($0) }; nobody.hear(sound(2, 0)); XCTAssertFalse(nobody.end())
+        let out = Speech { s in if s.count > 25 * 16000 { throw BackendError("quota_exceeded") }; return "нэг" }
+        for part in [sound(23, 0.3), sound(1, 0.001), sound(27, 0.3)] { for i in stride(from: 0, to: part.count, by: 800) { out.hear(Array(part[i..<min(part.count, i + 800)])) } }
+        out.end(); let cut = try await out.answer(); XCTAssertEqual(cut, .init(text: "нэг", cut: true))
+    }
+    func testLiveSpeech() async throws {
+        final class Line: LivePiece, @unchecked Sendable { let show: @Sendable (String) -> Void, text: String?; var heard = 0, gone = false
+            init(_ text: String?, _ show: @escaping @Sendable (String) -> Void) { self.text = text; self.show = show }
+            func hear(_ s: [Int16]) { heard += s.count }; func finish() async -> String? { text }; func cancel() { gone = true } }
+        final class Seen: @unchecked Sendable { let lock = NSLock(); var shown: [String] = [], lines: [Line] = [], asked = 0 }
+        for (texts, want, asked) in [(["Нэг хоёр.", "Гурав."], "Нэг хоёр. Гурав.", 0), (["Нэг хоёр.", nil], "Нэг хоёр. энгийн", 1)] as [([String?], String, Int)] {
+            let seen = Seen()
+            let talk = Speech(line: { show in seen.lock.withLock { let l = Line(texts[min(seen.lines.count, 1)], show); seen.lines.append(l); return l } }, show: { t in seen.lock.withLock { seen.shown.append(t) } }) { _ in seen.lock.withLock { seen.asked += 1 }; return "энгийн" }
+            let sound = { (n: Int, loud: Double) in (0..<n * 16000).map { Int16(sin(Double($0) * 0.17) * loud * 32767) } }
+            for part in [sound(23, 0.3), sound(1, 0.001), sound(3, 0.3)] { for i in stride(from: 0, to: part.count, by: 800) { talk.hear(Array(part[i..<min(part.count, i + 800)])) } }
+            for l in seen.lock.withLock({ seen.lines }) { l.show("нэг") } // the words come on another thread, never from inside hear()
+            XCTAssertTrue(talk.end()); let h = try await talk.answer(); XCTAssertEqual(h.text, want)
+            seen.lock.withLock { XCTAssertEqual(seen.asked, asked, "only what did not get through is sent again"); XCTAssertEqual(seen.lines.count, 2); XCTAssertEqual(seen.lines.map(\.heard).reduce(0, +), 27 * 16000); XCTAssertTrue(seen.shown.contains("нэг нэг"), "both pieces together") }
+        }
+    }
+    /// Against ios/Tests/live_server.py: ZEV_LIVE_TEST=http://127.0.0.1:8123. On a Mac only: Swift on Linux has no WebSocket.
+    func testLiveLine() async throws {
+        guard let base = ProcessInfo.processInfo.environment["ZEV_LIVE_TEST"] else { throw XCTSkip("no server") }
+        final class Seen: @unchecked Sendable { let lock = NSLock(); var all: [String] = [] }
+        let seen = Seen(), address = URL(string: base.replacingOccurrences(of: "http", with: "ws") + "/v1/live")!
+        let line = LiveLine(words: "Zevqora", request: { var r = URLRequest(url: address); r.setValue("Bearer t", forHTTPHeaderField: "Authorization"); return r },
+                            answered: { d in (try? JSONSerialization.jsonObject(with: d) as? [String: Any])?["raw_text"] as? String },
+                            show: { t in seen.lock.withLock { seen.all.append(t) } })
+        for _ in 0..<50 { line.hear([Int16](repeating: 7, count: 341)); try await Task.sleep(nanoseconds: 5_000_000) }
+        let last = await line.finish()
+        XCTAssertEqual(last, "\(50 * 341 * 2) Zevqora Bearer t", "all of the sound, the words and the sign-in")
+        XCTAssertGreaterThan(seen.lock.withLock { seen.all.count }, 3, "the words so far")
+        let none = LiveLine(words: "", request: { nil }, answered: { _ in "x" }, show: { _ in })
+        none.hear([1, 2, 3]); let nothing = await none.finish(); XCTAssertNil(nothing, "not signed in: the ordinary way")
+    }
+    func testManner() throws {
+        XCTAssertEqual(Style.forms, Set(try String(contentsOf: Self.shared.appendingPathComponent("forms.txt"), encoding: .utf8).split(whereSeparator: \.isWhitespace).map(String.init)))
+        func list(_ s: Substring) -> [String] { s.split(separator: " ").map(String.init) }
+        for line in try String(contentsOf: Self.shared.appendingPathComponent("manner.tsv"), encoding: .utf8).split(separator: "\n") where !line.hasPrefix("#") {
+            let p = line.split(separator: "\t", omittingEmptySubsequences: false), s = Style()
+            for m in p[0].components(separatedBy: " | ") { s.observeMessage(m) }
+            XCTAssertEqual(Style.decode(s.encode()).manner(), Manner(small: p[1] == "1", open: p[2] == "1", length: Int(p[3]), forms: list(p[4]), emoji: list(p[5])), String(line))
+        }
+        let s = Style(); XCTAssertNil(s.manner()); s.start = 1; XCTAssertEqual(s.finish("Маргааш уулзъя."), "маргааш уулзъя"); XCTAssertEqual(s.manner()?.forms.first, "бна")
+    }
+    func testLists() throws {
+        var w = Words(), s = Snippets(); w.add("клауд", "Claude"); s.add("миний хаяг", "Дархан\n5-р баг")
+        let l = Lists(w, s); XCTAssertEqual(l.own, w); XCTAssertEqual(l.short, s); XCTAssertEqual(try JSONDecoder().decode(Lists.self, from: JSONEncoder().encode(l)), l)
+    }
+    func testCalledByName() {
+        for t in ["Зэв ээ, үүнийг засаач.", "зэвээ үүнийг засаач.", "Zev ээ: үүнийг засаач.", "Зев э үүнийг засаач."] { XCTAssertEqual(Speech.told(t), "үүнийг засаач.", t) }
+        for t in ["Zev Voice дээр уулзъя", "Зэв маргааш ирнэ", "Зэв ээ.", "Зэвсэг ээ", "Сайн уу, Зэв ээ", "Зэв ээж ирлээ"] { XCTAssertNil(Speech.told(t), t) }
+    }
+    func testOwnWords() {
+        var w = Words(); XCTAssertTrue(w.add(" клауд ", "Claude") && w.add("болоогүй", "блоогүй") && w.add("", "Тэнүүн") && !w.add("x", " "))
+        XCTAssertEqual(w.apply("Клауд уу? Болоогүй, болоогүйгээ. Тэнүүн"), "Claude уу? блоогүй, болоогүйгээ. Тэнүүн")
+        w.add("КЛАУД", "Claude $1"); XCTAssertEqual(w.names, "блоогүй\nТэнүүн\nClaude $1"); XCTAssertEqual(w.apply("клауд"), "Claude $1")
+    }
+    func testSpeed() {
+        let (t, f) = make(true), begin = Date(); for w in ["zugeer", "margaash", "holbogdohgui", "uulzaltad", "medeelliin"] { for n in 1...w.count { f.before = "bi " + w.prefix(n); _ = t.suggestions() } }
+        print("ms per key press:", Date().timeIntervalSince(begin) * 1000 / 42)
+    }
+    func testConfig() {
+        XCTAssertFalse(Backend.Config(api: "http://x.mn", key: "AIzaTest").ready)
+        XCTAssertFalse(Backend.Config(api: "https://x.mn", key: "sb_secret_a").ready)
+        XCTAssertTrue(Backend.Config(api: "https://x.mn/", key: "AIzaTest").ready)
+    }
+
+    func testSharedGroup() {
+        func profile(_ groups: String) -> Data { Data([0x30, 0x82, 0xff]) + Data("<?xml version=\"1.0\"?><plist version=\"1.0\"><dict><key>Entitlements</key><dict>\(groups)</dict></dict></plist>".utf8) + Data([0xff, 0x00]) }
+        XCTAssertEqual(Shared.group(profile: profile("<key>com.apple.security.application-groups</key><array><string>group.other</string><string>group.com.zevqora.zevvoice.AB12</string></array>")), "group.com.zevqora.zevvoice.AB12")
+        XCTAssertNil(Shared.group(profile: profile(""))); XCTAssertNil(Shared.group(profile: Data([1, 2, 3])))
+        XCTAssertEqual(Shared.group(bundleID: "XTL-A.com.x.ZevKeyboard", isExtension: true), "group.XTL-A.com.x")
+    }
+
+    /// The keyboard and the app talk through two files in one folder.
+    func testVoiceLink() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true); defer { try? FileManager.default.removeItem(at: folder) }
+        final class Clock { var t = 1000.0 }
+        let c = Clock(), keyboard = VoiceLink(folder: folder, now: { c.t }), app = VoiceLink(folder: folder, now: { c.t })
+        XCTAssertNil(keyboard.state); XCTAssertNil(app.next())
+        let id = try XCTUnwrap(keyboard.ask(.start)), a = try XCTUnwrap(app.next())
+        XCTAssertEqual(a.id, id); XCTAssertEqual(a.act, .start); XCTAssertNil(app.next(), "each question once")
+        app.say(.init(.listening, take: id, seconds: 2, levels: [0.5])); XCTAssertEqual(keyboard.state?.take, id); XCTAssertEqual(keyboard.state?.levels, [0.5])
+        c.t += 4; XCTAssertNil(keyboard.state, "the app is gone")
+        keyboard.ask(.start); c.t += 9; XCTAssertNil(app.next(), "an old question starts nothing")
+        app.say(.init(.done, take: id, draft: "d1")); XCTAssertEqual(keyboard.state?.draft, "d1"); app.leave(); XCTAssertNil(keyboard.state)
+        XCTAssertNil(VoiceLink(folder: nil).ask(.start), "no Full Access"); XCTAssertNil(VoiceLink(folder: folder.appendingPathComponent("no")).ask(.start))
+    }
+
+    final class Memory: Vault, @unchecked Sendable { var d: Data?; func load() -> Data? { d }; func save(_ d: Data?) { self.d = d } }
+    /// Against Google's own Auth emulator: firebase emulators:start --only auth --project demo-zev-voice
+    func testFirebaseSignIn() async throws {
+        guard let host = ProcessInfo.processInfo.environment["FIREBASE_AUTH_EMULATOR_HOST"] else { throw XCTSkip("needs the Firebase Auth emulator") }
+        let base = "http://" + host, me = "s\(Int(Date().timeIntervalSince1970 * 1000))@example.com", vault = Memory()
+        let c = Backend.Config(api: "http://127.0.0.1:1", key: "AIzaTest", users: base + "/identitytoolkit.googleapis.com", tokens: base + "/securetoken.googleapis.com")
+        func code(_ work: () async throws -> Void) async -> String? { do { try await work(); return nil } catch { return (error as? BackendError)?.code ?? "?" } }
+        let b = Backend(c, vault), other = Backend(c, Memory())
+        try await b.create(me, "password1")
+        var waiting = await b.waiting, email = await b.email; XCTAssertEqual(waiting, me); XCTAssertNil(email)
+        XCTAssertFalse(String(decoding: vault.d ?? Data(), as: UTF8.self).contains("password1"))
+        var e = await code { try await b.confirm() }; XCTAssertEqual(e, "unconfirmed")
+        e = await code { try await other.create(me, "password1") }; XCTAssertEqual(e, "exists")
+        e = await code { try await other.signIn(me, "password2") }; XCTAssertEqual(e, "wrong_password")
+        struct Codes: Decodable { struct C: Decodable { let email, oobLink: String }; let oobCodes: [C] }
+        let (d, _) = try await URLSession.shared.data(from: URL(string: base + "/emulator/v1/projects/demo-zev-voice/oobCodes")!)
+        let link = try XCTUnwrap(JSONDecoder().decode(Codes.self, from: d).oobCodes.last { $0.email == me }?.oobLink)
+        _ = try await URLSession.shared.data(from: URL(string: link)!)
+        try await b.confirm(); waiting = await b.waiting; email = await Backend(c, vault).email; XCTAssertNil(waiting); XCTAssertEqual(email, me)
+        try await b.resetPassword("nobody@example.com")
+        await b.signOut(); XCTAssertNil(vault.d)
+    }
+    func testMonthInWords() throws {
+        func usage(_ share: Double, _ left: Int, _ today: Int) throws -> Usage {
+            try JSONDecoder().decode(Usage.self, from: Data("{\"plan\":\"plus\",\"share\":\(share),\"left_seconds\":\(left),\"today_seconds\":\(today),\"resets\":\"2027-01-01\"}".utf8))
+        }
+        let u = try usage(0.425, 4140, 60)
+        XCTAssertEqual(u.percent, 42); XCTAssertEqual(u.name, "Plus"); XCTAssertFalse(u.low)
+        XCTAssertEqual(u.line, "1 цаг 9 минут үлдсэн. 1 сарын 1-нд шинэчлэгдэнэ.")
+        XCTAssertEqual(try usage(0.9996, 3, 60).percent, 99)
+        XCTAssertEqual(try usage(1, 0, 45).line, "Сарынх дууссан ч өнөөдөр 45 секунд ярьж болно.")
+        XCTAssertEqual(try usage(1, 0, 0).line, "Өнөөдрийнх дууссан. Маргааш 1 минут нэмэгдэнэ.")
+        XCTAssertEqual(try usage(0.9, 700, 60).brief, "11 мин үлдсэн")
+        // 2026-12-31 15:59 UTC is still December in Ulaanbaatar, a minute later it is January.
+        XCTAssertTrue(u.stands(Date(timeIntervalSince1970: 1_798_732_740))); XCTAssertFalse(u.stands(Date(timeIntervalSince1970: 1_798_732_800)))
+    }
+}
