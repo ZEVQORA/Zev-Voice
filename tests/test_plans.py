@@ -27,6 +27,17 @@ def test_the_site_promises_the_same_minutes():
     assert found == {name: limit["seconds"] for name, limit in plans.LIMITS.items()}
 
 
+def test_nobody_costs_more_than_they_pay():
+    """The most a person can use, in tögrög a month: $0.0040 a minute of speech, $0.0001 a text, 3'625₮ a dollar."""
+    minute, text, days = 0.0040 * 3625, 0.0001 * 3625, 30
+    for plan, price in (("plus", 3_000), ("pro", 10_000)):
+        limit = plans.LIMITS[plan]
+        texts = limit["requests"] - limit["seconds"] / 30  # speaking takes at least one request per 30 seconds
+        assert days * (limit["seconds"] / 60 * minute + texts * text) <= price * 0.99, plan  # QPay keeps 1%
+    ordered = [plans.LIMITS[p] for p in ("free", "plus", "pro")]
+    assert all(a[k] < b[k] for a, b in zip(ordered, ordered[1:]) for k in a)
+
+
 def test_set_plan_changes_only_the_plan():
     import json
 

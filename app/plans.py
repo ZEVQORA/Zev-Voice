@@ -9,10 +9,11 @@ from __future__ import annotations
 
 import time
 
+# Somebody who uses all of it every day still costs less than they pay: docs/payments.md, tests/test_plans.py.
 LIMITS = {
-    "free": {"requests": 300, "seconds": 1_800},
-    "plus": {"requests": 1_000, "seconds": 7_200},
-    "pro": {"requests": 3_000, "seconds": 18_000},
+    "free": {"requests": 50, "seconds": 180},
+    "plus": {"requests": 80, "seconds": 300},
+    "pro": {"requests": 150, "seconds": 1_200},
 }
 
 
