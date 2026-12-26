@@ -1,0 +1,27 @@
+name: Zev Android verification
+on:
+  push:
+    branches: ["checks/zev-android-34fd125d"]
+    paths: [".github/workflows/voice-android-check.yml"]
+permissions: { contents: read }
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+          cache-disabled: true
+      - name: Compile the app and test the Android screens
+        working-directory: android
+        run: gradle --no-daemon --console=plain :app:assembleDebug :app:testDebugUnitTest
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: android-screens
+          retention-days: 1
+          path: android/app/build/screens/app-*.png
