@@ -98,7 +98,10 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
     var convertible = true
     var suggestions: [Typist.Suggestion] = [], draft: String?
     /// While somebody speaks the strip shows the sound instead of words; without `sound` only the note.
-    struct Voice: Equatable { var sound = false, note: String }
+    struct Voice: Equatable {
+        var sound = false
+        var note: String
+    }
     var voice: Voice? { didSet { if voice != oldValue { (voice == nil) == (oldValue == nil) && voice?.sound == oldValue?.sound ? setNeedsDisplay(top) : relayout() } } }
     let wave = WaveView()
     var paint = Palette.apple { didSet { drawn = ""; relayout() } }
