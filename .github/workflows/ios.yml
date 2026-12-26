@@ -34,6 +34,10 @@ jobs:
           sleep 12; mkdir -p shots; xcrun simctl io "$id" screenshot shots/light.png
           xcrun simctl spawn "$id" launchctl list | grep -q com.zevqora.zevvoice || { echo "::error::The app closed by itself"; exit 1; }
           xcrun simctl ui "$id" appearance dark; sleep 4; xcrun simctl io "$id" screenshot shots/dark.png
+          p=build/Build/Products/Debug-iphonesimulator
+          xcrun -sdk iphonesimulator swiftc -swift-version 5 -target "$(uname -m)-apple-ios17.0-simulator" -I "$p" -L "$p" -lZevCore \
+            Tests/Pictures/main.swift Sources/ZevKeyboard/KeyboardView.swift -o build/pictures
+          xcrun simctl spawn "$id" "$PWD/build/pictures" "$PWD/shots" && ls shots
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: iphone, path: "ios/shots\nios/build.log", if-no-files-found: ignore }

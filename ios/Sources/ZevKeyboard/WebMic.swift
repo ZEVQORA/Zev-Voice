@@ -3,7 +3,7 @@ import UIKit
 import WebKit
 import ZevCore
 
-/// A microphone inside the keyboard, through MicPage. When it cannot open, the keyboard goes back to asking the app.
+/// A microphone inside the keyboard, through MicPage. When it cannot open, the keyboard says so.
 @MainActor final class WebMic: NSObject, WKUIDelegate, WKNavigationDelegate {
     enum End: Equatable { case refused, broken(String) }
     private(set) var ready = false

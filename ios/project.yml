@@ -7,7 +7,7 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "0.10"
+    MARKETING_VERSION: "0.11"
     CURRENT_PROJECT_VERSION: "1"
     TARGETED_DEVICE_FAMILY: "1"
     GENERATE_INFOPLIST_FILE: YES
@@ -54,8 +54,6 @@ targets:
     sources:
       - Sources/ZevKeyboard
       - Support/PrivacyInfo.xcprivacy
-      - { path: ../shared/fonts/Onest-Regular.ttf, buildPhase: resources }
-      - { path: ../shared/fonts/Onest-Medium.ttf, buildPhase: resources }
       - { path: ../shared/lexicon.tsv, buildPhase: resources }
       - { path: ../shared/chat.tsv, buildPhase: resources }
     dependencies: [{ target: ZevCore }]

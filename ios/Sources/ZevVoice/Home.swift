@@ -142,7 +142,7 @@ private struct Welcome: View {
             title("Имэйлээр нэвтэрье", 27); words("Дуугаар бичихэд л хэрэгтэй. Гар нэвтрэхгүйгээр ажиллана."); SignIn()
             Button("Одоо биш", action: next).buttonStyle(Press(main: false)).onChange(of: m.email) { _, now in if now != nil { next() } }
         default:
-            title("Бэлэн боллоо", 27); words("Гарын дээрх цэнхэр товчийг дараад ярь. Анх удаа энэ апп нээгдэнэ, чат руугаа буцаад үргэлжлүүлээрэй.")
+            title("Бэлэн боллоо", 27); words("Гарын дээрх цэнхэр микрофон дээр дараад ярь. Чатаасаа гарахгүй.")
             Button("Нээх", action: next).buttonStyle(Press())
         }
     }
