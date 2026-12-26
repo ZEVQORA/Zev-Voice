@@ -3,10 +3,13 @@
 //! and the text appears where the user was typing. Nothing is ever sent for the user.
 
 mod account;
+mod apps;
 mod insert;
 mod letters;
+mod live;
 mod mic;
 mod net;
+mod snippets;
 mod speech;
 mod style;
 mod update;
@@ -57,6 +60,9 @@ struct Config {
     small: bool,
     place: Option<(i32, i32)>,
     style: style::Style,
+    /// Own words and short phrases on the user's other devices too, and what was the same everywhere last time.
+    sync: bool,
+    common: Option<Value>,
     /// Put new versions in by itself, where the system lets it.
     updates: bool,
     /// Set just before an update: the version it replaces, and whether the window was open.
@@ -65,7 +71,7 @@ struct Config {
 
 impl Default for Config {
     fn default() -> Self {
-        Self { shortcut: SHORTCUT.into(), edit: EDIT.into(), letters: LETTERS.into(), script: "cyrillic".into(), mode: Mode::Raw, sounds: true, key: String::new(), words: 0, theme: "auto".into(), color: "#179bfc".into(), small: false, place: None, style: style::Style::default(), updates: true, updated: None }
+        Self { shortcut: SHORTCUT.into(), edit: EDIT.into(), letters: LETTERS.into(), script: "cyrillic".into(), mode: Mode::Raw, sounds: true, key: String::new(), words: 0, theme: "auto".into(), color: "#179bfc".into(), small: false, place: None, style: style::Style::default(), sync: false, common: None, updates: true, updated: None }
     }
 }
 
@@ -262,10 +268,14 @@ fn start(app: &AppHandle, edit: bool) {
     }
     let (mode, words) = {
         let c = lock(&state.config);
-        (if edit { Mode::Raw } else { c.mode }, c.style.names())
+        // Mail and documents get the tidied text, unless the user speaks English there anyway.
+        let work = c.style.fit && c.mode == Mode::Raw && insert::front_app(insert::front_window()).is_some_and(|a| apps::kind(&a) == apps::Kind::Work);
+        (if edit { Mode::Raw } else if work { Mode::Tidy } else { c.mode }, c.style.names())
     };
-    let signed = app.clone();
-    let speech = Speech::start(mode, words, Arc::new(move || lock(&signed.state::<App>().account).token()), asker(app, mode));
+    let (signed, saying) = (app.clone(), app.clone());
+    let speech = Speech::start(mode, words, Arc::new(move || lock(&signed.state::<App>().account).token()), asker(app, mode), Arc::new(move |text: &str| {
+        let _ = saying.emit("said", text);
+    }));
     let (levels, full, ear) = (app.clone(), app.clone(), speech.clone());
     let sound = mic::start(
         move |v| {
@@ -306,7 +316,7 @@ fn finish(app: &AppHandle) {
     };
     listen_for_enter(app, false);
     bubble(app, "writing", "");
-    let mode = if edit { Mode::Raw } else { lock(&state.config).mode };
+    let mode = speech.mode();
     let recorded = sound.finish();
     speech.end();
     // The selected text is read while the server still listens to how it should change.
@@ -358,9 +368,11 @@ fn write(app: &AppHandle, id: u64, speech: Kept, window: Option<u64>, chosen: Op
     settle(app, id, |app| {
         if speech.mode != Mode::English {
             let c = lock(&state.config);
-            heard.text = c.style.apply(&heard.text);
-            if c.script == "latin" || c.script == "keyboard" && insert::latin_keyboard(window) == Some(true) {
-                heard.text = letters::to_latin(&heard.text);
+            let latin = c.script == "latin" || c.script == "keyboard" && insert::latin_keyboard(window) == Some(true);
+            let place = if c.style.fit { insert::front_app(window).map_or(apps::Kind::Other, |a| apps::kind(&a)) } else { apps::Kind::Other };
+            heard.text = c.style.apply(&heard.text, place, latin);
+            if insert::terminal(window) {
+                heard.text = insert::one_line(&heard.text); // a snippet can have several lines
             }
         }
         // The space keeps the next spoken sentence apart from this one.
@@ -373,12 +385,13 @@ fn write(app: &AppHandle, id: u64, speech: Kept, window: Option<u64>, chosen: Op
 /// Does what the user said with the selected text: changes it in its place, or writes something new, such as a reply.
 fn change(app: &AppHandle, id: u64, speech: Kept, how: &str, chosen: Option<String>, window: Option<u64>) {
     let state = app.state::<App>();
+    let manner = lock(&state.config).style.manner();
     let ask = |old: &str| -> Result<net::Edited, String> {
         if old.trim().chars().count() > insert::LONGEST {
             return Err("selection_long".into());
         }
         let latin = letters::mongolian(old.trim());
-        let mut new = with_token(&state, |token| net::edit(latin.as_deref().unwrap_or(old.trim()), how, token))?;
+        let mut new = with_token(&state, |token| net::edit(latin.as_deref().unwrap_or(old.trim()), how, manner.clone(), token))?;
         let how = how.to_lowercase();
         if latin.is_some() && !new.new && !["кирил", "cyril", "kiril"].iter().any(|w| how.contains(w)) {
             new.text = letters::to_latin(&new.text); // in the letters it was written in
@@ -618,7 +631,7 @@ fn state(app: AppHandle) -> Value {
         "configured": account.configured(), "email": account.email(), "ready": account.ready(),
         "shortcut": config.shortcut, "edit": config.edit, "letters": config.letters, "script": config.script, "follows": cfg!(windows), "mode": config.mode, "sounds": config.sounds,
         "autostart": app.autolaunch().is_enabled().unwrap_or(false),
-        "wayland": insert::wayland(), "problem": *lock(&s.problem), "words": config.words, "theme": config.theme, "loaded": *lock(&s.loaded), "color": config.color, "small": config.small, "moved": config.place.is_some(), "style": config.style, "took": *lock(&s.took), "version": app.package_info().version.to_string(), "update": update,
+        "wayland": insert::wayland(), "problem": *lock(&s.problem), "words": config.words, "theme": config.theme, "loaded": *lock(&s.loaded), "color": config.color, "small": config.small, "moved": config.place.is_some(), "style": config.style, "sync": config.sync, "took": *lock(&s.took), "version": app.package_info().version.to_string(), "update": update,
     })
 }
 
@@ -635,6 +648,10 @@ fn account(app: AppHandle, action: &str, email: &str, password: &str) -> Result<
         "sign_out" => {
             a.sign_out();
             *lock(&s.usage) = None;
+            let mut c = lock(&s.config);
+            (c.sync, c.common) = (false, None);
+            drop(c);
+            save(&app);
             Ok(())
         }
         _ => Err("engine_error"),
@@ -669,6 +686,10 @@ fn restore(app: AppHandle) {
         lock(&s.account).restore(saved);
     }
     *lock(&s.loaded) = true;
+    let sync = lock(&s.config).sync;
+    if sync {
+        share(&app);
+    }
 }
 
 #[tauri::command(async)]
@@ -709,8 +730,81 @@ fn set_look(app: AppHandle, theme: &str, color: &str, small: bool, home: bool) {
 fn set_style(app: AppHandle, mut style: style::Style) {
     style.words.retain(|(a, b)| !a.trim().is_empty() && !b.trim().is_empty() && a.len() < 200 && b.len() < 400);
     style.words.truncate(200);
-    lock(&app.state::<App>().config).style = style;
+    style.snippets = snippets::clean(style.snippets);
+    let changed = {
+        let s = app.state::<App>();
+        let mut c = lock(&s.config);
+        let changed = c.style.words != style.words || c.style.snippets != style.snippets;
+        c.style = style;
+        changed && c.sync
+    };
     save(&app);
+    if changed {
+        std::thread::spawn(move || share(&app));
+    }
+}
+
+/// Learns from the user's own messages, or begins with an age. The messages go nowhere and are not kept.
+#[tauri::command(async)]
+fn learn(app: AppHandle, text: &str, age: u8) -> bool {
+    let done = {
+        let s = app.state::<App>();
+        let mut c = lock(&s.config);
+        if text.is_empty() {
+            c.style.begin(age);
+            true
+        } else {
+            c.style.learn(text)
+        }
+    };
+    save(&app);
+    done
+}
+
+/// Takes over what the user's other devices changed, and gives them what changed here. False: it did not work.
+fn share(app: &AppHandle) -> bool {
+    static ONE: Mutex<()> = Mutex::new(());
+    let _one = ONE.lock();
+    let s = app.state::<App>();
+    let (words, snippets, common) = {
+        let c = lock(&s.config);
+        (c.style.words.clone(), c.style.snippets.clone(), c.common.clone())
+    };
+    let mut ask = json!({"words": words, "snippets": snippets});
+    if let Some(before) = common {
+        ask["before"] = before;
+    }
+    let Ok(answer) = with_token(&s, |token| net::lists(Some(&ask), token)) else { return false };
+    let list = |name: &str| serde_json::from_value::<Vec<(String, String)>>(answer[name].clone()).ok();
+    let (Some(all), Some(short)) = (list("words"), list("snippets")) else { return false };
+    {
+        let mut c = lock(&s.config);
+        // Changed here in the meantime: the next time takes that along.
+        if c.style.words != words || c.style.snippets != snippets {
+            return true;
+        }
+        c.common = Some(json!({"words": all, "snippets": short}));
+        (c.style.words, c.style.snippets) = (all, short);
+    }
+    save(app);
+    let _ = app.emit("lists", ());
+    true
+}
+
+/// Turned off, the list goes from the server. It stays on this computer.
+#[tauri::command(async)]
+fn set_sync(app: AppHandle, on: bool) -> bool {
+    let s = app.state::<App>();
+    let done = if on { share(&app) } else { with_token(&s, |token| net::lists(None, token)).is_ok() };
+    {
+        let mut c = lock(&s.config);
+        c.sync = on && done;
+        if !c.sync {
+            c.common = None;
+        }
+    }
+    save(&app);
+    done
 }
 
 fn pet_file(app: &AppHandle) -> Option<std::path::PathBuf> {
@@ -855,7 +949,7 @@ fn main() {
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, Some(vec!["--hidden"])))
-        .invoke_handler(tauri::generate_handler![state, account, restore, connect, plan, set_look, set_style, pet, set_pet, bubble_drag, set_key, set_shortcut, set_script, set_options, update, bubble_again, bubble_click, take_back])
+        .invoke_handler(tauri::generate_handler![state, account, restore, connect, plan, set_look, set_style, learn, set_sync, pet, set_pet, bubble_drag, set_key, set_shortcut, set_script, set_options, update, bubble_again, bubble_click, take_back])
         .setup(|app| {
             let handle = app.handle().clone();
             let mut config: Config = app

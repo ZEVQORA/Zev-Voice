@@ -45,6 +45,11 @@ async function draw() {
   $("scripts").lastElementChild.hidden = !now.follows;
   $("scripthint").textContent = { latin: "Маргааш уулзъя → Margaash uulzya", keyboard: "Гар чинь EN бол латинаар, МН бол кириллээр гарна" }[now.script] || "Маргааш уулзъя";
   for (const k of document.querySelectorAll("[data-short]")) k.textContent = now.shortcut.split("+").map(sign).join(mac ? "" : " + ");
+  $("shorts").replaceChildren(...now.style.snippets.map(([a, b], i) => Object.assign(document.createElement("button"), {
+    textContent: `${a} → ${b.length > 40 ? b.slice(0, 40) + "…" : b}  ×`, title: "Арилгах", onclick: () => style({ snippets: now.style.snippets.filter((_, k) => k !== i) }) })));
+  $("fit").checked = now.style.fit;
+  $("sync").checked = now.sync; $("synccard").hidden = !signed;
+  for (const b of $("ages").children) b.setAttribute("aria-pressed", +b.value === now.style.age);
   $("facts").hidden = !signed || !now.words;
   $("facts").textContent = now.took ? `Сүүлд ${seconds(now.took)}-д бичлээ` : `Нийт ${many(now.words)} үг бичсэн`;
   $("words").textContent = `${many(now.words)} үг`;
@@ -187,16 +192,27 @@ $("pair").onsubmit = (e) => {
   style({ words: [...now.style.words.filter(([h]) => h.toLowerCase() !== a.toLowerCase()), [a, b]] });
   e.target.reset(); $("heard").focus();
 };
-/** Looks at the user's own messages here in the window. Only two answers are kept, never the messages. */
-$("learn").onclick = async () => {
-  const lines = $("sample").value.split("\n").map((l) => l.trim()).filter((l) => /^\p{L}/u.test(l));
-  if (lines.length < 3) return note("mine", "Дор хаяж 3 мессеж тавина уу", true);
-  const most = (test) => lines.filter(test).length >= lines.length * 0.7;
-  const small = most((l) => l[0] !== l[0].toUpperCase()), open = most((l) => !/[.!?…]$/.test(l));
-  await style({ small, open });
-  $("sample").value = "";
-  note("mine", `Сурлаа: ${small ? "жижиг" : "том"} үсгээр эхэлнэ, төгсгөлд цэг ${open ? "тавихгүй" : "тавина"}.`);
+$("fit").onchange = (e) => style({ fit: e.target.checked });
+$("short").onsubmit = (e) => {
+  e.preventDefault();
+  style({ snippets: [...now.style.snippets, [$("say").value, $("full").value]] });
+  e.target.reset(); $("say").focus();
 };
+/** Looks at the user's own messages here on the computer. A few counts are kept, never the messages. */
+$("learn").onclick = async () => {
+  if (!(await invoke("learn", { text: $("sample").value || " ", age: 0 }))) return note("mine", "Дор хаяж 3 мессеж тавина уу", true);
+  $("sample").value = "";
+  await draw();
+  const s = now.style, own = [...s.forms, ...s.emoji].join(" ");
+  note("mine", `Сурлаа: ${s.small ? "жижиг" : "том"} үсгээр эхэлнэ, төгсгөлд цэг ${s.open ? "тавихгүй" : "тавина"}${own ? `, ${own}` : ""}.`);
+};
+for (const b of $("ages").children) b.onclick = async () => { await invoke("learn", { text: "", age: +b.value === now.style.age ? 0 : +b.value }); note("mine", ""); await draw(); };
+$("sync").onchange = async (e) => {
+  const on = e.target.checked, done = await invoke("set_sync", { on });
+  note("synccard", !done ? "Одоо болсонгүй. Дараа дахин оролдоно уу" : on ? "Ижил боллоо" : "Серверээс арчлаа", !done);
+  await draw();
+};
+listen("lists", draw);
 
 async function options(change) {
   try { await invoke("set_options", { mode: now.mode, sounds: now.sounds, autostart: now.autostart, ...change }); } catch (code) { note("keys", say(code), true); }

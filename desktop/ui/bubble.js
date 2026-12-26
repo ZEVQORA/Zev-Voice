@@ -44,6 +44,7 @@ listen("bubble", ({ payload: { phase, text, sounds, took, usage, again } }) => {
   const left = PUT.includes(phase) && usage && month(usage).low ? ` · ${month(usage).brief}` : "";
   $("title").textContent = phase === "error" ? say(text) : phase === "listening" && text === "edit" ? "Юу хийх вэ? Хэл" : title + left;
   $("pill").classList.toggle("ask", phase === "listening" && text === "edit");
+  $("pill").classList.toggle("said", phase === "writing" && $("pill").classList.contains("said"));
   $("again").hidden = !again;
   $("undo").textContent = ["changed", "look", "cyrillic", "latin"].includes(phase) ? "Буцаах" : "Устгах";
   $("text").textContent = PUT.includes(phase) ? text : "";
@@ -63,6 +64,12 @@ listen("bubble", ({ payload: { phase, text, sounds, took, usage, again } }) => {
     tick();
     clock = setInterval(tick, 250);
   }
+});
+/** The words so far: the end of them, because that is what was just said. */
+listen("said", ({ payload }) => {
+  if ($("pill").dataset.phase !== "listening" || $("pill").classList.contains("ask")) return;
+  $("pill").classList.add("said");
+  $("title").textContent = payload.length > 56 ? "…" + payload.slice(-55).replace(/^\S*\s/, "") : payload;
 });
 listen("level", ({ payload }) => $("pill").dataset.phase === "listening" && wave.push(payload));
 $("stop").onclick = () => invoke("bubble_click", { stop: true });

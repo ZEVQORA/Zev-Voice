@@ -100,10 +100,14 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
     /// While somebody speaks the strip shows the sound instead of words; without `sound` only the note.
     struct Voice: Equatable {
         var sound = false
+        /// The note is what was said so far: its end is what matters.
+        var said = false
         var note: String
     }
     var voice: Voice? { didSet { if voice != oldValue { (voice == nil) == (oldValue == nil) && voice?.sound == oldValue?.sound ? setNeedsDisplay(top) : relayout() } } }
     let wave = WaveView()
+    /// Called when a finger lands on a key.
+    var touched: (() -> Void)?
     var paint = Palette.apple { didSet { drawn = ""; relayout() } }
     /// The user's own picture. It is cut to size once, not at every tap.
     var photo: UIImage? { didSet { if photo !== oldValue { cut = nil; drawn = ""; relayout() } } }
@@ -165,6 +169,8 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
         return elements
     }
     private func rect(_ k: Keys.Key) -> CGRect { CGRect(x: k.x, y: k.y, width: k.width, height: k.height) }
+    /// The part of it that people see.
+    private func seen(_ k: Keys.Key) -> CGRect { CGRect(x: k.x + k.before, y: k.y, width: k.width - k.before - k.after, height: k.height) }
     private var upper: Bool { shift || capsLock }
     private func shown(_ k: Keys.Key) -> String { upper ? k.text.uppercased() : k.text }
 
@@ -179,8 +185,20 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
         fill(close, 16, pressedSlot == 0 ? paint.down : paint.key); symbol("xmark", close, 15)
         let right = bounds.width - (opens ? 166 : 54)
         if photo != nil { fill(CGRect(x: 56, y: 5, width: right - 60, height: Self.strip - 10), 12, paint.side) }
-        if v.sound { label(v.note, CGRect(x: right - 44, y: 0, width: 44, height: Self.strip), 14, paint.text, .medium) }
+        if v.said { words(v.note, CGRect(x: 60, y: 0, width: right - 66, height: Self.strip)) }
+        else if v.sound { label(v.note, CGRect(x: right - 44, y: 0, width: 44, height: Self.strip), 14, paint.text, .medium) }
         else { label(v.note, CGRect(x: 58, y: 0, width: right - 62, height: Self.strip), 16, paint.text, .medium) }
+    }
+    /// One line that ends with the newest word; what no longer fits leaves on the left.
+    private func words(_ text: String, _ r: CGRect) {
+        let font = UIFont.systemFont(ofSize: 17), all: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: paint.text]
+        var shown = text
+        func wide(_ s: String) -> CGFloat { NSString(string: s).size(withAttributes: all).width }
+        if wide(shown) > r.width {
+            while wide("…" + shown) > r.width, let gap = shown.firstIndex(of: " ") { shown = String(shown[shown.index(after: gap)...]) }
+            shown = "…" + shown
+        }
+        NSString(string: shown).draw(at: CGPoint(x: r.minX, y: r.midY - font.lineHeight / 2), withAttributes: all)
     }
     /// A theme's background has round corners: iOS draws its own around the keyboard.
     private func drawBack() {
@@ -223,7 +241,7 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
     private func drawKeys(_ dirty: CGRect) {
         let blank = fingers.values.contains { $0.dragging }, tall = bounds.height > 220
         for k in keys where rect(k).intersects(dirty) {
-            let r = rect(k).insetBy(dx: 3, dy: tall ? 5.5 : 3), down = fingers.values.contains { $0.key == k } && !pops(k), plain = k.kind == .text || k.kind == .space
+            let r = seen(k).insetBy(dx: 3, dy: tall ? 5.5 : 3), down = fingers.values.contains { $0.key == k } && !pops(k), plain = k.kind == .text || k.kind == .space
             fill(r, 8.5, down ? paint.down : plain || k.kind == .shift && upper ? paint.key : paint.side)
             if blank && k.kind != .space { continue }
             switch k.kind {
@@ -246,7 +264,7 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
     }
     /// The pressed letter grows out of its key, as on Apple's keyboard. It has a view of its own: a tap draws only that.
     func pop(_ key: Keys.Key, choices open: CGRect? = nil, choice: Int = 0) -> PopView {
-        let k = rect(key).insetBy(dx: 3, dy: bounds.height > 220 ? 5.5 : 3)
+        let k = seen(key).insetBy(dx: 3, dy: bounds.height > 220 ? 5.5 : 3)
         let head = open ?? CGRect(x: min(max(1, k.midX - k.width / 2 - 11), bounds.width - 1 - k.width - 22), y: max(0, k.minY - 57), width: k.width + 22, height: min(52, k.minY - 5))
         return PopView(key: open == nil ? k : nil, head: head, letters: open == nil ? [shown(key)] : key.more.map { upper ? $0.uppercased() : $0 }, choice: open == nil ? nil : choice, paint: paint)
     }
@@ -264,7 +282,7 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
             // Fast typing: the second finger lands before the first lifts. Finish the first key now, in order.
             for (id, f) in fingers where f.key.kind != .shift && !f.dragging { finish(id) }
             guard let k = Keys.at(keys, p.x, p.y) else { continue }
-            let f = Finger(k, p); fingers[ObjectIdentifier(t)] = f; show(f)
+            let f = Finger(k, p); fingers[ObjectIdentifier(t)] = f; show(f); touched?()
             switch k.kind {
             case .delete: delegate?.press(k, ""); repeatDelete(f, 0)
             case .space: wait(f, 0.32) { [weak self] in f.dragging = true; self?.setNeedsDisplay() }
@@ -282,7 +300,7 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
     private func hold(_ f: Finger) { f.timer?.invalidate(); if !f.key.more.isEmpty { wait(f, 0.33) { [weak self] in f.open = true; self?.show(f) } } }
     private func repeatDelete(_ f: Finger, _ n: Int) {
         wait(f, n == 0 ? 0.38 : n > 18 ? 0.18 : 0.055) { [weak self] in
-            n > 18 ? self?.delegate?.deleteWord() : self?.delegate?.press(f.key, ""); self?.repeatDelete(f, n + 1)
+            self?.touched?(); n > 18 ? self?.delegate?.deleteWord() : self?.delegate?.press(f.key, ""); self?.repeatDelete(f, n + 1)
         }
     }
     override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {

@@ -6,6 +6,44 @@ public final class Style {
     private static let maxWords = 600, sure = 3
     private var units: [String: [String: Int]] = [:], words: [String: [String: Int]] = [:]
     var sentences = 0, lowered = 0, unstopped = 0
+    /// Short forms of chats that no dictionary has, shared/forms.txt. Only these, emoji and the number of words are counted.
+    static let forms = Set("бна бнаа бнуу бгаа бгаан бгаам бсан бсын бхгүй бхдаа бдаг бдгүй бж бх шд шдэ шдээ шдтээ гж гсэн гсээ гээд гдэг тгд тгээд тгвэл тгээ тгсэн мдку мдэхку мдхгүй мдхүү чдку хйку бку зза зэ ок окей нтр снуу сну брлаа бярлаа баярлаа ямр яаж яахвэ ккк хаха хахаха хэхэ".split(separator: " ").map(String.init))
+    private var chat: [String: [String: Int]] = [:]
+    /// Where to begin before enough was learned: 0 nowhere, 1-4 by the age the user chose. It stays on the phone.
+    public var start = 0
+    private static let begin: [(words: Int, forms: String, emoji: String)] = [(0, "", ""), (6, "бна шд гж", "😂 😭 🔥 ❤️"), (8, "бна гж", "😂 ❤️ 👍"), (10, "", "🙂 👍"), (14, "", "🙏 👍 😊")]
+    private var learned: Bool { sentences >= 5 }
+    private var open: Bool { learned ? unstopped * 10 >= sentences * 7 : (1...3).contains(start) }
+
+    private func observeChat(_ text: String) {
+        func one(_ kind: String, _ what: String) { chat[kind, default: [:]][what, default: 0] += 1 }
+        one("n", String(min(40, text.split(whereSeparator: \.isWhitespace).filter { $0.contains { $0.isLetter || $0.isNumber } }.count)))
+        for w in text.lowercased().split(whereSeparator: { !$0.isLetter }) where Style.forms.contains(String(w)) { one("f", String(w)) }
+        for s in text.unicodeScalars {
+            let c = s.value
+            if (0x1F300...0x1FAFF).contains(c), !(0x1F3FB...0x1F3FF).contains(c) { one("e", String(Character(s))) }
+            else if (0x2600...0x27BF).contains(c) || c == 0x2B50 { one("e", String(Character(s)) + "\u{FE0F}") }
+        }
+    }
+    private func often(_ kind: String, _ most: Int) -> [String] {
+        let all = (chat[kind] ?? [:]).filter { $0.value >= 2 }
+        let sorted = all.sorted { a, b in a.value != b.value ? a.value > b.value : a.key < b.key }
+        return sorted.prefix(most).map(\.key)
+    }
+    private var length: Int {
+        let all = (chat["n"] ?? [:]).compactMap { k, v in Int(k).map { ($0, v) } }.sorted { $0.0 < $1.0 }
+        let total = all.reduce(0) { $0 + $1.1 }; var seen = 0
+        for (words, n) in all { seen += n; if seen * 2 >= total { return max(1, words) } }
+        return 0
+    }
+    /// How this person writes in chats, for a reply in their name: these few choices, never a message. Nil: nothing is known.
+    public func manner() -> Manner? {
+        if !learned, start == 0 { return nil }
+        let b = Style.begin[start]
+        func list(_ s: String) -> [String] { s.split(separator: " ").map(String.init) }
+        let words = learned ? length : b.words
+        return Manner(small: writesLowerCase, open: open, length: words > 0 ? words : nil, forms: learned ? often("f", 8) : list(b.forms), emoji: learned ? often("e", 4) : list(b.emoji))
+    }
     public init() {}
 
     private static func sum(_ m: [String: Int]?) -> Int { m?.values.reduce(0, +) ?? 0 }
@@ -42,8 +80,9 @@ public final class Style {
         sentences += 1
         if first.isLowercase { lowered += 1 }
         if !".!?…".contains(t.last!) { unstopped += 1 }
+        observeChat(t)
     }
-    var writesLowerCase: Bool { sentences >= 5 && lowered * 10 >= sentences * 7 }
+    var writesLowerCase: Bool { learned ? lowered * 10 >= sentences * 7 : start == 1 || start == 2 }
     /// Dictated text in the user's chat habits. Words, numbers and question marks are never changed.
     func finish(_ text: String) -> String {
         var c = Array(text)
@@ -56,14 +95,14 @@ public final class Style {
                 } else if ".!?\n".contains(c[i]) { start = true } else if !c[i].isWhitespace { start = false }
             }
         }
-        if sentences >= 5 && unstopped * 10 >= sentences * 7 && c.last == "." && c.dropLast().last != "." { c.removeLast() }
+        if open && c.last == "." && c.dropLast().last != "." { c.removeLast() }
         return String(c)
     }
     public var learnedWords: Int { words.count }
 
     public func encode() -> String {
         var out = "s\t\(sentences)\t\(lowered)\t\(unstopped)\n"
-        for (g, m) in [("u", units), ("w", words)] { for (a, s) in m { for (b, n) in s { out += "\(g)\t\(a)\t\(b)\t\(n)\n" } } }
+        for (g, m) in [("u", units), ("w", words), ("m", chat)] { for (a, s) in m { for (b, n) in s { out += "\(g)\t\(a)\t\(b)\t\(n)\n" } } }
         return out
     }
     public static func decode(_ text: String?) -> Style {
@@ -73,8 +112,18 @@ public final class Style {
             guard p.count == 4, let n = Int(p[3]) else { continue }
             if p[0] == "s", let a = Int(p[1]), let b = Int(p[2]) { s.sentences = a; s.lowered = b; s.unstopped = n }
             else if p[0] == "u" { s.units[p[1], default: [:]][p[2], default: 0] += n }
+            else if p[0] == "m" { s.chat[p[1], default: [:]][p[2], default: 0] += n }
             else if p[0] == "w" { s.words[p[1], default: [:]][p[2], default: 0] += n }
         }
         return s
     }
+}
+
+/// How a person writes in chats. This, and no message, goes along when Zev writes something in their name.
+public struct Manner: Codable, Equatable, Sendable {
+    public var small = false
+    public var open = false
+    public var length: Int?
+    public var forms: [String] = []
+    public var emoji: [String] = []
 }

@@ -33,6 +33,8 @@ final class KeyboardViewController: UIInputViewController, @preconcurrency Edito
     private var mayListen = false
     /// How loud the app hears it, when somebody speaks through the app.
     private var appLoud: Float = 0
+    /// The words so far, while they are spoken. They go into the field when the speech is over.
+    private var saying = ""
     /// The user tapped before the page was ready: it starts as soon as it is.
     private var wanted: (about: About, until: Date)?
     private var triedAgain = false
@@ -66,14 +68,15 @@ final class KeyboardViewController: UIInputViewController, @preconcurrency Edito
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
         if own.integer(forKey: "wipes") != shared.wipes { own.set(shared.wipes, forKey: "wipes"); own.removeObject(forKey: "style"); typist.style = Style() }
-        typist.learning = shared.learn
+        typist.learning = shared.learn; typist.style.start = shared.age
         typist.convert = shared.correct && own.bool(forKey: "convert"); board.convertible = shared.correct
-        dress()
+        dress(); board.touched = hasFullAccess && shared.haptics ? { [weak self] in self?.tap.impactOccurred(intensity: 0.7); self?.tap.prepare() } : nil; if board.touched != nil { tap.prepare() }
         board.page = typist.english ? .en : .mn; adapt()
         asked = own.string(forKey: "asked"); finished = false; lookAtCopy(); prepareEar(); watch()
         clock?.invalidate(); clock = Timer.scheduledTimer(withTimeInterval: 0.12, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.watch() } }
     }
     private var worn = -1
+    private let tap = UIImpactFeedbackGenerator(style: .light)
     /// The look chosen in the app. A picture that cannot be read leaves the chosen theme.
     private func dress() {
         let n = shared.photo
@@ -320,7 +323,8 @@ final class KeyboardViewController: UIInputViewController, @preconcurrency Edito
         guard mayListen, ear.ready else { begin(about); return }
         let names = shared.words.names, backend = backend
         speech?.cancel(); lost = nil; note = nil; self.about = about
-        speech = Speech { let t = try await backend.transcribe(Wav.pack($0), words: names); return t.final ?? t.raw }
+        saying = ""
+        speech = Speech(line: { backend.line(words: names, show: $0) }, show: { [weak self] t in Task { @MainActor in self?.saying = t } }) { let t = try await backend.transcribe(Wav.pack($0), words: names); return t.final ?? t.raw }
         here = .listening(since: Date(), field: textDocumentProxy.documentIdentifier); ear.start(); watch()
     }
     /// What the strip shows while speaking here. Nil: not speaking here.
@@ -333,6 +337,7 @@ final class KeyboardViewController: UIInputViewController, @preconcurrency Edito
             if s >= Speech.most { send(from: field); return (.writing, .init(note: waiting)) }
             // Two seconds to read what is expected, then the wave.
             if about.asked, s < 2 { return (.listening, .init(note: "Юу хийхээ хэлээрэй")) }
+            if !about.asked, !saying.isEmpty { return (.listening, .init(said: true, note: shared.words.apply(saying))) }
             return (.listening, .init(sound: true, note: Self.clock(s)))
         }
     }
@@ -348,7 +353,7 @@ final class KeyboardViewController: UIInputViewController, @preconcurrency Edito
             do {
                 let heard = try await speech.answer(); guard self.speech === speech else { return } // cancelled meanwhile
                 if let told = about.asked ? heard.text : Speech.told(heard.text), !heard.cut {
-                    let made = try await backend.edit(about.text.isEmpty ? about.earlier?.text ?? "" : about.text, told); guard self.speech === speech else { return }
+                    let made = try await backend.edit(about.text.isEmpty ? about.earlier?.text ?? "" : about.text, told, manner: typist.style.manner()); guard self.speech === speech else { return }
                     if made.look { tell("Тоо, утгаа шалгаарай") }
                     if here(field) { place(made.text, about) } else { shared.offer(made.text) }
                 } else {
@@ -371,7 +376,8 @@ final class KeyboardViewController: UIInputViewController, @preconcurrency Edito
     /// A text that came through the app and is meant for Zev.
     private func zev(_ told: String, _ about: About) {
         let text = about.text.isEmpty ? about.earlier?.text ?? "" : about.text
-        change(text.isEmpty ? told : text, about) { [backend] in try await backend.edit(text, told).text }
+        let manner = typist.style.manner()
+        change(text.isEmpty ? told : text, about) { [backend] in try await backend.edit(text, told, manner: manner).text }
     }
     /// It did not open or stopped by itself. Once more with a fresh page, and then the user hears why.
     private func earEnded(_ why: WebMic.End) {
@@ -387,7 +393,8 @@ final class KeyboardViewController: UIInputViewController, @preconcurrency Edito
         watch(); refresh()
     }
     private func put(_ text: String) {
-        said = Said(text: typist.dictated(shared.words.apply(text)), gap: before.last.map { $0.isWhitespace ? "" : " " } ?? "")
+        let short = shared.snippets
+        said = Said(text: short.fill(typist.dictated(shared.words.apply(short.mark(text)))), gap: before.last.map { $0.isWhitespace ? "" : " " } ?? "")
         textDocumentProxy.insertText(said!.whole); refresh()
     }
     /// Only while it stands right before the cursor. iOS may show the keyboard just the last part of a long text.

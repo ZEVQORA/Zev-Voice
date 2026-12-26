@@ -163,6 +163,15 @@ ACCOUNT_RESPONSES = {
     **{k: TRANSCRIBE_RESPONSES[k] for k in ("401", "403", "429", "503")},
 }
 
+_PAIRS = {"type": "array", "items": {"type": "array", "items": {"type": "string"}, "minItems": 2, "maxItems": 2}}
+WORDS_RESPONSES = {
+    "200": {"description": "The list as it is now on the account. Take it over as it is and send it as `before` next time",
+            "content": {"application/json": {"schema": {
+                "type": "object", "required": ["request_id", "words", "snippets"],
+                "properties": {"request_id": {"type": "string"}, "words": _PAIRS, "snippets": _PAIRS}}}}},
+    **{k: TRANSCRIBE_RESPONSES[k] for k in ("401", "403", "429", "503")},
+}
+
 CONFIRM_RESPONSES = {
     "200": {"description": "Sent to the user's own address",
             "content": {"application/json": {"schema": {

@@ -56,6 +56,7 @@
   </div>
   <section class="card"><h2>Монгол үгийг ямар үсгээр бичих вэ?</h2>
     <div class="modes" id="scripts" role="group" aria-label="Үсэг"><button value="cyrillic">Кирилл</button><button value="latin">Латин</button><button value="keyboard" hidden>Гарын хэлээр</button></div><p class="hint" id="scripthint"></p></section>
+  <section class="card list"><label class="line switch"><span>Аппдаа тохируулах<small>Чатад төгсгөлийн цэггүй, имэйл, баримтад цэгцэлсэн. Зөвхөн программын нэрийг харна</small></span><input type="checkbox" id="fit"></label></section>
   <section class="card list"><h2>Үргэлж</h2>
     <div class="line"><span>Мөнгө, тоо</span><q>зуун тавин мянга</q><em>150'000</em></div>
     <div class="line"><span>Цаг</span><q>арван найман цаг гучин минутад</q><em>18:30 цагт</em></div>
@@ -76,16 +77,21 @@
 
 <section class="page" id="mine">
   <h1>Хэв маяг</h1><p class="lead">Ярьсан үг чинь яг чиний бичдэгээр гарна.</p>
-  <section class="card"><h2>Бичдэгээс минь сур</h2><p>Өөрийнхөө 3-аас дээш мессежийг мөр мөрөөр нь тавь. Эндээс гадагш гарахгүй, хадгалагдахгүй. Зөвхөн доорх сонголтуудыг тааруулна.</p>
+  <section class="card"><h2>Бичдэгээс минь сур</h2><p>Өөрийнхөө 3-аас дээш мессежийг мөр мөрөөр нь тавь. Эндээс гадагш гарахгүй, хадгалагдахгүй. Үсэг, цэг, товчлол, emoji-гийн хэрэглээг чинь л тоолно.</p>
     <textarea id="sample" aria-label="Миний мессежүүд" placeholder="за маргааш уулзъя&#10;би одоо гарлаа"></textarea>
-    <div class="row"><button class="go" id="learn">Сур</button></div><p class="note" role="status"></p></section>
+    <div class="row"><button class="go" id="learn">Сур</button></div><p class="note" role="status"></p>
+    <p>Эсвэл наснаасаа эхэл:</p><div class="modes" id="ages" role="group" aria-label="Нас"><button value="1">13–17</button><button value="2">18–24</button><button value="3">25–39</button><button value="4">40+</button></div></section>
   <section class="card list">
     <label class="line switch"><span>Жижиг үсгээр эхлэх<small>за маргааш уулзъя</small></span><input type="checkbox" id="small"></label>
     <label class="line switch"><span>Төгсгөлд цэг тавихгүй<small>Маргааш уулзъя</small></span><input type="checkbox" id="open"></label>
   </section>
+  <section class="card"><h2>Товч үг</h2><p>Богинохон хэлэхэд бүтэн бичвэр орно. Таних системд явуулахгүй.</p>
+    <form class="short" id="short"><input id="say" placeholder="миний хаяг" aria-label="Ингэж хэлнэ" maxlength="60" required><textarea id="full" rows="2" placeholder="Сүхбаатар дүүрэг, 1-р хороо, 5-р байр" aria-label="Энэ орно" maxlength="1000" required></textarea><button class="go">Нэмэх</button></form>
+    <div class="chips" id="shorts"></div></section>
   <section class="card"><h2>Миний үгс</h2><p>Нэр, нэр томьёогоо нэг удаа зааж өг. Ярихад чинь таних систем эдгээрийг анхаарна.</p>
     <form class="pair" id="pair"><input id="heard" placeholder="клауд" aria-label="Ингэж сонсдог" required><i>→</i><input id="write" placeholder="Claude" aria-label="Ингэж бич" required><button class="go">Нэмэх</button></form>
     <div class="chips" id="chips"></div></section>
+  <section class="card list" id="synccard"><label class="line switch"><span>Бүх төхөөрөмж дээрээ<small>Миний үгс, товч үг таны бүртгэлд хадгалагдаж, зөвхөн таны төхөөрөмжүүдэд очно. Унтраавал серверээс арчина</small></span><input type="checkbox" id="sync"></label><p class="note" role="status"></p></section>
 </section>
 
 <section class="page" id="look">

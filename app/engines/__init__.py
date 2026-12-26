@@ -5,6 +5,7 @@ from ..loanwords import WORDS
 from .base import ComponentStatus, Recognizer, TextStage, UnavailableStage
 from .buzz import BuzzAsrRecognizer
 from .gemini import GeminiRecognizer
+from .gemini_live import GeminiLive
 from .gemini_text import GeminiTextStage
 from .mock import MockPolisher, MockRecognizer, MockTranslator
 
@@ -25,6 +26,13 @@ def build_engines(settings: Settings) -> tuple[Recognizer, TextStage, TextStage]
     recognizer = BuzzAsrRecognizer(settings.asr_model_path, settings.asr_device, settings.asr_dtype)
     return (recognizer, UnavailableStage("polish", "needs ZEV_ENGINE=gemini"),
             UnavailableStage("translate", "needs ZEV_ENGINE=gemini"))
+
+
+def build_live(settings: Settings) -> GeminiLive | None:
+    """Shows the words while they are spoken. None: the apps send the sound the ordinary way."""
+    if settings.engine == "gemini" and settings.gemini_live and settings.gemini_api_key:
+        return GeminiLive(settings.gemini_api_key, languages=settings.gemini_languages)
+    return None
 
 
 def _text_stage(settings: Settings, task: str) -> TextStage:
@@ -59,4 +67,5 @@ __all__ = [
     "build_editor",
     "build_engines",
     "build_latin_stage",
+    "build_live",
 ]

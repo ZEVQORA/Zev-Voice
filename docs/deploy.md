@@ -22,6 +22,7 @@ Root Directory **хоосон** (repo-гийн үндэс), framework FastAPI, `
 | `ZEV_GEMINI_API_KEY` | Google AI Studio-гийн key, Sensitive. Nero өөрөө оруулна. Git, чатад бичихгүй |
 | `ZEV_ENV`, `ZEV_GEMINI_TIER` | Багийн тест: `development`, `free`. Жинхэнэ хэрэглэгч: `production`, `paid` |
 | `ZEV_ZEVQORA_TOKEN` | Заавал биш |
+| `ZEV_GEMINI_LIVE` | `false` бол ярьж байхад үг гарахгүй, минут нь хоёр дахин хямд. Өгөөгүй бол `true` |
 | `ZEV_MAIL_USER`, `ZEV_MAIL_PASSWORD`, `ZEV_MAIL_GOOGLE_ACCOUNT` | Заавал биш, гурвуулаа хамт. «Имэйл» хэсгийг үз. Sensitive |
 
 `free` үед Google агуулгыг уншиж болно, мөн Google өөрөө бүх хэрэглэгчид нийлээд өдөрт 300 хүсэлт л өгнө (доорх 20,000 бол `paid` үеийн зардлын таг, тусдаа хязгаар). Тиймээс зөвхөн баг, хувийн биш яриа. `paid` болгохын өмнө Google төсөлд billing асаана.
@@ -116,7 +117,7 @@ Firebase Console → **Security → Authentication → Templates**:
 
 `POST /v1/confirm-email` (`app/mail.py`, загвар `app/confirm-email.html`). Google холбоосыг үүсгэж, Gmail хүргэнэ. Тохируулаагүй, эсвэл илгээж чадаагүй үед апп Firebase-ийн энгийн захидлыг өөрөө хүснэ. **Бодит Gmail-ээр хараахан илгээж үзээгүй.**
 
-1. `zevqora.ai@gmail.com` дээр 2-Step Verification асаагаад [App Password](https://myaccount.google.com/apppasswords) үүсгэ. `ZEV_MAIL_USER` = хаяг, `ZEV_MAIL_PASSWORD` = 16 тэмдэгт.
+1. `zev.voice@gmail.com` дээр 2-Step Verification асаагаад [App Password](https://myaccount.google.com/apppasswords) үүсгэ. `ZEV_MAIL_USER` = хаяг, `ZEV_MAIL_PASSWORD` = 16 тэмдэгт.
 2. Google Cloud Console → IAM → Service Accounts: шинэ account, зөвхөн **Firebase Authentication Admin** эрхтэй. Keys → Add key → JSON. Файлын бүх агуулга = `ZEV_MAIL_GOOGLE_ACCOUNT`. Энэ түлхүүр хэрэглэгчдийн бүртгэлийг өөрчилж чадна: чат, Git, утсанд бүү тавь.
 3. Vercel-ийн API төсөлд гурвууланг нь Sensitive болгож нэмээд дахин deploy. `/readyz` дээр `"confirmation_email": "own"` гарвал бэлэн. Дутуу, буруу бол API унахгүй, Firebase-ийн захидал явна.
 

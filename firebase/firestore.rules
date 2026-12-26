@@ -18,6 +18,14 @@ service cloud.firestore {
       allow list, write: if false;
     }
 
+    // The user's own words and short phrases, for who turned that on. Only their owner reads them; not even a list of ids.
+    match /voice_words/{uid} {
+      allow get, delete: if member() && request.auth.uid == uid;
+      allow create, update: if member() && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['list']) && request.resource.data.list is string
+        && request.resource.data.list.size() <= 200000;
+    }
+
     // Voice limits. Counts only: no audio, no text. The API adds to three counters in one commit, as the signed-in
     // user, so it needs no service account: the user's month, the user's day and everybody's day. A user can only use
     // up their own share. While the month has room everything goes in; after that, a little every day.

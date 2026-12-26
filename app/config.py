@@ -165,6 +165,7 @@ class Settings:
     # ZEVQORA model-call metadata; off without a token.
     zevqora_url: str = "https://zevqora.vercel.app/api/telemetry/ingest"
     zevqora_token: str | None = field(default=None, repr=False)
+    gemini_live: bool = True
     mail_user: str | None = None
     mail_password: str | None = field(default=None, repr=False)
     mail_account: str | None = field(default=None, repr=False)
@@ -290,6 +291,7 @@ class Settings:
             supabase_publishable_key=publishable,
             zevqora_url=zevqora_url,
             zevqora_token=opt("ZEV_ZEVQORA_TOKEN"),
+            gemini_live=_get_bool(env, "ZEV_GEMINI_LIVE", True),
             mail_user=mail[0],
             mail_password=mail[1],
             mail_account=mail[2],

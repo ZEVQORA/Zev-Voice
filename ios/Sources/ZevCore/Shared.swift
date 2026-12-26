@@ -57,6 +57,22 @@ public final class Shared {
         get { d?.data(forKey: "words").flatMap { try? JSONDecoder().decode(Words.self, from: $0) } ?? Words() }
         set { d?.set(try? JSONEncoder().encode(newValue), forKey: "words") }
     }
+    /// Said for short, written in full. They stay on the phone.
+    public var snippets: Snippets {
+        get { d?.data(forKey: "snippets").flatMap { try? JSONDecoder().decode(Snippets.self, from: $0) } ?? Snippets() }
+        set { d?.set(try? JSONEncoder().encode(newValue), forKey: "snippets") }
+    }
+    /// The same words and phrases on the user's other devices. Off until they say so.
+    public var sync: Bool { get { d?.bool(forKey: "sync") ?? false } set { d?.set(newValue, forKey: "sync") } }
+    /// What was the same everywhere last time, so that what is removed here is removed everywhere.
+    public var common: Lists? {
+        get { d?.data(forKey: "common").flatMap { try? JSONDecoder().decode(Lists.self, from: $0) } }
+        set { if let v = newValue { d?.set(try? JSONEncoder().encode(v), forKey: "common") } else { d?.removeObject(forKey: "common") } }
+    }
+    /// How a reply in the user's name begins before their own way is learned: 0 not chosen, 1-4 by age. It stays on the phone.
+    public var age: Int { get { min(4, max(0, d?.integer(forKey: "age") ?? 0)) } set { d?.set(newValue, forKey: "age") } }
+    /// A small tap under the finger with every key.
+    public var haptics: Bool { get { d?.object(forKey: "haptics") as? Bool ?? true } set { d?.set(newValue, forKey: "haptics") } }
     /// The keyboard may offer to answer a message that was just copied.
     public var copied: Bool { get { d?.object(forKey: "copied") as? Bool ?? true } set { d?.set(newValue, forKey: "copied") } }
     /// Raised by the app's "forget" button; the keyboard then empties its own store.

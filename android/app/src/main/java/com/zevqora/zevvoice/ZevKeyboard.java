@@ -52,7 +52,9 @@ public final class ZevKeyboard extends InputMethodService implements KeyboardVie
     private static final class Ask { final String text; Ask(String text) { this.text = text; } }
     private Ask ask; private String chosen = ""; private DraftFlow.Said earlier; // what "Зэв ээ, ..." may be about
     private boolean selecting; private long clipSeen; private String copied; // copied: null, or the label of a fresh copy
-    private Words words = new Words();
+    private Words words = new Words(); private Snippets snippets = new Snippets();
+    /** What the app in front is for, when the user wants the text to fit it. */
+    private Apps.Kind place = Apps.Kind.OTHER;
     private DraftFlow.Said said; // the dictation just put into the field, while it can still be taken back
     private boolean demoRun, stopping, debuggable, rewriting;
     private MockProvider.Case scenario = MockProvider.Case.OK;
@@ -108,11 +110,11 @@ public final class ZevKeyboard extends InputMethodService implements KeyboardVie
     @Override public void onStartInput(EditorInfo info, boolean restarting) { super.onStartInput(info,restarting); reset(info); }
     @Override public void onStartInputView(EditorInfo info, boolean restarting) {
         super.onStartInputView(info,restarting);
-        typist.learning = store.flag("learn", false);
+        typist.learning = store.flag("learn", false); typist.style.start = age();
         typist.correct = store.flag("correct", true); typist.capitals = store.flag("capitals", true); typist.suggest = store.flag("suggest", true);
         if (ui != null && (!Skin.signature(store).equals(look) || ui.skin.theme == null && ui.skin.photo == null && ui.dark != ZevUi.night(this))) setInputView(onCreateInputView()); // the look was changed
         if (store.flag("wipe", false)) { store.remove("wipe"); store.remove("style"); typist.style = new Style(); }
-        account = account(); words = Words.decode(store.secret("words")); board.appear();
+        account = account(); words = Words.decode(store.secret("words")); snippets = Snippets.decode(store.secret("snippets")); place = place(info); board.appear();
         board.haptics = store.flag("haptics", true); sfx.on = store.flag("sounds", true);
         reset(info);
     }
@@ -435,8 +437,20 @@ public final class ZevKeyboard extends InputMethodService implements KeyboardVie
 
     /** The answer is here. It goes in at the cursor, unless the user wants to look first or it looks wrong. Never sends.
      *  Everyone who calls this has just checked valid(). */
+    /** The words as they are spoken, on the keyboard. They go into the field only when the speech is over. */
+    private String saying = "";
+    private void saying(String text) {
+        if (label == null || flow.state != DraftFlow.State.RECORDING || stopping || ask != null || text.isEmpty()) return;
+        String all = words.apply(text); saying = all.length() > 90 ? "…" + all.substring(all.length() - 88).replaceFirst("^\\S*\\s", "") : all; label.setText(saying);
+    }
+    private Apps.Kind place(EditorInfo info) {
+        if (info == null || !store.flag("fit", false)) return Apps.Kind.OTHER;
+        try { return Apps.kind(getAssets().open("apps.tsv"), info.packageName); } catch (java.io.IOException e) { return Apps.Kind.OTHER; }
+    }
     private void arrived() {
         inMyStyle();
+        if (place == Apps.Kind.CHAT && flow.draft.endsWith(".") && !flow.draft.endsWith("..")) flow.draft = flow.draft.substring(0, flow.draft.length() - 1);
+        flow.fill(snippets);
         if (flow.state == DraftFlow.State.READY && !flow.doubtful && !demoRun && store.flag("direct", true)) {
             InputConnection ic = getCurrentInputConnection(); CharSequence b = ic.getTextBeforeCursor(1,0);
             DraftFlow.Said now = new DraftFlow.Said(b != null && b.length() == 1 && !Character.isWhitespace(b.charAt(0)) ? " " : "", flow.draft, flow.original, flow.styled);
@@ -541,10 +555,10 @@ public final class ZevKeyboard extends InputMethodService implements KeyboardVie
             flow.refuse(ic, "permission_denied"); draw(); return;
         }
         if (!flow.start(ic)) return;
-        dropSpeech(); demoRun = false; stopping = false; ask = about; chosen = selection; earlier = before;
+        dropSpeech(); saying = ""; demoRun = false; stopping = false; ask = about; chosen = selection; earlier = before;
         draw();
-        Account a = account; String base = baseUrl(), names = words.names();
-        speech = new Speech(() -> { AsrClient c = new AsrClient(base, 10_000, 30_000, debuggable, a); c.words = names; return c; }); // connects while the start sound plays
+        Account a = account; String base = baseUrl(), names = words.names(); boolean tidy = place == Apps.Kind.WORK && about == null;
+        speech = new Speech(() -> { AsrClient c = new AsrClient(base, 10_000, 30_000, debuggable, a); c.words = names; c.tidy = tidy; return c; }, t -> handler.post(() -> saying(t))); // connects while the start sound plays
         sfx.play(sfx.start);
         opening = () -> { opening = null; record(); };
         if (sfx.on) handler.postDelayed(opening, Sfx.START_MS); else opening.run();
@@ -607,6 +621,7 @@ public final class ZevKeyboard extends InputMethodService implements KeyboardVie
             }
         });
     }
+    private int age() { return Math.max(0, Math.min(4, store.number("age", 0))); }
     private AsrClient client() { return new AsrClient(baseUrl(), 10_000, 30_000, debuggable, account); }
     private void dropSpeech() { Speech s = speech; speech = null; if (s != null) s.cancel(); }
     /** All that is written in the field. It goes nowhere unless the user asks to change it. */
@@ -632,7 +647,7 @@ public final class ZevKeyboard extends InputMethodService implements KeyboardVie
     }
     /** Waits for the text off the main thread. When it is meant for Zev, asks the server to do it. */
     private void send(long id, Speech speaking) {
-        Ask about = ask; DraftFlow.Said before = earlier; String selection = chosen; AsrClient client = client(); String field = field();
+        Ask about = ask; DraftFlow.Said before = earlier; String selection = chosen; AsrClient client = client(); client.manner = typist.style.manner(); String field = field();
         network.execute(() -> {
             AsrClient.Result heard = speaking.answer(); String told = heard.raw == null ? null : about != null ? heard.raw : Speech.told(heard.raw);
             String text = about != null ? about.text : !selection.isEmpty() ? selection : before != null ? before.text : "";
@@ -640,13 +655,13 @@ public final class ZevKeyboard extends InputMethodService implements KeyboardVie
             // "Make it gentler" with nothing chosen: "it" is what stands in the field.
             boolean whole = first != null && text.isEmpty() && !field.isEmpty() && "no_selection".equals(first.code);
             AsrClient.Result made = whole ? edit(client, field, told) : first; String over = whole && !made.fresh ? field : text;
-            store.usage(speaking.usage()); store.usage(client.usage);
+            store.usage(speaking.usage()); store.usage(client.usage); if (Lists.due(store)) disk.execute(() -> Lists.sync(store, client()::lists));
             handler.post(() -> {
                 if (speech != speaking || !flow.current(id)) return;
                 if (!valid()) { reset(null); return; }
                 InputConnection ic = getCurrentInputConnection();
                 if (made == null) {
-                    if (flow.receive(id, ic, words.apply(heard.raw), words.apply(heard.cleaned), heard.code)) { boolean good = flow.state == DraftFlow.State.READY; arrived(); if (good) { sfx.play(sfx.ready); if (label != null && flow.warning.isEmpty()) Reveal.show(label, flow.draft); } }
+                    if (flow.receive(id, ic, words.apply(snippets.mark(heard.raw)), words.apply(snippets.mark(heard.cleaned)), heard.code)) { boolean good = flow.state == DraftFlow.State.READY; arrived(); if (good) { sfx.play(sfx.ready); if (label != null && flow.warning.isEmpty()) Reveal.show(label, flow.draft); } }
                 } else if (made.cleaned == null) { if (flow.fail(id, made.code == null ? "edit_failed" : made.code)) draw(); }
                 else if (flow.told(id, ic, made.cleaned)) {
                     if (!store.flag("direct", true)) { if ("check_meaning".equals(made.code)) flow.warning = "Тоо, утгаа шалгаарай"; }
@@ -717,6 +732,7 @@ public final class ZevKeyboard extends InputMethodService implements KeyboardVie
             case RECORDING:
                 if (demoRun) label.setText("Mock · Бичлэгийн туршилт, микрофон идэвхгүй");
                 else if (stopping) label.setText("Бичлэгийг дуусгаж байна…");
+                else if (!saying.isEmpty()) label.setText(saying);
                 else { long s = elapsedMs / 1000; label.setText(String.format(Locale.ROOT, "%s · %d:%02d / 5:00", ask != null ? "Юу хийх вэ?" : "Сонсож байна", s / 60, s % 60)); }
                 break;
             case PROCESSING: label.setText(tag + "Бичвэр болгож байна…"); break;

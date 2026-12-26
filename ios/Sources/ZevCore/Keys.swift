@@ -8,6 +8,8 @@ public enum Keys {
     public struct Key: Equatable {
         public let kind: Kind; public let text: String; public let more: [String]
         public var x = 0.0, y = 0.0, width = 0.0, height = 0.0
+        /// Room at the sides that types this key but is not drawn: "a" and "l" look like the others and reach to the edge.
+        public var before = 0.0, after = 0.0
         init(_ kind: Kind, _ text: String, _ more: [String] = []) { self.kind = kind; self.text = text; self.more = more }
         public func contains(_ px: Double, _ py: Double) -> Bool { px >= x && px < x + width && py >= y && py < y + height }
     }
@@ -49,7 +51,9 @@ public enum Keys {
             let each = last ? (width - 2 * side) / n : unit, x = last ? side : (width - each * n) / 2
             if last { add(letters ? Key(.shift, "⇧") : Key(.page, page == .numbers ? "#+=" : "123"), 0, side, r) }
             for (i, t) in row.enumerated() {
-                add(key(t), !last && i == 0 ? 0 : x + Double(i) * each, i == row.count - 1 ? (last ? width - side : width) : x + Double(i + 1) * each, r)
+                var k = key(t); let edge = !last && x > 0
+                k.before = edge && i == 0 ? x : 0; k.after = edge && i == row.count - 1 ? x : 0
+                add(k, !last && i == 0 ? 0 : x + Double(i) * each, i == row.count - 1 ? (last ? width - side : width) : x + Double(i + 1) * each, r)
             }
             if last { add(Key(.delete, "⌫"), width - side, width, r) }
         }

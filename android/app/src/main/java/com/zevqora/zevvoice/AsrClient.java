@@ -51,7 +51,14 @@ final class AsrClient {
     private volatile boolean canceled;
     /** The user's own names, one a line: a hint. Sent only to a server that says it takes them. */
     String words = "";
-    private static volatile boolean takesWords;
+    /** Mail and documents: the text comes back tidied as well. */
+    boolean tidy;
+    /** How the user writes in chats, Style.manner(). Goes only with a request to write or change a text. */
+    String manner;
+    private static volatile boolean takesWords, live;
+    /** The words so far, while the user still speaks. For the screen only. */
+    java.util.function.Consumer<String> show = t -> {};
+    private volatile WebSocket socket;
     private String hint() { return takesWords ? words : ""; }
     /** What the last answer said about the month. Null until one did. */
     volatile Usage usage;
@@ -83,18 +90,41 @@ final class AsrClient {
         }
         void cancel() { markCanceled(); work.cancel(true); new Thread(AsrClient.this::disconnectActive, "zev-cancel").start(); }
 
+        /** The sound out and the words back over one connection. Null: it did not work, and `taken` has the sound for the ordinary way. */
+        private Result listen(String token, java.util.ArrayDeque<byte[]> taken) throws InterruptedException {
+            FutureTask<Result> answer = null;
+            try (WebSocket s = new WebSocket(base + "/v1/live", "Bearer " + token, 4000, readMs)) {
+                socket = s; if (canceled) return null;
+                s.send("{\"style\":\"" + (tidy ? "natural" : "raw") + "\",\"output_language\":\"mn\",\"words\":" + Account.quote(hint()) + "}");
+                answer = new FutureTask<>(() -> {
+                    for (String m; (m = s.receive()) != null; ) {
+                        Map<String, Object> body = Json.object(Json.parse(m)); String partial = Json.string(body, "partial");
+                        if (partial != null) { if (!canceled) show.accept(partial); continue; }
+                        Object status = body == null ? null : body.get("status"); if (!(status instanceof Number)) continue;
+                        heard(Usage.read(m)); return ((Number) status).intValue() == 200 ? parse(200, m, allowMock) : null; // a refusal is asked again the ordinary way, which says why
+                    }
+                    return null;
+                });
+                new Thread(answer, "zev-words").start();
+                while (true) { byte[] p = pieces.take(); taken.add(p); if (canceled) return null; if (p == end) { s.send("{\"end\":true}"); break; } s.send(p); }
+                return answer.get(12, TimeUnit.SECONDS);
+            } catch (IOException | RuntimeException | ExecutionException | TimeoutException e) { return null; }
+            finally { socket = null; }
+        }
         private Result run() throws InterruptedException {
             HttpURLConnection c = null; boolean whole = false, asked = false;
             try {
                 String token = account == null ? null : account.token();
                 if (canceled || account != null && token == null) return null;
                 if (!streams(token) || canceled) return null; // an older server: the connection is open now, which already helps
+                java.util.ArrayDeque<byte[]> taken = new java.util.ArrayDeque<>();
+                if (live) { Result r = listen(token, taken); if (r != null || canceled) return r; }
                 String boundary = "zev" + UUID.randomUUID().toString().replace("-", "");
-                byte[] form = multipart(boundary, Wav.header(-1), hint()); int tail = ("\r\n--" + boundary + "--\r\n").length();
+                byte[] form = multipart(boundary, Wav.header(-1), hint(), tidy); int tail = ("\r\n--" + boundary + "--\r\n").length();
                 active = c = open("/v1/transcribe", token); c.setDoOutput(true); c.setRequestMethod("POST");
                 c.setRequestProperty("Content-Type", "multipart/form-data; boundary=" + boundary); c.setChunkedStreamingMode(4096);
                 OutputStream out = c.getOutputStream(); out.write(form, 0, form.length - tail); // not in a try: closing it would end the form
-                for (byte[] piece; (piece = pieces.take()) != end; ) { if (canceled) return null; out.write(piece); out.flush(); }
+                for (byte[] piece; (piece = taken.isEmpty() ? pieces.take() : taken.poll()) != end; ) { if (canceled) return null; out.write(piece); out.flush(); }
                 if (canceled) return null;
                 out.write(form, form.length - tail, tail); out.close(); asked = true;
                 int status = c.getResponseCode(); InputStream in = status >= 400 ? c.getErrorStream() : c.getInputStream();
@@ -117,7 +147,7 @@ final class AsrClient {
         HttpURLConnection c = open("/v1/warm", token); active = c;
         if (c.getResponseCode() != 200) { InputStream in = c.getErrorStream(); if (in != null) read(in); return false; } // read to the end so the socket is reused
         Map<String, Object> body = Json.object(Json.parse(read(c.getInputStream())));
-        heard(Usage.of(body)); takesWords = body != null && Boolean.TRUE.equals(body.get("words"));
+        heard(Usage.of(body)); takesWords = body != null && Boolean.TRUE.equals(body.get("words")); live = body != null && Boolean.TRUE.equals(body.get("live"));
         return body != null && Boolean.TRUE.equals(body.get("stream"));
     }
     private void heard(Usage u) { if (u != null) usage = u; }
@@ -142,14 +172,14 @@ final class AsrClient {
     void markCanceled() { canceled = true; }
 
     void disconnectActive() {
-        HttpURLConnection c = active;
-        if (c != null) c.disconnect();
+        HttpURLConnection c = active; WebSocket s = socket;
+        if (c != null) c.disconnect(); if (s != null) s.close();
     }
 
     Result transcribe(byte[] wav, String requestId) {
         if (canceled) return canceledResult();
         String boundary = "zev" + UUID.randomUUID().toString().replace("-", "");
-        return post("/v1/transcribe", "multipart/form-data; boundary=" + boundary, multipart(boundary, wav, hint()), requestId);
+        return post("/v1/transcribe", "multipart/form-data; boundary=" + boundary, multipart(boundary, wav, hint(), tidy), requestId);
     }
     /** task: natural or translate. cleaned is null when the server refused or could not do it. */
     Result rewrite(String text, String task) {
@@ -158,7 +188,20 @@ final class AsrClient {
 
     /** Does what the user said with a text they chose: changes, translates or answers it, or writes a new one when it is empty. */
     Result edit(String text, String instruction) {
-        return post("/v1/text", "application/json", ("{\"task\":\"edit\",\"text\":" + Account.quote(text) + ",\"instruction\":" + Account.quote(instruction) + "}").getBytes(StandardCharsets.UTF_8), null);
+        return post("/v1/text", "application/json", ("{\"task\":\"edit\",\"text\":" + Account.quote(text) + ",\"instruction\":" + Account.quote(instruction) + (manner == null ? "" : ",\"manner\":" + manner) + "}").getBytes(StandardCharsets.UTF_8), null);
+    }
+
+    /** The user's own words with what their other devices changed. Null: it did not work. body null: delete them from the server. */
+    Map<String, Object> lists(String body) {
+        HttpURLConnection c = null; boolean whole = false;
+        try {
+            String token = account == null ? null : account.token(); if (token == null) return null;
+            c = open("/v1/words", token); c.setRequestMethod(body == null ? "DELETE" : "POST");
+            if (body != null) { byte[] b = body.getBytes(StandardCharsets.UTF_8); c.setDoOutput(true); c.setRequestProperty("Content-Type", "application/json"); c.setFixedLengthStreamingMode(b.length); try (OutputStream out = c.getOutputStream()) { out.write(b); } }
+            int status = c.getResponseCode(); InputStream in = status >= 400 ? c.getErrorStream() : c.getInputStream(); String text = in == null ? "" : read(in); whole = true;
+            return status == 200 ? Json.object(Json.parse(text)) : null;
+        } catch (IOException | RuntimeException e) { return null; }
+        finally { if (c != null && !whole) c.disconnect(); }
     }
 
     private static Result canceledResult() { return new Result(0, null, null, "canceled"); }
@@ -210,10 +253,11 @@ final class AsrClient {
     }
 
     static byte[] multipart(String boundary, byte[] wav) { return multipart(boundary, wav, ""); }
-    static byte[] multipart(String boundary, byte[] wav, String words) {
+    static byte[] multipart(String boundary, byte[] wav, String words) { return multipart(boundary, wav, words, false); }
+    static byte[] multipart(String boundary, byte[] wav, String words, boolean tidy) {
         ByteArrayOutputStream b = new ByteArrayOutputStream(wav.length + 512);
         field(b, boundary, "output_language", "mn");
-        field(b, boundary, "style", "raw");
+        field(b, boundary, "style", tidy ? "natural" : "raw");
         if (!words.isEmpty()) field(b, boundary, "words", words);
         ascii(b, "--" + boundary + "\r\nContent-Disposition: form-data; name=\"audio\"; filename=\"speech.wav\"\r\n"
                 + "Content-Type: audio/wav\r\n\r\n");

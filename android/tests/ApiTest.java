@@ -69,7 +69,36 @@ public class ApiTest {
         for (String odd : new String[]{"", "{}", "[]", "{\"usage\":null}", "{\"usage\":{\"plan\":\"plus\"}}", "{\"usage\":{\"plan\":\"plus\",\"resets\":\"soon\"}}"}) check(Usage.read(odd) == null, "usage: ignores " + odd);
         check(Usage.unpack("", java.time.LocalDate.of(2026, 1, 1)) == null, "usage: nothing kept yet");
     }
-    public static void main(String[] args) throws Exception {
+    /** A small server that speaks WebSocket: says the words so far, then the whole answer. */
+    static void liveWords() throws Exception {
+        for (String how : new String[]{"good", "cut", "refused"}) {
+            java.net.ServerSocket s = new java.net.ServerSocket(0, 50, java.net.InetAddress.getByName("127.0.0.1")); java.nio.charset.Charset utf = StandardCharsets.UTF_8;
+            java.io.ByteArrayOutputStream sound = new java.io.ByteArrayOutputStream(); List<String> texts = java.util.Collections.synchronizedList(new java.util.ArrayList<>()); int[] ordinary = {0};
+            Thread serving = new Thread(() -> { while (!s.isClosed()) try { java.net.Socket x = s.accept(); new Thread(() -> { try (x) {
+                java.io.DataInputStream in = new java.io.DataInputStream(x.getInputStream()); java.io.OutputStream out = x.getOutputStream(); StringBuilder h = new StringBuilder(); while (h.indexOf("\r\n\r\n") < 0) { int c = in.read(); if (c < 0) return; h.append((char) c); }
+                if (h.indexOf("/v1/live") > 0) {
+                    texts.add(h.toString()); java.util.regex.Matcher k = java.util.regex.Pattern.compile("Sec-WebSocket-Key: (\\S+)").matcher(h); k.find();
+                    out.write(("HTTP/1.1 101 X\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: " + java.util.Base64.getEncoder().encodeToString(java.security.MessageDigest.getInstance("SHA-1").digest((k.group(1) + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11").getBytes(utf))) + "\r\n\r\n").getBytes(utf));
+                    while (true) {
+                        int kind = in.read() & 15, n = in.read(); if (n < 0) return; n &= 127; if (n == 126) n = in.readUnsignedShort(); else if (n == 127) n = (int) in.readLong(); byte[] m = new byte[4], d = new byte[n]; in.readFully(m); in.readFully(d); for (int q = 0; q < n; q++) d[q] ^= m[q & 3];
+                        if (kind == 2) { sound.write(d); if (how.equals("cut")) return; out.write(frame("{\"partial\":\"маргааш\"}")); } else if (kind == 1) { texts.add(new String(d, utf)); if (texts.get(texts.size() - 1).contains("end")) out.write(frame(how.equals("refused") ? "{\"status\":429,\"error\":{\"code\":\"quota_exceeded\"}}" : "{\"status\":200,\"mode\":\"asr\",\"raw_text\":\"Маргааш уулзъя.\",\"final_text\":\"Маргааш уулзъя.\",\"warnings\":[]}")); }
+                    }
+                }
+                boolean warm = h.indexOf("/v1/warm") > 0; if (!warm) { ordinary[0]++; java.util.regex.Matcher n = java.util.regex.Pattern.compile("(?i)content-length: (\\d+)").matcher(h); if (n.find()) in.readNBytes(Integer.parseInt(n.group(1))); else { byte[] tail = new byte[0]; StringBuilder b = new StringBuilder(); while (b.indexOf("\r\n0\r\n\r\n") < 0) { int c = in.read(); if (c < 0) break; b.append((char) c); } } }
+                byte[] b = (warm ? "{\"stream\":true,\"words\":true,\"live\":true}" : "{\"mode\":\"asr\",\"raw_text\":\"энгийн\",\"final_text\":\"энгийн\",\"warnings\":[]}").getBytes(utf);
+                out.write(("HTTP/1.1 200 X\r\nContent-Length: " + b.length + "\r\nConnection: close\r\n\r\n").getBytes(utf)); out.write(b); out.flush();
+            } catch (Exception e) { } }).start(); } catch (java.io.IOException e) { } }); serving.setDaemon(true); serving.start();
+            List<String> shown = java.util.Collections.synchronizedList(new java.util.ArrayList<>());
+            Speech speech = new Speech(() -> { AsrClient c = new AsrClient("http://127.0.0.1:" + s.getLocalPort(), 2000, 5000, false, null); c.words = "Тэнүүн"; return c; }, shown::add);
+            byte[] tone = new byte[32_000]; for (int k = 0; k < tone.length / 2; k++) { int v = (int) (Math.sin(k * .17) * 9000); tone[2 * k] = (byte) v; tone[2 * k + 1] = (byte) (v >> 8); }
+            for (int k = 0; k < 4; k++) { speech.hear(tone, tone.length); Thread.sleep(60); } check(speech.end(), "somebody spoke"); AsrClient.Result r = speech.answer(); s.close();
+            if (how.equals("good")) { check("Маргааш уулзъя.".equals(r.raw) && ordinary[0] == 0, "the live answer is the answer: " + r.raw + " " + ordinary[0]); check(shown.contains("маргааш"), "words while speaking " + shown); check(sound.size() == 4 * tone.length, "all of the sound"); check(texts.get(1).contains("Тэнүүн"), "own words: " + texts); }
+            else check("энгийн".equals(r.raw) && ordinary[0] == 1, how + ": the same sound goes the ordinary way: " + r.raw + " " + r.code + " " + ordinary[0]);
+        }
+    }
+    static byte[] frame(String s) { byte[] d = s.getBytes(StandardCharsets.UTF_8); java.io.ByteArrayOutputStream b = new java.io.ByteArrayOutputStream(); b.write(0x81); if (d.length < 126) b.write(d.length); else { b.write(126); b.write(d.length >> 8); b.write(d.length); } b.writeBytes(d); return b.toByteArray(); }
+
+    public static void main(String[] args) throws Exception { liveWords();
         month();
         // WAV is exactly what the contract asks for.
         byte[] wav = Wav.pcm16Mono(new byte[]{1, 0, -1, -1}, 4);

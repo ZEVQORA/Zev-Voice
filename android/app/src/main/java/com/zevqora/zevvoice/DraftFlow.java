@@ -119,6 +119,8 @@ final class DraftFlow {
         state = State.ERROR;
         return true;
     }
+    /** The user's snippets take the place of their marks, after everything else is done to the text. */
+    void fill(Snippets s) { if (state == State.READY) { draft = s.fill(draft); original = s.fill(original); styled = s.fill(styled); } }
     void append(String text) { if (state == State.READY) draft += text; }
     void restore() { if (state == State.READY) draft = original; }
     /** Show the recognized text in the user's Latin spelling; the Cyrillic stays one tap away. */

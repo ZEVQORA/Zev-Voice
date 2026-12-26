@@ -112,8 +112,14 @@ public final class SetupActivity extends Activity {
     private void finishSetup() { if (!single) store.set("welcomed", true); single = false; step = null; tab = 0; show(); }
 
     @Override protected void onResume() {
-        super.onResume(); check();
+        super.onResume(); check(); share();
         if (account.waiting()) network.execute(() -> { String e = account.confirm(); if (e == null) runOnUiThread(this::entered); }); // back from the email
+    }
+    @Override protected void onPause() { super.onPause(); share(); }
+    /** Takes over what the other devices changed, and gives them what changed here. */
+    private void share() {
+        if (account == null || !account.signedIn() || !Lists.due(store)) return;
+        AsrClient client = new AsrClient(meta("ZEV_API_BASE_URL"), 10_000, 15_000, false, account); network.execute(() -> Lists.sync(store, client::lists));
     }
     @Override public void onWindowFocusChanged(boolean focus) { super.onWindowFocusChanged(focus); if (focus) { check(); stage.postDelayed(this::check, 400); } } // the system may finish the switch a moment later
     @Override public void onRequestPermissionsResult(int code, String[] names, int[] results) { super.onRequestPermissionsResult(code, names, results); if (step == Step.MIC && !done(step)) show(); else check(); }
@@ -275,8 +281,34 @@ public final class SetupActivity extends Activity {
         LinearLayout c = card(26); add(page, c, 10); c.addView(title("Миний хэв маяг", 25));
         add(c, body("Монгол үгийг латинаар хэрхэн бичдэгийг тань сурна: kh эсвэл h, bna эсвэл baina. Дараа нь ярьсан үг чинь яг таны бичдэгээр гарна.", 16), 8);
         toggle(c, "Хэв маягийг минь сур", "Утсан дотор шифрлэж хадгална. Чатын бичвэр хадгалахгүй, бусдын мессежийг уншихгүй. Нууц үг, incognito талбарт ажиллахгүй.", "learn", false);
+        add(c, title("Чатын хэв маяг", 20), 18);
+        add(c, body("Чиний өмнөөс хариу бичихдээ наснаас чинь эхэлнэ. «Минь сур» асаалттай бол явуулсан 5 мессежийн дараа чиний өөрийн хэв маяг орлоно.", 13), 2); ages(c);
         add(c, button("Сурсныг арилгах", false, () -> { store.remove("style"); store.set("wipe", true); toast("Арилгалаа"); }), 16);
+        mySnippets(page);
         myWords(page);
+        everywhere(page);
+    }
+    /** The user's age, for how a reply in their name begins. Another tap takes it back. It stays on the phone. */
+    private void ages(LinearLayout c) {
+        LinearLayout row = new LinearLayout(this); String[] names = {"13–17", "18–24", "25–39", "40+"}; Button[] all = new Button[names.length];
+        Runnable draw = () -> { for (int i = 0; i < all.length; i++) { boolean on = store.number("age", 0) == i + 1; all[i].setSelected(on); all[i].setBackground(ui.shape(on ? ui.link : ui.soft, 18, false)); all[i].setTextColor(on ? (ui.dark ? 0xff022259 : 0xffffffff) : ui.fg); } };
+        for (int i = 0; i < names.length; i++) {
+            int n = i + 1; Button b = button(names[i], false, () -> { store.number("age", store.number("age", 0) == n ? 0 : n, false); draw.run(); }); b.setTextSize(15); b.setPadding(0, 0, 0, 0); all[i] = b;
+            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, ui.dp(48), 1); if (i > 0) p.leftMargin = ui.dp(6); row.addView(b, p);
+        }
+        add(c, row, 8); draw.run();
+    }
+    /** Own words and short phrases on the user's other devices. Off until they say so. */
+    private void everywhere(LinearLayout page) {
+        if (account == null) return;
+        LinearLayout c = card(26); add(page, c, 14); c.addView(title("Бүх төхөөрөмж дээрээ", 25));
+        toggle(c, "Миний үгс, товч үгийг ижил байлгах", "Асаавал энэ хоёр жагсаалт таны бүртгэлд хадгалагдаж, зөвхөн таны төхөөрөмжүүдэд очно. Унтраавал серверээс арчина. Чат, ярьсан зүйл орохгүй.", "sync", false, () -> {
+            boolean on = store.flag("sync", false); AsrClient client = new AsrClient(meta("ZEV_API_BASE_URL"), 10_000, 15_000, false, account);
+            network.execute(() -> {
+                boolean done = on ? Lists.sync(store, client::lists) : client.lists(null) != null; if (!on || !done) store.remove("common");
+                runOnUiThread(() -> { if (isDestroyed()) return; if (on && !done) store.set("sync", false); toast(!done ? "Одоо болсонгүй. Дараа дахин оролдоно уу" : on ? "Ижил боллоо" : "Серверээс арчлаа"); show(); });
+            });
+        });
     }
     /** Names and terms: the recognizer gets them as a hint, and what it still hears wrong is written the user's way. */
     private void myWords(LinearLayout page) {
@@ -287,9 +319,27 @@ public final class SetupActivity extends Activity {
         LinearLayout list = stack(); Runnable[] draw = new Runnable[1];
         draw[0] = () -> {
             list.removeAllViews(); Words w = Words.decode(store.secret("words"));
-            for (String[] p : w.pairs) { String shown = p[0].equals(p[1]) ? p[1] : p[0] + " → " + p[1]; Button b = button(shown + "   ✕", false, () -> { Words now = Words.decode(store.secret("words")); now.pairs.removeIf(q -> q[0].equals(p[0])); store.secret("words", now.encode()); draw[0].run(); }); b.setContentDescription(shown + ". Арилгах"); b.setTextSize(15); add(list, b, 6); }
+            for (String[] p : w.pairs) { String shown = p[0].equals(p[1]) ? p[1] : p[0] + " → " + p[1]; Button b = button(shown + "   ✕", false, () -> { Words now = Words.decode(store.secret("words")); now.pairs.removeIf(q -> q[0].equals(p[0])); store.secret("words", now.encode()); store.number("synced", 0, false); draw[0].run(); }); b.setContentDescription(shown + ". Арилгах"); b.setTextSize(15); add(list, b, 6); }
         };
-        add(c, button("Нэмэх", true, () -> { Words w = Words.decode(store.secret("words")); if (!w.add(heard.getText().toString(), write.getText().toString())) { toast("Зөв бичлэгээ бичээрэй"); return; } if (!store.secret("words", w.encode())) toast("Хадгалж чадсангүй"); write.setText(""); heard.setText(""); write.requestFocus(); draw[0].run(); }), 10);
+        add(c, button("Нэмэх", true, () -> { Words w = Words.decode(store.secret("words")); if (!w.add(heard.getText().toString(), write.getText().toString())) { toast("Зөв бичлэгээ бичээрэй"); return; } if (!store.secret("words", w.encode())) toast("Хадгалж чадсангүй"); store.number("synced", 0, false); write.setText(""); heard.setText(""); write.requestFocus(); draw[0].run(); }), 10);
+        add(c, list, 6); draw[0].run();
+    }
+    /** Said for short, written in full. Kept on the phone, encrypted, and never sent to the recognizer. */
+    private void mySnippets(LinearLayout page) {
+        LinearLayout c = card(26); add(page, c, 14); c.addView(title("Товч үг", 25));
+        add(c, body("Богинохон хэлэхэд бүтэн бичвэр орно: «миний хаяг» гэхэд хаяг чинь. Утсанд шифрлэж хадгална, таних системд явуулахгүй.", 16), 8);
+        EditText say = field("Ингэж хэлнэ: миний хаяг"), full = field("Энэ орно: Сүхбаатар дүүрэг, 1-р хороо…"); add(c, say, 14); add(c, full, 8);
+        say.setSingleLine(true); say.setInputType(InputType.TYPE_CLASS_TEXT); full.setSingleLine(false); full.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE); full.setMaxLines(5);
+        LinearLayout list = stack(); Runnable[] draw = new Runnable[1];
+        draw[0] = () -> {
+            list.removeAllViews();
+            for (String[] p : Snippets.decode(store.secret("snippets")).all) {
+                String shown = p[0] + " → " + (p[1].length() > 40 ? p[1].substring(0, 40) + "…" : p[1]).replace('\n', ' ');
+                Button b = button(shown + "   ✕", false, () -> { Snippets now = Snippets.decode(store.secret("snippets")); now.all.removeIf(q -> q[0].equals(p[0])); store.secret("snippets", now.encode()); store.number("synced", 0, false); draw[0].run(); });
+                b.setContentDescription(shown + ", арилгах"); add(list, b, 8);
+            }
+        };
+        add(c, button("Нэмэх", true, () -> { Snippets s = Snippets.decode(store.secret("snippets")); if (!s.add(say.getText().toString(), full.getText().toString())) { toast("Хоёуланг нь бөглөөрэй"); return; } if (!store.secret("snippets", s.encode())) toast("Хадгалж чадсангүй"); store.number("synced", 0, false); say.setText(""); full.setText(""); draw[0].run(); }), 10);
         add(c, list, 6); draw[0].run();
     }
     private void settingsTab(LinearLayout page) {
@@ -298,11 +348,12 @@ public final class SetupActivity extends Activity {
             toggle(a, "Англиар ярих", "Унтраасан үед монголоор танина. Хэлний дэмжлэг утаснаас хамаарна.", "speechEnglish", false);
         } else if (TeamAuth.enabled(this) && !account.configured()) signIn(a);
         else if (!account.configured()) add(a, body("Энэ хувилбарт нэвтрэлт тохируулаагүй.", 15), 5);
-        else if (account.signedIn()) { add(a, body(account.email(), 16), 5); add(a, button("Гарах", false, () -> { account.signOut(); store.remove("usage"); show(); }), 12); }
+        else if (account.signedIn()) { add(a, body(account.email(), 16), 5); add(a, button("Гарах", false, () -> { account.signOut(); store.remove("usage"); store.set("sync", false); store.remove("common"); show(); }), 12); }
         else { add(a, body(account.waiting() ? account.email() + " хаяг руу холбоос илгээлээ. Түүнийг нээгээд энд буцаж ирээрэй." : "Дуугаар бичихэд л хэрэгтэй.", 15), 5); signIn(a); }
         keyboardLook(page);
         LinearLayout k = card(26); add(page, k, 14); k.addView(title("Гар", 20));
         toggle(k, "Автомат засвар", "EN гар дээр «Кирилл» сонгосон үед зай дарахад sain → сайн болгоно. Унтраавал бичсэн үгэнд чинь огт хүрэхгүй.", "correct", true);
+        toggle(k, "Аппдаа тохируулах", "Чатад төгсгөлийн цэггүй, имэйл, баримтад цэгцэлсэн. Зөвхөн аппын нэрийг харна.", "fit", false);
         toggle(k, "Ярьсныг шууд оруулах", "Бичвэр курсор дээр шууд орно. Гар дээрх «Устгах»-аар буцааж болно. Унтраавал эхлээд үзүүлнэ.", "direct", true); toggle(k, "Хуулсан мессежид хариу бичих", "Мессеж хуулаад хоосон талбар нээхэд товч гарна. Түүнийг дарсны дараа л уншина.", "copied", true); toggle(k, "Үг санал болгох", null, "suggest", true); toggle(k, "Том үсгээр эхлүүлэх", null, "capitals", true); toggle(k, "Товч дарахад чичрэх", null, "haptics", true); toggle(k, "Товч болон ярианы дуу", null, "sounds", true);
         if ((getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) toggle(k, "QA жишээ товч (Mock)", null, "qa", false);
         add(k, button("Системийн гарын тохиргоо", false, () -> startActivity(new Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))), 10);
@@ -412,7 +463,7 @@ public final class SetupActivity extends Activity {
             add(host, problem, 8);
             add(host, button("Баталгаажуулсан", true, () -> ask(problem, a -> a.confirm(), null)), 14);
             add(host, quiet("Дахин илгээх", () -> ask(problem, a -> { String e = a.sendLink(); return e == null ? "sent" : e; }, null)), 4);
-            add(host, quiet("Өөр имэйл", () -> { account.signOut(); show(); }), 0); return;
+            add(host, quiet("Өөр имэйл", () -> { account.signOut(); store.set("sync", false); store.remove("common"); show(); }), 0); return;
         }
         EditText email = field("Имэйл хаяг"), password = field("Нууц үг"); email.setText(typedEmail); add(host, email, 14); add(host, password, 8); add(host, problem, 8);
         email.setMaxLines(1); email.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS); email.setAutofillHints(View.AUTOFILL_HINT_EMAIL_ADDRESS);

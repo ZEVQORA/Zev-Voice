@@ -73,7 +73,7 @@ class TranscriptionService:
         return components["asr"]["ready"], components
 
     def _run_sync(self, clip: AudioClip, output_language: str, style: str,
-                  scenario: str, words: tuple[str, ...] = ()) -> TranscriptionResult:
+                  scenario: str, words: tuple[str, ...] = (), heard: str | None = None) -> TranscriptionResult:
         warnings: list[dict] = []
         if self.mode == "mock":
             warnings.append(warning(
@@ -81,7 +81,9 @@ class TranscriptionService:
                 "Development fixture: text is fixed and was NOT recognized from the audio.",
             ))
 
-        raw = "" if scenario == "empty_result" else (
+        # A letter of another alphabet inside a word: the ordinary model hears it again, naming the language.
+        live = heard if heard and not FOREIGN_LETTER.search(heard) else None
+        raw = live if live else "" if scenario == "empty_result" else (
             self.recognizer.transcribe(clip, words) if words and getattr(self.recognizer, "takes_words", False)
             else self.recognizer.transcribe(clip))
         raw = write_digits(restore(raw.strip()))
@@ -124,7 +126,8 @@ class TranscriptionService:
         return out
 
     async def transcribe(self, clip: AudioClip, *, output_language: str, style: str,
-                         scenario: str = "ok", words: tuple[str, ...] = ()) -> TranscriptionResult:
+                         scenario: str = "ok", words: tuple[str, ...] = (), heard: str | None = None) -> TranscriptionResult:
+        """`heard`: what was already recognized while the person spoke. Without it the whole clip is recognized now."""
         if scenario != "ok" and self.mode != "mock":
             raise ApiError(400, errors.INVALID_REQUEST, "mock_scenario is only accepted in mock mode")
         if scenario == "not_ready":
@@ -137,7 +140,7 @@ class TranscriptionService:
         if not self.recognizer.status().ready:
             raise ApiError(503, errors.ENGINE_NOT_READY, "Recognizer is not ready")
 
-        return await self._run(self._run_sync, clip, output_language, style, scenario, words)
+        return await self._run(self._run_sync, clip, output_language, style, scenario, words, heard)
 
     async def rewrite(self, text: str, task: str) -> TranscriptionResult:
         """One text step the user asked for. The original always comes back as raw_text."""
@@ -150,13 +153,13 @@ class TranscriptionService:
 
         return await self._run(run)
 
-    async def edit(self, text: str, instruction: str) -> TranscriptionResult:
+    async def edit(self, text: str, instruction: str, style: dict | None = None) -> TranscriptionResult:
         """Changes a text the user chose the way they said. Refused or failed: the original stays."""
         def run() -> TranscriptionResult:
             seen: list[tuple[bool, bool]] = []
 
             def change(source: str) -> str:
-                out, *flags = self.editor.edit(source, instruction)
+                out, *flags = self.editor.edit(source, instruction, style) if style else self.editor.edit(source, instruction)
                 seen.append(tuple(flags))
                 return out
 
