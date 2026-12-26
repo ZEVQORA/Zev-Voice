@@ -2,8 +2,8 @@
 
 People say "GitHub дээр push хийчих". A recognizer often writes such a word by ear ("пуш", "гитхаб").
 `restore` turns the spellings listed in vocabulary.txt back into the English word and keeps the case
-ending: "спринтэд" becomes "sprint-д". Words that are not listed there are looked up by their sound in english.tsv
-("вулнерабилитис" is "vulnerabilities"), which holds no sound of a Mongolian word (tools/english/build.py).
+ending: "спринтэд" becomes "sprint-д", "пушлаарай" becomes "push-лаарай". Words that are not
+listed there are looked up by their sound in english.tsv ("вулнерабилитис" is "vulnerabilities"), which holds no sound of a Mongolian word (tools/english/build.py).
 Everything else stays as heard.
 """
 
@@ -75,9 +75,12 @@ def english(token: str) -> tuple[str, str] | None:
     return None
 
 
+# English words used as verbs: "пушлачихсан" is push + ла + чихсан. A bare "л" is the particle "only" and is not listed.
+_TAIL = (r"(?:д|р[аэоө]й|ж|х(?:гүй)?|с[аэоө]н(?:гүй)?|чих\w*|н[аэоө]?|д[аэоө]г(?:гүй)?|в[аэоө]л|в|м[аэоө]{2}р|л[аэоө]{2}|[яеё])")
+_VERB = rf"л(?:[аэоө]{{1,2}}{_TAIL}?|{_TAIL})"
 _HEARD = re.compile(
     r"(?<![\w-])(" + "|".join(re.escape(s).replace(r"\ ", r"[ -]") for s in sorted(SPELLINGS, key=len, reverse=True))
-    + rf")(?:-?({_ENDING}))?(?![\w-])", re.I)
+    + rf")(?:-?({_ENDING}|{_VERB}))?(?![\w-])", re.I)
 
 
 _LATIN = [("sh", "ш"), ("ch", "ч"), ("ts", "ц"), ("kh", "х"), ("ya", "я"), ("yo", "ё"), ("yu", "ю"),
