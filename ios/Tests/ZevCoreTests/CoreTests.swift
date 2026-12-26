@@ -46,7 +46,7 @@ final class CoreTests: XCTestCase {
         for globe in [false, true] { for p in [Keys.Page.mn, .en, .numbers, .more, .emoji] { for w in [320.0, 375, 393, 430, 852] {
             let keys = Keys.layout(p, width: w, top: 44, row: 54, globe: globe)
             for x in stride(from: 1.0, to: w, by: 7) { for y in stride(from: 45.0, to: 44 + 4 * 54, by: 9) { XCTAssertEqual(keys.filter { $0.contains(x, y) }.count, 1, "\(p) \(w) \(x) \(y)") } }
-            let drawn = keys.filter { $0.kind == .text && p != .emoji && $0.y < 44 + 2 * 54 }.map { $0.width - $0.before - $0.after }
+            let drawn = keys.filter { $0.kind == .text && p != .emoji && ($0.y < 44 + 2 * 54 || p == .mn || p == .en) }.map { $0.width - $0.before - $0.after }
             for d in drawn { XCTAssertEqual(d, drawn[0], accuracy: 0.001, "letters are drawn equally wide") }
         } } }
     }
@@ -91,6 +91,7 @@ final class CoreTests: XCTestCase {
         for i in stride(from: 0, to: all.count, by: 1024) { talk.hear(Array(all[i..<min(all.count, i + 1024)])) }
         XCTAssertTrue(talk.end())
         do { _ = try await talk.answer(); XCTFail("a text with a hole in it") } catch { XCTAssertEqual(error as? BackendError, BackendError("busy")) }
+        for _ in 0..<100 where server.lock.withLock({ server.lengths.count }) < 3 { try await Task.sleep(nanoseconds: 10_000_000) } // the last piece is asked on its own
         server.lock.withLock { XCTAssertEqual(server.lengths.count, 3); XCTAssertTrue(server.lengths.allSatisfy { $0 < 29 }, "\(server.lengths)"); server.broken = false }
         let heard = try await talk.answer(); XCTAssertEqual(heard, .init(text: "нэг хоёр гурав", cut: false)); XCTAssertEqual(server.lock.withLock { server.lengths.count }, 4, "only the lost piece is sent again")
         let nobody = Speech { try server.ask($0) }; nobody.hear(sound(2, 0)); XCTAssertFalse(nobody.end())
@@ -127,6 +128,23 @@ final class CoreTests: XCTestCase {
         XCTAssertGreaterThan(seen.lock.withLock { seen.all.count }, 3, "the words so far")
         let none = LiveLine(words: "", request: { nil }, answered: { _ in "x" }, show: { _ in })
         none.hear([1, 2, 3]); let nothing = await none.finish(); XCTAssertNil(nothing, "not signed in: the ordinary way")
+    }
+    func testNewer() {
+        func new(_ v: String, _ mine: String) -> String? { Backend.newer(Data("{\"version\":\"\(v)\"}".utf8), than: mine) }
+        XCTAssertEqual(new("0.14", "0.13"), "0.14"); XCTAssertEqual(new("0.14", "0.9"), "0.14"); XCTAssertEqual(new("1.0", "0.14"), "1.0")
+        XCTAssertNil(new("0.14", "0.14")); XCTAssertNil(new("0.13", "0.14")); XCTAssertNil(new("evil", "0.1")); XCTAssertNil(Backend.newer(Data(), than: "0.1"))
+    }
+    func testLatinMongolian() {
+        XCTAssertEqual(Self.words.mongolian("sain uu, margaash uulzy"), "сайн уу, маргааш уулзъя")
+        XCTAssertNil(Self.words.mongolian("Can you send me the file before noon")); XCTAssertNil(Self.words.mongolian("Маргааш GitHub дээр"))
+    }
+    func testOrders() throws {
+        for line in try String(contentsOf: Self.shared.appendingPathComponent("orders.tsv"), encoding: .utf8).split(separator: "\n") where !line.hasPrefix("#") {
+            let p = line.split(separator: "\t").map(String.init)
+            let want: [String: Order] = ["undo": .undo, "clear": .clear, "latin": .latin, "cyrillic": .cyrillic, "remember": p.count > 3 ? .remember(say: p[2], write: p[3]) : .undo]
+            XCTAssertEqual(Order.of(p[0]), want[p[1]], p[0])
+        }
+        XCTAssertNil(Order.of("")); XCTAssertNil(Order.of("сана"))
     }
     func testManner() throws {
         XCTAssertEqual(Style.forms, Set(try String(contentsOf: Self.shared.appendingPathComponent("forms.txt"), encoding: .utf8).split(whereSeparator: \.isWhitespace).map(String.init)))

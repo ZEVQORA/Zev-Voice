@@ -70,7 +70,7 @@ def main(out: str) -> None:
     words, docs, pairs = total["mn"]
     size = sum(words.values())
     vowel = re.compile("[аэиоуөүяёюеы]")
-    mn = dict(scored(words, size, lambda w, n: docs[w] >= 6 and len(w) <= 24 and (vowel.search(w) or w in "лчдгш"), MN_WORDS))
+    mn = dict(scored(words, size, lambda w, n: docs[w] >= 6 and len(w) <= 24 and (vowel.search(w) or w in ("л", "ч", "д", "г", "ш", "нь")), MN_WORDS))
     en_words, en_docs, _ = total["en"]
     with open(out, "w", encoding="utf-8", newline="\n") as f:
         f.writelines(f"m\t{w}\t{s}\n" for w, s in mn.items())

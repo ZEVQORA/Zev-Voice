@@ -78,7 +78,7 @@ public final class SetupActivity extends Activity {
         if (s == null || done(s)) return false;
         step = s; single = true; return true;
     }
-    @Override protected void onDestroy() { network.shutdown(); super.onDestroy(); }
+    @Override protected void onDestroy() { network.shutdown(); if (answer != null) unregisterReceiver(answer); super.onDestroy(); }
     @SuppressWarnings("deprecation") @Override public void onBackPressed() {
         if (step != null && !single && step != Step.WELCOME) { do step = Step.values()[step.ordinal() - 1]; while (step != Step.WELCOME && done(step)); show(); }
         else if (step == null && tab != 0) { tab = 0; show(); }
@@ -249,17 +249,32 @@ public final class SetupActivity extends Activity {
     private void homeTab(LinearLayout page) {
         LinearLayout hero = new LinearLayout(this); hero.setGravity(Gravity.CENTER_VERTICAL); hero.setPadding(ui.dp(6), ui.dp(6), 0, ui.dp(6)); LinearLayout words = slogan(30); hero.addView(words, new LinearLayout.LayoutParams(0, -2, 1.25f));
         temuge = new Temuge(ui); hero.addView(temuge, new LinearLayout.LayoutParams(0, ui.dp(150), 1)); page.addView(hero);
+        LinearLayout news = stack(); page.addView(news, new LinearLayout.LayoutParams(-1, -2)); if (updates == null) network.execute(() -> { Updater u = Updater.look(this, store); if (u != null) runOnUiThread(() -> { if (!isDestroyed()) { updates = u; if (news.isAttachedToWindow()) newVersion(news); } }); }); else newVersion(news);
         if (!ready()) {
             LinearLayout left = card(26); add(page, left, 6); left.addView(title("Дуусгах алхам", 20));
             String[] names = {"Гар асаах", "Гар сонгох", "Микрофон зөвшөөрөх", "Нэвтрэх"};
             for (int i = 0; i < 4; i++) { Step s = Step.values()[i + 1]; if (!done(s)) add(left, button(names[i], left.getChildCount() == 1, () -> { step = s; single = true; show(); }), 10); }
         }
         if (!systemVoice() && account.configured() && account.signedIn()) month(page);
+        LinearLayout zev = card(26); add(page, zev, 14); zev.addView(title("«Зэв ээ» гээд гуйгаарай", 20)); add(zev, body("«Зэв ээ, илүү зөөлөн болго»\n«Зэв ээ, англиар орчуул»\n«Зэв ээ, буцаа» · «бүгдийг устга» · «латинаар болго»\n«Зэв ээ, миний дугаар бол 9911 2233 гэж сана»", 15), 6);
         LinearLayout note = card(26); add(page, note, 14); note.addView(title("Тэмдэглэл", 20)); add(note, body("Ярьж эсвэл бичээд хуулна. Энд хадгалагдахгүй.", 14), 3);
         EditText text = pad("Энд дарж ярь эсвэл бич…", 5); add(note, text, 12);
         LinearLayout row = new LinearLayout(this); add(note, row, 10);
         row.addView(button("Хуулах", true, () -> { if (text.length() > 0) { getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("Zev Voice", text.getText())); if (Build.VERSION.SDK_INT < 33) toast("Хууллаа"); temuge.cheer(); } }), new LinearLayout.LayoutParams(0, ui.dp(54), 1.5f));
         LinearLayout.LayoutParams gap = new LinearLayout.LayoutParams(0, ui.dp(54), 1); gap.leftMargin = ui.dp(8); row.addView(button("Цэвэрлэх", false, () -> text.setText("")), gap);
+    }
+    private Updater updates; private String updating = ""; private android.content.BroadcastReceiver answer;
+    /** A new version is on our site: one tap puts it in. Settings, own words and the sign-in stay. */
+    private void newVersion(LinearLayout place) {
+        place.removeAllViews(); LinearLayout c = card(26); add(place, c, 6); c.addView(title("Шинэ хувилбар " + updates.version, 20));
+        add(c, body("Тохиргоо, үгс, нэвтрэлт чинь хэвээр үлдэнэ. Дуусахад апп хаагдана, дахин нээгээрэй.", 14), 3); Button go = button(updating.isEmpty() ? "Шинэчлэх" : updating, true, () -> {}); add(c, go, 12);
+        go.setOnClickListener(v -> {
+            if (!updating.isEmpty()) return;
+            if (!Updater.allowed(this)) { toast("Zev Voice-д зөвшөөрөл өгөөд буцаж ирээрэй"); Updater.allow(this); return; }
+            Runnable failed = () -> { updating = ""; go.setText("Шинэчлэх"); toast("Шинэчилж чадсангүй. Дахин оролдоорой"); }; if (answer == null) answer = Updater.listen(this, failed);
+            updating = "Татаж байна…"; go.setText(updating); Updater u = updates;
+            network.execute(() -> { String wrong = u.install(this, n -> runOnUiThread(() -> { updating = "Татаж байна… " + n + "%"; go.setText(updating); })); runOnUiThread(() -> { if (wrong != null) { updating = ""; go.setText("Шинэчлэх"); toast(wrong); } else { updating = "Суулгаж байна…"; go.setText(updating); } }); });
+        });
     }
     /** How full the month is: what we already know at once, then what the server says now. */
     private void month(LinearLayout page) {
@@ -371,6 +386,7 @@ public final class SetupActivity extends Activity {
     /** The keyboard's own look, with the real keyboard drawn live above the choices. */
     private void keyboardLook(LinearLayout page) {
         LinearLayout c = card(26); add(page, c, 14); c.addView(title("Гарын загвар", 20)); preview = new FrameLayout(this); add(c, preview, 12); drawPreview();
+        add(c, body("Гар нь аль гар шиг байх вэ?", 14), 14); choice(c, Skin.MAKES, "make");
         android.widget.HorizontalScrollView side = new android.widget.HorizontalScrollView(this); side.setHorizontalScrollBarEnabled(false); LinearLayout row = new LinearLayout(this); side.addView(row); add(c, side, 14);
         int photo = store.number("photo", 0), chosen = photo > 0 ? -1 : store.number("theme", 0);
         row.addView(swatch("Зураг", null, chosen == -1, this::pickPicture));

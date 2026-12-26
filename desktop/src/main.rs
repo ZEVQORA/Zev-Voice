@@ -9,11 +9,13 @@ mod letters;
 mod live;
 mod mic;
 mod net;
+mod orders;
 mod snippets;
 mod speech;
 mod style;
 mod update;
 
+use orders::Order;
 use account::Account;
 use insert::Outcome;
 use net::Mode;
@@ -359,11 +361,17 @@ fn write(app: &AppHandle, id: u64, speech: Kept, window: Option<u64>, chosen: Op
         });
     }
     if let Some(chosen) = chosen {
-        return change(app, id, speech, &heard.text, chosen, window);
+        return match orders::of(&heard.text) {
+            Some(order) => obey(app, id, order, chosen, window, speech.since),
+            None => change(app, id, speech, &heard.text, chosen, window),
+        };
     }
     // "Зэв ээ, ..." is for us, whichever shortcut was pressed. A translated text no longer has it.
     if let Some(told) = speech::told(&heard.text).filter(|_| speech.mode != Mode::English && !cut) {
-        return change(app, id, speech, told, insert::selected(window), window);
+        return match orders::of(told) {
+            Some(order) => obey(app, id, order, insert::selected(window), window, speech.since),
+            None => change(app, id, speech, told, insert::selected(window), window),
+        };
     }
     settle(app, id, |app| {
         if speech.mode != Mode::English {
@@ -379,6 +387,50 @@ fn write(app: &AppHandle, id: u64, speech: Kept, window: Option<u64>, chosen: Op
         let text = format!("{} ", heard.text);
         let good = if cut { "cut" } else if heard.fallback && speech.mode != Mode::Raw { "raw" } else { "done" };
         put(app, id, &text, window, false, speech.since, good);
+    })
+}
+
+/// What needs no server: "Зэв ээ, буцаа". About the selected text, or everything in the field.
+fn obey(app: &AppHandle, id: u64, order: Order, chosen: Option<String>, window: Option<u64>, since: Instant) {
+    settle(app, id, |app| {
+        let done = |phase: &str, text: &str| {
+            bubble(app, phase, text);
+            hide_later(app, id, Duration::from_millis(3000));
+        };
+        match order {
+            Order::Undo => match window.filter(|w| insert::undo(*w)) {
+                Some(_) => done("undone", ""),
+                None => fail(app, id, "undo"),
+            },
+            Order::Clear => match chosen.or_else(|| insert::field(window)) {
+                Some(_) if insert::erase(window) => {
+                    *lock(&app.state::<App>().pasted) = window;
+                    bubble(app, "erased", "");
+                    hide_later(app, id, Duration::from_millis(5000));
+                }
+                _ => fail(app, id, "no_selection"),
+            },
+            Order::Latin | Order::Cyrillic => {
+                let want = order == Order::Cyrillic;
+                match chosen.or_else(|| insert::field(window)).map(|old| letters::turned(&old)) {
+                    Some(Some((new, cyrillic))) if cyrillic == want => put(app, id, &new, window, true, since, if want { "cyrillic" } else { "latin" }),
+                    Some(_) => {
+                        insert::let_go();
+                        fail(app, id, "same_letters")
+                    }
+                    None => fail(app, id, "no_selection"),
+                }
+            }
+            Order::Remember(say, write) => {
+                {
+                    let mut style = lock(&app.state::<App>().config).style.clone();
+                    style.snippets.push((say.clone(), write.clone()));
+                    set_style(app.clone(), style);
+                }
+                let _ = app.emit("lists", ());
+                done("kept", &format!("{say} → {write}"))
+            }
+        }
     })
 }
 

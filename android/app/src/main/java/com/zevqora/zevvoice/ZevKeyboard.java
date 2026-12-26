@@ -351,6 +351,7 @@ public final class ZevKeyboard extends InputMethodService implements KeyboardVie
             else action(after,"Буцаах","Өмнөх бичвэрийг буцаах",1.2f,true,this::takeBack);
             // Three at most, and each says what it does. Typing on also means the text is fine.
             if (rewriting) action(after,"Засаж байна…","Засаж байна",2,false,() -> {});
+            else if (said.whole().isEmpty()) action(after,"Болсон","Устгасан хэвээр үлдээх",1,false,this::keep);
             else if (!said.original.equals(said.text) && said.styled.isEmpty()) { action(after,"Эх нь","Эх бичвэрийг сэргээх",1,false,() -> change(said.with(said.original))); action(after,"Болсон","Хэвээр үлдээх",1,false,this::keep); }
             else {
                 if (!said.styled.isEmpty()) action(after,Translit.hasCyrillic(said.text)?"Латинаар":"Кириллээр","Үсгийн хэлбэр солих",1.1f,false,() -> change(said.swapped()));
@@ -458,7 +459,10 @@ public final class ZevKeyboard extends InputMethodService implements KeyboardVie
         }
         draw();
     }
-    private boolean standing(InputConnection ic) { return said != null && ic != null && said.stands(ic.getTextBeforeCursor(said.whole().length(),0)); }
+    private boolean standing(InputConnection ic) {
+        if (said != null && ic != null && said.whole().isEmpty()) { CharSequence b = ic.getTextBeforeCursor(20,0); return said.original.equals(b == null ? "" : b.toString()); } // everything was deleted: it can come back while the cursor stays
+        return said != null && ic != null && said.stands(ic.getTextBeforeCursor(said.whole().length(),0));
+    }
     private void keep() { if (said != null) { if (rewriting) stopWork(); said = null; draw(); } }
     /** Takes away exactly what was dictated. Anything else in the field stays. */
     private void takeBack() {
@@ -621,6 +625,11 @@ public final class ZevKeyboard extends InputMethodService implements KeyboardVie
             }
         });
     }
+    /** Said once for each new version. It is put in from the app. */
+    private void news() {
+        Updater u = Updater.look(this, store); if (u == null || store.number("told", 0) >= u.code) return;
+        store.number("told", u.code, false); handler.post(() -> toast("Zev Voice " + u.version + " гарлаа. Аппаа нээгээд шинэчлээрэй"));
+    }
     private int age() { return Math.max(0, Math.min(4, store.number("age", 0))); }
     private AsrClient client() { return new AsrClient(baseUrl(), 10_000, 30_000, debuggable, account); }
     private void dropSpeech() { Speech s = speech; speech = null; if (s != null) s.cancel(); }
@@ -651,15 +660,17 @@ public final class ZevKeyboard extends InputMethodService implements KeyboardVie
         network.execute(() -> {
             AsrClient.Result heard = speaking.answer(); String told = heard.raw == null ? null : about != null ? heard.raw : Speech.told(heard.raw);
             String text = about != null ? about.text : !selection.isEmpty() ? selection : before != null ? before.text : "";
-            AsrClient.Result first = told == null ? null : edit(client, text, told);
+            Orders order = told == null ? null : Orders.of(told);
+            AsrClient.Result first = told == null || order != null ? null : edit(client, text, told);
             // "Make it gentler" with nothing chosen: "it" is what stands in the field.
             boolean whole = first != null && text.isEmpty() && !field.isEmpty() && "no_selection".equals(first.code);
             AsrClient.Result made = whole ? edit(client, field, told) : first; String over = whole && !made.fresh ? field : text;
-            store.usage(speaking.usage()); store.usage(client.usage); if (Lists.due(store)) disk.execute(() -> Lists.sync(store, client()::lists));
+            disk.execute(this::news); store.usage(speaking.usage()); store.usage(client.usage); if (Lists.due(store)) disk.execute(() -> Lists.sync(store, client()::lists));
             handler.post(() -> {
                 if (speech != speaking || !flow.current(id)) return;
                 if (!valid()) { reset(null); return; }
                 InputConnection ic = getCurrentInputConnection();
+                if (order != null) { flow.cancel(); dropSpeech(); obey(order, ic, selection, before); draw(); return; }
                 if (made == null) {
                     if (flow.receive(id, ic, words.apply(snippets.mark(heard.raw)), words.apply(snippets.mark(heard.cleaned)), heard.code)) { boolean good = flow.state == DraftFlow.State.READY; arrived(); if (good) { sfx.play(sfx.ready); if (label != null && flow.warning.isEmpty()) Reveal.show(label, flow.draft); } }
                 } else if (made.cleaned == null) { if (flow.fail(id, made.code == null ? "edit_failed" : made.code)) draw(); }
@@ -670,6 +681,28 @@ public final class ZevKeyboard extends InputMethodService implements KeyboardVie
                 }
             });
         });
+    }
+    /** What needs no server: "Зэв ээ, буцаа". About the selected text, what was said last, or everything in the field. */
+    private void obey(Orders order, InputConnection ic, String selection, DraftFlow.Said before) {
+        said = before; boolean stands = standing(ic), chosen = !selection.isEmpty() && selection.equals(selection()); said = null;
+        switch (order.kind) {
+            case UNDO: if (stands) { said = before; takeBack(); toast("Буцаалаа"); } else toast("Буцаах зүйл алга"); break;
+            case CLEAR: {
+                String all = chosen ? selection : field(); if (all.isEmpty()) { toast("Устгах бичвэр алга"); break; }
+                CharSequence b = ic.getTextBeforeCursor(2100,0); ic.beginBatchEdit(); if (chosen) ic.commitText("",1); else { int n = b == null ? 0 : b.length(); ic.deleteSurroundingText(n, all.length() - n); } ic.endBatchEdit();
+                CharSequence left = ic.getTextBeforeCursor(20,0); said = new DraftFlow.Said("", "", left == null ? "" : left.toString(), "", all); typist.forget(); break;
+            }
+            case LATIN: case CYRILLIC: {
+                boolean latin = order.kind == Orders.Kind.LATIN; String old = chosen ? selection : stands ? before.text : field();
+                String now = old.isEmpty() ? null : latin ? Translit.toLatin(old, typist.style) : typist.words == null ? null : typist.words.mongolian(old);
+                if (now == null || now.equals(old)) { toast("Солих үг олдсонгүй"); said = stands ? before : null; break; }
+                if (chosen || stands) place(ic, now, old, stands ? before : null); else replaceField(ic, now, old); break;
+            }
+            case REMEMBER: {
+                Snippets all = Snippets.decode(store.secret("snippets")); if (!all.add(order.say, order.write) || !store.secret("snippets", all.encode())) { toast("Санаж чадсангүй"); break; }
+                snippets = all; store.number("synced", 0, false); toast("Санлаа: " + order.say); if (Lists.due(store)) disk.execute(() -> Lists.sync(store, client()::lists)); break;
+            }
+        }
     }
     /** Mongolian speech while writing in Latin letters comes out the way this user spells. */
     private void inMyStyle() {

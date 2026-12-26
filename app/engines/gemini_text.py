@@ -1,7 +1,7 @@
 """Optional text steps on a light Gemini model: tidy, translate, Latin letters to Cyrillic.
 
 The model may only propose. `check` compares its answer with the input and refuses it when
-a number, a negation or most of the words changed; the caller then keeps the original text.
+a number, a negation, a doubt, a condition or most of the words changed; the caller then keeps the original text.
 """
 
 from __future__ import annotations
@@ -59,6 +59,11 @@ _EDIT_ANSWER = {"responseMimeType": "application/json", "responseSchema": {
 _NEGATION = re.compile(r"\w+г[үv][йи]\b|\bүгүй\w*|\bбиш\w*|\bбитгий\b|\bбүү\b", re.I)
 _NUMBER = re.compile(r"(\d+(?:[.,:'’]\d+)*)(?:\s*(мянг|сая|тэрбум|thousand|million|billion|k\b))?", re.I)
 _SCALE = {"мянг": 1000, "thousand": 1000, "k": 1000, "сая": 10**6, "million": 10**6, "тэрбум": 10**9, "billion": 10**9}
+# Certainty ("байх", "магад") and conditions ("бол", "ирвэл"): dropping one turns a maybe into a promise.
+_HEDGE = re.compile(r"\b(?:байх(?:аа)?|магад(?:гүй)?|бололтой|биз|шиг|хэрэв)\b", re.I)
+# "энэ асуудлыг бол" is a filler: after an object "бол" is no condition.
+_CONDITION = re.compile(r"(?<!ыг )(?<!йг )\bбол\b|\b(?!заавал\b)\w{2,}[вб][аэоө]л\b", re.I)
+_STUTTER = re.compile(r"\b(\w+)(?:[\s,.…-]+\1\b)+", re.I)
 _WORD = re.compile(r"\w+")
 
 
@@ -105,6 +110,10 @@ def check(task: str, before: str, after: str) -> str | None:
         new = [w for w in b if w not in joined and not any(_near(w, k) for k in known)]
         if len(new) > max(1, len(b) // 10):
             return "new_words"
+        said, kept = _STUTTER.sub(r"\1", before), _STUTTER.sub(r"\1", after)
+        for reason, marker in (("certainty", _HEDGE), ("condition", _CONDITION)):
+            if len(marker.findall(said)) != len(marker.findall(kept)):
+                return reason
     return None
 
 

@@ -39,7 +39,15 @@ final class KeyboardViewController: UIInputViewController, @preconcurrency Edito
     private var wanted: (about: About, until: Date)?
     private var triedAgain = false
     /// What was just put into the field, while it can still be taken back. `instead`: what stood there before.
-    private struct Said: Equatable { var text: String, gap = "", instead = "", changed = false; var whole: String { gap + text } }
+    private struct Said: Equatable {
+        var text: String
+        var gap = ""
+        var instead = ""
+        var changed = false
+        /// Everything was deleted: what stands before the cursor since then.
+        var left = ""
+        var whole: String { gap + text }
+    }
     private var said: Said?
     private var busy = false, copyThere = false
     private let typist = Typist(), shared = Shared(isExtension: true), own = UserDefaults.standard
@@ -353,9 +361,10 @@ final class KeyboardViewController: UIInputViewController, @preconcurrency Edito
             do {
                 let heard = try await speech.answer(); guard self.speech === speech else { return } // cancelled meanwhile
                 if let told = about.asked ? heard.text : Speech.told(heard.text), !heard.cut {
-                    let made = try await backend.edit(about.text.isEmpty ? about.earlier?.text ?? "" : about.text, told, manner: typist.style.manner()); guard self.speech === speech else { return }
-                    if made.look { tell("Тоо, утгаа шалгаарай") }
-                    if here(field) { place(made.text, about) } else { shared.offer(made.text) }
+                    // The user went to another field meanwhile: nothing is changed there.
+                    guard here(field) else { throw BackendError("selection_changed") }
+                    try await zev(told, about, around) { self.speech === speech && here(field) }
+                    guard self.speech === speech else { return }
                 } else {
                     if heard.cut { tell("Хязгаар дууслаа. Энд хүртэл бичлээ") }
                     // The user went to another field meanwhile: nothing goes in by itself there.
@@ -375,9 +384,15 @@ final class KeyboardViewController: UIInputViewController, @preconcurrency Edito
     private func here(_ field: UUID) -> Bool { view.window != nil && textDocumentProxy.documentIdentifier == field }
     /// A text that came through the app and is meant for Zev.
     private func zev(_ told: String, _ about: About) {
-        let text = about.text.isEmpty ? about.earlier?.text ?? "" : about.text
-        let manner = typist.style.manner()
-        change(text.isEmpty ? told : text, about) { [backend] in try await backend.edit(text, told, manner: manner).text }
+        guard !busy else { return }
+        busy = true; tell("Түр хүлээнэ үү…", for: 30); refresh(); watch(); let field = textDocumentProxy.documentIdentifier
+        Task { [weak self] in
+            guard let self else { return }
+            note = nil
+            do { try await zev(told, about, around) { here(field) } } catch { tell((error as? BackendError ?? BackendError("engine_error")).message) }
+            busy = false; if let u = await backend.usage { shared.usage = u }
+            watch(); refresh()
+        }
     }
     /// It did not open or stopped by itself. Once more with a fresh page, and then the user hears why.
     private func earEnded(_ why: WebMic.End) {
@@ -402,7 +417,76 @@ final class KeyboardViewController: UIInputViewController, @preconcurrency Edito
         guard let before = textDocumentProxy.documentContextBeforeInput, !before.isEmpty else { return false }
         return before.hasSuffix(text) || before.count >= 20 && text.hasSuffix(before)
     }
-    private var standing: Bool { said.map { stands($0.whole) } ?? false }
+    private var standing: Bool {
+        guard let said else { return false }
+        return said.whole.isEmpty ? left == said.left : stands(said.whole)
+    }
+    private var left: String { String((textDocumentProxy.documentContextBeforeInput ?? "").suffix(20)) }
+
+    // MARK: what stands in the field
+
+    /// The text around the cursor, as much of it as iOS shows a keyboard. It goes nowhere unless the user asks to change it.
+    private var around: String {
+        guard !hasSelection else { return "" }
+        let all = (textDocumentProxy.documentContextBeforeInput ?? "") + (textDocumentProxy.documentContextAfterInput ?? "")
+        return all.allSatisfy(\.isWhitespace) ? "" : all
+    }
+    /// Another text in place of it, if it still says the same. The rest of a long text, which iOS does not show, stays.
+    private func replaceAround(_ was: String, with text: String) async {
+        guard around == was else { tell("Болсонгүй. Бичвэр хэвээрээ"); return }
+        let after = textDocumentProxy.documentContextAfterInput ?? ""
+        if !after.isEmpty {
+            // The cursor has to stand at the end, and the app moves it in its own time.
+            textDocumentProxy.adjustTextPosition(byCharacterOffset: after.count)
+            for _ in 0..<10 { try? await Task.sleep(for: .milliseconds(30)); if (textDocumentProxy.documentContextBeforeInput ?? "").hasSuffix(after) { break } }
+        }
+        guard stands(was) else { tell("Болсонгүй. Бичвэр хэвээрээ"); return }
+        for _ in was { textDocumentProxy.deleteBackward() }
+        if !text.isEmpty { textDocumentProxy.insertText(text) }
+        said = Said(text: text, instead: was, changed: true, left: left)
+        typist.fieldChanged(); refresh()
+    }
+
+    // MARK: what Zev is asked to do
+
+    /// Mongolian in Latin letters goes to the server as Cyrillic and comes back in its own letters: that spoils no words.
+    private func ask(_ text: String, _ told: String) async throws -> Backend.Edited {
+        let latin = typist.words?.mongolian(text), manner = typist.style.manner()
+        let made = try await backend.edit(latin ?? text, told, manner: manner)
+        let small = told.lowercased(), cyrillic = ["кирил", "cyril", "kiril"].contains { small.contains($0) }
+        if latin == nil || made.new || cyrillic { return made }
+        return Backend.Edited(text: Translit.toLatin(made.text, typist.style), look: made.look, new: false)
+    }
+    /// "Make it gentler" with nothing chosen: "it" is what stands in the field.
+    private func zev(_ told: String, _ about: About, _ all: String, _ still: () -> Bool) async throws {
+        if let order = Order.of(told) { await obey(order, about, all); return }
+        let text = about.text.isEmpty ? about.earlier?.text ?? "" : about.text
+        var made: Backend.Edited, whole = false
+        do { made = try await ask(text, told) } catch let e as BackendError where e.code == "no_selection" && text.isEmpty && !all.isEmpty { made = try await ask(all, told); whole = !made.new }
+        guard still() else { return }
+        if made.look { tell("Тоо, утгаа шалгаарай") }
+        if whole { await replaceAround(all, with: made.text) } else { place(made.text, about) }
+    }
+    /// What needs no server: "Зэв ээ, буцаа". About the selected text, what was said last, or everything in the field.
+    private func obey(_ order: Order, _ about: About, _ all: String) async {
+        let chosen = !about.text.isEmpty && about.text == selected, before = about.earlier
+        said = before; let stands = standing; if !stands { said = nil }
+        switch order {
+        case .undo: if stands { takeBack(); tell("Буцаалаа") } else { tell("Буцаах зүйл алга") }
+        case .clear:
+            if chosen {
+                textDocumentProxy.deleteBackward(); said = Said(text: "", instead: about.text, changed: true, left: left)
+            } else if all.isEmpty { tell("Устгах бичвэр алга") } else { await replaceAround(all, with: "") }
+        case .latin, .cyrillic:
+            let old = chosen ? about.text : stands ? before?.text ?? "" : all
+            let new = order == .latin ? Translit.toLatin(old, typist.style) : typist.words?.mongolian(old)
+            guard let new, !old.isEmpty, new != old else { tell("Солих үг олдсонгүй"); break }
+            if chosen || stands { place(new, about) } else { await replaceAround(all, with: new) }
+        case .remember(let say, let write):
+            var short = shared.snippets
+            if short.add(say, write) { shared.snippets = short; tell("Санлаа: \(say)") } else { tell("Санаж чадсангүй") }
+        }
+    }
     /// Takes away exactly what was put in, and gives back what stood there before. Anything else in the field stays.
     private func takeBack() {
         if standing, let said {
@@ -410,40 +494,6 @@ final class KeyboardViewController: UIInputViewController, @preconcurrency Edito
             if !said.instead.isEmpty { textDocumentProxy.insertText(said.gap + said.instead) }
         }
         said = nil; refresh()
-    }
-}
-
-@MainActor final class Mic: ObservableObject {
-    enum Face { case ready, listening, writing }
-    @Published var face = Face.ready
-    /// Something has to be done in the app: its button stands next to the voice button.
-    @Published var open = false
-    @Published var paint = Palette.apple
-    var tap: () -> Void = {}, opening: () -> Void = {}
-}
-
-/// The voice button. It never opens the app. When the app is needed, a button that says so stands beside it.
-private struct MicLink: View {
-    @ObservedObject var mic: Mic
-    var body: some View {
-        HStack(spacing: 6) {
-            if mic.open {
-                Link(destination: URL(string: "zevvoice://speak")!) { Text("Апп нээх").font(.system(size: 15, weight: .medium)).foregroundStyle(Color(uiColor: mic.paint.onAccent)).frame(width: 100, height: 34).background(Color(uiColor: mic.paint.accent), in: Capsule()) }
-                    .simultaneousGesture(TapGesture().onEnded { mic.opening() })
-            }
-            Button { mic.tap() } label: { face }.buttonStyle(.plain).disabled(mic.face == .writing)
-                .accessibilityLabel(mic.face == .listening ? "Дуусгаад оруулах" : mic.face == .writing ? "Бичиж байна" : "Ярих")
-        }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing).padding(.trailing, 7).animation(.easeOut(duration: 0.18), value: mic.face)
-    }
-    private var face: some View {
-        ZStack {
-            switch mic.face {
-            case .listening: Image(systemName: "checkmark").font(.system(size: 17, weight: .semibold)).foregroundStyle(.white)
-            case .writing: ProgressView().tint(.white)
-            case .ready: Image(systemName: "mic.fill").font(.system(size: 17, weight: .medium)).foregroundStyle(.white)
-            }
-        }
-        .frame(width: 38, height: 38).background(Color(uiColor: mic.paint.voice), in: Circle()).contentShape(Rectangle())
     }
 }
 #endif

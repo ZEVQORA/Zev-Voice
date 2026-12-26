@@ -29,6 +29,9 @@ const LOOK = {
   speak_latin: ["wink", "Одоо ярихад латинаар гарна", null],
   speak_cyrillic: ["wink", "Одоо ярихад кириллээр гарна", null],
   look: ["happy", "Засчихлаа. Тоо, утгаа шалгаарай", "ready"],
+  undone: ["happy", "Буцаалаа", null],
+  erased: ["happy", "Устгалаа", null],
+  kept: ["happy", "Саналаа", "ready"],
   copied: ["wink", `Хууллаа. ${/Mac/.test(navigator.userAgent) ? "⌘V" : "Ctrl+V"} дарж оруулна уу`, "ready"],
   error: ["wink", "", null],
 };
@@ -46,8 +49,8 @@ listen("bubble", ({ payload: { phase, text, sounds, took, usage, again } }) => {
   $("pill").classList.toggle("ask", phase === "listening" && text === "edit");
   $("pill").classList.toggle("said", phase === "writing" && $("pill").classList.contains("said"));
   $("again").hidden = !again;
-  $("undo").textContent = ["changed", "look", "cyrillic", "latin"].includes(phase) ? "Буцаах" : "Устгах";
-  $("text").textContent = PUT.includes(phase) ? text : "";
+  $("undo").textContent = ["changed", "look", "cyrillic", "latin", "erased"].includes(phase) ? "Буцаах" : "Устгах";
+  $("text").textContent = PUT.includes(phase) || phase === "kept" ? text : "";
   $("clock").textContent = ["done", "changed"].includes(phase) && took ? seconds(took) : "";
   wave.mode({ listening: "live", writing: "think" }[phase] || "idle");
   if (!["listening", "writing"].includes(phase)) wave.stop();

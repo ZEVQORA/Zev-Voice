@@ -238,7 +238,12 @@ private struct Speak: View {
                 else if m.phase == .idle && m.text.isEmpty && !m.lending { words("Товчийг дарж ярь. Дахин дарахад дуусна.", 15).frame(maxWidth: .infinity) }
             }
         }
+        NewVersion()
         if m.email != nil { Month() }
+        Card {
+            title("«Зэв ээ» гээд гуйгаарай", 20)
+            words("«Зэв ээ, илүү зөөлөн болго»\n«Зэв ээ, англиар орчуул»\n«Зэв ээ, буцаа» · «бүгдийг устга» · «латинаар болго»\n«Зэв ээ, миний дугаар бол 9911 2233 гэж сана»", 15)
+        }
     }
     /// The round voice button from the site. Navy while listening.
     private var orb: some View {
@@ -249,6 +254,20 @@ private struct Speak: View {
                 .background { Circle().fill(Brand.blue.opacity(0.2)).padding(-8 - loud * 14) }
         }.buttonStyle(.plain).animation(.easeOut(duration: 0.12), value: loud).animation(.voice, value: on)
             .frame(maxWidth: .infinity).padding(.vertical, 18).accessibilityLabel(on ? "Дуусгах" : "Ярих")
+    }
+}
+
+/// A newer version is on our site. Apple lets no app outside the App Store install itself, so this shows the way.
+private struct NewVersion: View {
+    @EnvironmentObject private var m: Model
+    var body: some View {
+        if let v = m.newer {
+            Card {
+                title("Шинэ хувилбар \(v)", 20)
+                words("App Store-д ортол iPhone аппыг компьютераас шинэчилнэ. Одоогийнхоо дээр суулгавал тохиргоо чинь үлдэнэ.", 14)
+                Link(destination: URL(string: "https://zev-voice.vercel.app/iphone")!) { Text("Хэрхэн шинэчлэх вэ") }.buttonStyle(Press(main: true))
+            }
+        } else { Color.clear.frame(height: 0).task { await m.lookForNew() } }
     }
 }
 

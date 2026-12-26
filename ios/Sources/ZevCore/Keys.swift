@@ -1,7 +1,7 @@
 import Foundation
 
-/// Key positions and long-press letters, on the grid of Apple's own keyboards: 11 columns, so that the keys are as wide as
-/// people are used to. ё is under е and ъ under ь. Key areas touch, so no tap falls between keys.
+/// Key positions and long-press letters, on the grid of Apple's own keyboards. Mongolian has the standard rows of twelve,
+/// as on Android and on computers: they fill the width and every letter is exactly as wide as the others. ё is under е and ъ under ь. Key areas touch, so no tap falls between keys.
 public enum Keys {
     public enum Page { case mn, en, numbers, more, emoji }
     public enum Kind { case text, shift, delete, space, enter, page, language, emoji, globe }
@@ -14,7 +14,7 @@ public enum Keys {
         public func contains(_ px: Double, _ py: Double) -> Bool { px >= x && px < x + width && py >= y && py < y + height }
     }
     static let rows: [Page: [String]] = [
-        .mn: ["фцужэнгшүзк", "йыбөахролдп", "ячесмитьвю"], .en: ["qwertyuiop", "asdfghjkl", "zxcvbnm"],
+        .mn: ["фцужэнгшүзкъ", "йыбөахролдпе", "ячёсмитьвю"], .en: ["qwertyuiop", "asdfghjkl", "zxcvbnm"],
         .numbers: ["1234567890", "-/:;()₮&@\"", ".,?!'"], .more: ["[]{}#%^*+=", "_\\|~<>$€£•", ".,?!'"],
     ]
     static let long: [String: String] = ["ш": "щ", "е": "ё", "ь": "ъ", "у": "ү", "о": "ө", "ү": "у", "ө": "о", "и": "й", "q": "1", "w": "2", "e": "3 é", "r": "4",

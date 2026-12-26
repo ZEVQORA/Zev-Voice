@@ -39,6 +39,10 @@ public class TypingTest {
             String[] p = line.split("\t", -1); Style one = new Style(); for (String m : p[0].split(" \\| ")) one.observeMessage(m); String forms = p[4].isEmpty() ? "[]" : "[\"" + p[4].replace(" ", "\",\"") + "\"]", emoji = p[5].isEmpty() ? "[]" : "[\"" + p[5].replace(" ", "\",\"") + "\"]";
             same("{\"small\":" + p[1].equals("1") + ",\"open\":" + p[2].equals("1") + ",\"length\":" + p[3] + ",\"forms\":" + forms + ",\"emoji\":" + emoji + "}", Style.decode(one.encode()).manner(), "manner of " + p[0]);
         }
+        for (String line : Files.readAllLines(Paths.get("../shared/orders.tsv"), StandardCharsets.UTF_8)) if (!line.startsWith("#")) {
+            String[] p = line.split("\t"); Orders o = Orders.of(p[0]); same(p[1].equals("-") ? null : p[1], o == null ? null : o.kind.name().toLowerCase(java.util.Locale.ROOT), "order " + p[0]); if (p.length > 2) { same(p[2], o.say, "said for short"); same(p[3], o.write, "the whole text"); }
+        }
+        same(null, Orders.of(""), "nothing asked"); same(null, Orders.of("сана"), "nothing to remember");
         Style young = new Style(); same(null, young.manner(), "nothing is known"); young.start = 1; check(young.manner().contains("бна") && young.finish("Маргааш уулзъя.").equals("маргааш уулзъя"), "an age to begin with"); young.start = 4; same("Маргааш уулзъя.", young.finish("Маргааш уулзъя."), "another age");
         for (Snippets x : new Snippets[]{s, Snippets.decode(s.encode())}) for (String line : Files.readAllLines(Paths.get("../shared/snippets.tsv"), StandardCharsets.UTF_8)) if (!line.startsWith("#")) { String[] p = line.split("\t"); same(p[1].replace("\\n", "\n"), x.fill(x.mark(p[0])), "snippet " + p[0]); }
 
@@ -89,13 +93,15 @@ public class TypingTest {
 
         // Geometry: every point hits a key, no overlaps, thumbs-size targets on a small phone.
         for (Keys.Page p : Keys.Page.values()) for (float w : new float[]{320, 360, 411, 800}) for (int e = 0; e < (p == Keys.Page.EMOJI ? Keys.EMOJI.length : 1); e++) {
-            List<Keys.Key> keys = Keys.layout(p, e, w, 46, 54);
+          for (int make = 0; make < 3; make++) {
+            List<Keys.Key> keys = Keys.layout(p, e, w, 46, 54, make); Keys.Key like = null;
+            for (Keys.Key k : keys) if ((p == Keys.Page.MN || p == Keys.Page.EN) && k.kind == Keys.Kind.TEXT && Character.isLetter(k.text.charAt(0))) { if (like == null) like = k; check(Math.abs(k.seen() - like.seen()) < .01f, p + " letters are drawn equally wide: " + k.text); }
             for (float x = 1; x < w; x += 7) for (float y = 47; y < 46 + 4 * 54; y += 9) {
                 int n = 0; for (Keys.Key k : keys) if (k.has(x, y)) n++;
                 check(n == 1, p + " " + w + " at " + x + "," + y + " hits " + n);
             }
             for (Keys.Key k : keys) check(k.width() >= w / 12.1f, p + " " + w + " narrow key " + k.text + " " + k.width());
-        }
+        } }
         // Silence is cut, speech is kept.
         byte[] pcm = new byte[Wav.RATE * 2 * 3]; for (int i = Wav.RATE; i < 2 * Wav.RATE; i++) { short v = (short) (6000 * Math.sin(i * .2)); pcm[2 * i] = (byte) v; pcm[2 * i + 1] = (byte) (v >> 8); }
         double kept = (Wav.trim(Wav.pcm16Mono(pcm, pcm.length)).length - 44) / 2.0 / Wav.RATE; check(kept > 1.5 && kept < 1.7, "trimmed to speech plus margins " + kept);
