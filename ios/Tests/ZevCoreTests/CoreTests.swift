@@ -48,6 +48,20 @@ final class CoreTests: XCTestCase {
             for x in stride(from: 1.0, to: w, by: 7) { for y in stride(from: 45.0, to: 44 + 4 * 54, by: 9) { XCTAssertEqual(keys.filter { $0.contains(x, y) }.count, 1, "\(p) \(w) \(x) \(y)") } }
         } } }
     }
+    func testThemes() throws {
+        // The same looks on both phones. Android's own test checks that every pair of colours can be read.
+        let java = try String(contentsOf: Self.shared.deletingLastPathComponent().appendingPathComponent("android/app/src/main/java/com/zevqora/zevvoice/Skin.java"), encoding: .utf8)
+        func hex(_ v: UInt32) -> String { let s = String(v, radix: 16); return "0x" + String(repeating: "0", count: 6 - s.count) + s }
+        for t in Theme.all { XCTAssertTrue(java.contains("new Theme(\"\(t.name)\", \(t.dark), " + [t.top, t.bottom, t.key, t.side, t.text, t.accent, t.on, t.voice].map(hex).joined(separator: ", ") + ")"), t.name) }
+        XCTAssertEqual(java.components(separatedBy: "new Theme(\"").count - 1, Theme.all.count); XCTAssertNil(Theme.number(0)); XCTAssertNil(Theme.number(99)); XCTAssertEqual(Theme.number(1)?.name, "Тэнгэр")
+    }
+    func testFlow() {
+        var f = Flow(), last = [Double](), jump = 0.0
+        // Loudness comes twelve times a second, as rough as it gets; the screen asks sixty times.
+        for frame in 0..<240 { let now = Double(frame) / 60; f.hear(frame / 5 % 2 == 0 ? 1 : 0, at: now); let b = f.bars(20, at: now); if frame > 0 { for (x, y) in zip(b, last) { jump = max(jump, abs(x - y)) } }; last = b }
+        XCTAssertLessThan(jump, 0.4, "no bar leaps from one frame to the next"); XCTAssertGreaterThan(last.max()!, 0.3)
+        for frame in 240..<360 { f.hear(0, at: Double(frame) / 60) }; XCTAssertLessThan(f.bars(20, at: 359.0 / 60).max()!, 0.05, "silence is still")
+    }
     func testWav() {
         XCTAssertEqual(Wav.pack([1, -1]).count, 48); XCTAssertNil(Wav.trim([Int16](repeating: 0, count: 48000)))
         let s = (0..<48000).map { $0 >= 16000 && $0 < 32000 ? Int16(6000 * sin(Double($0) * 0.2)) : 0 }

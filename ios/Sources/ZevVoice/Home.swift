@@ -331,12 +331,21 @@ private struct SettingsTab: View {
     @AppStorage("sounds") private var sounds = true
     @AppStorage("theme") private var theme = 0
     @State private var correct = true
+    @State private var look = 0
     @State private var suggest = true
     @State private var capitals = true
     @State private var copied = true
     private func option(_ name: String, _ on: Binding<Bool>) -> some View { Toggle(name, isOn: on).font(.zev(16, "Medium")).tint(Brand.blue) }
     var body: some View {
         if let email = m.email { Card { title("Бүртгэл", 20); words(email); Button("Гарах") { m.signOut() }.buttonStyle(Press(main: false)) } }
+        Card {
+            title("Гарын загвар", 20)
+            LookPreview(theme: Theme.number(look))
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 14) { ForEach(0...Theme.all.count, id: \.self) { n in LookButton(theme: Theme.number(n), on: n == look) { look = n; m.shared.look = n } } }.padding(.vertical, 4)
+            }
+            if look == 0 { words("Утасны чинь өөрийн гартай ижил. Өдөр, шөнөөрөө солигдоно.", 13) }
+        }
         Card {
             title("Гар", 20)
             option("Автомат засвар", $correct).onChange(of: correct) { _, on in m.shared.correct = on }
@@ -348,9 +357,9 @@ private struct SettingsTab: View {
             option("Ярианы дуу", $sounds)
             Button("Тохиргоо нээх") { if let u = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(u) } }.buttonStyle(Press(main: false))
         }
-        .onAppear { correct = m.shared.correct; suggest = m.shared.suggest; capitals = m.shared.capitals; copied = m.shared.copied }
+        .onAppear { look = m.shared.look; correct = m.shared.correct; suggest = m.shared.suggest; capitals = m.shared.capitals; copied = m.shared.copied }
         Card {
-            title("Харагдац", 20)
+            title("Аппын харагдац", 20)
             Picker("Харагдац", selection: $theme) { Text("Утастай ижил").tag(0); Text("Өдөр").tag(1); Text("Шөнө").tag(2) }.pickerStyle(.segmented)
                 .onChange(of: theme) { _, now in m.shared.theme = now }
         }
@@ -359,6 +368,52 @@ private struct SettingsTab: View {
             words("Дуу зөвхөн «Ярих» дарсан үед бичигдэж, Zev серверээр дамжин Google Gemini-д бичвэр болгуулахаар очно. «Цэгцлэх», «Англиар» дарах, Зэвээс засуулах, хариу бичүүлэхэд зөвхөн таны сонгосон бичвэр мөн адил очно. Апп, Zev сервер дуу, бичвэр хадгалахгүй. Чат руу өөрөө илгээхгүй.", 15)
             words("Үгийн жагсаалт: FineWeb, FineWeb-2 (Hugging Face), ODC-BY 1.0. Фонт: Onest, SIL OFL 1.1.", 12)
         }
+    }
+}
+
+/// The colours of one look, as `Palette` in the keyboard has them.
+private struct LookColors {
+    let back: [Color], key: Color, side: Color, text: Color, voice: Color
+    init(_ t: Theme?, night: Bool) {
+        func c(_ v: UInt32) -> Color { Color(red: Double(v >> 16 & 255) / 255, green: Double(v >> 8 & 255) / 255, blue: Double(v & 255) / 255) }
+        if let t { back = [c(t.top), c(t.bottom)]; key = c(t.key); side = c(t.side); text = c(t.text); voice = c(t.voice) }
+        else { back = night ? [c(0x212121), c(0x212121)] : [c(0xD1D4DB), c(0xD1D4DB)]; key = .white.opacity(night ? 0.22 : 1); side = .white.opacity(night ? 0.11 : 0.55); text = night ? .white : .black; voice = c(0x0A7CFF) }
+    }
+}
+/// The real key positions, small.
+private struct LookPreview: View {
+    let theme: Theme?
+    @Environment(\.colorScheme) private var scheme
+    var body: some View {
+        let l = LookColors(theme, night: scheme == .dark)
+        Canvas { c, size in
+            c.fill(Path(CGRect(origin: .zero, size: size)), with: .linearGradient(Gradient(colors: l.back), startPoint: .zero, endPoint: CGPoint(x: 0, y: size.height)))
+            c.fill(Path(ellipseIn: CGRect(x: size.width - 39, y: 5, width: 32, height: 32)), with: .color(l.voice))
+            c.draw(Text(Image(systemName: "mic.fill")).font(.system(size: 14)).foregroundStyle(.white), at: CGPoint(x: size.width - 23, y: 21))
+            for k in Keys.layout(.mn, width: size.width, top: 40, row: (size.height - 44) / 4) {
+                let r = CGRect(x: k.x, y: k.y, width: k.width, height: k.height).insetBy(dx: 2.5, dy: 4)
+                c.fill(Path(roundedRect: r, cornerRadius: 7), with: .color(k.kind == .text || k.kind == .space ? l.key : l.side))
+                let name: String? = switch k.kind { case .shift: "shift"; case .delete: "delete.left"; case .enter: "return"; case .emoji: "face.smiling"; default: nil }
+                if let name { c.draw(Text(Image(systemName: name)).font(.system(size: 14)).foregroundStyle(l.text), at: CGPoint(x: r.midX, y: r.midY)) }
+                else { c.draw(Text(k.kind == .space ? "Монгол" : k.kind == .language ? "EN" : k.text).font(.system(size: k.kind == .text ? 19 : 13)).foregroundStyle(l.text), at: CGPoint(x: r.midX, y: r.midY)) }
+            }
+        }
+        .frame(height: 212).clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous)).accessibilityHidden(true).animation(.easeOut(duration: 0.2), value: theme)
+    }
+}
+private struct LookButton: View {
+    let theme: Theme?, on: Bool, pick: () -> Void
+    @Environment(\.colorScheme) private var scheme
+    var body: some View {
+        let l = LookColors(theme, night: scheme == .dark)
+        Button(action: pick) {
+            VStack(spacing: 7) {
+                RoundedRectangle(cornerRadius: 14, style: .continuous).fill(LinearGradient(colors: l.back, startPoint: .top, endPoint: .bottom)).frame(width: 60, height: 60)
+                    .overlay { RoundedRectangle(cornerRadius: 7, style: .continuous).fill(l.key).frame(width: 30, height: 34).overlay { Text("З").font(.system(size: 19)).foregroundStyle(l.text) } }
+                    .padding(4).overlay { RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(on ? Brand.blue : .clear, lineWidth: 2.5) }
+                Text(theme?.name ?? Theme.plain).font(.zev(12, "Medium")).lineLimit(1)
+            }.frame(width: 80)
+        }.buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : [])
     }
 }
 #endif

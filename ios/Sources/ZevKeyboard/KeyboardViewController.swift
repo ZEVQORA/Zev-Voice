@@ -31,6 +31,8 @@ final class KeyboardViewController: UIInputViewController, @preconcurrency Edito
     }()
     /// Signed in and allowed. What is missing is said when the user taps the voice button: the app never opens by itself.
     private var mayListen = false
+    /// How loud the app hears it, when somebody speaks through the app.
+    private var appLoud: Float = 0
     /// The user tapped before the page was ready: it starts as soon as it is.
     private var wanted: (about: About, until: Date)?
     private var triedAgain = false
@@ -54,6 +56,7 @@ final class KeyboardViewController: UIInputViewController, @preconcurrency Edito
         mic.tap = { [weak self] in self?.speak() }
         mic.opening = { [weak self] in self?.throughApp() }
         view.backgroundColor = .clear
+        board.wave.loud = { [weak self] in guard let self else { return 0 }; if case .listening = here { return ear.levels.first ?? 0 }; return appLoud }
         ear.ended = { [weak self] why in self?.earEnded(why) }
         ear.heard = { [weak self] sound in self?.speech?.hear(sound) }
         let link = UIHostingController(rootView: MicLink(mic: mic))
@@ -65,7 +68,8 @@ final class KeyboardViewController: UIInputViewController, @preconcurrency Edito
         if own.integer(forKey: "wipes") != shared.wipes { own.set(shared.wipes, forKey: "wipes"); own.removeObject(forKey: "style"); typist.style = Style() }
         typist.learning = shared.learn
         typist.convert = shared.correct && own.bool(forKey: "convert"); board.convertible = shared.correct
-        overrideUserInterfaceStyle = [.unspecified, .light, .dark][min(2, max(0, shared.theme))]
+        let theme = Theme.number(shared.look); overrideUserInterfaceStyle = theme.map { $0.dark ? .dark : .light } ?? .unspecified
+        board.paint = .of(theme); mic.paint = board.paint
         board.page = typist.english ? .en : .mn; adapt()
         asked = own.string(forKey: "asked"); finished = false; lookAtCopy(); prepareEar(); watch()
         clock?.invalidate(); clock = Timer.scheduledTimer(withTimeInterval: 0.12, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.watch() } }
@@ -198,7 +202,7 @@ final class KeyboardViewController: UIInputViewController, @preconcurrency Edito
     /// What the user has to do in the app, with a button that opens it. Nil: nothing.
     private func need(_ text: String?) {
         if let text { tell(text, for: 12) } else { note = nil }
-        mic.open = text != nil; board.opens = mic.open; watch(); board.relayout()
+        mic.open = text != nil; board.opens = mic.open; watch()
     }
     func cancelVoice() {
         wanted = nil
@@ -210,17 +214,17 @@ final class KeyboardViewController: UIInputViewController, @preconcurrency Edito
     private var waiting: String { shared.usage.flatMap { $0.low ? "Бичиж байна · " + $0.brief : nil } ?? "Бичиж байна…" }
     /// Follows what the app says. Draws only when something changed.
     private func watch() {
-        if let v = hereVoice() { if mic.face != v.face { mic.face = v.face }; if board.voice != v.voice { board.voice = v.voice; board.relayout() }; return }
+        if let v = hereVoice() { if mic.face != v.face { mic.face = v.face }; board.voice = v.voice; return }
         let s = shared.voice.state, mine = s?.take != nil && s?.take == asked
         if let w = wanted { if ear.ready { wanted = nil; note = nil; listenHere(w.about); return }; if Date() > w.until { wanted = nil; earEnded(.broken("page")); return } }
         if mic.open, Date() >= noted { need(nil) }
         var face = Mic.Face.ready, voice: KeyboardView.Voice?
         switch s?.phase {
         case nil: if mic.face == .writing || mic.face == .listening { asked = nil }
-        case .listening?: face = mine ? .listening : .writing; if mine, let s { voice = .init(levels: s.levels, note: Self.clock(s.seconds)) }
-        case .writing?: face = .writing; if mine { voice = .init(levels: [], note: waiting) }
+        case .listening?: face = mine ? .listening : .writing; if mine, let s { appLoud = s.levels.first ?? 0; voice = .init(sound: true, note: Self.clock(s.seconds)) }
+        case .writing?: face = .writing; if mine { voice = .init(note: waiting) }
         case .ready?: face = .ready
-        case .failed?: face = .ready; if mine, let p = s?.problem { voice = .init(levels: [], note: p) }
+        case .failed?: face = .ready; if mine, let p = s?.problem { voice = .init(note: p) }
         case .done?:
             face = .ready
             if mine, let d = draft, d.id == s?.draft {
@@ -230,10 +234,10 @@ final class KeyboardViewController: UIInputViewController, @preconcurrency Edito
             }
         }
         // Just pressed "done": the app has not said so yet.
-        if finished, face == .listening { face = .writing; voice = .init(levels: [], note: waiting) }
-        if voice == nil, let note, Date() < noted { voice = .init(levels: [], note: note) }
+        if finished, face == .listening { face = .writing; voice = .init(note: waiting) }
+        if voice == nil, let note, Date() < noted { voice = .init(note: note) }
         if mic.face != face { mic.face = face }
-        if board.voice != voice { board.voice = voice; board.relayout() }
+        board.voice = voice
     }
 
     // MARK: Editor
@@ -293,9 +297,11 @@ final class KeyboardViewController: UIInputViewController, @preconcurrency Edito
 
     private func prepareEar() {
         guard hasFullAccess else { mayListen = false; return }
-        ear.load(in: view) // it takes a moment, so before anybody taps
         Task { [weak self] in
-            guard let self else { return }
+            // Before anybody taps, but not while the keyboard is still sliding in: making the page holds everything up for a moment.
+            try? await Task.sleep(for: .milliseconds(450))
+            guard let self, view.window != nil else { return }
+            ear.load(in: view)
             await backend.reload(); mayListen = await backend.email != nil
             refresh()
         }
@@ -313,13 +319,13 @@ final class KeyboardViewController: UIInputViewController, @preconcurrency Edito
     private func hereVoice() -> (face: Mic.Face, voice: KeyboardView.Voice)? {
         switch here {
         case .off: return nil
-        case .writing: return (.writing, .init(levels: [], note: waiting))
+        case .writing: return (.writing, .init(note: waiting))
         case .listening(let since, let field):
             let s = Int(Date().timeIntervalSince(since))
-            if s >= Speech.most { send(from: field); return (.writing, .init(levels: [], note: waiting)) }
+            if s >= Speech.most { send(from: field); return (.writing, .init(note: waiting)) }
             // Two seconds to read what is expected, then the wave.
-            if about.asked, s < 2 { return (.listening, .init(levels: [], note: "Юу хийхээ хэлээрэй")) }
-            return (.listening, .init(levels: ear.levels.isEmpty ? [0] : ear.levels, note: Self.clock(s)))
+            if about.asked, s < 2 { return (.listening, .init(note: "Юу хийхээ хэлээрэй")) }
+            return (.listening, .init(sound: true, note: Self.clock(s)))
         }
     }
     private func send(from field: UUID) {
@@ -397,6 +403,7 @@ final class KeyboardViewController: UIInputViewController, @preconcurrency Edito
     @Published var face = Face.ready
     /// Something has to be done in the app: its button stands next to the voice button.
     @Published var open = false
+    @Published var paint = Palette.apple
     var tap: () -> Void = {}, opening: () -> Void = {}
 }
 
@@ -406,7 +413,7 @@ private struct MicLink: View {
     var body: some View {
         HStack(spacing: 6) {
             if mic.open {
-                Link(destination: URL(string: "zevvoice://speak")!) { Text("Апп нээх").font(.system(size: 15, weight: .medium)).foregroundStyle(.white).frame(width: 100, height: 34).background(Color(uiColor: Palette.accent), in: Capsule()) }
+                Link(destination: URL(string: "zevvoice://speak")!) { Text("Апп нээх").font(.system(size: 15, weight: .medium)).foregroundStyle(Color(uiColor: mic.paint.onAccent)).frame(width: 100, height: 34).background(Color(uiColor: mic.paint.accent), in: Capsule()) }
                     .simultaneousGesture(TapGesture().onEnded { mic.opening() })
             }
             Button { mic.tap() } label: { face }.buttonStyle(.plain).disabled(mic.face == .writing)
@@ -421,7 +428,7 @@ private struct MicLink: View {
             case .ready: Image(systemName: "mic.fill").font(.system(size: 17, weight: .medium)).foregroundStyle(.white)
             }
         }
-        .frame(width: 38, height: 38).background(Color(uiColor: Palette.voice), in: Circle()).contentShape(Rectangle())
+        .frame(width: 38, height: 38).background(Color(uiColor: mic.paint.voice), in: Circle()).contentShape(Rectangle())
     }
 }
 #endif

@@ -36,7 +36,9 @@ public final class Shared {
     public var correct: Bool { get { d?.object(forKey: "correct") as? Bool ?? true } set { d?.set(newValue, forKey: "correct") } }
     public var suggest: Bool { get { d?.object(forKey: "suggest") as? Bool ?? true } set { d?.set(newValue, forKey: "suggest") } }
     public var capitals: Bool { get { d?.object(forKey: "capitals") as? Bool ?? true } set { d?.set(newValue, forKey: "capitals") } }
-    /// 0 as the phone, 1 day, 2 night.
+    /// The keyboard's look: 0 is the phone's own, the others are in `Theme.all`.
+    public var look: Int { get { d?.integer(forKey: "look") ?? 0 } set { d?.set(newValue, forKey: "look") } }
+    /// The app: 0 as the phone, 1 day, 2 night.
     public var theme: Int { get { d?.integer(forKey: "theme") ?? 0 } set { d?.set(newValue, forKey: "theme") } }
     /// The month's use, for the app at once and for the keyboard. Nil when the month is over.
     public var usage: Usage? {

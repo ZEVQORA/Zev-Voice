@@ -1,0 +1,50 @@
+/// How the keyboard looks. Number 0 is the phone's own keyboard: its background, its grays, by day or night.
+/// The others are the Android keyboard's (`Skin.java`), colour for colour; a test compares the two.
+public struct Theme: Equatable, Sendable {
+    public let name: String, dark: Bool, top, bottom, key, side, text, accent, on, voice: UInt32
+    init(_ name: String, _ dark: Bool, _ top: UInt32, _ bottom: UInt32, _ key: UInt32, _ side: UInt32, _ text: UInt32, _ accent: UInt32, _ on: UInt32, _ voice: UInt32) {
+        self.name = name; self.dark = dark; self.top = top; self.bottom = bottom; self.key = key; self.side = side; self.text = text; self.accent = accent; self.on = on; self.voice = voice
+    }
+    public static let plain = "iPhone"
+    public static let all: [Theme] = [
+        .init("Тэнгэр", false, 0xd3e2f6, 0xd3e2f6, 0xffffff, 0xb9cde9, 0x022259, 0x022259, 0xffffff, 0x179bfc),
+        .init("Нар жаргах", false, 0xffd9b8, 0xf7b6c8, 0xfffaf5, 0xf6d3c4, 0x4a1530, 0x8a1f4d, 0xffffff, 0xe8526f),
+        .init("Тал нутаг", false, 0xe4f1cf, 0xb9dca6, 0xfbfff4, 0xc8e2b2, 0x173a1c, 0x1d5c2a, 0xffffff, 0x3fa34d),
+        .init("Говь", false, 0xf6e7c9, 0xe6cb9a, 0xfffcf4, 0xead7b1, 0x47300c, 0x6b4710, 0xffffff, 0xd1932b),
+        .init("Нил цэцэг", false, 0xe9e0ff, 0xcfc0fb, 0xfdfbff, 0xd8ccf8, 0x2a1760, 0x4b2ba8, 0xffffff, 0x7a5cf0),
+        .init("Гүн хар", true, 0x000000, 0x000000, 0x1c1c1f, 0x0f0f11, 0xf5f5f7, 0x76c8fc, 0x022259, 0x179bfc),
+        .init("Туйлын туяа", true, 0x0b1f3a, 0x0c4a4a, 0x16385a, 0x0f2b48, 0xeafff8, 0x6ff0c8, 0x05302a, 0x12b39a),
+        .init("Шөнийн хот", true, 0x1b1035, 0x43164f, 0x33205c, 0x261747, 0xfff0fb, 0xff9ddb, 0x3a0a36, 0xe0459b),
+    ]
+    /// Nil: the phone's own look.
+    public static func number(_ n: Int) -> Theme? { n > 0 && n <= all.count ? all[n - 1] : nil }
+}
+
+/// The sound as a moving picture: every bar shows how loud it was a moment earlier than the bar before it. It is asked anew
+/// for every frame of the screen, so it flows however seldom the sound itself comes.
+public struct Flow {
+    private var past: [(at: Double, loud: Double)] = [], loud = 0.0
+    /// How long the sound takes from one bar to the next.
+    public static let step = 0.035
+    public init() {}
+    /// Rises quickly and falls slowly, as the ear expects.
+    public mutating func hear(_ target: Double, at now: Double) {
+        let dt = min(0.1, max(0, now - (past.first?.at ?? now)))
+        loud += (min(1, max(0, target)) - loud) * (1 - Self.decay(dt / (target > loud ? 0.045 : 0.16)))
+        past.insert((now, loud), at: 0)
+        while past.count > 2, let old = past.last, now - old.at > 1.4 { past.removeLast() }
+    }
+    private static func decay(_ x: Double) -> Double { 1 / (1 + x + x * x / 2 + x * x * x / 6) }
+    /// Bar 0 is in the middle.
+    public func bars(_ count: Int, at now: Double) -> [Double] {
+        var i = 0
+        return (0..<count).map { n in
+            let t = now - Double(n) * Self.step
+            while i + 1 < past.count, past[i + 1].at > t { i += 1 }
+            guard i < past.count else { return 0 }
+            guard i + 1 < past.count else { return past[i].at <= t ? past[i].loud : 0 }
+            let a = past[i], b = past[i + 1]; if a.at <= t { return a.loud }
+            return b.loud + (a.loud - b.loud) * (t - b.at) / max(1e-6, a.at - b.at)
+        }
+    }
+}
