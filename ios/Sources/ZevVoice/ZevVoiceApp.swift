@@ -5,6 +5,13 @@ import SwiftUI
 import UIKit
 import ZevCore
 
+/// Only the standalone voice screen uses these choices. Leave commands and keyboard replies alone.
+func appWriting(_ text: String, tone: Int, latin: Bool) -> String {
+    var value = latin ? Translit.toLatin(text, nil) : text
+    if tone == 2 && value.hasSuffix(".") && !value.hasSuffix("..") { value.removeLast() }
+    return value
+}
+
 @main struct ZevVoiceApp: App {
     @StateObject private var model = Model()
     var body: some Scene {
@@ -191,7 +198,9 @@ final class Recorder {
             guard await AVAudioApplication.requestRecordPermission() else { problem = "Тохиргооноос микрофоныг зөвшөөрнө үү"; return }
             if Sfx.shared.on { Sfx.shared.play("voice_start"); try await Task.sleep(for: .milliseconds(150)) } // the cue ends before the microphone opens
             guard opening else { return } // the app went to the background meanwhile
-            try recorder.start(dictation(english: UserDefaults.standard.bool(forKey: "appEnglish"))); before = text; text = ""; reply = ""; ready = false; seconds = 0; phase = .recording
+            let preferences = UserDefaults.standard
+            try recorder.start(dictation(english: preferences.bool(forKey: "appEnglish"), tidy: preferences.integer(forKey: "appTone") == 1))
+            before = text; text = ""; reply = ""; ready = false; seconds = 0; phase = .recording
             levels = [Float](repeating: 0, count: 20); let began = Date()
             clock = Task {
                 while !Task.isCancelled {
@@ -207,12 +216,12 @@ final class Recorder {
         if take != nil { return } // the keyboard is speaking through us; only it, or the user here, stops that
         opening = false; clock?.cancel(); if phase == .recording { (lending ? recorder.take() : recorder.stop())?.cancel(); phase = .idle; text = before }
     }
-    private func dictation(english: Bool = false) -> Speech {
+    private func dictation(english: Bool = false, tidy: Bool = false) -> Speech {
         let names = shared.words.names, backend = backend
         let show: @Sendable (String) -> Void = { [weak self] t in
             Task { @MainActor in if let self, self.phase == .recording, self.take == nil { self.text = t } }
         }
-        return Speech(line: { backend.line(words: names, english: english, show: $0) }, show: show) { let t = try await backend.transcribe(Wav.pack($0), words: names, english: english); return t.final ?? t.raw }
+        return Speech(line: { backend.line(words: names, english: english, tidy: tidy, show: $0) }, show: show) { let t = try await backend.transcribe(Wav.pack($0), words: names, english: english, tidy: tidy); return t.final ?? t.raw }
     }
     func finish() {
         if take != nil { answer(); return }
@@ -234,7 +243,14 @@ final class Recorder {
                     if made.answer { reply = made.text; text = before; talk = Array((talk + [Backend.Turn(told, made.text)]).suffix(4)); talked = Date(); await heard(); Sfx.shared.play("voice_ready"); return }
                     text = made.text
                 } // "Зэв ээ, ...": about the text that was here
-                else { let short = shared.snippets; text = short.fill(shared.words.apply(short.mark(h.text))); if h.cut { problem = "Хязгаар дууслаа. Энд хүртэл бичлээ" } }
+                else {
+                    let short = shared.snippets
+                    let raw = short.fill(shared.words.apply(short.mark(h.text)))
+                    let preferences = UserDefaults.standard
+                    let latin = preferences.bool(forKey: "appLatin") && !preferences.bool(forKey: "appEnglish")
+                    text = appWriting(raw, tone: preferences.integer(forKey: "appTone"), latin: latin)
+                    if h.cut { problem = "Хязгаар дууслаа. Энд хүртэл бичлээ" }
+                }
                 await heard(); offer(); Sfx.shared.play("voice_ready")
             } catch {
                 text = before; if Speech.retryable((error as? BackendError)?.code ?? "engine_error") { lost = speech }

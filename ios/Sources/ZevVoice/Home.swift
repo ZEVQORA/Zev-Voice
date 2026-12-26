@@ -298,14 +298,8 @@ private struct Speak: View {
                     } else {
                         let height = max(165, min(g.size.height * 0.46, g.size.height - 316))
                         hero.frame(height: height)
-                        controls.frame(minHeight: max(316, g.size.height - height))
+                        controls.frame(minHeight: m.reply.isEmpty ? max(316, g.size.height - height) : 0)
                             .background(Brand.card, in: UnevenRoundedRectangle(topLeadingRadius: 36, topTrailingRadius: 36))
-                    }
-                    if !m.reply.isEmpty {
-                        Card {
-                            title("Зэв", 20); words(m.reply, 17)
-                            Button("Хаах") { m.reply = "" }.buttonStyle(Press(main: false))
-                        }.padding(16)
                     }
                     if m.lending && !m.problem.isEmpty { words(m.problem).padding() }
                     NewVersion().padding(.horizontal, 16)
@@ -349,7 +343,11 @@ private struct Speak: View {
     }
     private var controls: some View {
         VStack(spacing: 12) {
-            if hasText {
+            if !m.reply.isEmpty && m.phase == .idle {
+                title("Зэв", 22)
+                words(m.reply, 17)
+                Button("Хаах") { m.reply = "" }.buttonStyle(Press(main: false))
+            } else if hasText {
                 result
             } else {
                 Spacer(minLength: 0)
@@ -485,11 +483,48 @@ private struct Lending: View {
     }
 }
 
+private struct WritingOptions: View {
+    @AppStorage("appTone") private var tone = 0
+    @AppStorage("appLatin") private var latin = false
+    private let names = ["Өдөр тутмын", "Албан", "Дотно"]
+    private let notes = ["Ярьсан хэвээр нь бичнэ", "Өгүүлбэрийг цэгцэлнэ", "Төгсгөлийн цэгийг хасна"]
+    var body: some View {
+        Card {
+            title("Таны яриаг яаж бичих вэ?", 20)
+            ForEach(0..<3, id: \.self) { n in
+                Button { tone = n } label: {
+                    HStack {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(names[n]).font(.zev(17, "Medium")).foregroundStyle(Brand.ink)
+                            words(notes[n], 14)
+                        }
+                        Spacer()
+                        Image(systemName: tone == n ? "checkmark.circle.fill" : "circle").font(.title2)
+                            .foregroundStyle(tone == n ? Brand.link : Brand.soft.opacity(0.5))
+                    }.frame(minHeight: 48).contentShape(Rectangle())
+                }.buttonStyle(.plain).accessibilityAddTraits(tone == n ? .isSelected : [])
+                Divider()
+            }
+            let example = tone == 1 ? "Маргааш 10 цагт уулзъя." : "Маргааш арван цагт уулзъя."
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Жишээ").font(.zev(14, "Medium")).foregroundStyle(Brand.link)
+                Text(appWriting(example, tone: tone, latin: latin)).font(.zev(17)).foregroundStyle(Brand.ink)
+            }.padding(16).frame(maxWidth: .infinity, alignment: .leading).background(Brand.field, in: RoundedRectangle(cornerRadius: 16))
+            Picker("Монгол үсэг", selection: $latin) {
+                Text("Кирилл").tag(false)
+                Text("Латин").tag(true)
+            }.pickerStyle(.segmented)
+            words("Энэ сонголт аппын «Ярих» хэсэгт үйлчилнэ.", 13)
+        }
+    }
+}
+
 private struct StyleTab: View {
     @EnvironmentObject private var m: Model
     @State private var learn = false
     @State private var begin = 0
     var body: some View {
+        WritingOptions()
         Card {
             title("Таны бичдэгээр", 20); words("Жишээ нь, «байна» гэдгийг bna эсвэл baina гэж бичдэгийг тань сурна.")
             Toggle("Хэв маягийг минь сур", isOn: $learn).font(.zev(16, "Medium")).tint(Brand.blue).onChange(of: learn) { _, on in m.shared.learn = on }

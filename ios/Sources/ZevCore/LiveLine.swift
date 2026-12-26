@@ -21,10 +21,10 @@ public final class LiveLine: LivePiece, @unchecked Sendable {
     private static let piece = 3200
 
     /// `request` brings the address and the sign-in. `answered` gets the last message as it came, `show` the words so far.
-    init(words: String, english: Bool = false, request: @escaping @Sendable () async -> URLRequest?, answered: @escaping @Sendable (Data) async -> String?, show: @escaping @Sendable (String) -> Void) {
+    init(words: String, english: Bool = false, tidy: Bool = false, request: @escaping @Sendable () async -> URLRequest?, answered: @escaping @Sendable (Data) async -> String?, show: @escaping @Sendable (String) -> Void) {
         (steps, push) = AsyncStream.makeStream()
         work = Task { [weak self, steps] in
-            guard let r = await request(), let self, let first = try? JSONSerialization.data(withJSONObject: ["style": "raw", "output_language": english ? "en" : "mn", "words": words]) else { return nil }
+            guard let r = await request(), let self, let first = try? JSONSerialization.data(withJSONObject: ["style": tidy ? "natural" : "raw", "output_language": english ? "en" : "mn", "words": words]) else { return nil }
             let s = URLSession.shared.webSocketTask(with: r); s.maximumMessageSize = 1 << 20
             guard self.open(s) else { return nil }
             defer { s.cancel(with: .normalClosure, reason: nil) }
