@@ -53,7 +53,7 @@ export default function EmailAction() {
             {mode === "resetPassword" && <>
               <input type="email" name="username" autoComplete="username" value={email} readOnly hidden />
               <label htmlFor="password">{a.password}</label>
-              <div className="ea-field"><input id="password" name="password" type={show ? "text" : "password"} autoComplete="new-password" minLength={6} required aria-describedby="ea-note" /><button type="button" onClick={() => setShow(!show)} aria-pressed={show}>{show ? a.hide : a.show}</button></div>
+              <div className="ea-field"><input id="password" name="password" type={show ? "text" : "password"} autoComplete="new-password" minLength={8} required aria-describedby="ea-note" /><button type="button" onClick={() => setShow(!show)} aria-pressed={show}>{show ? a.hide : a.show}</button></div>
             </>}
             <button className="ea-go" disabled={state === "busy"}>{state === "busy" ? a.busy : words.go}</button>
             <p id="ea-note" role={error ? "alert" : undefined} className="ea-note">{error ? a.error[error as "weak"] : mode === "resetPassword" ? a.error.weak : ""}</p>

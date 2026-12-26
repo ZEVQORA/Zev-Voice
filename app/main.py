@@ -175,7 +175,7 @@ def create_app(
                  settings.host, settings.port)
         yield
 
-    docs = settings.is_development
+    docs = settings.is_development and settings.tls_mode == "off"  # on this computer only, never on a public address
     app = FastAPI(
         title="ZEV Voice backend",
         version=__version__,
