@@ -143,6 +143,7 @@ button:disabled { opacity: .5; cursor: default; }
 .short { display: grid; gap: 10px; margin-top: 14px; } .short input:not([type=checkbox]), .short textarea { margin: 0; } .short textarea { min-height: 76px; } .short .go { justify-self: start; }
 .pair i { font-style: normal; color: var(--soft); }
 .pair .go { flex: none; padding: 13px 20px; }
+#ages { margin-top: 8px; } #mine .note:not(:empty) + p, #mine .note + p { margin-top: 14px; }
 .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 .chips:empty { display: none; }
 .chips button { padding: 8px 14px; border-radius: 13px; background: var(--ice); font-size: 14px; font-weight: 500; }

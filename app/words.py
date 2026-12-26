@@ -1,6 +1,6 @@
 """The user's own words and short phrases on all of their devices. Only for who turned it on in the app.
 
-One document per user, voice_words/{uid}, which only that user can read (firebase/firestore.rules). The API asks Firestore
+One document per user, voice_words/{uid}, which no other user can read (firebase/firestore.rules). The API asks Firestore
 as the signed-in user, so it needs no service account and can read nobody's list by itself. Nothing of it is logged.
 """
 
@@ -37,32 +37,34 @@ def merge(before: list | None, mine: list, theirs: list) -> list:
 class FirestoreWords:
     def __init__(self, project_id: str, *, base_url: str = "https://firestore.googleapis.com",
                  transport: httpx.BaseTransport | None = None) -> None:
-        self._root = f"/v1/projects/{project_id}/databases/(default)/documents/voice_words/"
+        self._root = f"projects/{project_id}/databases/(default)/documents"
         self._http = httpx.Client(base_url=base_url, timeout=4.0, transport=transport)
 
-    def _ask(self, method: str, authorization: str, **more) -> httpx.Response:
+    def _ask(self, method: str, path: str, authorization: str, **more) -> httpx.Response:
         try:
-            return self._http.request(method, self._root + _subject(authorization), headers={"Authorization": authorization}, **more)
+            return self._http.request(method, f"/v1/{self._root}{path}", headers={"Authorization": authorization}, **more)
         except httpx.HTTPError as exc:
             log.error("words_unreachable type=%s", type(exc).__name__)
             raise ApiError(503, errors.BUSY, "The list could not be reached", {"Retry-After": "5"}) from None
 
     def sync(self, authorization: str, mine: dict, before: dict | None) -> dict:
+        path = "/voice_words/" + _subject(authorization)
         for _ in range(3):  # another device wrote in between
-            found = self._ask("GET", authorization)
+            found = self._ask("GET", path, authorization)
             if found.status_code == 200:
                 doc = found.json()
                 theirs = json.loads(doc["fields"]["list"]["stringValue"])
-                only = {"currentDocument.updateTime": doc["updateTime"]}
+                only = {"updateTime": doc["updateTime"]}
             elif found.status_code == 404:  # the first device, or somebody turned it off elsewhere
-                theirs, only = before or {}, {"currentDocument.exists": "false"}
+                theirs, only = before or {}, {"exists": False}
             else:
                 break
             all_ = {k: merge(before.get(k, []) if before else None, mine[k], theirs.get(k, []))[:MOST[k]] for k in KINDS}
             if found.status_code == 200 and all_ == {k: theirs.get(k, []) for k in KINDS}:
                 return all_
-            wrote = self._ask("PATCH", authorization, params=only, json={
-                "fields": {"list": {"stringValue": json.dumps(all_, ensure_ascii=False, separators=(",", ":"))}}})
+            fields = {"list": {"stringValue": json.dumps(all_, ensure_ascii=False, separators=(",", ":"))}}
+            wrote = self._ask("POST", ":commit", authorization, json={
+                "writes": [{"update": {"name": self._root + path, "fields": fields}, "currentDocument": only}]})
             if wrote.status_code == 200:
                 return all_
             if wrote.status_code not in (400, 404, 409, 412):
@@ -72,7 +74,7 @@ class FirestoreWords:
         raise ApiError(503, errors.BUSY, "The list could not be saved", {"Retry-After": "5"})
 
     def forget(self, authorization: str) -> None:
-        answer = self._ask("DELETE", authorization)
+        answer = self._ask("DELETE", "/voice_words/" + _subject(authorization), authorization)
         if answer.status_code not in (200, 404):
             log.error("words_undeleted status=%d", answer.status_code)
             raise ApiError(503, errors.BUSY, "The list could not be deleted", {"Retry-After": "5"})

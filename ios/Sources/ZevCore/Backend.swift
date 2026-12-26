@@ -184,9 +184,10 @@ public actor Backend {
     public struct Edited: Sendable { public let text: String; public let look, new: Bool }
     /// Does what the user said with a text they chose: changes, translates or answers it, or writes a new one when it is empty.
     /// `look`: a number or a "not" changed, the user should read it again. `new`: not a change of the text but a new one.
-    public func edit(_ text: String, _ told: String) async throws -> Edited {
+    public func edit(_ text: String, _ told: String, manner: Manner? = nil) async throws -> Edited {
         let t = text.trimmingCharacters(in: .whitespacesAndNewlines); if t.unicodeScalars.count > 2000 { throw BackendError("selection_long") }
-        let r = try await api("text", JSONSerialization.data(withJSONObject: ["text": t, "task": "edit", "instruction": told]), "application/json")
+        struct Ask: Encodable { let text, task, instruction: String; let manner: Manner? }
+        let r = try await api("text", JSONEncoder().encode(Ask(text: t, task: "edit", instruction: told, manner: manner)), "application/json")
         guard let out = r.final, !out.isEmpty else { throw BackendError(r.warnings.contains("no_selection") ? "no_selection" : "edit_failed") }
         return Edited(text: out, look: r.warnings.contains("check_meaning"), new: r.new)
     }
@@ -199,6 +200,23 @@ public actor Backend {
         if s == 200, let r = try? JSONDecoder().decode(Good.self, from: d) { usage = r.usage ?? usage; return Text(raw: r.raw_text ?? "", final: r.final_text, warnings: r.warnings?.map(\.code) ?? [], new: r.new_text ?? false) }
         if s == 401 || s == 403 { throw BackendError("unauthorized") }
         throw BackendError((try? JSONDecoder().decode(Bad.self, from: d))?.error.code ?? "engine_error")
+    }
+    /// The user's lists with what their other devices changed.
+    public func sync(_ mine: Lists, before: Lists?) async throws -> Lists {
+        struct Ask: Encodable { let words, snippets: [[String]]; let before: Lists? }
+        let body = try JSONEncoder().encode(Ask(words: mine.words, snippets: mine.snippets, before: before))
+        return try JSONDecoder().decode(Lists.self, from: try await lists("POST", body))
+    }
+    /// Deletes them from the server. They stay on this phone.
+    public func forgetLists() async throws { _ = try await lists("DELETE", nil) }
+    private func lists(_ method: String, _ body: Data?) async throws -> Data {
+        guard config.ready, let u = URL(string: config.api + "/v1/words") else { throw BackendError("not_configured") }
+        let access = try await token()
+        var r = URLRequest(url: u, timeoutInterval: 15); r.httpMethod = method; r.httpBody = body
+        r.setValue("Bearer " + access, forHTTPHeaderField: "Authorization"); r.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        guard let (d, a) = try? await URLSession.shared.data(for: r) else { throw BackendError("no_network") }
+        guard (a as? HTTPURLResponse)?.statusCode == 200 else { throw BackendError("engine_error") }
+        return d
     }
     /// Asks how full the month is. Nil when it cannot be known now.
     public func month() async -> Usage? {

@@ -148,7 +148,28 @@ final class Recorder {
             await look()
         }
     }
-    func signOut() { run { [self] in await backend.signOut(); usage = nil; shared.usage = nil; await look() } }
+    func signOut() { shared.sync = false; shared.common = nil; run { [self] in await backend.signOut(); usage = nil; shared.usage = nil; await look() } }
+    /// Grows when another device changed the lists, so that the page shows them.
+    @Published private(set) var lists = 0
+    /// Takes over what the other devices changed, and gives them what changed here. False: it did not work.
+    @discardableResult func share() async -> Bool {
+        guard shared.sync, email != nil else { return false }
+        let mine = Lists(shared.words, shared.snippets)
+        guard let all = try? await backend.sync(mine, before: shared.common) else { return false }
+        if mine != Lists(shared.words, shared.snippets) { return true } // changed here meanwhile: the next time takes it along
+        shared.words = all.own; shared.snippets = all.short; shared.common = Lists(all.own, all.short)
+        lists += 1
+        return true
+    }
+    func sync(_ on: Bool) async -> Bool {
+        shared.sync = on
+        let done: Bool
+        if on { done = await share() } else { done = (try? await backend.forgetLists()) != nil }
+        if !on || !done { shared.sync = false; shared.common = nil }
+        return done
+    }
+    /// How a reply in the user's name is written. The keyboard knows more: it learns while they type.
+    private var manner: Manner? { let s = Style(); s.start = shared.age; return s.manner() }
 
     /// Recording starts only from the button in this app, never from a link another app could open.
     func record() {
@@ -179,7 +200,10 @@ final class Recorder {
     }
     private func dictation() -> Speech {
         let names = shared.words.names, backend = backend
-        return Speech { let t = try await backend.transcribe(Wav.pack($0), words: names); return t.final ?? t.raw }
+        let show: @Sendable (String) -> Void = { [weak self] t in
+            Task { @MainActor in if let self, self.phase == .recording, self.take == nil { self.text = t } }
+        }
+        return Speech(line: { backend.line(words: names, show: $0) }, show: show) { let t = try await backend.transcribe(Wav.pack($0), words: names); return t.final ?? t.raw }
     }
     func finish() {
         if take != nil { answer(); return }
@@ -194,7 +218,7 @@ final class Recorder {
         run { [self] in
             do {
                 let h = try await speech.answer()
-                if !h.cut, let told = Speech.told(h.text) { text = try await backend.edit(before, told).text } // "Зэв ээ, ...": about the text that was here
+                if !h.cut, let told = Speech.told(h.text) { text = try await backend.edit(before, told, manner: manner).text } // "Зэв ээ, ...": about the text that was here
                 else { let short = shared.snippets; text = short.fill(shared.words.apply(short.mark(h.text))); if h.cut { problem = "Хязгаар дууслаа. Энд хүртэл бичлээ" } }
                 await heard(); offer(); Sfx.shared.play("voice_ready")
             } catch {

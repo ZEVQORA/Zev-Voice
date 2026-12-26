@@ -268,7 +268,7 @@ private struct Month: View {
             }.accessibilityHidden(true).animation(.voice, value: m.usage)
             words(m.usage?.line ?? "Интернэтэд холбогдоход харагдана.", 14)
         }
-        .onAppear { m.refreshUsage() }.onChange(of: scene) { _, now in if now == .active { m.refreshUsage() } }
+        .onAppear { m.refreshUsage(); Task { await m.share() } }.onChange(of: scene) { _, now in if now == .active { m.refreshUsage(); Task { await m.share() } } }
     }
 }
 
@@ -294,15 +294,53 @@ private struct Lending: View {
 private struct StyleTab: View {
     @EnvironmentObject private var m: Model
     @State private var learn = false
+    @State private var begin = 0
     var body: some View {
         Card {
             title("Миний хэв маяг", 25); words("Монгол үгийг латинаар хэрхэн бичдэгийг тань сурна: kh эсвэл h, bna эсвэл baina. Дараа нь ярьсан үг чинь яг таны бичдэгээр гарна.")
             Toggle("Хэв маягийг минь сур", isOn: $learn).font(.zev(16, "Medium")).tint(Brand.blue).onChange(of: learn) { _, on in m.shared.learn = on }
             words("Үгийн хэлбэр, тоо л утсанд үлдэнэ. Чатын бичвэр хадгалахгүй, бусдын мессежийг уншихгүй.", 13)
+            title("Чатын хэв маяг", 20); words("Чиний өмнөөс хариу бичихдээ наснаас чинь эхэлнэ. «Минь сур» асаалттай бол явуулсан 5 мессежийн дараа чиний өөрийн хэв маяг орлоно.", 13)
+            HStack(spacing: 6) { ForEach(1..<5) { n in age(n) } }
             Button("Сурсныг арилгах") { m.shared.wipes += 1 }.buttonStyle(Press(main: false)); words("Гар дараа нээгдэхэд арилна.", 13)
-        }.onAppear { learn = m.shared.learn }
+        }.onAppear { learn = m.shared.learn; begin = m.shared.age }
         SnippetsCard()
         MyWords()
+        if m.email != nil { SyncCard() }
+    }
+    private static let ages = ["", "13–17", "18–24", "25–39", "40+"]
+    /// Another tap takes it back.
+    private func age(_ n: Int) -> some View {
+        let on = begin == n
+        return Button { begin = on ? 0 : n; m.shared.age = begin } label: {
+            Text(Self.ages[n]).font(.zev(15, "Medium")).frame(maxWidth: .infinity, minHeight: 46)
+                .foregroundStyle(on ? Color.white : Brand.ink)
+                .background(on ? Brand.navy : Brand.field, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        }.buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : [])
+    }
+}
+
+/// Own words and short phrases on the user's other devices. Off until they say so.
+private struct SyncCard: View {
+    @EnvironmentObject private var m: Model
+    @State private var on = false
+    @State private var note = ""
+    @State private var busy = false
+    var body: some View {
+        Card {
+            title("Бүх төхөөрөмж дээрээ", 25)
+            Toggle("Миний үгс, товч үгийг ижил байлгах", isOn: Binding(get: { on }, set: { turn($0) })).font(.zev(16, "Medium")).tint(Brand.blue).disabled(busy)
+            words("Асаавал энэ хоёр жагсаалт таны бүртгэлд хадгалагдаж, зөвхөн таны төхөөрөмжүүдэд очно. Унтраавал серверээс арчина. Чат, ярьсан зүйл орохгүй.", 13)
+            if !note.isEmpty { words(note, 14) }
+        }.onAppear { on = m.shared.sync }
+    }
+    private func turn(_ to: Bool) {
+        on = to; busy = true; note = ""
+        Task {
+            let done = await m.sync(to)
+            on = m.shared.sync; busy = false
+            note = !done ? "Одоо болсонгүй. Дараа дахин оролдоно уу." : to ? "Ижил боллоо." : "Серверээс арчлаа."
+        }
     }
 }
 
@@ -324,7 +362,7 @@ private struct MyWords: View {
                 Button { all.remove(p); m.shared.words = all } label: { HStack { Text(p.heard == p.write ? p.write : "\(p.heard) → \(p.write)"); Spacer(); Image(systemName: "xmark") } }
                     .font(.zev(16, "Medium")).foregroundStyle(Brand.ink).padding(.vertical, 8).accessibilityHint("Арилгах")
             }
-        }.onAppear { all = m.shared.words }
+        }.onAppear { all = m.shared.words }.onChange(of: m.lists) { all = m.shared.words }.onChange(of: all) { _, now in if now != m.shared.common?.own { Task { await m.share() } } }
     }
 }
 
@@ -336,7 +374,7 @@ private struct SnippetsCard: View {
     @State private var full = ""
     var body: some View {
         Card {
-            title("Товч үг", 25); words("Богинохон хэлэхэд бүтэн бичвэр орно: «миний хаяг» гэхэд хаяг чинь. Зөвхөн энэ утсанд үлдэнэ.")
+            title("Товч үг", 25); words("Богинохон хэлэхэд бүтэн бичвэр орно: «миний хаяг» гэхэд хаяг чинь. Таних системд явуулахгүй.")
             TextField("Ингэж хэлнэ: миний хаяг", text: $say).font(.zev(17)).autocorrectionDisabled().textInputAutocapitalization(.never).padding(15).background(Brand.field, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
             TextField("Энэ орно: Сүхбаатар дүүрэг, 1-р хороо…", text: $full, axis: .vertical).lineLimit(1...5).font(.zev(17)).padding(15).background(Brand.field, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
             Button("Нэмэх") { if all.add(say, full) { m.shared.snippets = all; say = ""; full = "" } }.buttonStyle(Press(main: true)).disabled(say.isEmpty || full.isEmpty)
@@ -344,7 +382,7 @@ private struct SnippetsCard: View {
                 Button { all.remove(one); m.shared.snippets = all } label: { HStack { Text("\(one.say) → \(one.write)").lineLimit(1); Spacer(); Image(systemName: "xmark") } }
                     .font(.zev(16, "Medium")).foregroundStyle(Brand.ink).padding(.vertical, 8).accessibilityHint("Арилгах")
             }
-        }.onAppear { all = m.shared.snippets }
+        }.onAppear { all = m.shared.snippets }.onChange(of: m.lists) { all = m.shared.snippets }.onChange(of: all) { _, now in if now != m.shared.common?.short { Task { await m.share() } } }
     }
 }
 

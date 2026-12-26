@@ -43,11 +43,22 @@ MAX_TEXT_CHARS = 2000
 MAX_WORDS, MAX_WORD_CHARS = 100, 60
 
 
+class Manner(BaseModel):
+    """How the user writes in chats, worked out on their own device: choices and single words, never a message."""
+    model_config = ConfigDict(extra="forbid")
+    small: bool = False
+    open: bool = False
+    length: int | None = Field(default=None, ge=1, le=60)
+    forms: list[Annotated[str, Field(pattern=r"^[^\W\d_]{1,16}$")]] = Field(default=[], max_length=16)
+    emoji: list[Annotated[str, Field(pattern=r"^[^\w\s\x00-\x7f]{1,8}$")]] = Field(default=[], max_length=4)
+
+
 class TextRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     text: str = Field(max_length=MAX_TEXT_CHARS)
     task: Literal[TEXT_TASKS]
     instruction: str | None = Field(default=None, min_length=1, max_length=500)
+    manner: Manner | None = None
 
 
 Pair = Annotated[list[Annotated[str, Field(min_length=1, max_length=1000)]], Field(min_length=2, max_length=2)]
@@ -459,7 +470,8 @@ def create_app(
             if not counted and len(pcm) > 32_000:  # cancelled, but Google has heard it: it counts like any other
                 spoken = tighten(AudioClip(bytes(pcm[:len(pcm) // 2 * 2]), 16_000, 1, len(pcm) / 32_000)).duration_seconds
                 try:
-                    await spend(ws, authorization, min(spoken, settings.max_audio_seconds))
+                    if quota is not None:  # goes on in its own thread even if this connection is torn down now
+                        await asyncio.get_running_loop().run_in_executor(None, quota.consume, authorization, min(spoken, settings.max_audio_seconds))
                 except Exception as exc:
                     log.info("live_uncounted type=%s", type(exc).__name__)
 
@@ -476,7 +488,7 @@ def create_app(
             raise ApiError(422, errors.INVALID_REQUEST, "instruction goes with task=edit, and only with it")
         usage = await spend(request, authorization, 0)
         calls = telemetry.begin()
-        result = await (service.edit(source, told) if told else service.rewrite(source, body.task))
+        result = await (service.edit(source, told, body.manner.model_dump() if body.manner else None) if told else service.rewrite(source, body.task))
         return reply(request, {
             "raw_text": source, "final_text": result.final_text, "task": body.task,
             "new_text": result.new_text,

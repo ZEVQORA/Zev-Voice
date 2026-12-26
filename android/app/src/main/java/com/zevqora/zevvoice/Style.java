@@ -14,6 +14,43 @@ final class Style {
     private static final int MAX_WORDS = 600, SURE = 3;
     private final Map<String, Map<String, Integer>> units = new HashMap<>(), words = new HashMap<>();
     int sentences, lowered, unstopped;
+    /** Short forms of chats that no dictionary has, shared/forms.txt. Only these, emoji and the number of words are counted. */
+    private static final java.util.Set<String> FORMS = new java.util.HashSet<>(java.util.Arrays.asList(("бна бнаа бнуу бгаа бгаан бгаам бсан бсын бхгүй бхдаа бдаг бдгүй бж бх шд шдэ шдээ шдтээ гж гсэн гсээ гээд гдэг тгд тгээд тгвэл тгээ тгсэн мдку мдэхку мдхгүй мдхүү чдку хйку бку зза зэ ок окей нтр снуу сну брлаа бярлаа баярлаа ямр яаж яахвэ ккк хаха хахаха хэхэ").split(" ")));
+    private final Map<String, Map<String, Integer>> chat = new HashMap<>();
+    /** Where to begin before enough was learned: 0 nowhere, 1-4 by the age the user chose. It stays on the phone. */
+    int start;
+    private static final String[][] BEGIN = {{}, {"6", "бна шд гж", "😂 😭 🔥 ❤️"}, {"8", "бна гж", "😂 ❤️ 👍"}, {"10", "", "🙂 👍"}, {"14", "", "🙏 👍 😊"}};
+    private boolean learned() { return sentences >= 5; }
+    private boolean small() { return learned() ? lowered * 10 >= sentences * 7 : start == 1 || start == 2; }
+    private boolean open() { return learned() ? unstopped * 10 >= sentences * 7 : start >= 1 && start <= 3; }
+
+    private void observeChat(String text) {
+        int n = 0; for (String w : text.split("\\s+")) if (w.codePoints().anyMatch(Character::isLetterOrDigit)) n++;
+        add(chat, "n", String.valueOf(Math.min(40, n)), 1);
+        for (String w : text.toLowerCase(java.util.Locale.ROOT).split("[^\\p{L}]+")) if (FORMS.contains(w)) add(chat, "f", w, 1);
+        text.codePoints().forEach(c -> {
+            if (c >= 0x1F300 && c <= 0x1FAFF && !(c >= 0x1F3FB && c <= 0x1F3FF)) add(chat, "e", new String(Character.toChars(c)), 1);
+            else if (c >= 0x2600 && c <= 0x27BF || c == 0x2B50) add(chat, "e", new String(Character.toChars(c)) + "\uFE0F", 1);
+        });
+    }
+    private List<String> often(String kind, int most) {
+        List<Map.Entry<String, Integer>> all = new ArrayList<>(chat.getOrDefault(kind, new HashMap<>()).entrySet()); all.removeIf(e -> e.getValue() < 2);
+        all.sort((a, b) -> !a.getValue().equals(b.getValue()) ? b.getValue() - a.getValue() : a.getKey().compareTo(b.getKey()));
+        List<String> out = new ArrayList<>(); for (Map.Entry<String, Integer> e : all) if (out.size() < most) out.add(e.getKey()); return out;
+    }
+    private int length() {
+        Map<Integer, Integer> all = new java.util.TreeMap<>(); int total = 0, seen = 0;
+        for (Map.Entry<String, Integer> e : chat.getOrDefault("n", new HashMap<>()).entrySet()) { all.put(Integer.parseInt(e.getKey()), e.getValue()); total += e.getValue(); }
+        for (Map.Entry<Integer, Integer> e : all.entrySet()) if ((seen += e.getValue()) * 2 >= total) return Math.max(1, e.getKey()); return 0;
+    }
+    /** How this person writes in chats, for a reply in their name: these few choices, never a message. Null: nothing is known. */
+    String manner() {
+        String[] begin = BEGIN[start]; if (!learned() && start == 0) return null;
+        List<String> forms = learned() ? often("f", 8) : begin[1].isEmpty() ? List.of() : List.of(begin[1].split(" ")), emoji = learned() ? often("e", 4) : List.of(begin[2].split(" "));
+        int words = learned() ? length() : Integer.parseInt(begin[0]);
+        return "{\"small\":" + small() + ",\"open\":" + open() + (words > 0 ? ",\"length\":" + words : "") + ",\"forms\":" + list(forms) + ",\"emoji\":" + list(emoji) + "}";
+    }
+    private static String list(List<String> all) { return all.isEmpty() ? "[]" : "[\"" + String.join("\",\"", all) + "\"]"; }
 
     private static int sum(Map<String, Integer> m) { int n = 0; if (m != null) for (int v : m.values()) n += v; return n; }
     private static String top(Map<String, Integer> m) {
@@ -76,11 +113,12 @@ final class Style {
         sentences++;
         if (Character.isLowerCase(t.charAt(0))) lowered++;
         if (".!?…".indexOf(t.charAt(t.length() - 1)) < 0) unstopped++;
+        observeChat(t);
     }
     /** Dictated text in the user's chat habits. Words, numbers and question marks are never changed. */
     String finish(String text) {
         String t = text;
-        if (sentences >= 5 && lowered * 10 >= sentences * 7) {
+        if (small()) {
             StringBuilder b = new StringBuilder(t); boolean start = true;
             for (int i = 0; i < b.length(); i++) {
                 char c = b.charAt(i);
@@ -93,14 +131,14 @@ final class Style {
             }
             t = b.toString();
         }
-        if (sentences >= 5 && unstopped * 10 >= sentences * 7 && t.endsWith(".") && !t.endsWith("..")) t = t.substring(0, t.length() - 1);
+        if (open() && t.endsWith(".") && !t.endsWith("..")) t = t.substring(0, t.length() - 1);
         return t;
     }
     int learnedWords() { return words.size(); }
 
     String encode() {
         StringBuilder b = new StringBuilder("s\t" + sentences + "\t" + lowered + "\t" + unstopped + "\n");
-        for (Object[] g : new Object[][]{{"u", units}, {"w", words}}) {
+        for (Object[] g : new Object[][]{{"u", units}, {"w", words}, {"m", chat}}) {
             @SuppressWarnings("unchecked") Map<String, Map<String, Integer>> m = (Map<String, Map<String, Integer>>) g[1];
             for (String a : new ArrayList<>(m.keySet())) for (Map.Entry<String, Integer> e : m.get(a).entrySet())
                 b.append(g[0]).append('\t').append(a).append('\t').append(e.getKey()).append('\t').append(e.getValue()).append('\n');
@@ -115,7 +153,7 @@ final class Style {
             try {
                 int n = Integer.parseInt(p[3]);
                 if (p[0].equals("s")) { s.sentences = Integer.parseInt(p[1]); s.lowered = Integer.parseInt(p[2]); s.unstopped = n; }
-                else add(p[0].equals("u") ? s.units : s.words, p[1], p[2], n);
+                else add(p[0].equals("u") ? s.units : p[0].equals("m") ? s.chat : s.words, p[1], p[2], n);
             } catch (NumberFormatException ignored) { }
         }
         return s;

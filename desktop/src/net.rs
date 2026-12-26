@@ -159,9 +159,27 @@ pub struct Edited {
     pub usage: Option<Value>,
 }
 
-pub fn edit(text: &str, instruction: &str, token: &str) -> Result<Edited, String> {
+/// The user's own words with what their other devices changed. No body: delete them from the server.
+pub fn lists(body: Option<&Value>, token: &str) -> Result<Value, String> {
+    let (url, bearer) = (format!("{}/v1/words", api()), format!("Bearer {token}"));
+    let (status, answer) = match body {
+        Some(b) => post_json(&url, &[("Authorization", &bearer)], b)?,
+        None => read(AGENT.delete(&url).header("Authorization", &bearer).call())?,
+    };
+    match status {
+        200 => Ok(answer),
+        401 | 403 => Err("unauthorized".into()),
+        _ => Err("engine_error".into()),
+    }
+}
+
+/// `manner`: how the user writes in chats (Style::manner), for a new text in their name.
+pub fn edit(text: &str, instruction: &str, manner: Option<Value>, token: &str) -> Result<Edited, String> {
     let bearer = format!("Bearer {token}");
-    let ask = serde_json::json!({"task": "edit", "text": text, "instruction": instruction});
+    let mut ask = serde_json::json!({"task": "edit", "text": text, "instruction": instruction});
+    if let Some(m) = manner {
+        ask["manner"] = m;
+    }
     let (status, body) = post_json(&format!("{}/v1/text", api()), &[("Authorization", &bearer)], &ask)?;
     edited(status, &body)
 }

@@ -68,7 +68,7 @@ final class KeyboardViewController: UIInputViewController, @preconcurrency Edito
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
         if own.integer(forKey: "wipes") != shared.wipes { own.set(shared.wipes, forKey: "wipes"); own.removeObject(forKey: "style"); typist.style = Style() }
-        typist.learning = shared.learn
+        typist.learning = shared.learn; typist.style.start = shared.age
         typist.convert = shared.correct && own.bool(forKey: "convert"); board.convertible = shared.correct
         dress(); board.touched = hasFullAccess && shared.haptics ? { [weak self] in self?.tap.impactOccurred(intensity: 0.7); self?.tap.prepare() } : nil; if board.touched != nil { tap.prepare() }
         board.page = typist.english ? .en : .mn; adapt()
@@ -353,7 +353,7 @@ final class KeyboardViewController: UIInputViewController, @preconcurrency Edito
             do {
                 let heard = try await speech.answer(); guard self.speech === speech else { return } // cancelled meanwhile
                 if let told = about.asked ? heard.text : Speech.told(heard.text), !heard.cut {
-                    let made = try await backend.edit(about.text.isEmpty ? about.earlier?.text ?? "" : about.text, told); guard self.speech === speech else { return }
+                    let made = try await backend.edit(about.text.isEmpty ? about.earlier?.text ?? "" : about.text, told, manner: typist.style.manner()); guard self.speech === speech else { return }
                     if made.look { tell("Тоо, утгаа шалгаарай") }
                     if here(field) { place(made.text, about) } else { shared.offer(made.text) }
                 } else {
@@ -376,7 +376,8 @@ final class KeyboardViewController: UIInputViewController, @preconcurrency Edito
     /// A text that came through the app and is meant for Zev.
     private func zev(_ told: String, _ about: About) {
         let text = about.text.isEmpty ? about.earlier?.text ?? "" : about.text
-        change(text.isEmpty ? told : text, about) { [backend] in try await backend.edit(text, told).text }
+        let manner = typist.style.manner()
+        change(text.isEmpty ? told : text, about) { [backend] in try await backend.edit(text, told, manner: manner).text }
     }
     /// It did not open or stopped by itself. Once more with a fresh page, and then the user hears why.
     private func earEnded(_ why: WebMic.End) {

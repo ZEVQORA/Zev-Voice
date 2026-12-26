@@ -128,6 +128,20 @@ final class CoreTests: XCTestCase {
         let none = LiveLine(words: "", request: { nil }, answered: { _ in "x" }, show: { _ in })
         none.hear([1, 2, 3]); let nothing = await none.finish(); XCTAssertNil(nothing, "not signed in: the ordinary way")
     }
+    func testManner() throws {
+        XCTAssertEqual(Style.forms, Set(try String(contentsOf: Self.shared.appendingPathComponent("forms.txt"), encoding: .utf8).split(whereSeparator: \.isWhitespace).map(String.init)))
+        func list(_ s: Substring) -> [String] { s.split(separator: " ").map(String.init) }
+        for line in try String(contentsOf: Self.shared.appendingPathComponent("manner.tsv"), encoding: .utf8).split(separator: "\n") where !line.hasPrefix("#") {
+            let p = line.split(separator: "\t", omittingEmptySubsequences: false), s = Style()
+            for m in p[0].components(separatedBy: " | ") { s.observeMessage(m) }
+            XCTAssertEqual(Style.decode(s.encode()).manner(), Manner(small: p[1] == "1", open: p[2] == "1", length: Int(p[3]), forms: list(p[4]), emoji: list(p[5])), String(line))
+        }
+        let s = Style(); XCTAssertNil(s.manner()); s.start = 1; XCTAssertEqual(s.finish("Маргааш уулзъя."), "маргааш уулзъя"); XCTAssertEqual(s.manner()?.forms.first, "бна")
+    }
+    func testLists() throws {
+        var w = Words(), s = Snippets(); w.add("клауд", "Claude"); s.add("миний хаяг", "Дархан\n5-р баг")
+        let l = Lists(w, s); XCTAssertEqual(l.own, w); XCTAssertEqual(l.short, s); XCTAssertEqual(try JSONDecoder().decode(Lists.self, from: JSONEncoder().encode(l)), l)
+    }
     func testCalledByName() {
         for t in ["Зэв ээ, үүнийг засаач.", "зэвээ үүнийг засаач.", "Zev ээ: үүнийг засаач.", "Зев э үүнийг засаач."] { XCTAssertEqual(Speech.told(t), "үүнийг засаач.", t) }
         for t in ["Zev Voice дээр уулзъя", "Зэв маргааш ирнэ", "Зэв ээ.", "Зэвсэг ээ", "Сайн уу, Зэв ээ", "Зэв ээж ирлээ"] { XCTAssertNil(Speech.told(t), t) }

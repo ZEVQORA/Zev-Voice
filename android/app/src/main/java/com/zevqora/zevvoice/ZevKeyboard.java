@@ -110,7 +110,7 @@ public final class ZevKeyboard extends InputMethodService implements KeyboardVie
     @Override public void onStartInput(EditorInfo info, boolean restarting) { super.onStartInput(info,restarting); reset(info); }
     @Override public void onStartInputView(EditorInfo info, boolean restarting) {
         super.onStartInputView(info,restarting);
-        typist.learning = store.flag("learn", false);
+        typist.learning = store.flag("learn", false); typist.style.start = age();
         typist.correct = store.flag("correct", true); typist.capitals = store.flag("capitals", true); typist.suggest = store.flag("suggest", true);
         if (ui != null && (!Skin.signature(store).equals(look) || ui.skin.theme == null && ui.skin.photo == null && ui.dark != ZevUi.night(this))) setInputView(onCreateInputView()); // the look was changed
         if (store.flag("wipe", false)) { store.remove("wipe"); store.remove("style"); typist.style = new Style(); }
@@ -621,6 +621,7 @@ public final class ZevKeyboard extends InputMethodService implements KeyboardVie
             }
         });
     }
+    private int age() { return Math.max(0, Math.min(4, store.number("age", 0))); }
     private AsrClient client() { return new AsrClient(baseUrl(), 10_000, 30_000, debuggable, account); }
     private void dropSpeech() { Speech s = speech; speech = null; if (s != null) s.cancel(); }
     /** All that is written in the field. It goes nowhere unless the user asks to change it. */
@@ -646,7 +647,7 @@ public final class ZevKeyboard extends InputMethodService implements KeyboardVie
     }
     /** Waits for the text off the main thread. When it is meant for Zev, asks the server to do it. */
     private void send(long id, Speech speaking) {
-        Ask about = ask; DraftFlow.Said before = earlier; String selection = chosen; AsrClient client = client(); String field = field();
+        Ask about = ask; DraftFlow.Said before = earlier; String selection = chosen; AsrClient client = client(); client.manner = typist.style.manner(); String field = field();
         network.execute(() -> {
             AsrClient.Result heard = speaking.answer(); String told = heard.raw == null ? null : about != null ? heard.raw : Speech.told(heard.raw);
             String text = about != null ? about.text : !selection.isEmpty() ? selection : before != null ? before.text : "";
@@ -654,7 +655,7 @@ public final class ZevKeyboard extends InputMethodService implements KeyboardVie
             // "Make it gentler" with nothing chosen: "it" is what stands in the field.
             boolean whole = first != null && text.isEmpty() && !field.isEmpty() && "no_selection".equals(first.code);
             AsrClient.Result made = whole ? edit(client, field, told) : first; String over = whole && !made.fresh ? field : text;
-            store.usage(speaking.usage()); store.usage(client.usage);
+            store.usage(speaking.usage()); store.usage(client.usage); if (Lists.due(store)) disk.execute(() -> Lists.sync(store, client()::lists));
             handler.post(() -> {
                 if (speech != speaking || !flow.current(id)) return;
                 if (!valid()) { reset(null); return; }

@@ -211,6 +211,15 @@ public class KeyboardServiceTest {
         set(ZevKeyboard.class, "place", Apps.Kind.CHAT); field.setText(""); hear("Маргааш уулзъя."); assertEquals("Маргааш уулзъя", text());
         SetupActivity a = Robolectric.buildActivity(SetupActivity.class).setup().get(); a.step = null; a.tab = 1; call(a, "show"); app(a, "app-snippets");
     }
+    /** Robolectric has no Keystore, so nothing encrypted can be stored here: only what is sent and read. */
+    @Test public void theSameWordsOnEveryDevice() throws Exception {
+        Store store = new Store(service); Words w = new Words(); w.add("клауд", "Claude"); Snippets s = new Snippets(); s.add("миний хаяг", "Дархан\n5-р \"баг\"");
+        String body = Lists.body(w, s, null); assertEquals("{\"words\":[[\"клауд\",\"Claude\"]],\"snippets\":[[\"миний хаяг\",\"Дархан\\u000a5-р \\\"баг\\\"\"]]}", body);
+        java.util.Map<String, Object> read = Json.object(Json.parse(body)); assertEquals(w.encode(), Lists.words(read).encode()); assertEquals(s.encode(), Lists.snippets(read).encode());
+        assertTrue(Lists.body(new Words(), new Snippets(), body).endsWith(",\"snippets\":[],\"before\":" + body + "}"));
+        assertFalse(Lists.sync(store, b -> null)); assertFalse("off until the user wants it", Lists.due(store)); store.set("sync", true); assertTrue(Lists.due(store));
+        store.number("age", 2, true); SetupActivity a = Robolectric.buildActivity(SetupActivity.class).setup().get(); a.step = null; a.tab = 1; call(a, "show"); app(a, "app-style");
+    }
     @Test public void myWords() throws Exception {
         Words w = new Words(); w.add("клауд", "Claude"); w.add("", "Тэнүүн"); new Store(service).secret("words", w.encode()); SetupActivity a = Robolectric.buildActivity(SetupActivity.class).setup().get(); a.step = null; a.tab = 1; call(a, "show"); app(a, "app-words");
     }

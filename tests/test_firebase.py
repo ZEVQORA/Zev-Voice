@@ -148,9 +148,11 @@ def create_app_with_words():
     kept = {}
 
     def firestore(request):
-        assert request.url.path.endswith("/voice_words/user123") and request.headers["authorization"] == bearer()
-        if request.method == "PATCH":
-            kept["fields"] = json.loads(request.content)["fields"]
+        assert request.url.path.endswith(("/voice_words/user123", ":commit"))
+        if request.method == "POST":
+            [write] = json.loads(request.content)["writes"]
+            assert write["update"]["name"].endswith("/voice_words/user123") and write["currentDocument"] == {"exists": False}
+            kept["fields"] = write["update"]["fields"]
         if request.method == "DELETE":
             kept.clear()
         return httpx.Response(200, json=kept | {"updateTime": "t"}) if kept or request.method != "GET" else httpx.Response(404, json={})

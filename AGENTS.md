@@ -11,13 +11,13 @@ Mongolian-first keyboard with voice typing. Speak or type, check the text, inser
 | `android/` | Keyboard: plain Java, no libraries | API 26+, `android/README.md` |
 | `ios/` | Keyboard + app: Swift, built with xtool | `ios/README.md`. `project.yml` and `.github/workflows/ios.yml` build it on a Mac, `docs/iphone-free.md`, `docs/testflight.md` |
 | `desktop/` | Windows, Mac and Linux app: Rust + Tauri, one shortcut | `desktop/README.md`, built by `.github/workflows/desktop.yml` and `mac.yml` |
-| `shared/` | Word list, chat spellings, golden cases, sounds (`sfx/`), font (`fonts/`) | Used by Android **and** iOS |
+| `shared/` | Word list, chat spellings, snippet, app and manner cases, golden cases, sounds (`sfx/`), font (`fonts/`) | Used by Android **and** iOS |
 | `firebase/` | Firestore rules: usage limits, download links | `sh firebase/test.sh` runs them in Google's emulator |
 | `supabase/` | Not used since 2026-12-22, kept as a fallback | `supabase/README.md` |
 | `benchmark/`, `training/`, `tools/` | Measurements, own-model work, word list builder | Not deployed |
 | `docs/` | `deploy.md`, `api-contract.md`, `gemini-provider.md` | `payments.md` is a proposal, nothing is connected. `roadmap.md`: what to build next, measured and read. User-facing docs are in Mongolian |
 
-Voice: phone → `POST /v1/transcribe` (WAV + Firebase ID token) → `gemini-transcribe-1` → text → straight into the field at the cursor, with a button that takes exactly that back.
+Voice: phone → `wss /v1/live` (sound while speaking, words back) → `gemini-transcribe-live-1`; if anything fails, the same sound goes `POST /v1/transcribe` (WAV + Firebase ID token) → `gemini-transcribe-1` → text → straight into the field at the cursor, with a button that takes exactly that back.
 Tidy, translate, hard Latin text: `POST /v1/text` → `gemini-3.1-flash-lite`, checked by `gemini_text.check`.
 Typing, Latin ↔ Cyrillic and the learned style run on the phone, offline and free.
 
@@ -25,13 +25,13 @@ Typing, Latin ↔ Cyrillic and the learned style run on the phone, offline and f
 
 1. Never auto-send, press Enter for the user, or change text that is already sent.
 2. MN/EN typing works offline. Do not promise offline speech recognition.
-3. No audio or text in logs, databases, telemetry or files. ZEVQORA gets model, latency, tokens, cost, status only.
+3. No audio or text in logs, databases, telemetry or files. One exception, off until the user turns it on: their own words and short phrases, `voice_words/{uid}`, which no other user can read. ZEVQORA gets model, latency, tokens, cost, status only.
 4. Style learning is off by default, stays encrypted on the device, never reads other people's messages, skips password and incognito fields.
 5. Never weaken sign-in, TLS, rate or daily limits. `index.py` refuses to start without sign-in and the shared limit.
 6. The Gemini key lives only on the server. Apps get the Firebase Web API key, restricted to sign-in, from `/v1/config` or `app/web-key.txt`; nobody types it. Never the Gemini key or a service account.
 7. Free Gemini tier: public or team test clips only, because Google may read them. Real users need the paid tier.
 8. Gemini output must not become training labels for our own model (Google's terms).
-9. A rewrite may not change numbers, names, negation or certainty. If a check fails, keep the original text. When the user says how to change a selected text (`task=edit`), only that may change; a number nobody said is refused. With nothing selected, "it" is the field the user is writing in, and it is read only when they ask to change it. Zev reads what the user selected, never a chat by itself.
+9. A rewrite may not change numbers, names, negation or certainty. If a check fails, keep the original text. When the user says how to change a selected text (`task=edit`), only that may change; a number nobody said is refused. With nothing selected, "it" is the field the user is writing in, and it is read only when they ask to change it. Zev reads what the user selected, never a chat by itself. Of their style only `manner` goes along (counts, single short forms, emoji), never a message and never their age.
 10. State what was measured and what was not. A mock or stub result is never reported as quality.
 
 ## Checks

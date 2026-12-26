@@ -17,6 +17,33 @@ pub struct Style {
     pub snippets: Vec<(String, String)>,
     /// Without a full stop in chats, tidied and complete in mail and documents.
     pub fit: bool,
+    /// How a reply in this user's name is written: the usual number of words, their own short forms and emoji.
+    pub length: u32,
+    pub forms: Vec<String>,
+    pub emoji: Vec<String>,
+    /// Which of the four beginnings was chosen, 0 none. It stays on this computer.
+    pub age: u8,
+}
+
+/// Short forms of chats that no dictionary has. Only these, emoji and the number of words are looked at.
+const FORMS: &str = include_str!("../../shared/forms.txt");
+/// The same beginnings as in Style.java and Style.swift.
+const BEGIN: [(bool, bool, u32, &str, &str); 4] =
+    [(true, true, 6, "бна шд гж", "😂 😭 🔥 ❤️"), (true, true, 8, "бна гж", "😂 ❤️ 👍"), (false, true, 10, "", "🙂 👍"), (false, false, 14, "", "🙏 👍 😊")];
+
+fn list(s: &str) -> Vec<String> {
+    s.split_whitespace().map(String::from).collect()
+}
+
+/// What was there at least twice, the most frequent first.
+fn often(all: Vec<String>, most: usize) -> Vec<String> {
+    let mut count: std::collections::BTreeMap<String, usize> = Default::default();
+    for one in all {
+        *count.entry(one).or_default() += 1;
+    }
+    let mut out: Vec<(String, usize)> = count.into_iter().filter(|(_, n)| *n >= 2).collect();
+    out.sort_by_key(|(_, n)| std::cmp::Reverse(*n)); // keeps the order of the letters among equals
+    out.into_iter().take(most).map(|(s, _)| s).collect()
 }
 
 impl Style {
@@ -26,6 +53,47 @@ impl Style {
         all.dedup();
         all.truncate(100);
         all.join("\n")
+    }
+
+    /// Begins with one of the four ages; 0 forgets it all.
+    pub fn begin(&mut self, age: u8) {
+        let (small, open, length, forms, emoji) = if age == 0 { Default::default() } else { BEGIN[usize::from(age.min(4)) - 1] };
+        (self.small, self.open, self.length, self.forms, self.emoji, self.age) = (small, open, length, list(forms), list(emoji), age.min(4));
+    }
+
+    /// Looks at the user's own messages, one a line, and keeps only counts of them. False when there are too few.
+    pub fn learn(&mut self, text: &str) -> bool {
+        let lines: Vec<&str> = text.lines().map(str::trim).filter(|l| l.chars().count() >= 4 && l.starts_with(char::is_alphabetic)).collect();
+        if lines.len() < 3 {
+            return false;
+        }
+        let most = |test: &dyn Fn(&str) -> bool| lines.iter().filter(|l| test(l)).count() * 10 >= lines.len() * 7;
+        self.small = most(&|l| l.starts_with(char::is_lowercase));
+        self.open = most(&|l| !l.ends_with(['.', '!', '?', '…']));
+        let mut lengths: Vec<usize> = lines.iter().map(|l| l.split_whitespace().filter(|w| w.contains(char::is_alphanumeric)).count().min(40)).collect();
+        lengths.sort_unstable();
+        self.length = lengths[(lengths.len() - 1) / 2].max(1) as u32;
+        let known: std::collections::HashSet<&str> = FORMS.split_whitespace().collect();
+        let small = text.to_lowercase();
+        self.forms = often(small.split(|c: char| !c.is_alphabetic()).filter(|w| known.contains(w)).map(String::from).collect(), 8);
+        self.emoji = often(text.chars().filter_map(|c| match u32::from(c) {
+            0x1F3FB..=0x1F3FF => None,
+            0x1F300..=0x1FAFF => Some(c.to_string()),
+            0x2600..=0x27BF | 0x2B50 => Some(format!("{c}\u{fe0f}")),
+            _ => None,
+        }).collect(), 4);
+        self.age = 0;
+        true
+    }
+
+    /// For a reply in this user's name: these few choices, never a message. None: nothing is known.
+    pub fn manner(&self) -> Option<serde_json::Value> {
+        let known = self.small || self.open || self.length > 0;
+        let mut out = serde_json::json!({"small": self.small, "open": self.open, "forms": self.forms, "emoji": self.emoji});
+        if self.length > 0 {
+            out["length"] = self.length.into();
+        }
+        known.then_some(out)
     }
 
     /// `latin`: Mongolian comes out in Latin letters.
@@ -112,5 +180,22 @@ mod tests {
         assert_eq!(fit.apply("Данс.", Kind::Chat, true), "Данс: 500.");
         assert_eq!(fit.apply("Миний данс энэ.", Kind::Chat, true), "minii Данс: 500. ene");
         assert_eq!((me.names().as_str(), Style::default().names().as_str()), ("блоогүй\nClaude\nx", ""));
+    }
+
+    #[test]
+    fn learns_how_a_person_writes() {
+        for line in include_str!("../../shared/manner.tsv").lines().filter(|l| !l.starts_with('#')) {
+            let p: Vec<&str> = line.split('\t').collect();
+            let mut me = Style::default();
+            assert!(me.manner().is_none() && me.learn(&p[0].replace(" | ", "\n")));
+            let words = |s: &str| s.split(' ').filter(|w| !w.is_empty()).map(String::from).collect::<Vec<_>>();
+            assert_eq!((me.small, me.open, me.length, &me.forms, &me.emoji), (p[1] == "1", p[2] == "1", p[3].parse().unwrap(), &words(p[4]), &words(p[5])), "{line}");
+        }
+        let mut me = Style::default();
+        assert!(!me.learn("за\nок"));
+        me.begin(1);
+        assert_eq!(me.manner().unwrap()["forms"][0], "бна");
+        me.begin(0);
+        assert!(me.manner().is_none());
     }
 }

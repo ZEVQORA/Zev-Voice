@@ -55,6 +55,57 @@
         "title": "Lists",
         "type": "object"
       },
+      "Manner": {
+        "additionalProperties": false,
+        "description": "How the user writes in chats, worked out on their own device: choices and single words, never a message.",
+        "properties": {
+          "emoji": {
+            "default": [],
+            "items": {
+              "pattern": "^[^\\w\\s\\x00-\\x7f]{1,8}$",
+              "type": "string"
+            },
+            "maxItems": 4,
+            "title": "Emoji",
+            "type": "array"
+          },
+          "forms": {
+            "default": [],
+            "items": {
+              "pattern": "^[^\\W\\d_]{1,16}$",
+              "type": "string"
+            },
+            "maxItems": 16,
+            "title": "Forms",
+            "type": "array"
+          },
+          "length": {
+            "anyOf": [
+              {
+                "maximum": 60.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Length"
+          },
+          "open": {
+            "default": false,
+            "title": "Open",
+            "type": "boolean"
+          },
+          "small": {
+            "default": false,
+            "title": "Small",
+            "type": "boolean"
+          }
+        },
+        "title": "Manner",
+        "type": "object"
+      },
       "SyncRequest": {
         "additionalProperties": false,
         "properties": {
@@ -121,6 +172,16 @@
               }
             ],
             "title": "Instruction"
+          },
+          "manner": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Manner"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "task": {
             "enum": [

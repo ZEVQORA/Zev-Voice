@@ -35,6 +35,11 @@ public class TypingTest {
 
         Snippets s = new Snippets(); for (String[] p : new String[][]{{"миний хаяг", "СБД, 1-р хороо, 5-р байр"}, {"Миний хаяг  хот", "Дархан, 7-р баг"}, {"данс", "x"}, {"гарын үсэг", "Хүндэтгэсэн,\nНэро"}, {"данс", " 5001234567 "}}) check(s.add(p[0], p[1]), "a snippet is taken");
         check(!s.add("", "x") && !s.add("...", "x") && !s.add("a", " ") && s.all.size() == 4, "a useless one is not");
+        for (String line : Files.readAllLines(Paths.get("../shared/manner.tsv"), StandardCharsets.UTF_8)) if (!line.startsWith("#")) {
+            String[] p = line.split("\t", -1); Style one = new Style(); for (String m : p[0].split(" \\| ")) one.observeMessage(m); String forms = p[4].isEmpty() ? "[]" : "[\"" + p[4].replace(" ", "\",\"") + "\"]", emoji = p[5].isEmpty() ? "[]" : "[\"" + p[5].replace(" ", "\",\"") + "\"]";
+            same("{\"small\":" + p[1].equals("1") + ",\"open\":" + p[2].equals("1") + ",\"length\":" + p[3] + ",\"forms\":" + forms + ",\"emoji\":" + emoji + "}", Style.decode(one.encode()).manner(), "manner of " + p[0]);
+        }
+        Style young = new Style(); same(null, young.manner(), "nothing is known"); young.start = 1; check(young.manner().contains("бна") && young.finish("Маргааш уулзъя.").equals("маргааш уулзъя"), "an age to begin with"); young.start = 4; same("Маргааш уулзъя.", young.finish("Маргааш уулзъя."), "another age");
         for (Snippets x : new Snippets[]{s, Snippets.decode(s.encode())}) for (String line : Files.readAllLines(Paths.get("../shared/snippets.tsv"), StandardCharsets.UTF_8)) if (!line.startsWith("#")) { String[] p = line.split("\t"); same(p[1].replace("\\n", "\n"), x.fill(x.mark(p[0])), "snippet " + p[0]); }
 
         same("сайн уу, маргааш уулзъя", words.mongolian("sain uu, margaash uulzy"), "Latin Mongolian is read"); same(null, words.mongolian("Can you send me the file before the meeting?"), "English stays English");

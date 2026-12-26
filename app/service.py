@@ -153,13 +153,13 @@ class TranscriptionService:
 
         return await self._run(run)
 
-    async def edit(self, text: str, instruction: str) -> TranscriptionResult:
+    async def edit(self, text: str, instruction: str, style: dict | None = None) -> TranscriptionResult:
         """Changes a text the user chose the way they said. Refused or failed: the original stays."""
         def run() -> TranscriptionResult:
             seen: list[tuple[bool, bool]] = []
 
             def change(source: str) -> str:
-                out, *flags = self.editor.edit(source, instruction)
+                out, *flags = self.editor.edit(source, instruction, style) if style else self.editor.edit(source, instruction)
                 seen.append(tuple(flags))
                 return out
 
