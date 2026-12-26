@@ -131,23 +131,22 @@ public class ApiTest {
                 && net.receive(first, A, "шинэ", "шинэ", null) && net.draft.equals("шинэ"), "retry ignores stale answer");
 
         String[][] others = {{"413", "audio_too_large", "Бичлэг хэт том байна"}, {"415", "unsupported_audio_format", "Аудионы формат тохирохгүй байна"},
-                {"422", "audio_too_long", "Бичлэг 30 секундээс урт байна"}, {"422", "audio_empty", "Бичвэр олдсонгүй"}};
+                {"422", "audio_too_long", "Бичлэг хэт урт байна"}, {"422", "audio_empty", "Бичвэр олдсонгүй"}};
         for (String[] o : others)
             check(flowWith(call(Integer.parseInt(o[0]), err(o[1], "x"), 0, 5000, seen)).error.equals(o[2]), "http " + o[0] + " " + o[1]);
         check(flowWith(call(502, "<html>bad gateway</html>", 0, 5000, seen)).error.equals("Бичвэр бэлтгэж чадсангүй"), "non-json error");
 
         check(Json.string(Json.object(Json.parse("{\"a\":[1,true,null,{\"b\":\"\\\"x\\\"\"}]}")), "a") == null
                 && "\"x\"".equals(Json.string(Json.object(((java.util.List<?>) Json.object(Json.parse("{\"a\":[{\"b\":\"\\\"x\\\"\"}]}")).get("a")).get(0)), "b")), "json escapes");
-        System.out.println("ApiTest " + passed + "/" + passed);
-    
-        cancellation(wav, ok); live(ok);
+        cancellation(wav, ok); live(ok); speech(); words();
         account();
+        System.out.println("ApiTest " + passed + "/" + passed);
     }
 
     /** The sound leaves while the user speaks; an old server gets the whole recording; a cancelled one is never complete. */
     static void live(String ok) throws Exception {
         AtomicReference<byte[]> got = new AtomicReference<>(); CountDownLatch[] first = {new CountDownLatch(1)}, ended = {new CountDownLatch(1)}; boolean[] streams = {true};
-        HttpServer s = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0); s.setExecutor(java.util.concurrent.Executors.newCachedThreadPool());
+        HttpServer s = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0); s.setExecutor(java.util.concurrent.Executors.newCachedThreadPool(w -> { Thread d = new Thread(w); d.setDaemon(true); return d; }));
         s.createContext("/v1/warm", x -> { byte[] b = (streams[0] ? "{\"stream\":true}" : "{\"error\":{}}").getBytes(); x.sendResponseHeaders(streams[0] ? 200 : 404, b.length); x.getResponseBody().write(b); x.close(); });
         s.createContext("/v1/transcribe", x -> {
             java.io.ByteArrayOutputStream all = new java.io.ByteArrayOutputStream(); byte[] buf = new byte[4096]; boolean whole = false;
@@ -168,6 +167,45 @@ public class ApiTest {
             check(ended[0].await(3, TimeUnit.SECONDS) && !new String(got.get(), StandardCharsets.ISO_8859_1).endsWith("--\r\n"), "cancelled recording never looks complete");
             streams[0] = false; l = new AsrClient(url, 2000, 3000, false, null).new Live(); l.add(piece, 1600); check(l.finish() == null, "older server: the whole recording is sent as before");
         } finally { s.stop(0); }
+    }
+    private static byte[] sound(double seconds, double loud) {
+        byte[] b = new byte[(int) (seconds * 20) * 1600]; for (int k = 0; k < b.length / 2; k++) { int v = (int) (Math.sin(k * .17) * loud * 32767); b[2 * k] = (byte) v; b[2 * k + 1] = (byte) (v >> 8); } return b;
+    }
+    /** Five minutes: cut at the pauses, each piece fits the server, and only a piece that failed is sent again. */
+    static void speech() throws Exception {
+        java.util.List<Double> lengths = java.util.Collections.synchronizedList(new java.util.ArrayList<>()); AtomicInteger asked = new AtomicInteger(); boolean[] broken = {true}; AtomicReference<String> hint = new AtomicReference<>();
+        HttpServer s = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0); s.setExecutor(java.util.concurrent.Executors.newCachedThreadPool(w -> { Thread d = new Thread(w); d.setDaemon(true); return d; }));
+        s.createContext("/v1/warm", x -> { byte[] b = "{\"stream\":true,\"words\":true}".getBytes(); x.sendResponseHeaders(200, b.length); x.getResponseBody().write(b); x.close(); });
+        s.createContext("/v1/transcribe", x -> {
+            byte[] all; try { all = x.getRequestBody().readAllBytes(); } catch (java.io.IOException cut) { return; } String form = new String(all, StandardCharsets.UTF_8); if (!form.endsWith("--\r\n")) return;
+            asked.incrementAndGet(); if (form.contains("name=\"words\"")) hint.set(form.substring(form.indexOf("name=\"words\"") + 16).split("\r\n")[0]);
+            double seconds = all.length / 32000.0; lengths.add(seconds); boolean second = seconds > 27; // the middle one has no pause in it
+            byte[] b = (second && broken[0] ? "{\"error\":{\"code\":\"busy\"}}" : "{\"mode\":\"asr\",\"raw_text\":\"" + (second ? "хоёр" : seconds > 20 ? "нэг" : "гурав") + "\",\"final_text\":null,\"warnings\":[]}").getBytes(StandardCharsets.UTF_8);
+            x.sendResponseHeaders(second && broken[0] ? 503 : 200, b.length); x.getResponseBody().write(b); x.close();
+        });
+        s.start();
+        try {
+            String url = "http://127.0.0.1:" + s.getAddress().getPort(); java.util.function.Supplier<AsrClient> clients = () -> { AsrClient c = new AsrClient(url, 2000, 5000, false, null); c.words = "Тэнүүн\nZevqora"; return c; };
+            Speech talk = new Speech(clients);
+            for (byte[] part : new byte[][]{sound(23, .3), sound(1, .001), sound(40, .3)}) for (int at = 0; at < part.length; at += 1600) talk.hear(java.util.Arrays.copyOfRange(part, at, at + 1600), 1600);
+            check(talk.end(), "somebody spoke"); AsrClient.Result r = talk.answer();
+            check(r.raw == null && "busy".equals(r.code), "never a text with a hole in it: " + r.raw + " " + r.code);
+            check(lengths.size() == 3 && lengths.stream().allMatch(n -> n < 29), "three pieces that fit: " + lengths);
+            check("Тэнүүн\nZevqora".equals(hint.get()), "own names go along: " + hint.get());
+            broken[0] = false; int before = asked.get(); r = talk.answer(); check("нэг хоёр гурав".equals(r.raw) && r.code == null && asked.get() == before + 1, "only the lost piece is sent again: " + r.raw);
+            Speech nobody = new Speech(clients); nobody.hear(sound(2, 0), 64000); before = asked.get(); check(!nobody.end() && asked.get() == before, "silence is not sent");
+            Speech dropped = new Speech(clients); dropped.hear(sound(2, .3), 64000); dropped.cancel(); Thread.sleep(300); check(!dropped.end() && asked.get() == before, "a cancelled one is not asked");
+        } finally { s.stop(0); }
+        AsrClient.Result one = new AsrClient.Result(200, "нэг", null, null), out = new AsrClient.Result(429, null, null, "quota_exceeded"), quiet = new AsrClient.Result(200, "", null, "no_speech_recognized");
+        AsrClient.Result cut = Speech.whole(java.util.List.of(one, quiet, out)); check("нэг".equals(cut.raw) && "cut".equals(cut.code) && "quota_exceeded".equals(Speech.whole(java.util.List.of(out)).code) && "no_speech_recognized".equals(Speech.whole(java.util.List.of(quiet)).code), "the month ran out in the middle");
+        DraftFlow f = new DraftFlow(); f.bind(A); f.start(A); check(f.receive(f.process(), A, cut.raw, cut.cleaned, cut.code) && f.doubtful && f.warning.startsWith("Хязгаар"), "and the user hears about it");
+        for (String t : new String[]{"Зэв ээ, үүнийг засаач.", "зэвээ үүнийг засаач.", "Zev ээ: үүнийг засаач.", "Зев э үүнийг засаач."}) check("үүнийг засаач.".equals(Speech.told(t)), "called by name: " + t);
+        for (String t : new String[]{"Zev Voice дээр уулзъя", "Зэв маргааш ирнэ", "Зэв ээ.", "Зэвсэг ээ", "Сайн уу, Зэв ээ", "Зэв ээж ирлээ", null}) check(Speech.told(t) == null, "not called: " + t);
+    }
+    static void words() {
+        Words w = new Words(); check(w.add(" клауд ", "Claude") && w.add("болоогүй", "блоогүй") && w.add("", "Тэнүүн") && !w.add("x", " "), "words are kept");
+        check("Claude уу? блоогүй, болоогүйгээ. Тэнүүн".equals(w.apply("Клауд уу? Болоогүй, болоогүйгээ. Тэнүүн")), w.apply("Клауд уу? Болоогүй, болоогүйгээ. Тэнүүн"));
+        w.add("КЛАУД", "Claude AI"); w = Words.decode(w.encode()); check(w.pairs.size() == 3 && "блоогүй\nТэнүүн\nClaude AI".equals(w.names()), w.names()); check(Words.decode(null).names().isEmpty(), "none");
     }
     static void cancellation(byte[] wav, String ok) throws Exception {
         CountDownLatch refreshing = new CountDownLatch(1), resume = new CountDownLatch(1);

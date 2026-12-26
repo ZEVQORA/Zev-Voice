@@ -26,8 +26,11 @@ final class AsrClient {
     static final class Result {
         final String raw, cleaned, code;
         final int status;
-        Result(int status, String raw, String cleaned, String code) {
-            this.status = status; this.raw = raw; this.cleaned = cleaned; this.code = code;
+        /** Only for an edit: a new text such as a reply, not a change of the given one. */
+        final boolean fresh;
+        Result(int status, String raw, String cleaned, String code) { this(status, raw, cleaned, code, false); }
+        Result(int status, String raw, String cleaned, String code, boolean fresh) {
+            this.status = status; this.raw = raw; this.cleaned = cleaned; this.code = code; this.fresh = fresh;
         }
     }
 
@@ -46,6 +49,10 @@ final class AsrClient {
     private final Account account; // null: a development server without sign-in
     private volatile HttpURLConnection active;
     private volatile boolean canceled;
+    /** The user's own names, one a line: a hint. Sent only to a server that says it takes them. */
+    String words = "";
+    private static volatile boolean takesWords;
+    private String hint() { return takesWords ? words : ""; }
     /** What the last answer said about the month. Null until one did. */
     volatile Usage usage;
 
@@ -83,7 +90,7 @@ final class AsrClient {
                 if (canceled || account != null && token == null) return null;
                 if (!streams(token) || canceled) return null; // an older server: the connection is open now, which already helps
                 String boundary = "zev" + UUID.randomUUID().toString().replace("-", "");
-                byte[] form = multipart(boundary, Wav.header(-1)); int tail = ("\r\n--" + boundary + "--\r\n").length();
+                byte[] form = multipart(boundary, Wav.header(-1), hint()); int tail = ("\r\n--" + boundary + "--\r\n").length();
                 active = c = open("/v1/transcribe", token); c.setDoOutput(true); c.setRequestMethod("POST");
                 c.setRequestProperty("Content-Type", "multipart/form-data; boundary=" + boundary); c.setChunkedStreamingMode(4096);
                 OutputStream out = c.getOutputStream(); out.write(form, 0, form.length - tail); // not in a try: closing it would end the form
@@ -110,7 +117,7 @@ final class AsrClient {
         HttpURLConnection c = open("/v1/warm", token); active = c;
         if (c.getResponseCode() != 200) { InputStream in = c.getErrorStream(); if (in != null) read(in); return false; } // read to the end so the socket is reused
         Map<String, Object> body = Json.object(Json.parse(read(c.getInputStream())));
-        heard(Usage.of(body));
+        heard(Usage.of(body)); takesWords = body != null && Boolean.TRUE.equals(body.get("words"));
         return body != null && Boolean.TRUE.equals(body.get("stream"));
     }
     private void heard(Usage u) { if (u != null) usage = u; }
@@ -142,11 +149,16 @@ final class AsrClient {
     Result transcribe(byte[] wav, String requestId) {
         if (canceled) return canceledResult();
         String boundary = "zev" + UUID.randomUUID().toString().replace("-", "");
-        return post("/v1/transcribe", "multipart/form-data; boundary=" + boundary, multipart(boundary, wav), requestId);
+        return post("/v1/transcribe", "multipart/form-data; boundary=" + boundary, multipart(boundary, wav, hint()), requestId);
     }
     /** task: natural or translate. cleaned is null when the server refused or could not do it. */
     Result rewrite(String text, String task) {
         return post("/v1/text", "application/json", ("{\"task\":\"" + task + "\",\"text\":" + Account.quote(text) + "}").getBytes(StandardCharsets.UTF_8), null);
+    }
+
+    /** Does what the user said with a text they chose: changes, translates or answers it, or writes a new one when it is empty. */
+    Result edit(String text, String instruction) {
+        return post("/v1/text", "application/json", ("{\"task\":\"edit\",\"text\":" + Account.quote(text) + ",\"instruction\":" + Account.quote(instruction) + "}").getBytes(StandardCharsets.UTF_8), null);
     }
 
     private static Result canceledResult() { return new Result(0, null, null, "canceled"); }
@@ -190,17 +202,19 @@ final class AsrClient {
     }
     private static Result parseText(String text) {
         Map<String, Object> body = Json.object(Json.parse(text));
-        return new Result(200, Json.string(body, "raw_text"), Json.string(body, "final_text"), firstWarning(body));
+        return new Result(200, Json.string(body, "raw_text"), Json.string(body, "final_text"), firstWarning(body), body != null && Boolean.TRUE.equals(body.get("new_text")));
     }
     private static String firstWarning(Map<String, Object> body) {
         Object w = body == null ? null : body.get("warnings");
         return w instanceof List && !((List<?>) w).isEmpty() ? Json.string(Json.object(((List<?>) w).get(0)), "code") : null;
     }
 
-    static byte[] multipart(String boundary, byte[] wav) {
+    static byte[] multipart(String boundary, byte[] wav) { return multipart(boundary, wav, ""); }
+    static byte[] multipart(String boundary, byte[] wav, String words) {
         ByteArrayOutputStream b = new ByteArrayOutputStream(wav.length + 512);
         field(b, boundary, "output_language", "mn");
         field(b, boundary, "style", "raw");
+        if (!words.isEmpty()) field(b, boundary, "words", words);
         ascii(b, "--" + boundary + "\r\nContent-Disposition: form-data; name=\"audio\"; filename=\"speech.wav\"\r\n"
                 + "Content-Type: audio/wav\r\n\r\n");
         b.write(wav, 0, wav.length);

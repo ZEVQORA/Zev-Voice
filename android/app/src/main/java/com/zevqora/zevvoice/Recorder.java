@@ -5,8 +5,6 @@ import android.media.AudioRecord;
 import android.media.MediaRecorder;
 import android.os.Handler;
 
-import java.io.ByteArrayOutputStream;
-
 /**
  * Microphone to RAM only (16 kHz mono PCM16). Starts only from a user tap; nothing is written to disk.
  * Each recording is its own session, so a stopped one can never deliver into a newer one.
@@ -17,10 +15,10 @@ final class Recorder {
         /** The next piece, on the recording thread. */
         void sound(byte[] pcm, int length);
         void level(float value, long elapsedMs);
-        void finished(byte[] wav);
+        void finished();
         void failed(String code);
     }
-    static final long MAX_MS = 29_800; // backend limit is 30 s
+    static final long MAX_MS = 300_000; // Speech cuts it into pieces that the server takes
 
     private static final class Session {
         volatile boolean running = true, keep;
@@ -64,7 +62,6 @@ final class Recorder {
     }
 
     private void loop(Session s, AudioRecord record, Listener listener) {
-        ByteArrayOutputStream pcm = new ByteArrayOutputStream(Wav.RATE * 2 * 10);
         byte[] chunk = new byte[1600]; // 50 ms
         long started = System.nanoTime();
         String failure = null;
@@ -74,7 +71,6 @@ final class Recorder {
             while (failure == null && s.running) {
                 int n = record.read(chunk, 0, chunk.length);
                 if (n < 0) { failure = "microphone_unavailable"; break; }
-                pcm.write(chunk, 0, n);
                 if (s == session) listener.sound(chunk, n);
                 float level = Wav.level(chunk, 0, n);
                 long elapsed = (System.nanoTime() - started) / 1_000_000;
@@ -94,9 +90,7 @@ final class Recorder {
             s.running = false; s.keep = false;
             main.post(() -> { if (s == session) { session = null; listener.failed(code); } });
         } else if (s.keep) {
-            byte[] bytes = pcm.toByteArray();
-            byte[] wav = Wav.pcm16Mono(bytes, bytes.length - (bytes.length % 2));
-            main.post(() -> { if (s == session) { session = null; listener.finished(wav); } });
+            main.post(() -> { if (s == session) { session = null; listener.finished(); } });
         }
     }
 }
