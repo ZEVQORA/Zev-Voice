@@ -15,7 +15,7 @@ Mongolian-first keyboard with voice typing. Speak or type, check the text, inser
 | `firebase/` | Firestore rules: usage limits, download links | `sh firebase/test.sh` runs them in Google's emulator |
 | `supabase/` | Not used since 2026-12-22, kept as a fallback | `supabase/README.md` |
 | `benchmark/`, `training/`, `tools/` | Measurements, own-model work, word list builder | Not deployed |
-| `docs/` | `deploy.md`, `api-contract.md`, `gemini-provider.md` | `payments.md` is a proposal, nothing is connected. User-facing docs are in Mongolian |
+| `docs/` | `deploy.md`, `api-contract.md`, `gemini-provider.md` | `payments.md` is a proposal, nothing is connected. `roadmap.md`: what to build next, measured and read. User-facing docs are in Mongolian |
 
 Voice: phone → `POST /v1/transcribe` (WAV + Firebase ID token) → `gemini-transcribe-1` → text → straight into the field at the cursor, with a button that takes exactly that back.
 Tidy, translate, hard Latin text: `POST /v1/text` → `gemini-3.1-flash-lite`, checked by `gemini_text.check`.

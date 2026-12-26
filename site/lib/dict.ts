@@ -142,7 +142,7 @@ const mn = {
     recoverEmail: { title: "Хуучин имэйлээ сэргээх", text: "Бүртгэлийн имэйлийг та солиогүй бол доорх товчийг дарж буцаана уу.", go: "Сэргээх", done: "Хуучин имэйл сэргэлээ", next: "Нууц үгээ бас солихыг зөвлөж байна. Апп дотроос «Нууц үгээ мартсан» гэж сонгоно." },
     used: { title: "Холбоос хүчингүй болсон", text: "Холбоосыг нэг л удаа, богино хугацаанд ашиглана. Имэйлээ аль хэдийн баталгаажуулсан бол шууд нэвтэрч болно. Үгүй бол аппаасаа шинэ холбоос аваарай.", go: "" },
     whose: "{email} бүртгэлийн шинэ нууц үгээ оруулна уу.", password: "Шинэ нууц үг", show: "Харах", hide: "Нуух", busy: "Түр хүлээнэ үү…",
-    error: { weak: "Дор хаяж 6 тэмдэгт. Урт байх тусмаа сайн.", network: "Интернэт холболтоо шалгаад дахин оролдоно уу.", failed: "Болсонгүй. Түр хүлээгээд дахин оролдоно уу.", used: "" },
+    error: { weak: "Дор хаяж 8 тэмдэгт. Урт байх тусмаа сайн.", network: "Интернэт холболтоо шалгаад дахин оролдоно уу.", failed: "Болсонгүй. Түр хүлээгээд дахин оролдоно уу.", used: "" },
   },
   foot: { line: "Чөлөөтэй ярь. Хялбар бич.", top: "Дээш буцах", by: "Бүтээсэн", home: "Нүүр хуудас", terms: "Үйлчилгээний нөхцөл", privacy: "Нууцлал", contact: "Холбоо барих" },
 };
@@ -291,7 +291,7 @@ const en: Dict = {
     recoverEmail: { title: "Restore your old email", text: "If you did not change your account’s email, take it back with the button below.", go: "Restore", done: "Your old email is back", next: "We suggest changing your password too. In the app, choose “Forgot password”." },
     used: { title: "This link no longer works", text: "A link works once and for a short time. If you have already confirmed your email, you can sign in now. If not, ask for a new link in the app.", go: "" },
     whose: "Choose a new password for {email}.", password: "New password", show: "Show", hide: "Hide", busy: "One moment…",
-    error: { weak: "At least 6 characters. Longer is better.", network: "Check your internet connection and try again.", failed: "That did not work. Wait a moment and try again.", used: "" },
+    error: { weak: "At least 8 characters. Longer is better.", network: "Check your internet connection and try again.", failed: "That did not work. Wait a moment and try again.", used: "" },
   },
   foot: { line: "Speak freely. Write easily.", top: "Back to top", by: "Made by", home: "Home", terms: "Terms", privacy: "Privacy", contact: "Contact" },
 };

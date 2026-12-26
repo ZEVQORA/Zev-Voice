@@ -16,11 +16,13 @@ public final class Shared {
         return groups.first { $0.contains("zevvoice") } ?? groups.first
     }
     private let d: UserDefaults?
+    /// The App Group. The Keychain knows it by the same name.
+    public let name: String
     /// The keyboard's way to the app's microphone.
     public let voice: VoiceLink
     public init(isExtension: Bool) {
         let signed = Bundle.main.url(forResource: "embedded", withExtension: "mobileprovision").flatMap { try? Data(contentsOf: $0) }.flatMap(Shared.group(profile:))
-        let name = signed ?? Shared.group(bundleID: Bundle.main.bundleIdentifier ?? "", isExtension: isExtension)
+        name = signed ?? Shared.group(bundleID: Bundle.main.bundleIdentifier ?? "", isExtension: isExtension)
         d = UserDefaults(suiteName: name)
         #if canImport(Darwin)
         voice = VoiceLink(folder: FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: name))

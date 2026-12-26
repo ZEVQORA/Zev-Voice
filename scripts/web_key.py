@@ -65,13 +65,13 @@ def problems(key: str, ask=ask) -> list[str]:
 
 def write(key: str, root: Path = ROOT) -> None:
     (root / "app/web-key.txt").write_text(key + "\n", encoding="utf-8")
-    plist = root / "ios/Support/App-Info.plist"
-    text = plist.read_text(encoding="utf-8")
-    for name, value in (("ZevAPIBaseURL", API), ("ZevFirebaseWebKey", key)):
-        text, n = re.subn(rf"(<key>{name}</key><string>)[^<]*", rf"\g<1>{value}", text)
-        if n != 1:
-            raise SystemExit(f"{name} not found in {plist}")
-    plist.write_text(text, encoding="utf-8")
+    for plist in (root / "ios/Support/App-Info.plist", root / "ios/Support/Keyboard-Info.plist"):
+        text = plist.read_text(encoding="utf-8")
+        for name, value in (("ZevAPIBaseURL", API), ("ZevFirebaseWebKey", key)):
+            text, n = re.subn(rf"(<key>{name}</key><string>)[^<]*", rf"\g<1>{value}", text)
+            if n != 1:
+                raise SystemExit(f"{name} not found in {plist}")
+        plist.write_text(text, encoding="utf-8")
 
 
 def main() -> int:

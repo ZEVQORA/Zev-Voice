@@ -73,7 +73,7 @@ def test_config(bad):
 def test_vercel_entrypoint(monkeypatch, quota):
     import importlib
     import sys
-    for k, v in (BASE | {"ZEV_QUOTA_MODE": quota, "ZEV_GEMINI_API_KEY": "test-key"}).items():
+    for k, v in (BASE | {"ZEV_ENV": "development", "ZEV_QUOTA_MODE": quota, "ZEV_GEMINI_API_KEY": "test-key"}).items():
         monkeypatch.setenv(k, v)
     sys.modules.pop("index", None)
     if quota == "off":
@@ -82,6 +82,7 @@ def test_vercel_entrypoint(monkeypatch, quota):
         return
     c = TestClient(importlib.import_module("index").app)
     assert c.get("/readyz").json()["auth"] == "firebase"
+    assert c.get("/docs").status_code == c.get("/openapi.json").status_code == 404
     assert c.get("/v1/warm").status_code == c.get("/v1/account").status_code == 401
     assert "firebase_web_key" in c.get("/v1/config").json()
     for path in ("/v1/transcribe", "/v1/text"):

@@ -82,6 +82,8 @@ public actor Backend {
         struct C: Decodable { let email_verified: Bool? }
         return Data(base64Encoded: b).flatMap { try? JSONDecoder().decode(C.self, from: $0) }?.email_verified == true
     }
+    /// Reads the session again: the app may have signed in or out since. For the keyboard.
+    public func reload() { session = vault.load().flatMap { try? JSONDecoder().decode(Session.self, from: $0) } }
     public func signOut() { session = nil; usage = nil; vault.save(nil) }
 
     public func signIn(_ email: String, _ password: String) async throws { try await enter("signInWithPassword", email, password) }
