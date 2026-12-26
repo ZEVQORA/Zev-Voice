@@ -122,6 +122,12 @@ public class ApiTest {
         check(sent.contains("name=\"audio\"; filename=\"speech.wav\"") && sent.contains("Content-Type: audio/wav")
                 && sent.contains("name=\"output_language\"\r\n\r\nmn\r\n") && sent.contains("name=\"style\"\r\n\r\nraw\r\n")
                 && sent.contains("RIFF") && !sent.contains("mock_scenario"), "multipart audio + mn + raw");
+        check(AppWriting.format("Сайн уу.", 0, false).equals("Сайн уу."), "default app output untouched");
+        check(AppWriting.format("Сайн уу.", 2, false).equals("Сайн уу"), "chat drops one final period");
+        check(AppWriting.format("За...", 2, false).equals("За..."), "chat preserves ellipsis");
+        check(AppWriting.format("Сайн уу?", 2, true).endsWith("?") && !AppWriting.format("Сайн", 0, true).contains("С"), "app Latin conversion keeps question");
+        String english = new String(AsrClient.multipart("zev", new byte[4], "", false, true), StandardCharsets.ISO_8859_1);
+        check(english.contains("name=\"output_language\"\r\n\r\nen\r\n"), "mobile app English output");
         DraftFlow f = flowWith(r);
         check(f.state == DraftFlow.State.READY && f.draft.equals("сайн уу өдөр") && f.warning.isEmpty(), "200 asr uses final_text");
 

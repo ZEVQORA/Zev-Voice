@@ -221,7 +221,7 @@ public class KeyboardServiceTest {
         java.lang.reflect.Method place = ZevKeyboard.class.getDeclaredMethod("place", EditorInfo.class); place.setAccessible(true); EditorInfo chat = new EditorInfo(); chat.packageName = "com.facebook.orca"; EditorInfo mail = new EditorInfo(); mail.packageName = "com.google.android.gm";
         assertEquals("off until the user wants it", Apps.Kind.OTHER, place.invoke(service, chat)); store.set("fit", true); assertEquals(Apps.Kind.CHAT, place.invoke(service, chat)); assertEquals(Apps.Kind.WORK, place.invoke(service, mail));
         set(ZevKeyboard.class, "place", Apps.Kind.CHAT); field.setText(""); hear("Маргааш уулзъя."); assertEquals("Маргааш уулзъя", text());
-        SetupActivity a = Robolectric.buildActivity(SetupActivity.class).setup().get(); a.step = null; a.tab = 1; call(a, "show"); app(a, "app-snippets");
+        SetupActivity a = Robolectric.buildActivity(SetupActivity.class).setup().get(); a.step = null; a.tab = 2; call(a, "show"); app(a, "app-snippets");
     }
     /** Robolectric has no Keystore, so nothing encrypted can be stored here: only what is sent and read. */
     @Test public void theSameWordsOnEveryDevice() throws Exception {
@@ -230,10 +230,10 @@ public class KeyboardServiceTest {
         java.util.Map<String, Object> read = Json.object(Json.parse(body)); assertEquals(w.encode(), Lists.words(read).encode()); assertEquals(s.encode(), Lists.snippets(read).encode());
         assertTrue(Lists.body(new Words(), new Snippets(), body).endsWith(",\"snippets\":[],\"before\":" + body + "}"));
         assertFalse(Lists.sync(store, b -> null)); assertFalse("off until the user wants it", Lists.due(store)); store.set("sync", true); assertTrue(Lists.due(store));
-        store.number("age", 2, true); SetupActivity a = Robolectric.buildActivity(SetupActivity.class).setup().get(); a.step = null; a.tab = 1; call(a, "show"); app(a, "app-style");
+        store.number("age", 2, true); SetupActivity a = Robolectric.buildActivity(SetupActivity.class).setup().get(); a.step = null; a.tab = 2; call(a, "show"); app(a, "app-style");
     }
     @Test public void myWords() throws Exception {
-        Words w = new Words(); w.add("клауд", "Claude"); w.add("", "Тэнүүн"); new Store(service).secret("words", w.encode()); SetupActivity a = Robolectric.buildActivity(SetupActivity.class).setup().get(); a.step = null; a.tab = 1; call(a, "show"); app(a, "app-words");
+        Words w = new Words(); w.add("клауд", "Claude"); w.add("", "Тэнүүн"); new Store(service).secret("words", w.encode()); SetupActivity a = Robolectric.buildActivity(SetupActivity.class).setup().get(); a.step = null; a.tab = 2; call(a, "show"); app(a, "app-words");
     }
     private void draw() throws Exception { java.lang.reflect.Method m = ZevKeyboard.class.getDeclaredMethod("draw"); m.setAccessible(true); m.invoke(service); layout(); }
 
@@ -280,7 +280,12 @@ public class KeyboardServiceTest {
         for (SetupActivity.Step s : new SetupActivity.Step[]{SetupActivity.Step.SELECT, SetupActivity.Step.MIC, SetupActivity.Step.TRY}) { next(a); if (s == SetupActivity.Step.MIC) app(a, "app-mic"); assertEquals(s, a.step); if (s == SetupActivity.Step.MIC) {
             Shadows.shadowOf(RuntimeEnvironment.getApplication()).grantPermissions(android.Manifest.permission.RECORD_AUDIO); c.pause().resume(); assertEquals("no account in this build, so straight to trying", SetupActivity.Step.TRY, a.step); break; } }
         app(a, "app-try"); press(a, "Бэлэн боллоо"); assertNull(a.step); app(a, "app-home");
-        press(a, "Хэв маяг"); assertEquals(1, a.tab); app(a, "app-style"); press(a, "Тохиргоо"); app(a, "app-settings");
+        assertTrue(shows(a.getWindow().getDecorView(), "Ярихад бэлэн"));
+        press(a, "Гар"); assertEquals(1, a.tab); app(a, "app-keyboard");
+        press(a, "Хэв маяг"); assertEquals(2, a.tab); app(a, "app-style");
+        press(a, "Тохиргоо"); assertEquals(3, a.tab); app(a, "app-settings");
+        press(a, "Ярих"); assertEquals(0, a.tab);
+        assertTrue(shows(a.getWindow().getDecorView(), "Ярихад бэлэн"));
         assertNull("set-up is shown once", Robolectric.buildActivity(SetupActivity.class).setup().get().step);
     }
     /** Like an iPhone's or a Samsung's keyboard, by day and night. */
@@ -317,7 +322,7 @@ public class KeyboardServiceTest {
         sun.eraseColor(0xfff4e9d8); Skin.keep(service, sun); s.set("flat", true); s.number("shape", 1, true); again(); assertFalse(Skin.of(service).darkKeys); type("би"); shoot("photo-light"); field.setText(""); s.set("flat", false);
         Skin.forget(service); assertNull(Skin.of(service).photo);
         for (int how : new int[]{Keys.SPLIT, Keys.LEFT, Keys.RIGHT}) { s.number("layout", how, true); again(); type("сайн уу"); assertEquals("Сайн уу", text()); shoot("layout-" + how); field.setText(""); }
-        s.number("theme", 7, true); SetupActivity a = Robolectric.buildActivity(SetupActivity.class).setup().get(); a.step = null; a.tab = 2; call(a, "show"); app(a, "app-look");
+        s.number("theme", 7, true); SetupActivity a = Robolectric.buildActivity(SetupActivity.class).setup().get(); a.step = null; a.tab = 1; call(a, "show"); app(a, "app-look");
         Field f = SetupActivity.class.getDeclaredField("preview"); f.setAccessible(true); View old = root; root = (View) ((View) f.get(a)).getParent(); shoot("app-look-card"); root = old;
     }
     /** Correction off on the English keyboard: the strip has no switch, so the words must not shift. */
@@ -331,10 +336,10 @@ public class KeyboardServiceTest {
     @Test public void theme() throws Exception {
         android.app.Application app = RuntimeEnvironment.getApplication(); Store s = new Store(app); assertFalse(new ZevUi(app).dark);
         s.set("night", true); assertTrue(new ZevUi(app).dark); service.onStartInputView(new EditorInfo(), false); assertTrue(((ZevUi) get("ui")).dark);
-        SetupActivity a = Robolectric.buildActivity(SetupActivity.class).setup().get(); a.step = null; a.tab = 2; call(a, "show"); app(a, "app-settings-night-chosen");
+        SetupActivity a = Robolectric.buildActivity(SetupActivity.class).setup().get(); a.step = null; a.tab = 3; call(a, "show"); app(a, "app-settings-night-chosen");
         s.set("night", false); s.set("day", true); assertFalse(new ZevUi(app).dark);
     }
-    @Test @Config(qualifiers = "+night") public void appDark() throws Exception { SetupActivity a = Robolectric.buildActivity(SetupActivity.class).setup().get(); app(a, "app-welcome-dark"); a.step = null; a.tab = 2; call(a, "show"); app(a, "app-settings-dark"); }
+    @Test @Config(qualifiers = "+night") public void appDark() throws Exception { SetupActivity a = Robolectric.buildActivity(SetupActivity.class).setup().get(); app(a, "app-welcome-dark"); a.step = null; a.tab = 3; call(a, "show"); app(a, "app-settings-dark"); }
     @Test @Config(qualifiers = "w320dp-h568dp-320dpi") public void appSmall() throws Exception { SetupActivity a = Robolectric.buildActivity(SetupActivity.class).setup().get(); app(a, "app-welcome-small"); a.step = SetupActivity.Step.MIC; call(a, "show"); app(a, "app-mic-small"); }
     private void call(SetupActivity a, String name) throws Exception { java.lang.reflect.Method m = SetupActivity.class.getDeclaredMethod(name); m.setAccessible(true); m.invoke(a); }
     private void next(SetupActivity a) throws Exception { call(a, "next"); }
