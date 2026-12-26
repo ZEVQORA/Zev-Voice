@@ -86,6 +86,9 @@ pub fn insert(text: &str, window: Option<u64>, over: bool) -> Outcome {
     Outcome::Pasted
 }
 
+/// The longest text the server changes.
+pub const LONGEST: usize = 2000;
+
 /// The text the user has selected in the window in front. It is read through the clipboard, which gets its own content
 /// back at once. None: nothing is selected, or the window changed.
 pub fn selected(window: Option<u64>) -> Option<String> {
@@ -138,13 +141,9 @@ pub fn terminal(_: Option<u64>) -> bool {
     false
 }
 
-/// Selects from the cursor to the start of its line, for a user who selected nothing. It moves nothing else.
-pub fn select_line() -> Option<()> {
+/// Presses one key while the others are held, and gives the window a moment to follow.
+fn chord(hold: &[Key], press: Key) -> Option<()> {
     let mut keys = Enigo::new(&Settings::default()).ok()?;
-    #[cfg(target_os = "macos")]
-    let (hold, press) = (&[Key::Meta, Key::Shift][..], Key::LeftArrow);
-    #[cfg(not(target_os = "macos"))]
-    let (hold, press) = (&[Key::Shift][..], Key::Home);
     for k in hold {
         keys.key(*k, Press).ok()?;
     }
@@ -154,6 +153,48 @@ pub fn select_line() -> Option<()> {
     }
     sleep(Duration::from_millis(60));
     pressed.ok()
+}
+
+/// Selects from the cursor to the start of its line, for a user who selected nothing. It moves nothing else.
+pub fn select_line() -> Option<()> {
+    #[cfg(target_os = "macos")]
+    return chord(&[Key::Meta, Key::Shift], Key::LeftArrow);
+    #[cfg(not(target_os = "macos"))]
+    chord(&[Key::Shift], Key::Home)
+}
+
+/// Everything in the field, for a user who asked to change "it" and selected nothing. It is left selected, so that the
+/// new text takes its place. A long document is not: the cursor stays where it was and the text comes back as it is, too
+/// long. Never the whole page: where nothing can be written there is no cursor, and these keys select nothing.
+pub fn field(window: Option<u64>) -> Option<String> {
+    #[cfg(target_os = "macos")]
+    let (go, start, end) = (Key::Meta, Key::UpArrow, Key::DownArrow);
+    #[cfg(not(target_os = "macos"))]
+    let (go, start, end) = (Key::Control, Key::Home, Key::End);
+    if terminal(window) {
+        return None;
+    }
+    let part = |to: Key, back: Key| -> Option<String> {
+        chord(&[go, Key::Shift], to)?;
+        let text = selected(window).unwrap_or_default();
+        if !text.is_empty() {
+            chord(&[], back)?; // the cursor is again where it was
+        }
+        Some(text)
+    };
+    let (before, after) = (part(start, Key::RightArrow)?, part(end, Key::LeftArrow)?);
+    let all = before + &after;
+    if all.trim().is_empty() || all.trim().chars().count() > LONGEST {
+        return Some(all).filter(|a| !a.trim().is_empty());
+    }
+    chord(&[go], end)?;
+    chord(&[go, Key::Shift], start)?;
+    selected(window)
+}
+
+/// Nothing stays selected after a change that did not come.
+pub fn let_go() {
+    let _ = chord(&[], Key::RightArrow);
 }
 
 /// Whether the keyboard of that window writes Latin letters now. None: this system does not say.
@@ -358,6 +399,13 @@ mod tests {
         assert_eq!(selected(front_window()), None);
         select_line().unwrap();
         assert_eq!(selected(front_window()).as_deref(), Some("margaash uulzy"));
+        // "Make it gentler" with the cursor inside a word and nothing selected: everything in the box changes.
+        assert_eq!(insert("за ойлгож байна уу", front_window(), true), Outcome::Pasted);
+        sleep(Duration::from_millis(1500));
+        for _ in 0..12 {
+            chord(&[], Key::LeftArrow).unwrap();
+        }
+        assert_eq!(field(front_window()).as_deref(), Some("за ойлгож байна уу"));
         assert_eq!(insert("GitHub дээр push хийлээ, 5% өслөө", front_window(), true), Outcome::Pasted);
         sleep(BACK + Duration::from_millis(500));
         assert_eq!(clipboard(|c| c.get_text()).as_deref(), Some("old"));

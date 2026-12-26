@@ -125,6 +125,14 @@ final class Lexicon {
         }
         return out.toString();
     }
+    /** Mongolian typed in Latin letters, in Cyrillic: the server changes that without spoiling words. Null: it is English or
+     *  Cyrillic already. At least half of the words have to be Mongolian ones. */
+    String mongolian(String text) {
+        String made = toCyrillic(text, null); int latin = 0, now = 0;
+        for (String w : text.split("[^\\p{L}]+")) if (Translit.hasCyrillic(w)) return null; else if (w.length() > 1) latin++;
+        for (String w : made.split("[^\\p{L}]+")) if (w.length() > 1 && Translit.hasCyrillic(w)) now++;
+        return now > 0 && now * 2 >= latin ? made : null;
+    }
     static String caseLike(String typed, String word) {
         if (typed.isEmpty() || word.isEmpty() || !Character.isUpperCase(typed.charAt(0))) return word;
         if (typed.length() > 1 && typed.equals(typed.toUpperCase(Locale.ROOT))) return word.toUpperCase(Locale.ROOT);

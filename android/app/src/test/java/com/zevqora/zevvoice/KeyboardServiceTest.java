@@ -167,6 +167,8 @@ public class KeyboardServiceTest {
             java.util.regex.Matcher n = java.util.regex.Pattern.compile("(?i)content-length: (\\d+)").matcher(head); String body = n.find() ? new String(in.readNBytes(Integer.parseInt(n.group(1))), utf) : "", path = head.toString().split(" ")[1];
             if (path.equals("/v1/text") && !down[0]) asked[0] = body;
             byte[] b = (down[0] ? "{\"error\":{\"code\":\"busy\"}}" : path.equals("/v1/transcribe") ? "{\"mode\":\"asr\",\"raw_text\":\"" + heard[0] + "\",\"final_text\":\"" + heard[0] + "\",\"warnings\":[]}"
+                    : path.equals("/v1/text") && body.contains("\"text\":\"\"") ? "{\"raw_text\":\"\",\"final_text\":null,\"warnings\":[{\"code\":\"no_selection\",\"message\":\"\"}]}"
+                    : path.equals("/v1/text") && body.contains("gentle") ? "{\"raw_text\":\"\",\"final_text\":\"За okay, миний яриаг ойлгож байна уу?\",\"new_text\":false,\"warnings\":[]}"
                     : path.equals("/v1/text") ? "{\"raw_text\":\"\",\"final_text\":\"See you tomorrow.\",\"new_text\":false,\"warnings\":[]}" : "{\"stream\":false}").getBytes(utf);
             x.getOutputStream().write(("HTTP/1.1 " + (down[0] ? 503 : 200) + " X\r\nContent-Length: " + b.length + "\r\nConnection: close\r\n\r\n").getBytes(utf)); x.getOutputStream().write(b);
         } catch (java.io.IOException | RuntimeException e) { } }); serving.setDaemon(true); serving.start(); String url = "http://127.0.0.1:" + s.getLocalPort();
@@ -179,6 +181,11 @@ public class KeyboardServiceTest {
             assertEquals("See you tomorrow.", text()); assertTrue(asked[0], asked[0].contains("\"text\":\"маргааш уулзъя\",\"instruction\":\"англиар болго.\"")); call("takeBack"); assertEquals("маргааш уулзъя", text());
             field.setText(""); heard[0] = "Zev Voice дээр уулзъя"; say(url, "", null); assertEquals("an ordinary sentence stays one", "Zev Voice дээр уулзъя", text());
             DraftFlow.Said last = (DraftFlow.Said) get("said"); heard[0] = "зэв ээ үүнийг англиар болго"; say(url, "", last); assertEquals("about what was just said", "See you tomorrow.", text()); assertTrue(asked[0].contains("Zev Voice дээр уулзъя"));
+            // Nothing chosen, the cursor inside a word: the whole field changes, nothing is put into its middle.
+            String latin = "Za okay, minii yariag oilgoj bn uu"; for (int k = 0; k < 200 && ((Typist) get("typist")).words == null; k++) { Thread.sleep(20); settled(); }
+            field.setText(latin); select(25, 25); heard[0] = "Zev ээ can you make it more gentle?"; say(url, "", null); assertEquals(((DraftFlow) get("flow")).errorCode + " / " + asked[0] + " / " + (((Typist) get("typist")).words == null), "Za okay, minii yariag oilgoj baina uu?", text());
+            assertTrue(asked[0], asked[0].contains("миний яриаг ойлгож")); call("takeBack"); assertEquals(latin, text());
+            field.setText(""); say(url, "", null); assertEquals("", text()); assertEquals("no_selection", ((DraftFlow) get("flow")).errorCode); ((DraftFlow) get("flow")).cancel(); ((DraftFlow) get("flow")).bind(connection);
             call("keep"); field.setText(""); heard[0] = "алдагдах ёсгүй"; down[0] = true; say(url, "", null); assertEquals("", text()); assertEquals("busy", ((DraftFlow) get("flow")).errorCode); shoot("zev-retry");
             down[0] = false; call("retry"); settled(); assertEquals("Алдагдах ёсгүй".toLowerCase(), text().toLowerCase());
         } finally { s.close(); }

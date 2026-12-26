@@ -33,6 +33,9 @@ public class TypingTest {
             same(p[2], p[0].equals("read") ? words.toCyrillic(p[1], null) : Translit.toLatin(p[1], null), p[0] + " " + p[1]);
         }
 
+        same("сайн уу, маргааш уулзъя", words.mongolian("sain uu, margaash uulzy"), "Latin Mongolian is read"); same(null, words.mongolian("Can you send me the file before the meeting?"), "English stays English");
+        same(null, words.mongolian("Маргааш GitHub дээр"), "Cyrillic already");
+
         // Latin stays Latin unless the user turns conversion on; Cyrillic is one tap away.
         Field f = new Field(); Typist t = typist(f, true, false);
         write(t, "sain bna"); check(offers(t).contains("байна"), "Cyrillic is offered: " + offers(t));

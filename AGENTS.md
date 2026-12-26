@@ -31,7 +31,7 @@ Typing, Latin ↔ Cyrillic and the learned style run on the phone, offline and f
 6. The Gemini key lives only on the server. Apps get the Firebase Web API key, restricted to sign-in, from `/v1/config` or `app/web-key.txt`; nobody types it. Never the Gemini key or a service account.
 7. Free Gemini tier: public or team test clips only, because Google may read them. Real users need the paid tier.
 8. Gemini output must not become training labels for our own model (Google's terms).
-9. A rewrite may not change numbers, names, negation or certainty. If a check fails, keep the original text. When the user says how to change a selected text (`task=edit`), only that may change; a number nobody said is refused. Zev reads what the user selected, never a chat by itself.
+9. A rewrite may not change numbers, names, negation or certainty. If a check fails, keep the original text. When the user says how to change a selected text (`task=edit`), only that may change; a number nobody said is refused. With nothing selected, "it" is the field the user is writing in, and it is read only when they ask to change it. Zev reads what the user selected, never a chat by itself.
 10. State what was measured and what was not. A mock or stub result is never reported as quality.
 
 ## Checks
