@@ -45,3 +45,10 @@ jobs:
             desktop/target/release/bundle/deb/*.deb
             desktop/target/release/bundle/appimage/*.AppImage
           if-no-files-found: error
+      - if: runner.os == 'Windows'
+        name: An older version updates itself to this one
+        shell: pwsh
+        run: powershell -ExecutionPolicy Bypass -File desktop/tests/update.ps1 (Get-Item desktop/target/release/bundle/nsis/*-setup.exe).FullName
+      - if: runner.os == 'Linux'
+        name: An older version updates itself to this one
+        run: sudo apt-get install -y -q xvfb dbus-x11 && sh desktop/tests/update.sh desktop/target/release/bundle/deb/*.deb

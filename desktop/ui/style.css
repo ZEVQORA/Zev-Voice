@@ -209,3 +209,9 @@ button:disabled { opacity: .5; cursor: default; }
 .side .month .meter { height: 7px; margin: 2px 0; }
 .meter.low i { background: #ecbf5c; }
 @media (max-width: 779px) { .side .month { margin: 0; padding: 8px 6px; justify-content: center; } .side .month small { display: none; } .side .month b { font-size: 16px; } }
+
+/* A newer version waits, above the month. */
+.side .fresh { margin-top: auto; flex-direction: column; align-items: stretch; gap: 2px; padding: 12px 14px; background: var(--main); color: var(--on); }
+.side .fresh:hover { background: var(--main); } .side .fresh[hidden] { display: none; } .side .fresh:disabled { opacity: .6; }
+.side .fresh b { font-size: 14.5px; } .side .fresh small { font-size: 12.5px; color: inherit; } .side .fresh:not([hidden]) + .month { margin-top: 6px; }
+@media (max-width: 779px) { .side .fresh { margin: 0; padding: 8px 6px; text-align: center; } .side .fresh b { font-size: 12px; } .side .fresh small { display: none; } .side .fresh:not([hidden]) + .month { margin: 0; } }

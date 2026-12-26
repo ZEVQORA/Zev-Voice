@@ -54,6 +54,7 @@ cd desktop && cargo test
 - English words in speech: `app/vocabulary.txt`. Add a Cyrillic spelling only if it cannot mean anything else. Other English words are known by their sound: `tools/english/words.txt`, then `tools/english/build.py`, never `app/english.tsv` by hand.
 - Changed the Latin ↔ Cyrillic code? Change Java (`Translit`, `Style`, `Lexicon`) and Swift together; `shared/translit.tsv` must pass in both.
 - Brand: the site leads. Colours come from `site/app/globals.css`, the mark from `site/app/icon.svg`; copies live in `ZevUi.java`, `res/drawable/`, `ios/Sources/ZevCore/Brand.swift` and the two Swift palettes. The name is written "Zev Voice", the character "Temuge". Sky and Temuge art (`res/drawable-nodpi/`) and `shared/fonts/` are cut from the site and used by both apps. Motion uses the site's two curves (`ZevUi.OUT`, `ZevUi.VOICE`) and stops when the phone says "no animations". `#179bfc` is for shapes only, never for text or under text.
+- New desktop version: `docs/desktop-updates.md`. Installed apps take only files signed with a key that is not in the repository; never print it, commit it or put it on GitHub.
 - Changed the keyboard's look? The Robolectric tests write pictures to `android/app/build/screens/`. Look at them.
 
 ## Working here

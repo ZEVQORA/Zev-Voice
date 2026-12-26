@@ -46,18 +46,39 @@ async function draw() {
   $("took").textContent = now.took ? seconds(now.took) : "–";
   $("tryout").placeholder = now.words ? "Энд дараад туршаад үзээрэй" : "Энд дар. Дараа нь товчоо дараад «Сайн уу, Тэмүгэ» гэж хэлээрэй";
   if ($("stage").dataset.phase === "idle") $("say").textContent = signed ? "Хаана ч дараад ярь" : "Ярь. Бичвэр болно.";
+  renew(now.update);
   if (now.problem) note("keys", say(now.problem) + ". Өөр товч сонгоно уу", true);
   if (now.wayland) note("keys", "Wayland дээр товчоо системийн тохиргоондоо «zev-voice --toggle» командад холбоно. Бичвэр хуулагдана, Ctrl+V дарж оруулна.");
 }
 
+/** The running version, and the newer one when there is one. */
+function renew(u) {
+  if (!u) return;
+  const ready = u.state === "ready" || (u.state === "failed" && u.version);
+  $("fresh").hidden = !ready;
+  $("fresh").querySelector("small").textContent = ready ? `${u.version} · Шинэчлэх` : "";
+  $("running").textContent = `Zev Voice ${now.version}`;
+  $("newer").textContent = u.state === "busy" ? "Түр хүлээнэ үү…" : u.state === "failed" ? (u.version ? "Шинэчилж чадсангүй. Дахин оролдоно уу" : "Шалгаж чадсангүй. Интернэтээ шалгана уу")
+    : ready ? `${u.version} бэлэн. ${mac ? "Дараа нь микрофон, Accessibility-г дахин зөвшөөрнө" : "Апп хаагдаад өөрөө нээгдэнэ"}` : u.state === "newest" ? "Хамгийн шинэ хувилбар" : "";
+  $("look4").textContent = ready ? "Шинэчлэх" : "Шалгах";
+  $("look4").disabled = $("fresh").disabled = u.state === "busy";
+  $("auto").hidden = !u.can;
+  $("itself").checked = u.auto;
+}
+const update = (action) => invoke("update", { action }).then(draw);
+$("fresh").onclick = () => update("install");
+$("look4").onclick = () => update(now.update.version ? "install" : "look");
+$("itself").onchange = (e) => update(e.target.checked ? "by_itself" : "by_hand");
+listen("update", () => draw());
+
 /** Opens one page of the menu. */
 function go(page) {
   document.body.dataset.page = page;
-  for (const b of $("nav").querySelectorAll("button")) b.setAttribute("aria-current", b.value === page ? "page" : "false");
+  for (const b of $("nav").querySelectorAll("button[value]")) b.setAttribute("aria-current", b.value === page ? "page" : "false");
   document.querySelector("main").scrollTop = 0;
   if (page === "me" && now?.ready) plan();
 }
-for (const b of $("nav").querySelectorAll("button")) b.onclick = () => go(b.value);
+for (const b of $("nav").querySelectorAll("button[value]")) b.onclick = () => go(b.value);
 
 /** Runs one action with its card's buttons off, and shows what went wrong. */
 async function act(card, work, done = "") {
@@ -94,6 +115,7 @@ function turn(to) {
   $("hint").textContent = fresh ? "Имэйлээр тань баталгаажуулах холбоос явуулна. Утсан дээрх Zev Voice-д мөн энэ бүртгэлээр орно." : "";
   $("password").autocomplete = fresh ? "new-password" : "current-password";
   $("reset").hidden = fresh;
+  $("password").minLength = fresh ? 8 : 1;
   note("sign", "");
 }
 for (const b of $("side").children) b.onclick = () => turn(b.value);

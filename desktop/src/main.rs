@@ -7,6 +7,7 @@ mod insert;
 mod mic;
 mod net;
 mod style;
+mod update;
 
 use account::Account;
 use insert::Outcome;
@@ -43,11 +44,15 @@ struct Config {
     small: bool,
     place: Option<(i32, i32)>,
     style: style::Style,
+    /// Put new versions in by itself, where the system lets it.
+    updates: bool,
+    /// Set just before an update: the version it replaces, and whether the window was open.
+    updated: Option<(String, bool)>,
 }
 
 impl Default for Config {
     fn default() -> Self {
-        Self { shortcut: SHORTCUT.into(), mode: Mode::Raw, sounds: true, key: String::new(), words: 0, theme: "auto".into(), color: "#179bfc".into(), small: false, place: None, style: style::Style::default() }
+        Self { shortcut: SHORTCUT.into(), mode: Mode::Raw, sounds: true, key: String::new(), words: 0, theme: "auto".into(), color: "#179bfc".into(), small: false, place: None, style: style::Style::default(), updates: true, updated: None }
     }
 }
 
@@ -73,6 +78,7 @@ struct App {
     /// The kept session has been looked up.
     loaded: Mutex<bool>,
     problem: Mutex<Option<String>>,
+    updates: Mutex<update::Updates>,
 }
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -373,13 +379,14 @@ fn save(app: &AppHandle) {
 #[tauri::command(async)]
 fn state(app: AppHandle) -> Value {
     let s = app.state::<App>();
+    let update = update::view(&app);
     let config = lock(&s.config).clone();
     let account = lock(&s.account);
     json!({
         "configured": account.configured(), "email": account.email(), "ready": account.ready(),
         "shortcut": config.shortcut, "mode": config.mode, "sounds": config.sounds,
         "autostart": app.autolaunch().is_enabled().unwrap_or(false),
-        "wayland": insert::wayland(), "problem": *lock(&s.problem), "words": config.words, "theme": config.theme, "loaded": *lock(&s.loaded), "color": config.color, "small": config.small, "moved": config.place.is_some(), "style": config.style, "took": *lock(&s.took), "version": env!("CARGO_PKG_VERSION"),
+        "wayland": insert::wayland(), "problem": *lock(&s.problem), "words": config.words, "theme": config.theme, "loaded": *lock(&s.loaded), "color": config.color, "small": config.small, "moved": config.place.is_some(), "style": config.style, "took": *lock(&s.took), "version": app.package_info().version.to_string(), "update": update,
     })
 }
 
@@ -551,6 +558,20 @@ fn set_options(app: AppHandle, mode: Mode, sounds: bool, autostart: bool) -> Res
     Ok(())
 }
 
+/// The update part of the settings: look for one, put it in, or choose whether that happens by itself.
+#[tauri::command(async)]
+fn update(app: AppHandle, action: &str) {
+    match action {
+        "look" => update::look(&app),
+        "install" => update::install(&app, true),
+        "by_itself" | "by_hand" => {
+            lock(&app.state::<App>().config).updates = action == "by_itself";
+            save(&app);
+        }
+        _ => {}
+    }
+}
+
 /// The text went straight in. This takes it out again.
 #[tauri::command(async)]
 fn take_back(app: AppHandle) {
@@ -579,11 +600,12 @@ fn main() {
             spawn(app, if args.iter().any(|a| a == "--toggle") { toggle } else { open_main })
         }))
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, Some(vec!["--hidden"])))
-        .invoke_handler(tauri::generate_handler![state, account, restore, connect, plan, set_look, set_style, pet, set_pet, bubble_drag, set_key, set_shortcut, set_options, bubble_click, take_back])
+        .invoke_handler(tauri::generate_handler![state, account, restore, connect, plan, set_look, set_style, pet, set_pet, bubble_drag, set_key, set_shortcut, set_options, update, bubble_click, take_back])
         .setup(|app| {
             let handle = app.handle().clone();
-            let config: Config = app
+            let mut config: Config = app
                 .path()
                 .app_config_dir()
                 .ok()
@@ -592,6 +614,7 @@ fn main() {
                 .unwrap_or_default();
             let key = if built_in_key().is_empty() { config.key.clone() } else { built_in_key().into() };
             let shortcut = config.shortcut.clone();
+            let updated = update::after(config.updated.take(), &app.package_info().version.to_string());
             app.manage(App {
                 config: Mutex::new(config),
                 account: Mutex::new(Account::new(key)),
@@ -603,6 +626,7 @@ fn main() {
                 dragging: Mutex::default(),
                 loaded: Mutex::default(),
                 problem: Mutex::default(),
+                updates: Mutex::default(),
             });
             if let Err(e) = bind(&handle, &shortcut) {
                 *lock(&app.state::<App>().problem) = Some(e);
@@ -621,7 +645,8 @@ fn main() {
                 .focused(false)
                 .visible(false)
                 .build()?;
-            let hidden = std::env::args().any(|a| a == "--hidden" || a == "--toggle");
+            // After an update it comes back the way it was.
+            let hidden = updated.map_or_else(|| std::env::args().any(|a| a == "--hidden" || a == "--toggle"), |show| !show);
             let main = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()));
             // The sky reaches the top edge; the three round buttons sit on it.
             #[cfg(target_os = "macos")]
@@ -658,6 +683,10 @@ fn main() {
                     _ => app.exit(0),
                 })
                 .build(app)?;
+            // A build on a developer's computer is not an installed app.
+            if !cfg!(debug_assertions) {
+                update::watch(&handle);
+            }
             Ok(())
         })
         .on_window_event(|w, e| {
