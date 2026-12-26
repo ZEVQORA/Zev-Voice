@@ -24,6 +24,9 @@ jobs:
             ~/.cargo/registry
             desktop/target
           key: desktop-${{ matrix.os }}-${{ hashFiles('desktop/Cargo.lock') }}
+      # The kept folder also holds the "older version" the last run made: it must not be taken for the new one.
+      - run: rm -rf desktop/target/release/bundle
+        shell: bash
       - if: runner.os == 'Linux'
         run: sudo apt-get update -q && sudo apt-get install -y -q libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libasound2-dev patchelf file
       - run: rustup update stable --no-self-update && cargo test --locked
