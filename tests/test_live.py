@@ -118,7 +118,7 @@ def test_the_words_come_while_speaking_and_the_answer_is_the_same_as_transcribe(
     assert said["customVocabulary"][:2] == ["Тэнүүн", "Tenuun"] and len(said["customVocabulary"]) <= MOST_WORDS and said["languageCodes"] == ["mn-MN", "en-US"]
 
 
-@pytest.mark.parametrize("how", [{"broken": True}, {"finals": ("муرнууд",)}, {"finals": ()}])
+@pytest.mark.parametrize("how", [{"broken": True}, {"finals": ("муرнууд",)}, {"finals": ("main branch ру\u064f",)}, {"finals": ()}])
 def test_whatever_goes_wrong_the_ordinary_model_hears_the_same_sound_and_it_counts_once(app, how):
     with google(**how) as (live, _):
         api, head, ordinary, counter = app(live)
