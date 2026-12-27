@@ -1,0 +1,16 @@
+name: Get Android signing utility for offline use
+on:
+  push:
+    branches: ["checks/zev-signer-tools-018"]
+permissions: {}
+jobs:
+  sdk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check preinstalled Android SDK build tool
+        run: |
+          cp "$ANDROID_HOME/build-tools/35.0.0/lib/apksigner.jar" apksigner.jar
+          java -jar apksigner.jar version
+          sha256sum apksigner.jar
+      - uses: actions/upload-artifact@v4
+        with: { name: apksigner, path: apksigner.jar, retention-days: 1, if-no-files-found: error }
