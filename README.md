@@ -5,7 +5,7 @@
 | Хэсэг | Хавтас | Төлөв (2026-12-27) |
 |---|---|---|
 | API | `app/`, `index.py` | Байршсан: zev-voice-api-lovat.vercel.app, `/readyz` ready. Багийн нэг хүн нэвтэрч, Windows аппаар ярьж ашигласан (2026-12-24) |
-| Сайт | [site/](site/README.md) | Ажиллаж байна: zev-voice.vercel.app. Android 0.20, iPhone 0.18, Windows, Mac, Linux 0.9.0 татагдана |
+| Сайт | [site/](site/README.md) | Ажиллаж байна: zev-voice.vercel.app. Android 0.20, iPhone 0.18, Windows, Mac, Linux 0.10.0 татагдана |
 | Android гар | [android/](android/README.md) | 0.20, Zev API-тай. Загварчилсан Android дээр шалгасан, бодит утсан дээр хараахан шалгаагүй |
 | iOS гар, апп | [ios/](ios/README.md) | 0.18. Гараасаа шууд ярих нь нэг бодит iPhone дээр ажилласан (0.10). Шинэ загвар симулятор дээр шалгагдсан, сайтаас IPA татна |
 | Windows, Mac, Linux апп | [desktop/](desktop/README.md) | Нэг товч дараад ярина. Linux дээр бодит Gemini-ээр шалгасан, Windows дээр багийн нэг хүн ашигласан. Түлхүүр асуухгүй |
