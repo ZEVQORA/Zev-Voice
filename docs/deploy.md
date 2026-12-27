@@ -83,7 +83,7 @@ apksigner sign --ks zev-voice-android.keystore --out Zev-Voice.apk aligned.apk
 
 ## Сайт
 
-Root Directory `site`. Татах товчийг нээхэд `ZEV_FIREBASE_PROJECT_ID`, `ZEV_DOWNLOAD_HOSTS` ([site/README.md](../site/README.md)). Сайт дууны API-г дууддаггүй.
+Root Directory **үргэлж `site`**: `main` руу нэгтгэх бүрд Vercel сайтыг өөрөө гаргадаг. Хоосон бол сайтын оронд API угсарч, бүх хуудас 500 болно (2026-12-27-нд 26 минут унасан). Нэгтгэсний дараа сайт 200 өгч байгааг заавал шалга. Татах товчийг нээхэд `ZEV_FIREBASE_PROJECT_ID`, `ZEV_DOWNLOAD_HOSTS` ([site/README.md](../site/README.md)). Сайт дууны API-г дууддаггүй.
 
 ### Хандалт, даралтын самбар (`/admin`)
 
