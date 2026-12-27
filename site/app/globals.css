@@ -487,6 +487,7 @@ html[data-reduced] *, html[data-reduced] *::before, html[data-reduced] *::after 
 .gt-row button.gt-btn { background: #f2f8ff; color: #022259; }
 .gt-row button.gt-btn small { color: #39547a; }
 .apk-info { margin: 18px auto 0; max-width: 490px; padding: 16px 20px; color: #022259; background: rgb(247 251 255 / .94); border-radius: 22px; font-size: 15px; line-height: 1.45; }
+.apk-info .phone-link { display: inline-block; padding: 8px 3px; font-weight: 650; color: #064887; text-decoration: underline; text-underline-offset: 3px; }
 .apk-info p { margin-top: 6px; }
 .apk-info p:last-child { color: #39547a; font-size: .91em; }
 @media (max-width: 480px) {

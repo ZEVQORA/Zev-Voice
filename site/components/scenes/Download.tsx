@@ -3,6 +3,8 @@
 import { sfx } from "@/lib/sfx";
 import { useEffect, useRef, useState } from "react";
 import { useLang } from "@/lib/i18n";
+import { androidPreview } from "@/lib/android-preview";
+import { iphoneBeta } from "@/lib/iphone";
 import { androidBeta } from "@/lib/android";
 import { useBackend } from "@/lib/backend";
 import { desktopBeta } from "@/lib/desktop";
@@ -24,6 +26,8 @@ export default function Download() {
   const { t } = useLang();
   const { releases } = useBackend();
   const beta = releases.android?.url === androidBeta.url;
+  const preview = beta && androidBeta.version === androidPreview.beside;
+  const apk = preview ? androidPreview : androidBeta;
   const root = useRef<HTMLElement>(null);
   const [asked, setAsked] = useState<string | null>(null);
   const [mine, setMine] = useState<string | null>(null);
@@ -61,12 +65,12 @@ export default function Download() {
         <Head lines={[t.get.a, t.get.b]} className="h-xl" accent={1} />
         <div className="gt-row">
           {([["android", "Android", Android], ["ios", "iPhone", Phone]] as const).map(([id, name, Icon]) => id === "android" && beta ? (
-            <a key={id} className="gt-btn gt-apk" href={androidBeta.url} download aria-describedby="apk-info">
-              {tag(id)}<Icon /><span><b>{t.get.apk}</b><small>Android 8+ · Beta</small></span>
+            <a key={id} className="gt-btn gt-apk" href={apk.url} download aria-describedby="apk-info">
+              {tag(id)}<Icon /><span><b>Android</b><small>APK · v{apk.version}</small></span>
             </a>
           ) : id === "ios" && !releases.ios ? (
             <a key={id} className="gt-btn gt-apk" href="/iphone">
-              {tag(id)}<Icon /><span><b>iPhone</b><small>iOS 17+ · Beta</small></span>
+              {tag(id)}<Icon /><span><b>iPhone</b><small>iOS 17+ · v{iphoneBeta.version}</small></span>
             </a>
           ) : releases[id] ? (
             <a key={id} className="gt-btn" href={releases[id].url} rel="noopener">
@@ -79,9 +83,14 @@ export default function Download() {
           ))}
         </div>
         {beta && <div className="apk-info" id="apk-info">
-          <strong>Android 8+ · v{androidBeta.version} Beta · 1 MB</strong>
+          <strong>Android 8+ · Zev Voice {preview ? "Preview" : "Beta"} v{apk.version}</strong>
           <p>{t.get.install}</p>
-          <p>{t.get.speech}</p>
+          {preview && <p>{t.get.speech} <a className="phone-link" href={androidBeta.url} download>{t.get.previous} v{androidBeta.version}</a></p>}
+        </div>}
+        {!releases.ios && <div className="apk-info">
+          <strong>iPhone · iOS 17+ · v{iphoneBeta.version}</strong>
+          <p>{t.get.computer}</p>
+          <p><a className="phone-link" href={iphoneBeta.url} download>{t.get.now} (.ipa)</a> · <a className="phone-link" href="/iphone">{t.get.guide}</a></p>
         </div>}
         <div className="gt-row gt-desk">
           {([["windows", "Windows", "10, 11", Windows], ["mac", "Mac", "macOS 11+", Laptop], ["linux", "Linux", "Ubuntu, Debian", Terminal]] as const).map(([id, name, info, Icon]) => (

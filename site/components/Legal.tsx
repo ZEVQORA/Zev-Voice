@@ -24,7 +24,7 @@ export default function Legal({ page }: { page: LegalPage }) {
         <h1 className="h-m">{doc.title}</h1>
         <p className="lg-date">{doc.date}</p>
         <p className="lead">{doc.lead}</p>
-        {page === "iphone" && <a className="lg-get" href={iphoneBeta.url} download>{t.get.now} · v{iphoneBeta.version} Beta</a>}
+        {page === "iphone" && <a className="lg-get" href={iphoneBeta.url} download>{t.get.now} · IPA v{iphoneBeta.version}</a>}
         {doc.parts.map(([title, ...text]) => (
           <section key={title}><h2>{title}</h2>{text.map((p) => <p key={p}>{links(p)}</p>)}</section>
         ))}
