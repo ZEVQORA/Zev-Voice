@@ -33,10 +33,6 @@ final class KeyboardViewController: UIInputViewController, @preconcurrency Edito
     private var mayListen = false
     /// How loud the app hears it, when somebody speaks through the app.
     private var appLoud: Float = 0
-    /// The words so far, while they are spoken. They go into the field when the speech is over.
-    private var saying = "", takes = 0
-    /// They stand in the field meanwhile, where that is safe. Nil: the strip shows them.
-    private var live: LiveWords?
     private var talk: [Backend.Turn] = []
     private var talked = Date.distantPast
     private var reply: UIViewController?
@@ -113,7 +109,7 @@ final class KeyboardViewController: UIInputViewController, @preconcurrency Edito
         board.paint = board.photo == nil ? (theme == nil ? .plain(shared.form.make) : .of(theme)) : .photo(dark: shared.photoDark, solid: shared.solid); mic.paint = board.paint
     }
     override func viewWillDisappear(_ animated: Bool) {
-        super.viewWillDisappear(animated); if live?.text.isEmpty == false { stopHere() }; live = nil; if panel { asking?.cancel(); asking = nil; busy = false }; panel = false; board.line = nil; line.clear(); forZev = false; shown = nil; closeAnswer(); board.stop(); clock?.invalidate(); clock = nil; ear.unload(); if case .listening = here { here = .off; speech?.cancel(); speech = nil }; mayListen = false; lost = nil; wanted = nil; note = nil; mic.open = false; board.opens = false
+        super.viewWillDisappear(animated); if panel { asking?.cancel(); asking = nil; busy = false }; panel = false; board.line = nil; line.clear(); forZev = false; shown = nil; closeAnswer(); board.stop(); clock?.invalidate(); clock = nil; ear.unload(); if case .listening = here { here = .off; speech?.cancel(); speech = nil }; mayListen = false; lost = nil; wanted = nil; note = nil; mic.open = false; board.opens = false
         if typist.learning { own.set(typist.style.encode(), forKey: "style") }
     }
     override func viewWillLayoutSubviews() {
@@ -330,8 +326,8 @@ final class KeyboardViewController: UIInputViewController, @preconcurrency Edito
     func cancelVoice() {
         wanted = nil
         if let job = asking { job.cancel(); asking = nil; busy = false; note = nil; watch(); refresh(); return }
-        if case .listening = here { stopHere(); takeOut(); watch(); refresh(); return }
-        if case .writing = here { stopHere(); takeOut(); watch(); refresh(); return }
+        if case .listening = here { stopHere(); watch(); refresh(); return }
+        if case .writing = here { stopHere(); watch(); refresh(); return }
         if panel, !forZev { need(nil); refresh(); return }
         forZev = false; shared.voice.ask(.cancel); asked = nil; own.removeObject(forKey: "asked"); board.voice = nil; refresh()
     }
@@ -381,7 +377,7 @@ final class KeyboardViewController: UIInputViewController, @preconcurrency Edito
             if panel {
                 if !busy { need(nil) } // a message goes when the user types on
                 if busy || board.voice != nil { return }
-            } else { letGo(); said = nil; copyThere = .none; lost = nil } // typing on means the text is fine
+            } else { said = nil; copyThere = .none; lost = nil } // typing on means the text is fine
         }
         switch key.kind {
         case .shift:
@@ -411,13 +407,12 @@ final class KeyboardViewController: UIInputViewController, @preconcurrency Edito
     }
     func deleteWord() {
         if panel { if board.voice == nil { line.deleteWord(); refresh() }; return }
-        letGo()
         _ = typist.delete()
         var b = before; if b.isEmpty { return }
         repeat { textDocumentProxy.deleteBackward(); b.removeLast() } while !(b.last?.isWhitespace ?? true)
         refresh()
     }
-    func moveCursor(_ steps: Int) { if !panel { letGo(); textDocumentProxy.adjustTextPosition(byCharacterOffset: steps) } }
+    func moveCursor(_ steps: Int) { if !panel { textDocumentProxy.adjustTextPosition(byCharacterOffset: steps) } }
     func pick(_ text: String) { typist.pick(text); shiftHeld = false; refresh() }
     func toggleConvert() { typist.convert.toggle(); own.set(typist.convert, forKey: "convert"); refresh() }
     /// Inserts only. Nothing here ever presses send.
@@ -490,14 +485,12 @@ final class KeyboardViewController: UIInputViewController, @preconcurrency Edito
         guard mayListen, ear.ready else { begin(about); return }
         let names = shared.words.names, backend = backend
         speech?.cancel(); lost = nil; note = nil; self.about = about; closeAnswer()
-        saying = ""; shown = nil; takes += 1; let take = takes, tidy = shared.tone == 1 && !about.asked
-        speech = Speech(line: { backend.line(words: names, tidy: tidy, show: $0) }, show: { [weak self] t in Task { @MainActor in if let self, self.takes == take { self.saying = t } } }) { let t = try await backend.transcribe(Wav.pack($0), words: names, tidy: tidy); return t.final ?? t.raw }
-        live = about.asked || hasSelection || !typist.assist || !shared.direct ? nil : LiveWords()
+        shown = nil; let tidy = shared.tone == 1 && !about.asked
+        speech = Speech(line: { backend.line(words: names, tidy: tidy, show: $0) }, show: { _ in }) { let t = try await backend.transcribe(Wav.pack($0), words: names, tidy: tidy); return t.final ?? t.raw }
         here = .listening(since: Date(), field: textDocumentProxy.documentIdentifier); ear.start(); watch()
     }
     /// What the strip shows while speaking here. Nil: not speaking here.
     private func hereVoice() -> (face: Mic.Face, voice: KeyboardView.Voice)? {
-        follow()
         switch here {
         case .off: return nil
         case .writing: return (.writing, .init(note: about.asked ? Self.thinking : waiting))
@@ -506,44 +499,13 @@ final class KeyboardViewController: UIInputViewController, @preconcurrency Edito
             if s >= Speech.most { send(from: field); return (.writing, .init(note: waiting)) }
             // Two seconds to read what is expected, then the wave.
             if about.asked, s < 2 { return (.listening, .init(note: "Юу хийхээ хэлээрэй")) }
-            if !about.asked, !saying.isEmpty, live?.on != true { return (.listening, .init(said: true, note: shared.words.apply(saying))) }
             return (.listening, .init(sound: true, note: Self.clock(s)))
         }
-    }
-    /// Writes the newest words over the ones before, and sees whether the user went on by themselves.
-    private func follow() {
-        let field: UUID; switch here { case .off: return; case .listening(_, let f), .writing(let f): field = f }
-        guard var l = live, l.on else { return }
-        guard here(field) else { if l.text.isEmpty { live = nil } else { letGo() }; return }
-        let what = l.next(saying, shown: typist.dictated(shared.words.apply(saying), after: l.text.isEmpty ? nil : l.start), before: all, chosen: hasSelection, now: ProcessInfo.processInfo.systemUptime)
-        live = l
-        switch what {
-        case .nothing: break
-        case .write(let t): mark(t)
-        case .takeOut: mark(""); textDocumentProxy.unmarkText(); said = about.earlier
-        case .leave: live = nil; stopHere(); textDocumentProxy.unmarkText(); refresh()
-        }
-    }
-    private var all: String { textDocumentProxy.documentContextBeforeInput ?? "" }
-    private func mark(_ t: String) { textDocumentProxy.setMarkedText(t, selectedRange: NSRange(location: t.utf16.count, length: 0)) }
-    /// Without a final text: the field is again as it was, unless the user did something there meanwhile.
-    private func takeOut() {
-        guard var l = live else { return }
-        live = nil; let what = l.end(nil, before: all, chosen: hasSelection)
-        guard what != .nothing else { return }
-        if what == .takeOut { mark("") }
-        textDocumentProxy.unmarkText(); if what == .takeOut { said = about.earlier }
-    }
-    /// The user goes on in the field while provisional words stand there: they stay as they are, and nothing comes after them.
-    private func letGo() {
-        guard let l = live, !l.text.isEmpty else { return }
-        live = nil; var same = false; switch here { case .off: break; case .listening(_, let f), .writing(let f): same = here(f) }
-        stopHere(); if same { textDocumentProxy.unmarkText() }; watch(); refresh()
     }
     private func stopHere() { ear.stop(); speech?.cancel(); speech = nil; here = .off }
     private func send(from field: UUID) {
         ear.stop()
-        guard let speech, speech.end() else { self.speech = nil; here = .off; takeOut(); tell(BackendError("empty_result").message); watch(); refresh(); return }
+        guard let speech, speech.end() else { self.speech = nil; here = .off; tell(BackendError("empty_result").message); watch(); refresh(); return }
         here = .writing(field: field); answer(speech, field, about); watch()
     }
     private func answer(_ speech: Speech, _ field: UUID, _ about: About) {
@@ -555,18 +517,17 @@ final class KeyboardViewController: UIInputViewController, @preconcurrency Edito
                 if let told = Speech.told(heard.text) ?? (about.asked ? heard.text : nil), !heard.cut {
                     // The user went to another field meanwhile: nothing is changed there.
                     guard here(field) else { throw BackendError("selection_changed") }
-                    if live?.text.isEmpty == false { takeOut(); try await Task.sleep(for: .milliseconds(60)) } // the app has to see it as well
                     try await zev(told, about, around) { self.speech === speech && here(field) }
                     guard self.speech === speech else { return }
                 } else {
                     if heard.cut { tell("Хязгаар дууслаа. Энд хүртэл бичлээ") }
                     // The user went to another field meanwhile: nothing goes in by itself there.
-                    if here(field) { put(heard.text) } else if live?.text.isEmpty == false { live = nil } else { shared.offer(heard.text) }
+                    if here(field) { put(heard.text) } else { shared.offer(heard.text) }
                 }
                 self.speech = nil
             } catch {
                 guard self.speech === speech else { return }
-                self.speech = nil; if here(field) { takeOut() } else { live = nil }; let e = (error as? BackendError) ?? BackendError("engine_error"); tell(e)
+                self.speech = nil; let e = (error as? BackendError) ?? BackendError("engine_error"); tell(e)
                 if e.code == "unauthorized" { mayListen = false; need("Аппад дахин нэвтэр") }
                 else if Speech.retryable(e.code), view.window != nil { lost = (speech, field, about) }
             }
@@ -599,7 +560,7 @@ final class KeyboardViewController: UIInputViewController, @preconcurrency Edito
     private func earEnded(_ why: WebMic.End) {
         // It worked until now, a call came in for example: what was said so far is not thrown away.
         if case .broken = why, !ear.levels.isEmpty, case .listening(_, let field) = here { ear.unload(); ear.load(in: view); send(from: field); return }
-        let about = about; here = .off; speech?.cancel(); speech = nil; takeOut()
+        let about = about; here = .off; speech?.cancel(); speech = nil
         switch why {
         case .refused: need("Аппад микрофоноо зөвшөөр")
         case .broken(let reason):
@@ -613,17 +574,10 @@ final class KeyboardViewController: UIInputViewController, @preconcurrency Edito
     private func put(_ text: String) {
         let short = shared.snippets
         let text = shared.tone == 2 && text.hasSuffix(".") && !text.hasSuffix("..") ? String(text.dropLast()) : text
-        let ready = short.fill(typist.dictated(shared.words.apply(short.mark(text)), after: live?.text.isEmpty == false ? live?.start : nil))
+        let ready = short.fill(typist.dictated(shared.words.apply(short.mark(text))))
         if shared.direct { enter(ready) } else { shown = ready; refresh() }
     }
     private func enter(_ text: String) {
-        let gap = live.map { $0.text.isEmpty ? nil : $0.gap } ?? nil, what = live?.end(text, before: all, chosen: hasSelection); live = nil
-        switch what {
-        case .leave?: textDocumentProxy.unmarkText(); refresh(); return
-        case .write(let whole)?: said = Said(text: text, gap: gap ?? ""); mark(whole); textDocumentProxy.unmarkText(); refresh(); return
-        case .takeOut?: mark(""); textDocumentProxy.unmarkText()
-        default: break
-        }
         said = Said(text: text, gap: before.last.map { $0.isWhitespace ? "" : " " } ?? "")
         textDocumentProxy.insertText(said!.whole); refresh()
     }

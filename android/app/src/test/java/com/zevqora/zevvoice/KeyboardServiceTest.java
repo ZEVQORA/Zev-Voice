@@ -290,7 +290,7 @@ public class KeyboardServiceTest {
     }
     @Test public void zevIsNotEverywhere() throws Exception {
         open("http://127.0.0.1:9"); assertTrue(board.askOn); type("са"); assertFalse("not beside words", board.askOn); field.setText(""); draw(); assertTrue(board.askOn);
-        hear("маргааш"); assertFalse(board.askOn); assertNull(get("live")); call("keep"); field.setText("маргааш"); select(0, 7); assertFalse(board.askOn); field.setText(""); select(0, 0);
+        hear("маргааш"); assertFalse(board.askOn); call("keep"); field.setText("маргааш"); select(0, 7); assertFalse(board.askOn); field.setText(""); select(0, 0);
         copy(android.content.ClipData.newPlainText("", "Маргааш уулзах уу?")); assertEquals(2, tools().size()); assertFalse("not beside what was copied", board.askOn);
         open(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD, 0); assertFalse(board.askOn); open(InputType.TYPE_CLASS_TEXT, EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING); assertFalse(board.askOn);
         // Not signed in: the hint that is there for speech too.
@@ -311,109 +311,85 @@ public class KeyboardServiceTest {
     @Test @Config(qualifiers = "w360dp-h800dp-480dpi") public void height360() throws Exception { height("-360"); }
     @Test @Config(qualifiers = "w412dp-h915dp-420dpi") public void height412() throws Exception { height("-412"); }
 
-    // ---- words in the field itself while speaking ----
+    // ---- speech and the field: nothing while speaking, the finished text at once ----
 
     /** How other apps' fields behave. 0: as Android's own. */
-    private static final int DEAF = 1, FORGETS = 2, SHORT = 3, LOUD = 4, SILENT = 5, STRANGE = 6;
+    private static final int SHORT = 1, SILENT = 2;
     private int kind, writes;
     private InputConnection app(int how) throws Exception {
         kind = how; writes = 0;
         connection = new BaseInputConnection(field, true) {
             @Override public android.text.Editable getEditable() { return field.getText(); }
-            @Override public boolean setComposingText(CharSequence t, int n) {
-                writes++; if (kind == DEAF && t.length() > 0) return true; boolean ok = super.setComposingText(kind == LOUD ? t.toString().toUpperCase() : kind == STRANGE && t.length() > 0 ? t + "!!" : t, n); if (kind == FORGETS) finishComposingText(); return ok;
-            }
+            @Override public boolean setComposingText(CharSequence t, int n) { writes++; return super.setComposingText(t, n); }
+            @Override public boolean commitText(CharSequence t, int n) { writes++; return super.commitText(t, n); }
             @Override public CharSequence getTextBeforeCursor(int n, int f) { return kind == SILENT ? null : super.getTextBeforeCursor(n, f); }
         };
         field.setFilters(kind == SHORT ? new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(12)} : new android.text.InputFilter[0]);
         for (String f : new String[]{"mInputConnection", "mStartedInputConnection"}) set(android.inputmethodservice.InputMethodService.class, f, connection); return connection;
     }
     private void listen(String url, String before) throws Exception { field.setText(before); field.setSelection(before.length()); open(url); start(); }
-    private void start() throws Exception { set(ZevKeyboard.class, "said", null); set(ZevKeyboard.class, "chosen", ""); set(ZevKeyboard.class, "ask", null); set(ZevKeyboard.class, "liveOff", false); set(ZevKeyboard.class, "saying", ""); set(ZevKeyboard.class, "liveNext", 0L); DraftFlow flow = (DraftFlow) get("flow"); flow.cancel(); assertTrue(flow.start(connection)); draw(); }
-    /** The words as they come from the live connection. */
-    private void words(String... all) throws Exception { java.lang.reflect.Method m = ZevKeyboard.class.getDeclaredMethod("saying", String.class); m.setAccessible(true); for (String w : all) { m.invoke(service, w); Shadows.shadowOf(Looper.getMainLooper()).idleFor(150, TimeUnit.MILLISECONDS); } }
+    private void start() throws Exception { set(ZevKeyboard.class, "said", null); set(ZevKeyboard.class, "chosen", ""); set(ZevKeyboard.class, "ask", null); DraftFlow flow = (DraftFlow) get("flow"); flow.cancel(); assertTrue(flow.start(connection)); draw(); writes = 0; }
     private String onKeyboard() throws Exception { android.widget.TextView l = (android.widget.TextView) get("label"); return l == null ? "" : l.getText().toString(); }
     private DraftFlow.State state() throws Exception { return ((DraftFlow) get("flow")).state; }
-    private int provisional() { return BaseInputConnection.getComposingSpanEnd(field.getText()) - BaseInputConnection.getComposingSpanStart(field.getText()); }
     private void ends(String url) throws Exception {
         Speech speech = new Speech(() -> new AsrClient(url, 2000, 5000, true, null)); set(ZevKeyboard.class, "speech", speech); byte[] b = new byte[64000]; for (int k = 0; k < b.length / 2; k++) { int v = (int) (Math.sin(k * .17) * 9000); b[2 * k] = (byte) v; b[2 * k + 1] = (byte) (v >> 8); } speech.hear(b, b.length); assertTrue(speech.end());
         java.lang.reflect.Method m = ZevKeyboard.class.getDeclaredMethod("send", long.class, Speech.class); m.setAccessible(true); m.invoke(service, ((DraftFlow) get("flow")).process(), speech);
     }
     private static String spoken(String text) { return "{\"mode\":\"asr\",\"raw_text\":\"" + text + "\",\"final_text\":\"" + text + "\",\"warnings\":[]}"; }
-    @Test public void wordsAppearInTheField() throws Exception {
-        String[] heard = {spoken("Маргааш 10 цагт уулзъя.")}, zev = {made("Маргааш ирээрэй.", false)}; java.util.List<Asked> asked = java.util.Collections.synchronizedList(new java.util.ArrayList<>());
-        java.net.ServerSocket s = serve(asked, q -> q.path.equals("/v1/transcribe") ? heard[0] : q.path.equals("/v1/text") ? zev[0] : "{\"stream\":false}"); String url = "http://127.0.0.1:" + s.getLocalPort();
+    @Test public void theFinishedTextGoesInAtOnce() throws Exception {
+        String[] heard = {spoken("Маргааш 10 цагт уулзъя.")};
+        java.net.ServerSocket s = serve(new java.util.ArrayList<>(), q -> q.path.equals("/v1/transcribe") ? heard[0] : "{\"stream\":false}"); String url = "http://127.0.0.1:" + s.getLocalPort();
         try {
-            // Every version takes the place of the last, with the space before it; the final text takes the place of all.
-            app(0); listen(url, "За"); words("маргааш"); assertEquals("За маргааш", text()); assertEquals("provisional", 8, provisional()); words("маргааш арван", "маргааш арван цагт уулзъя"); assertEquals("За маргааш арван цагт уулзъя", text()); assertFalse("never in two places", onKeyboard().contains("маргааш")); assertTrue(onKeyboard(), onKeyboard().startsWith("Сонсож байна")); shoot("live-field");
-            int n = writes; words("маргааш арван цагт уулзъя"); assertEquals("only when the words changed", n, writes); java.lang.reflect.Method m = ZevKeyboard.class.getDeclaredMethod("saying", String.class); m.setAccessible(true); for (int i = 0; i < 40; i++) { m.invoke(service, "маргааш арван цагт уулзъя " + i); Shadows.shadowOf(Looper.getMainLooper()).idleFor(10, TimeUnit.MILLISECONDS); } assertTrue("about ten times a second: " + (writes - n), writes - n <= 5);
-            ends(url); settled(); assertEquals("За Маргааш 10 цагт уулзъя.", text()); assertTrue("nothing provisional is left", provisional() <= 0); assertNotNull(named(root, "Устгах")); assertEquals("Маргааш 10 цагт уулзъя.", ((DraftFlow.Said) get("said")).text); call("takeBack"); assertEquals("За", text());
-            // Cancelled, nothing heard, or an error: the field is as it was.
-            listen(url, "За "); words("маргааш"); assertEquals("За маргааш", text()); call("cancel"); assertEquals("За ", text()); assertTrue(provisional() <= 0);
-            heard[0] = ""; listen(url, "За"); words("маргааш"); ends(url); settled(); assertEquals("За", text()); assertEquals("busy", ((DraftFlow) get("flow")).errorCode); heard[0] = spoken("Маргааш."); call("retry"); settled(); assertEquals("sent again, it goes in once", "За Маргааш.", text());
-            heard[0] = spoken(""); listen(url, "За"); words("маргааш"); ends(url); settled(); assertEquals("За", text()); assertEquals(DraftFlow.State.ERROR, state());
-            // In the middle of a text.
-            heard[0] = spoken("маргааш"); field.setText("За уулзъя"); field.setSelection(3); open(url); start(); words("мар", "маргааш"); assertEquals("За маргаашуулзъя", text()); call("cancel"); assertEquals("За уулзъя", text()); assertEquals(3, field.getSelectionStart());
-            // Letters of another script are looked at first, as before.
-            heard[0] = "{\"mode\":\"asr\",\"raw_text\":\"маргааш จ\",\"final_text\":\"маргааш จ\",\"warnings\":[{\"code\":\"unexpected_script\",\"message\":\"\"}]}"; listen(url, "За"); words("маргааш"); ends(url); settled(); assertEquals("За", text()); assertEquals(DraftFlow.State.READY, state()); call("cancel");
+            app(0); listen(url, "За"); assertEquals("За", text()); assertTrue(onKeyboard(), onKeyboard().startsWith("Сонсож байна")); shoot("speaking");
+            ends(url); assertEquals("nothing before it is finished", 0, writes); settled(); assertEquals("За Маргааш 10 цагт уулзъя.", text()); assertEquals("in one piece", 1, writes); shoot("spoken");
+            assertNotNull(named(root, "Устгах")); assertEquals("Маргааш 10 цагт уулзъя.", ((DraftFlow.Said) get("said")).text); call("takeBack"); assertEquals("За", text());
+            // Cancelled, nothing heard, or an error: the field was never touched.
+            listen(url, "За "); call("cancel"); assertEquals("За ", text()); assertEquals(0, writes);
+            heard[0] = ""; listen(url, "За"); ends(url); settled(); assertEquals("За", text()); assertEquals("busy", ((DraftFlow) get("flow")).errorCode); heard[0] = spoken("Маргааш."); call("retry"); settled(); assertEquals("sent again, it goes in once", "За Маргааш.", text());
+            heard[0] = spoken(""); listen(url, "За"); ends(url); settled(); assertEquals("За", text()); assertEquals(DraftFlow.State.ERROR, state());
+            // In the middle of a text, and behind a long one.
+            heard[0] = spoken("маргааш "); field.setText("За уулзъя"); field.setSelection(3); open(url); start(); ends(url); settled(); assertTrue(text(), text().startsWith("За маргааш") && text().endsWith("уулзъя"));
+            heard[0] = spoken("Маргааш уулзъя."); String much = "Энэ бол нэлээд урт бичвэр бөгөөд дөчин тэмдэгтээс олон байна."; listen(url, much); ends(url); settled(); assertEquals(much + " Маргааш уулзъя.", text());
+            // Fields that say nothing, or are full.
+            app(SILENT); listen(url, "За"); ends(url); settled(); assertEquals("ЗаМаргааш уулзъя.", text()); app(SHORT); listen(url, "За"); ends(url); settled(); assertEquals("За Маргааш у", text());
+            // Whose field is Latin gets Latin.
+            app(0); listen(url, ""); tap(at(Keys.Kind.LANGUAGE, null)); field.setText("Sain bna uu "); field.setSelection(12); start(); ends(url); settled(); assertEquals("Sain bna uu Margaash uulzya.", text());
+            // Letters of another script are looked at first.
+            heard[0] = "{\"mode\":\"asr\",\"raw_text\":\"маргааш จ\",\"final_text\":\"маргааш จ\",\"warnings\":[{\"code\":\"unexpected_script\",\"message\":\"\"}]}"; listen(url, "За"); ends(url); settled(); assertEquals("За", text()); assertEquals(DraftFlow.State.READY, state()); call("cancel");
         } finally { s.close(); }
     }
-    @Test public void wordsForZevDoNotStayInTheField() throws Exception {
+    @Test public void wordsForZevNeverReachTheField() throws Exception {
         String[] heard = {spoken("Зэв ээ, англиар болго")}; java.util.List<Asked> asked = java.util.Collections.synchronizedList(new java.util.ArrayList<>());
         java.net.ServerSocket s = serve(asked, q -> q.path.equals("/v1/transcribe") ? heard[0] : q.path.equals("/v1/text") ? made("See you tomorrow.", false) : "{\"stream\":false}"); String url = "http://127.0.0.1:" + s.getLocalPort();
         try {
-            app(0); listen(url, "За "); words("Зэв"); assertEquals("a moment more", "За ", text()); words("Зэв ээ"); assertEquals("За ", text()); words("Зэв ээ, англиар"); assertEquals("За ", text()); assertEquals("shown on the keyboard as before", "Зэв ээ, англиар", onKeyboard()); assertEquals(0, writes); call("cancel");
-            assertFalse(Speech.calling("Зэвсэг") || Speech.called("Зэвсэг") || Speech.calling("За")); listen(url, ""); words("зэв", "зэвсэг"); assertEquals("зэвсэг", text()); call("cancel");
-            // Misheard at first: what stood there goes, and what was said before is what it is about.
-            listen(url, "маргааш уулзъя"); set(ZevKeyboard.class, "earlier", new DraftFlow.Said("", "маргааш уулзъя", "маргааш уулзъя", "")); words("заве англиар"); assertEquals("маргааш уулзъя заве англиар", text()); ends(url); settled(); assertEquals("See you tomorrow.", text()); assertFalse(asked.get(asked.size() - 1).body.contains("заве")); call("takeBack"); assertEquals("маргааш уулзъя", text());
-            call("keep"); set(ZevKeyboard.class, "earlier", null); heard[0] = spoken("Зэв ээ, бүгдийг устга"); listen(url, "маргааш уулзъя"); words("заве бүгдийг"); ends(url); settled(); assertEquals("", text()); call("takeBack"); assertEquals("only what was the user's comes back", "маргааш уулзъя", text());
-            // The line is open, a text is selected, an address, or the user wants to look first: today's way.
-            call("keep"); field.setText("? "); field.setSelection(2); open(url); face(); start(); Class<?> ask = Class.forName("com.zevqora.zevvoice.ZevKeyboard$Ask"); java.lang.reflect.Constructor<?> c = ask.getDeclaredConstructor(String.class); c.setAccessible(true); set(ZevKeyboard.class, "ask", c.newInstance((Object) null)); writes = 0; words("англиар болго"); assertEquals("? ", text()); assertEquals(0, writes); call("cancel"); round("Хаах");
-            listen(url, "маргааш"); set(ZevKeyboard.class, "chosen", "маргааш"); field.setSelection(0, 7); words("нөгөөдөр"); assertEquals("маргааш", text()); assertEquals("нөгөөдөр", onKeyboard()); assertEquals("the selection is left", 7, field.getSelectionEnd()); call("cancel");
-            listen(url, "маргааш"); field.setSelection(0, 7); words("нөгөөдөр"); assertEquals("selected while speaking", "маргааш", text()); assertEquals("нөгөөдөр", onKeyboard()); call("cancel");
-            new Store(service).set("direct", false); listen(url, ""); words("маргааш"); assertEquals("", text()); assertEquals("маргааш", onKeyboard()); call("cancel"); new Store(service).set("direct", true);
-            open(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS, 0); app(0); listen(url, ""); words("маргааш"); assertEquals("", text()); assertEquals("маргааш", onKeyboard()); call("cancel");
+            app(0); listen(url, "маргааш уулзъя"); set(ZevKeyboard.class, "earlier", new DraftFlow.Said("", "маргааш уулзъя", "маргааш уулзъя", "")); ends(url); settled(); assertEquals("See you tomorrow.", text()); assertTrue(asked.get(asked.size() - 1).body.contains("маргааш уулзъя")); call("takeBack"); assertEquals("маргааш уулзъя", text());
+            call("keep"); set(ZevKeyboard.class, "earlier", null); heard[0] = spoken("Зэв ээ, бүгдийг устга"); listen(url, "маргааш уулзъя"); ends(url); settled(); assertEquals("", text()); call("takeBack"); assertEquals("маргааш уулзъя", text());
         } finally { s.close(); }
     }
-    /** The user owns the field: it stops, what stands there stays, and the same words never come twice. */
-    @Test public void theUserOwnsTheField() throws Exception {
+    /** The field was left or the keyboard went away meanwhile: nothing goes in. */
+    @Test public void anotherFieldGetsNothing() throws Exception {
         java.net.ServerSocket s = serve(new java.util.ArrayList<>(), q -> q.path.equals("/v1/transcribe") ? spoken("Маргааш уулзъя.") : "{\"stream\":false}"); String url = "http://127.0.0.1:" + s.getLocalPort();
         try {
-            app(0); listen(url, "За"); words("маргааш"); field.setSelection(1); words("маргааш уулзъя"); assertEquals("the cursor moved", "За маргааш", text()); assertEquals(DraftFlow.State.IDLE, state()); assertTrue(provisional() <= 0); assertNull(get("live"));
-            listen(url, "За"); words("маргааш"); field.setSelection(1); service.onUpdateSelection(10, 10, 1, 1, 2, 10); assertEquals("at once, not with the next word", DraftFlow.State.IDLE, state());
-            listen(url, "За"); words("маргааш"); service.onUpdateSelection(2, 2, 10, 10, 2, 10); assertEquals("our own words are not the user", DraftFlow.State.RECORDING, state()); field.setText("За маргааш би"); field.setSelection(13); words("маргааш уулзъя"); assertEquals("edited", "За маргааш би", text()); assertEquals(DraftFlow.State.IDLE, state());
-            listen(url, "За"); words("маргааш"); field.setText(""); service.onUpdateSelection(10, 10, 0, 0, -1, -1); words("маргааш уулзъя"); assertEquals("sent: nothing comes after it", "", text()); assertEquals(DraftFlow.State.IDLE, state());
-            // Sent or moved while the final text is on its way.
-            listen(url, "За"); words("маргааш"); ends(url); field.setText(""); settled(); assertEquals("", text()); listen(url, "За"); words("маргааш"); ends(url); field.setSelection(0); settled(); assertEquals("За маргааш", text()); assertNull(get("said"));
-            // Another field: nothing is written into it. The same one started again by its app: it goes on.
-            listen(url, "За"); words("маргааш"); EditText other = new EditText(RuntimeEnvironment.getApplication()), mine = field; InputConnection old = connection; field = other; app(0); EditorInfo next = info(); next.fieldId = 2; set(android.inputmethodservice.InputMethodService.class, "mInputEditorInfo", next); service.onStartInput(next, false); words("маргааш уулзъя"); assertEquals("", other.getText().toString()); assertEquals("За маргааш", mine.getText().toString()); assertEquals(DraftFlow.State.IDLE, state());
-            open(InputType.TYPE_CLASS_TEXT, 0); app(0); listen(url, "За"); words("маргааш"); connection.finishComposingText(); app(0); EditorInfo same = info(); set(android.inputmethodservice.InputMethodService.class, "mInputEditorInfo", same); service.onStartInput(same, true); service.onStartInputView(same, true); assertEquals(DraftFlow.State.RECORDING, state()); words("маргааш уулзъя"); assertEquals("not twice", "За маргааш уулзъя", text()); ends(url); settled(); assertEquals("За Маргааш уулзъя.", text());
-            // The keyboard goes away: what stands there stays.
-            listen(url, "За"); words("маргааш"); service.onFinishInputView(false); assertEquals("За маргааш", text()); assertTrue(provisional() <= 0);
+            app(0); listen(url, "За"); ends(url); EditText other = new EditText(RuntimeEnvironment.getApplication()), mine = field; field = other; app(0); EditorInfo next = info(); next.fieldId = 2; set(android.inputmethodservice.InputMethodService.class, "mInputEditorInfo", next); service.onStartInput(next, false); settled(); assertEquals("", other.getText().toString()); assertEquals("За", mine.getText().toString()); assertEquals(DraftFlow.State.IDLE, state());
+            open(InputType.TYPE_CLASS_TEXT, 0); app(0); listen(url, "За"); ends(url); service.onFinishInputView(false); settled(); assertEquals("За", text());
         } finally { s.close(); }
     }
-    /** Fields that behave in their own way get the text all the same, once. */
-    @Test public void otherAppsFields() throws Exception {
-        java.net.ServerSocket s = serve(new java.util.ArrayList<>(), q -> q.path.equals("/v1/transcribe") ? spoken("Маргааш уулзъя.") : "{\"stream\":false}"); String url = "http://127.0.0.1:" + s.getLocalPort();
-        try {
-            for (int how : new int[]{DEAF, SILENT, STRANGE}) { app(how); listen(url, "За"); words("маргааш"); assertEquals("as it was: " + how, "За", text()); assertEquals("on the keyboard, as before: " + how, "маргааш", onKeyboard()); words("маргааш уулзъя"); assertEquals("маргааш уулзъя", onKeyboard()); assertEquals("За", text()); ends(url); settled(); assertEquals("once: " + how, how == SILENT ? "ЗаМаргааш уулзъя." : "За Маргааш уулзъя.", text()); }
-            app(FORGETS); listen(url, "За"); words("маргааш", "маргааш уулз", "маргааш уулзъя"); assertEquals("За маргааш уулзъя", text()); ends(url); settled(); assertEquals("За Маргааш уулзъя.", text());
-            app(FORGETS); listen(url, "За"); words("маргааш"); call("cancel"); assertEquals("За", text());
-            app(LOUD); listen(url, "За"); words("маргааш", "маргааш уулзъя"); assertEquals("За МАРГААШ УУЛЗЪЯ", text()); ends(url); settled(); assertEquals("За Маргааш уулзъя.", text());
-            app(SHORT); listen(url, "За"); words("маргааш", "маргааш уулзъя", "маргааш уулзъя за"); assertEquals("full", "За маргааш у", text()); assertEquals(DraftFlow.State.RECORDING, state()); ends(url); settled(); assertEquals("За Маргааш у", text());
-            // A long text around it, longer than what is looked at.
-            app(0); String much = "Энэ бол нэлээд урт бичвэр бөгөөд дөчин тэмдэгтээс олон байна."; listen(url, much); words("маргааш", "маргааш уулзъя"); assertEquals(much + " маргааш уулзъя", text()); ends(url); settled(); assertEquals(much + " Маргааш уулзъя.", text());
-            app(FORGETS); listen(url, much); words("маргааш", "маргааш уулзъя"); assertEquals(much + " маргааш уулзъя", text()); call("cancel"); assertEquals(much, text());
-            // Latin letters stay Latin while speaking, so that nothing turns over at the end.
-            app(0); listen(url, ""); tap(at(Keys.Kind.LANGUAGE, null)); field.setText("Sain bna uu "); field.setSelection(12); start(); words("маргааш"); assertEquals("Sain bna uu margaash", text()); ends(url); settled(); assertEquals("Sain bna uu Margaash uulzya.", text());
-        } finally { s.close(); }
-    }
-    /** From the microphone key on: the words of this dictation reach the field, those of the one before do not. */
-    @Test public void fromTheVoiceKeyToTheField() throws Exception {
+    /** From the microphone key on: the words that come while speaking stay out of the field and off the keyboard. */
+    @Test public void fromTheVoiceKey() throws Exception {
         Shadows.shadowOf(RuntimeEnvironment.getApplication()).grantPermissions(android.Manifest.permission.RECORD_AUDIO); app(0); field.setText("За"); field.setSelection(2); open("http://127.0.0.1:9"); ((Sfx) get("sfx")).on = true;
         java.lang.reflect.Method m = Speech.class.getDeclaredMethod("said", int.class, String.class); m.setAccessible(true);
-        service.mic(); assertEquals(DraftFlow.State.RECORDING, state()); Speech first = (Speech) get("speech"); m.invoke(first, 0, "маргааш"); Shadows.shadowOf(Looper.getMainLooper()).idle(); assertEquals("За маргааш", text()); call("cancel"); assertEquals("За", text());
-        service.mic(); assertEquals(DraftFlow.State.RECORDING, state()); m.invoke(first, 0, "хуучин үг"); Shadows.shadowOf(Looper.getMainLooper()).idle(); assertEquals("За", text()); m.invoke(get("speech"), 0, "шинэ"); Shadows.shadowOf(Looper.getMainLooper()).idle(); assertEquals("За шинэ", text()); call("cancel"); assertEquals("За", text());
+        service.mic(); assertEquals(DraftFlow.State.RECORDING, state()); m.invoke(get("speech"), 0, "маргааш"); Shadows.shadowOf(Looper.getMainLooper()).idle(); assertEquals("За", text()); assertFalse(onKeyboard().contains("маргааш")); assertEquals(0, writes); call("cancel"); assertEquals("За", text());
+    }
+    /** One key asks the app for its text once, however much was learned. */
+    @Test public void oneQuestionForAKey() throws Exception {
+        int[] asked = {0}; new Store(service).set("learn", true); field.setText("");
+        connection = new BaseInputConnection(field, true) {
+            @Override public android.text.Editable getEditable() { return field.getText(); }
+            @Override public CharSequence getTextBeforeCursor(int n, int f) { asked[0]++; return super.getTextBeforeCursor(n, f); }
+            @Override public CharSequence getSelectedText(int f) { asked[0]++; return super.getSelectedText(f); }
+        };
+        for (String f : new String[]{"mInputConnection", "mStartedInputConnection"}) set(android.inputmethodservice.InputMethodService.class, f, connection);
+        open("http://127.0.0.1:9"); type("маргааш"); asked[0] = 0; type(" уулзъя"); int keys = 7; assertTrue(asked[0] + " questions for " + keys + " keys", asked[0] <= 3 * keys); assertEquals("Маргааш уулзъя", text());
     }
     /** What was copied: into the field, answered or turned into Mongolian. Nothing is sent before a tap. */
     @Test public void whatWasCopied() throws Exception {

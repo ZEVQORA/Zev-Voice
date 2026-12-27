@@ -13,14 +13,16 @@ public class TypingTest {
 
     /** A text field with the cursor at the end. */
     static final class Field implements Typist.Editor {
-        String s = "";
-        public String before(int n) { return s.substring(Math.max(0, s.length() - n)); }
+        String s = ""; Typist t; int asked;
+        /** The app changes its text itself, and says so. */
+        void put(String text) { s = text; if (t != null) t.stale(); }
+        public String before(int n) { asked++; return s.substring(Math.max(0, s.length() - n)); }
         public void replace(int d, String t) { s = s.substring(0, s.length() - d) + t; }
         public boolean hasSelection() { return false; }
     }
     static Lexicon words;
     static Typist typist(Field f, boolean english, boolean convert) {
-        Typist t = new Typist(); t.words = words; t.assist = true; t.english = english; t.convert = convert; t.bind(f); return t;
+        Typist t = new Typist(); t.words = words; t.assist = true; t.english = english; t.convert = convert; t.bind(f); f.t = t; return t;
     }
     static void write(Typist t, String s) { for (char c : s.toCharArray()) if (c == ' ') t.space(false); else t.type(String.valueOf(c)); }
     static List<String> offers(Typist t) { List<String> l = new ArrayList<>(); for (Typist.Suggestion s : t.suggestions()) l.add(s.text); return l; }
@@ -67,7 +69,7 @@ public class TypingTest {
         check(t.delete(), "undo"); same("би маргааш очно deploy hiihgui ", f.s, "one backspace gives the typed word back");
         check(!t.delete(), "the next backspace is ordinary");
         f = new Field(); t = typist(f, true, true); t.correct = false; write(t, "sain git bna "); same("sain git bna ", f.s, "correction off: every word stays as typed");
-        t.suggest = false; write(t, "sain"); same(0, t.suggestions().size(), "suggestions off"); t.autoCapital = true; t.capitals = false; f.s = ""; check(!t.capital(), "capitals off");
+        t.suggest = false; write(t, "sain"); same(0, t.suggestions().size(), "suggestions off"); t.autoCapital = true; t.capitals = false; f.put(""); check(!t.capital(), "capitals off");
         f = new Field(); t = typist(f, true, true); write(t, "medku. "); same("мэдэхгүй. ", f.s, "punctuation also finishes a word");
 
         f = new Field(); t = typist(f, false, false); write(t, "сайн"); t.space(false); t.space(true); same("сайн. ", f.s, "two quick spaces make a full stop");
@@ -76,7 +78,12 @@ public class TypingTest {
         write(t, "ш "); check(t.suggestions().size() > 0, "next word");
         f = new Field(); t = typist(f, true, false); write(t, "deplo"); check(f.s.equals("deplo"), "unknown English stays");
 
-        t.autoCapital = true; f.s = ""; check(t.capital(), "capital at the start"); f.s = "Hi "; check(!t.capital(), "not inside"); f.s = "Hi. "; check(t.capital(), "after a full stop");
+        t.autoCapital = true; f.put(""); check(t.capital(), "capital at the start"); f.put("Hi "); check(!t.capital(), "not inside"); f.put("Hi. "); check(t.capital(), "after a full stop");
+
+        // However much was learned: a key asks the app for its text at most twice, and a word that follows another comes first.
+        f = new Field(); t = typist(f, true, false); t.learning = true; int taught = 0; for (String l : Files.readAllLines(Paths.get("../shared/lexicon.tsv"), StandardCharsets.UTF_8)) { String[] c = l.split("\t"); if (c[0].equals("m") && c[1].indexOf(' ') < 0 && taught++ < 900) t.style.observe(Translit.toLatin(c[1], null), c[1]); }
+        same(600, t.style.learnedWords(), "no more words than that are kept"); f.asked = 0; for (char c : "margaash".toCharArray()) { t.type(String.valueOf(c)); t.capital(); t.suggestions(); t.between(); t.suggestions(); } check(f.asked <= 16, "questions to the app: " + f.asked);
+        check(offers(t).contains("маргааш"), "still right after all that: " + offers(t)); List<String> after = words.next("сайн", 3); check(!after.isEmpty(), "known followers"); same(after.get(0), words.complete(after.get(0).substring(0, 1), "сайн", 3).get(0), "the follower first");
 
         // Password, incognito, addresses: assist off means plain keys and nothing learned.
         f = new Field(); t = typist(f, true, true); t.assist = false; t.learning = true; write(t, "bna medku. "); t.space(true);
@@ -84,18 +91,18 @@ public class TypingTest {
 
         // Learning: spelling, abbreviations, lower case and missing full stops.
         f = new Field(); t = typist(f, true, false); t.learning = true;
-        for (String m : new String[]{"khaana baigaa we", "bi khool idseen", "khun ikh baina", "bi khurdan ochno", "khairtai shuu", "bna bna bna", "khamag yum"}) { write(t, m); t.space(false); f.s = ""; t.fieldChanged(); }
+        for (String m : new String[]{"khaana baigaa we", "bi khool idseen", "khun ikh baina", "bi khurdan ochno", "khairtai shuu", "bna bna bna", "khamag yum"}) { write(t, m); t.space(false); f.put(""); t.fieldChanged(); }
         same("bi khotod bna", t.dictated("Би хотод байна."), "dictation comes out the way this user writes");
         same("УИХ".length() > 0 ? "chi 15:30-d irekh uu?" : "", t.dictated("Чи 15:30-д ирэх үү?"), "numbers and question marks are never touched");
         Style again = Style.decode(t.style.encode());
         same(t.style.encode().length(), again.encode().length(), "habits survive saving"); same("khotod bna", again.finish(Translit.toLatin("хотод байна.", again)), "after reload");
         String saved = t.style.encode(); check(!saved.contains("khaana baigaa"), "no sentence is stored");
-        t.learning = false; int before = t.style.learnedWords(); f.s = ""; write(t, "ajil ikhtei bsn "); same(before, t.style.learnedWords(), "no learning after opting out");
+        t.learning = false; int before = t.style.learnedWords(); f.put(""); write(t, "ajil ikhtei bsn "); same(before, t.style.learnedWords(), "no learning after opting out");
         same("kh", again.write("х"), "letter habit"); same(null, new Style().spelling("байна"), "no habit yet");
         check(words.read("khun", null, false, again, 1).get(0).text.equals("хүн"), "habit helps reading");
 
         // Dictation follows the script already in the field.
-        f.s = "za tegeed "; check(t.dictateInLatin(), "Latin chat"); f.s = "за тэгээд "; check(!t.dictateInLatin(), "Cyrillic chat"); f.s = "За GitHub руу push request."; check(!t.dictateInLatin(), "English words in Cyrillic text"); f.s = ""; check(t.dictateInLatin(), "empty: EN keyboard");
+        f.put("za tegeed "); check(t.dictateInLatin(), "Latin chat"); f.put("за тэгээд "); check(!t.dictateInLatin(), "Cyrillic chat"); f.put("За GitHub руу push request."); check(!t.dictateInLatin(), "English words in Cyrillic text"); f.put(""); check(t.dictateInLatin(), "empty: EN keyboard");
 
         // Emoji pages: the user's age decides which come first; without one everybody's are there.
         String[][][] ages = new String[5][][]; for (int years = 0; years < 5; years++) ages[years] = Keys.pages(new java.io.InputStreamReader(new FileInputStream("../shared/emoji.tsv"), StandardCharsets.UTF_8), years, x -> true);

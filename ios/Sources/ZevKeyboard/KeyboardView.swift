@@ -126,8 +126,6 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
     /// While somebody speaks the strip shows the sound instead of words; without `sound` only the note.
     struct Voice: Equatable {
         var sound = false
-        /// The note is what was said so far: its end is what matters.
-        var said = false
         var note: String
     }
     var voice: Voice? { didSet { if voice != oldValue { (voice == nil) == (oldValue == nil) && voice?.sound == oldValue?.sound ? setNeedsDisplay(top) : relayout() } } }
@@ -248,20 +246,8 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
         drawClose()
         let right = bounds.width - (opens ? 166 : 54)
         if photo != nil { fill(CGRect(x: 56, y: 5, width: right - 60, height: Self.strip - 10), 12, paint.side) }
-        if v.said { words(v.note, CGRect(x: 60, y: 0, width: right - 66, height: Self.strip)) }
-        else if v.sound { label(v.note, CGRect(x: right - 44, y: 0, width: 44, height: Self.strip), 14, paint.text, .medium) }
+        if v.sound { label(v.note, CGRect(x: right - 44, y: 0, width: 44, height: Self.strip), 14, paint.text, .medium) }
         else { label(v.note, CGRect(x: 58, y: 0, width: right - 62, height: Self.strip), 16, paint.text, .medium) }
-    }
-    /// One line that ends with the newest word; what no longer fits leaves on the left.
-    private func words(_ text: String, _ r: CGRect) {
-        let font = UIFont.systemFont(ofSize: 17), all: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: paint.text]
-        var shown = text
-        func wide(_ s: String) -> CGFloat { NSString(string: s).size(withAttributes: all).width }
-        if wide(shown) > r.width {
-            while wide("…" + shown) > r.width, let gap = shown.firstIndex(of: " ") { shown = String(shown[shown.index(after: gap)...]) }
-            shown = "…" + shown
-        }
-        NSString(string: shown).draw(at: CGPoint(x: r.minX, y: r.midY - font.lineHeight / 2), withAttributes: all)
     }
     /// A theme's background has round corners: iOS draws its own around the keyboard.
     private func drawBack() {

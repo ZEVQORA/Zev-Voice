@@ -7,6 +7,8 @@ public final class Lexicon: @unchecked Sendable {
 
     private var mn: [String: Int] = [:], en: [String: Int] = [:], pairs: [String: Int] = [:], chat: [String: String] = [:]
     private var byKey: [String: [String]] = [:], after: [String: [String]] = [:], mnSorted: [String] = [], enSorted: [String] = []
+    /// Of the sorted words: looking up thousands of them held the first letter up.
+    private var mnScore: [Int] = [], enScore: [Int] = []
 
     public init(words: Data, chat chatWords: Data) {
         mn.reserveCapacity(52_000); en.reserveCapacity(13_000); pairs.reserveCapacity(42_000)
@@ -22,6 +24,7 @@ public final class Lexicon: @unchecked Sendable {
             }
         }
         mnSorted = mn.keys.sorted(by: Lexicon.before); enSorted = en.keys.sorted(by: Lexicon.before)
+        mnScore = mnSorted.map { mn[$0]! }; enScore = enSorted.map { en[$0]! }
         for line in String(decoding: chatWords, as: UTF8.self).split(separator: "\n") where !line.hasPrefix("#") {
             let p = line.split(separator: "\t"); if p.count == 2 { for s in p[1].split(separator: " ") { chat[String(s)] = String(p[0]) } }
         }
@@ -101,15 +104,25 @@ public final class Lexicon: @unchecked Sendable {
     }
 
     public func complete(_ prefix: String, previous: String? = nil, max limit: Int = 3) -> [String] {
-        let p = prefix.lowercased(), cyr = Translit.hasCyrillic(p), all = cyr ? mnSorted : enSorted
-        var lo = 0, hi = all.count
-        while lo < hi { let mid = (lo + hi) / 2; if Lexicon.before(all[mid], p) { lo = mid + 1 } else { hi = mid } }
-        var hits: [(String, Double)] = []
-        while lo < all.count && all[lo].hasPrefix(p) {
-            let w = all[lo]; lo += 1
-            hits.append((w, (cyr ? language(w, previous) : Double(en[w] ?? 0)) - 2.5 * Double(w.utf16.count - p.utf16.count)))
+        let p = prefix.lowercased(), cyr = Translit.hasCyrillic(p), all = cyr ? mnSorted : enSorted, score = cyr ? mnScore : enScore
+        func place(_ w: String) -> Int { var lo = 0, hi = all.count; while lo < hi { let mid = (lo + hi) / 2; if Lexicon.before(all[mid], w) { lo = mid + 1 } else { hi = mid } }; return lo }
+        // Only the best few are kept: a first letter begins thousands of words. Of two equal ones the first in the alphabet comes first.
+        var best: [(at: Int, score: Double)] = []
+        func keep(_ i: Int, _ s: Double) {
+            if let k = best.firstIndex(where: { $0.at == i }) { if best[k].score >= s { return }; best.remove(at: k) }
+            var k = best.count; while k > 0, best[k - 1].score < s || best[k - 1].score == s && best[k - 1].at > i { k -= 1 }
+            if k < limit { best.insert((i, s), at: k); if best.count > limit { best.removeLast() } }
         }
-        return hits.filter { $0.0 != p }.sorted { ($1.1, $0.0) < ($0.1, $1.0) }.prefix(limit).map { Lexicon.caseLike(prefix, $0.0) }
+        let size = p.utf16.count, bytes = Array(p.utf8)
+        func begins(_ w: String) -> Bool { w.utf8.starts(with: bytes) }
+        func less(_ w: String) -> Double { 2.5 * Double(w.utf16.count - size) }
+        var i = place(p)
+        while i < all.count, begins(all[i]) { if all[i] != p { keep(i, Double(score[i]) - less(all[i])) }; i += 1 }
+        // Only a word that is known to follow the one before can be worth more than that.
+        if cyr, let previous, mn[previous] != nil { for w in after[previous] ?? [] where begins(w) && w != p {
+            let i = place(w); if i < all.count, all[i] == w { keep(i, language(w, previous) - less(w)) }
+        } }
+        return best.map { Lexicon.caseLike(prefix, all[$0.at]) }
     }
     public func next(_ previous: String?, max limit: Int = 3) -> [String] { Array((after[previous?.lowercased() ?? ""] ?? []).prefix(limit)) }
     public func isEnglish(_ w: String) -> Bool { en[w.lowercased()] != nil }

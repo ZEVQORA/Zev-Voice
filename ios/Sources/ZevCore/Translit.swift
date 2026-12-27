@@ -34,6 +34,7 @@ public enum Translit {
     })
     /// The same table keyed by one or two UTF-16 units packed into an integer: this lookup is the hot path.
     private static let packed: [UInt32: [Spelling]] = Dictionary(uniqueKeysWithValues: spellings.map { (pack(Array($0.key.utf16)[...]), $0.value) })
+    static func name(_ unit: UInt32) -> String { String(decoding: unit >> 16 == 0 ? [UInt16(unit)] : [UInt16(unit >> 16), UInt16(unit & 0xFFFF)], as: UTF16.self) }
     private static func pack(_ u: ArraySlice<UInt16>) -> UInt32 { u.reduce(0) { $0 << 16 | UInt32($1) } }
 
     private static let vowels = Set("аэиоуөүяёюеыйьъ".utf16)
@@ -113,19 +114,19 @@ public enum Translit {
         var row = [Double](repeating: infinite, count: m + 1); row[0] = 0
         for i in 0...units.count {
             var next = [Double](repeating: infinite, count: m + 1), best = infinite
-            let last = i == units.count, spelled = last ? nil : packed[pack(units[i])]
+            let last = i == units.count, unit = last ? 0 : pack(units[i]), spelled = last ? nil : packed[unit]
             let vowel = !last && vowels.contains(units[i].first!)
-            let unit = !last && style != nil ? String(decoding: units[i], as: UTF16.self) : ""
+            let eases = last ? nil : style?.eases(unit)
             for j in 0...m {
                 let here = row[j]
                 if here >= infinite { continue }
                 if j < m { row[j + 1] = min(row[j + 1], here + (j > 0 && latin[j] == latin[j - 1] ? 8 : extra)) }
                 best = min(best, here)
                 if last { continue }
-                for s in spelled ?? [] where fits(s.text, latin, j) {
-                    let at = j + s.text.count
-                    next[at] = min(next[at], here + s.cost * (style?.ease(unit, s.string) ?? 1))
-                }
+                if let spelled { for k in 0..<spelled.count where fits(spelled[k].text, latin, j) {
+                    let at = j + spelled[k].text.count
+                    next[at] = min(next[at], here + spelled[k].cost * (eases?[k] ?? 1))
+                } }
                 next[j] = min(next[j], here + (vowel ? (i == 0 ? 20 : dropVowel) : missing))
                 if j < m { next[j + 1] = min(next[j + 1], here + substitute) }
             }
