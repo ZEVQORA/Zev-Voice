@@ -19,7 +19,7 @@ extension Animation {
 private struct Art: View {
     let name: String
     var body: some View {
-        if let path = Bundle.main.path(forResource: name, ofType: "webp"), let image = UIImage(contentsOfFile: path) { Image(uiImage: image).resizable() } else { Color.clear }
+        if let path = Bundle.main.path(forResource: name, ofType: "webp"), let image = UIImage(contentsOfFile: path) { Image(uiImage: image).resizable().interpolation(.high) } else { Color.clear }
     }
 }
 
@@ -86,7 +86,7 @@ struct Glass: ViewModifier {
 private struct Backdrop: View {
     @Environment(\.colorScheme) private var scheme
     var body: some View {
-        GeometryReader { g in Art(name: scheme == .dark ? "glass_night" : "glass_day").interpolation(.high).scaledToFill().frame(width: g.size.width, height: g.size.height).clipped() }
+        GeometryReader { g in Art(name: scheme == .dark ? "glass_night" : "glass_day").scaledToFill().frame(width: g.size.width, height: g.size.height).clipped() }
             .ignoresSafeArea().accessibilityHidden(true)
     }
 }
