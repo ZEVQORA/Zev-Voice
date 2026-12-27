@@ -56,7 +56,7 @@ const mn = {
       ["Асуух", "Монголын хамгийн өндөр уул юу вэ?", "Хүйтэн оргил. 4374 метр өндөр."],
     ],
     pick: "Юу гуйхаа сонгох",
-    note: "Plus, Pro багцад ажиллана. Хариултууд нь жишээ.",
+    note: "Free-д сард {n} удаа, Plus, Pro-д хүссэнээрээ. Хариултууд нь жишээ.",
     btn: "Temuge-д хүрэх",
   },
   dev: {
@@ -242,7 +242,7 @@ const en: Dict = {
       ["Ask", "what is Mongolia’s highest peak?", "Khüiten Peak. 4,374 metres."],
     ],
     pick: "Choose what to ask for",
-    note: "Works in Plus and Pro. The answers are examples.",
+    note: "{n} times a month in Free, as often as you like in Plus and Pro. The answers are examples.",
     btn: "Say hello to Temuge",
   },
   dev: {

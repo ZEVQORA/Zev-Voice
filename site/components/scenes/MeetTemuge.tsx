@@ -3,6 +3,7 @@ import { AnimatePresence, motion, useMotionValue, useSpring } from "motion/react
 import { useEffect, useRef, useState, type CSSProperties, type PointerEvent } from "react";
 import { useLang } from "@/lib/i18n";
 import { EASE, isReduced, TIME } from "@/lib/motion";
+import { TASTE } from "@/lib/plans";
 import { Mark } from "../Logo";
 import Temuge from "../Temuge";
 import { Chars, Head, T } from "../Type";
@@ -71,7 +72,7 @@ export default function MeetTemuge() {
             </button>
           ))}
         </div>
-        <T as="p" className="mt-note">{t.tem.note}</T>
+        <T as="p" className="mt-note">{t.tem.note.replace("{n}", String(TASTE))}</T>
       </div>
 
       <div ref={stage} className="mt-stage" data-mood={mood}>
