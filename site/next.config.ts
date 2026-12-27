@@ -27,6 +27,7 @@ const config: NextConfig = {
     return [
       safe,
       file("Zev-Voice-0.16-Android.apk", "application/vnd.android.package-archive"),
+      file("Zev-Voice-0.18-Android.apk", "application/vnd.android.package-archive"),
       file("Zev-Voice-0.17-Android-Preview.apk", "application/vnd.android.package-archive"),
       file("Zev-Voice-0.8.0-Windows-Setup.exe", "application/vnd.microsoft.portable-executable"),
       file("Zev-Voice-0.8.0-Mac.dmg", "application/x-apple-diskimage"),
