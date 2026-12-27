@@ -52,19 +52,32 @@ def _cors_origins(raw: str | None, development: bool) -> tuple[str, ...]:
     return tuple(dict.fromkeys(out))
 
 
-def _mail(user: str | None, password: str | None, account: str | None, project: str | None) -> tuple[str | None, str | None, str | None]:
+def _google_account(raw: str | None, project: str | None) -> str | None:
+    """The whole JSON key of the small service account, of the same Firebase project."""
+    try:
+        a = json.loads(raw or "")
+        return raw if project and a["project_id"] == project and a["client_email"] and "PRIVATE KEY" in a["private_key"] else None
+    except (ValueError, KeyError, TypeError):
+        return None
+
+
+def _mail(user: str | None, password: str | None, account: str | None) -> tuple[str | None, str | None]:
     """Our own confirmation email needs all three settings. Anything missing or wrong only turns it off: Firebase's plain
     email takes over, and speech must never stop because of an email."""
-    if not (user or password or account):
-        return None, None, None
-    try:
-        a = json.loads(account or "")
-        if user and "@" in user and password and project and a["project_id"] == project and a["client_email"] and "PRIVATE KEY" in a["private_key"]:
-            return user, "".join(password.split()), account  # Google shows the password in four groups
-    except (ValueError, KeyError, TypeError):
-        pass
-    log.warning("confirmation_mail_off: ZEV_MAIL_USER, ZEV_MAIL_PASSWORD and ZEV_MAIL_GOOGLE_ACCOUNT (the whole JSON key, same Firebase project) are all needed")
-    return None, None, None
+    if user and "@" in user and password and account:
+        return user, "".join(password.split())  # Google shows the password in four groups
+    if user or password:
+        log.warning("confirmation_mail_off: ZEV_MAIL_USER, ZEV_MAIL_PASSWORD and ZEV_MAIL_GOOGLE_ACCOUNT (the whole JSON key, same Firebase project) are all needed")
+    return None, None
+
+
+def _byl(project: str | None, token: str | None, secret: str | None, account: str | None) -> tuple[str, str, str] | None:
+    """Buying needs all three of Byl's settings and the Google account that writes the plan. Otherwise it is simply not offered."""
+    if project and re.fullmatch(r"[0-9]{1,12}", project) and token and secret and account:
+        return project, token, secret
+    if project or token or secret:
+        log.warning("payments_off: ZEV_BYL_PROJECT (a number), ZEV_BYL_TOKEN, ZEV_BYL_SECRET and ZEV_MAIL_GOOGLE_ACCOUNT are all needed")
+    return None
 
 
 def _get_int(env: Mapping[str, str], key: str, default: int, *, minimum: int = 1) -> int:
@@ -170,7 +183,9 @@ class Settings:
     gemini_live: bool = True
     mail_user: str | None = None
     mail_password: str | None = field(default=None, repr=False)
-    mail_account: str | None = field(default=None, repr=False)
+    google_account: str | None = field(default=None, repr=False)  # may change accounts, nothing else
+    #: Byl's project number, token and signing secret (app/pay.py). None: nothing is sold and the apps say so.
+    byl: tuple[str, str, str] | None = field(default=None, repr=False)
     # TLS: "direct" (uvicorn serves HTTPS), "proxy" (TLS ends at a trusted
     # reverse proxy on the same host/network), "off" (development only).
     tls_mode: str = "off"
@@ -253,7 +268,11 @@ class Settings:
         if not zevqora_url.startswith("https://"):
             raise ConfigError("ZEV_ZEVQORA_URL must start with https://")
 
-        mail = _mail(opt("ZEV_MAIL_USER"), opt("ZEV_MAIL_PASSWORD"), opt("ZEV_MAIL_GOOGLE_ACCOUNT"), firebase_project if auth_mode == "firebase" else None)
+        account = _google_account(opt("ZEV_MAIL_GOOGLE_ACCOUNT"), firebase_project if auth_mode == "firebase" else None)
+        if opt("ZEV_MAIL_GOOGLE_ACCOUNT") and not account:
+            log.warning("google_account_unusable: ZEV_MAIL_GOOGLE_ACCOUNT must be the whole JSON key of this Firebase project")
+        mail = _mail(opt("ZEV_MAIL_USER"), opt("ZEV_MAIL_PASSWORD"), account)
+        byl = _byl(opt("ZEV_BYL_PROJECT"), opt("ZEV_BYL_TOKEN"), opt("ZEV_BYL_SECRET"), account)
 
         default_tls = "off" if app_env == "development" else "direct"
         tls_mode = env.get("ZEV_TLS_MODE", "").strip().lower() or default_tls
@@ -297,7 +316,8 @@ class Settings:
             gemini_live=_get_bool(env, "ZEV_GEMINI_LIVE", True),
             mail_user=mail[0],
             mail_password=mail[1],
-            mail_account=mail[2],
+            google_account=account,
+            byl=byl,
             auth_mode=auth_mode,
             supabase_url=supabase_url,
             supabase_jwt_secret=jwt_secret,

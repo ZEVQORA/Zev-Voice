@@ -41,6 +41,7 @@ def test_the_site_promises_the_same_minutes():
     assert int(re.search(r"TASTE = (\d+)", site)[1]) == plans.TASTE
     found = {name: int(minutes) * 60 for name, minutes in re.findall(r'id: "(\w+)", name: "\w+", minutes: (\d+)', site)}
     assert found == {name: limit["seconds"] for name, limit in plans.LIMITS.items()}
+    assert {name: int(price) for name, price in re.findall(r'id: "(plus|pro)".*?price: (\d+)', site)} == plans.PRICES
 
 
 def test_nobody_costs_more_than_they_pay():
