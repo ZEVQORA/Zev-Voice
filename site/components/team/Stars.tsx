@@ -103,7 +103,7 @@ export default function Stars({ root, children }: { root: RefObject<HTMLElement 
     const look = (u: number) => {
       const i = Math.min(views.length - 2, Math.floor(u)), a = views[i], b = views[i + 1], s = smooth(0.14, 0.86, u - i), hop = i === 1 || i === 2 ? 1 + 2.6 * Math.sin(Math.PI * s) ** 1.4 : 1;
       v.f = a.f.map((n, k) => lerp(n, b.f[k], s)); v.x = lerp(a.x, b.x, s); v.y = lerp(a.y, b.y, s); v.r = lerp(a.r, b.r, s); v.d = Math.exp(lerp(Math.log(a.d), Math.log(b.d), s)) * hop;
-      const n = Math.round(u); if (tall && n < 4) v.y -= (u - n) * (stops[n + 1] - stops[n]) * (1 - smooth(0.16, 0.46, Math.abs(u - n))); // on a phone the star leaves with its words, never behind them
+      const n = Math.round(u); if (tall && n < 4) v.y -= (u - n) * (stops[n + 1] - stops[n]) * (1 - smooth(0.27, 0.5, Math.abs(u - n))); // on a phone the star leaves with its words, never behind them
       v.y -= Math.max(0, scrollY - stops[4]) * smooth(3.7, 4, u);
       v.f = [v.f[0] + live.px * v.d * 0.022, v.f[1] - live.py * v.d * 0.018, v.f[2]];
     };
@@ -146,7 +146,7 @@ export default function Stars({ root, children }: { root: RefObject<HTMLElement 
         gl.uniform3f(u("uPtr"), (mouse.x - x) / (far || 1), -(mouse.y - y) / (far || 1), mouse.here * smooth(q * 1.5, q * 0.5, far)); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
       });
       const [bx, by] = all[1]; label.style.transform = `translate(${bx.toFixed(1)}px,${by.toFixed(1)}px)`; label.style.opacity = (1 - smooth(0.04, 0.24, at)).toFixed(3);
-      if (!calm) says.forEach((s, i) => { const o = 1 - smooth(0.34, 0.6, Math.abs(at - i)); s.style.opacity = o.toFixed(3); s.style.visibility = o < 0.02 ? "hidden" : ""; });
+      if (!calm) says.forEach((s, i) => { const o = 1 - (tall ? smooth(0.25, 0.42, Math.abs(at - i)) : smooth(0.34, 0.6, Math.abs(at - i))); s.style.opacity = o.toFixed(3); s.style.visibility = o < 0.02 ? "hidden" : ""; });
     };
     size();
     const again = () => { size(); if (calm) draw(9, 16); }, ro = new ResizeObserver(again);

@@ -56,7 +56,7 @@ html[data-intro="play"] .tc-launch, html[data-lang-wait] .tc-launch, .nav.open ~
 }
 @media (max-width: 899px) {
   .tl-say { display: none; }
-  .story .bubble-rig { bottom: calc(90px + env(safe-area-inset-bottom)); left: 50%; translate: -50% 0; max-width: calc(100vw - 44px); }
+  .story .bubble-rig { bottom: calc(72px + env(safe-area-inset-bottom)); left: 50%; translate: -50% 0; max-width: calc(100vw - 44px); }
   @media (min-width: 640px) and (min-height: 541px) { .story .bubble-rig { bottom: 122px; } }
   .story .bubble { max-width: 100%; padding-inline: 14px; gap: 9px; font-size: clamp(13px, 3.7vw, 16px); }
   .story .bub-text { min-width: 0; white-space: normal; line-height: 1.2; }

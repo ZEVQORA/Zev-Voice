@@ -22,7 +22,7 @@ export default function Finale() {
       .fromTo(q(".l-far"), { yPercent: 46 }, { yPercent: 0 }, 0)
       .fromTo(q(".l-mid"), { yPercent: 74 }, { yPercent: 0 }, 0)
       .fromTo(q(".l-near"), { yPercent: 118 }, { yPercent: 0 }, 0)
-      .fromTo(q(".gt-tem"), { y: () => innerHeight * 0.46, scale: 0.72, rotation: -9 }, { y: 0, scale: 1, rotation: 0, ease: "power2.out" }, 0);
+      .fromTo(q(".gt-tem"), { y: () => innerHeight * (innerWidth < 900 ? 0.14 : 0.46), scale: 0.72, rotation: -9 }, { y: 0, scale: 1, rotation: 0, ease: "power2.out" }, 0);
   }, { scope: root });
   return (
     <section ref={root} id="start" className="gt" data-sky="day">
