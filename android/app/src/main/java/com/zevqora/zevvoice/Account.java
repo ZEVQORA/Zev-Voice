@@ -48,6 +48,36 @@ final class Account {
         Reply r = post(users + "/v1/accounts:sendOobCode", "{\"requestType\":\"VERIFY_EMAIL\",\"idToken\":" + quote(token) + "}");
         return r.status == 200 ? null : r.error();
     }
+    /** For good. Asks for the password again, so that nobody else holding the phone can do it. `words` deletes the own words
+     *  on our server; when that fails nothing else is deleted, so that nothing stays behind. */
+    String delete(String password, java.util.function.BooleanSupplier words) {
+        String address = email(); if (address == null) return "engine_error";
+        if (!google()) {
+            Reply r = post(users + "/v1/accounts:signInWithPassword", "{\"email\":" + quote(address) + ",\"password\":" + quote(password) + ",\"returnSecureToken\":true}");
+            if (r.status != 200) return r.error();
+            if (!keep(r, address)) return "engine_error";
+        }
+        String token; try { token = token(); } catch (IOException e) { return "no_network"; }
+        if (token == null || !words.getAsBoolean()) return "not_deleted";
+        Reply r = post(users + "/v1/accounts:delete", "{\"idToken\":" + quote(token) + "}");
+        if (r.status != 200) return r.says("CREDENTIAL_TOO_OLD_LOGIN_AGAIN") ? "sign_in_again" : r.status == 0 ? "no_network" : "not_deleted";
+        signOut(); return null;
+    }
+    /** Signed in with Google: there is no password to ask for. */
+    synchronized boolean google() { return access != null && "google.com".equals(Json.string(Json.object(claims(access).get("firebase")), "sign_in_provider")); }
+
+    /** Google's page opens in the browser; it comes back through our site (site/app/auth/google). [address, session], or null.
+     *  The session never leaves the phone and Firebase wants it back, so a stolen answer is worth nothing. */
+    String[] askGoogle(String page) {
+        Reply r = post(users + "/v1/accounts:createAuthUri", "{\"providerId\":\"google.com\",\"continueUri\":" + quote(page) + ",\"oauthScope\":\"email\",\"customParameter\":{\"prompt\":\"select_account\"}}");
+        String to = r.either("authUri", "authUri"), session = r.either("sessionId", "sessionId");
+        return r.status != 200 || to == null || session == null || !to.startsWith("https://accounts.google.com/") ? null : new String[]{to, session};
+    }
+    String enterGoogle(String page, String query, String session) {
+        Reply r = post(users + "/v1/accounts:signInWithIdp", "{\"requestUri\":" + quote(page + "?" + query) + ",\"sessionId\":" + quote(session) + ",\"returnSecureToken\":true}");
+        if (r.status != 200) return r.error(); String address = r.either("email", "email");
+        return address == null || !keep(r, address) ? "engine_error" : signedIn() ? null : "engine_error";
+    }
     /** Firebase answers the same for unknown addresses, so nobody can find out who has an account. */
     String resetPassword(String address) {
         Reply r = post(users + "/v1/accounts:sendOobCode", "{\"requestType\":\"PASSWORD_RESET\",\"email\":" + quote(address.trim()) + "}");
@@ -78,8 +108,11 @@ final class Account {
     }
     /** For the screen only. The server checks the signature. */
     private static boolean confirmed(String token) {
-        try { return Boolean.TRUE.equals(Json.object(Json.parse(new String(java.util.Base64.getUrlDecoder().decode(token.split("[.]")[1]), StandardCharsets.UTF_8))).get("email_verified")); }
-        catch (RuntimeException e) { return false; }
+        return Boolean.TRUE.equals(claims(token).get("email_verified"));
+    }
+    private static Map<String, Object> claims(String token) {
+        try { Map<String, Object> m = Json.object(Json.parse(new String(java.util.Base64.getUrlDecoder().decode(token.split("[.]")[1]), StandardCharsets.UTF_8))); return m == null ? Map.of() : m; }
+        catch (RuntimeException e) { return Map.of(); }
     }
     static String quote(String s) {
         StringBuilder b = new StringBuilder("\"");

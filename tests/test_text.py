@@ -9,7 +9,7 @@ from fastapi.testclient import TestClient
 
 from app import telemetry
 from app.config import ConfigError, Settings
-from app.engines.gemini_text import GeminiTextStage, check, check_edit
+from app.engines.gemini_text import untidy, GeminiTextStage, check, check_edit
 from app.errors import ApiError
 from app.main import create_app
 from app.quota import SupabaseQuota
@@ -39,6 +39,8 @@ def said(text):
     ("natural", "тохирохгүй бол маргааш больё", "Тохирохгүй, маргааш больё.", "condition"),
     ("natural", "бороо орвол явахгүй", "Бороо орно, явахгүй.", "condition"),
     ("natural", "би энэ асуудлыг бол өөрөө шийднэ", "Би энэ асуудлыг өөрөө шийднэ.", None),
+    ("natural", "Зөвхөн эргин аялалд явах бол виз хэрэггүй.", "Зөвхөн аялалд явах бол виз хэрэггүй.", "lost_words"),
+    ("natural", "Нөгөө, юу гэдэг билээ, хурлын материалаа явуулаарай.", "Хурлын материалаа явуулаарай.", None),
     ("natural", "ааа чи чи ирвэл ирвэл хэлээрэй", "Чи ирвэл хэлээрэй.", None),
     ("natural", "би бол бол заавал ирнэ байх", "Би бол заавал ирнэ байх.", None),
     ("translate", "15 хүн ирнэ", "15 people are coming.", None),
@@ -249,6 +251,28 @@ def test_a_slow_or_failed_first_answer_is_raced_by_a_second(first):
     assert len(calls) == 2 and time.perf_counter() - started < 0.8
 
 
+@pytest.mark.parametrize("answers,calls_made,good", [
+    (["hang", "hang", "ok"], 3, True), (["hang", 429], 2, False), ([429], 1, False), ([503, 503, 503], 3, False), (["late", 429], 2, True)])
+def test_a_line_that_hangs_twice_gets_a_third_try_but_a_full_one_does_not(answers, calls_made, good):
+    calls = []
+
+    def handler(request):
+        calls.append(1)
+        how = answers[len(calls) - 1]
+        time.sleep({"hang": 1.5, "late": 0.3}.get(how, 0))
+        return httpx.Response(how) if isinstance(how, int) else httpx.Response(200, json=said("Маргааш уулзъя.")[1])
+
+    stage = GeminiTextStage("natural", KEY, model="m", hedge_seconds=0.1)
+    stage._http = httpx.Client(base_url="http://x", timeout=1.0, transport=httpx.MockTransport(handler))
+    started = time.perf_counter()
+    try:
+        assert stage.apply("маргааш уулзъя") == "Маргааш уулзъя." and good
+        assert time.perf_counter() - started < 0.8
+    except (ApiError, RuntimeError):
+        assert not good
+    assert len(calls) == calls_made
+
+
 def test_no_second_request_when_the_first_is_quick():
     calls = []
 
@@ -338,3 +362,37 @@ def test_a_missing_text_is_never_made_up(monkeypatch):
     monkeypatch.setattr(stage, "_ask", lambda *a: '{"kind": "EDIT", "result": "Танд хэрхэн туслах вэ?"}')
     with pytest.raises(NeedsText):
         stage.edit("", "Can you make it more gentle?")
+
+
+def test_what_the_user_copied(stub, caplog):
+    """A question gets Zev's answer, a message a reply in the user's name, a foreign text its Mongolian."""
+    editor = GeminiTextStage("edit", KEY, model="m", base_url=f"http://127.0.0.1:{stub.server_port}")
+    c = app_with(stub, editor=editor, settings=Settings(env="development", engine="asr", rate_limit_burst_10s=50))
+    ask = lambda **kw: c.post("/v1/text", json={"text": "What is 15% of 80?", "task": "reply"} | kw)
+    picture = "/9j/" + "A" * 400
+    stub.reply = edited("ANSWER", "12. 80-ыг 0.15-аар үржүүлнэ.")
+    body = ask().json()
+    assert (body["final_text"], body["answer"], body["new_text"]) == ("12. 80-ыг 0.15-аар үржүүлнэ.", True, True)
+    assert ask(text="", image=picture).json()["answer"]
+    parts = stub.seen[-1][2]["contents"][0]["parts"]
+    assert parts[0]["inlineData"] == {"mimeType": "image/jpeg", "data": picture} and len(parts) == 2
+    stub.reply = edited("WRITE", "Хараад хэлье.")
+    assert ask(text="Болд: маргааш уулзах уу?").json()["answer"] is False
+    stub.reply = edited("WRITE", "Маргааш 10 цагт уулзъя.")
+    assert ask(text="Болд: маргааш уулзах уу?").json()["final_text"] is None, "an hour that nobody said"
+    body = ask(text="", task="edit", instruction="зураг дээрх бичвэрийг бич", image=picture, talk=[]).json()
+    assert body["final_text"] and [w["code"] for w in body["warnings"]] == ["check_meaning"]
+    stub.reply = said("12-р сарын 5-нд 3 хүн ирнэ.")
+    assert ask(text="3 people come on Dec 5", task="mongolian").json()["final_text"]
+    assert ask(text="4 people come on Dec 5", task="mongolian").json()["final_text"] is None, "a number was lost"
+    for bad in ({"text": ""}, {"instruction": "a"}, {"task": "natural", "image": picture}, {"image": "GIF89a"}, {"image": "/9j/" + "A" * 2_000_000}):
+        assert ask(**bad).status_code == 422, bad
+    assert "A" * 20 not in caplog.text and "A" * 20 not in ask(task="natural", image=picture).text + ask(image="x" + picture).text
+
+
+@pytest.mark.parametrize("text,wanted", [
+    ("Ааа, маргааш 10 цагт ирнэ.", True), ("Чи чи ирвэл хэлээрэй.", True), ("Маргааш ирнэ, маргааш ирнэ.", True), ("Хмм, магадгүй.", True),
+    ("Нөгөө файлаа явуулаарай.", True), ("маргааш арван цагт бид нар уулзана", True), ("Маргааш 10 цагт уулзъя.", False), ("За", False),
+    ("Тийм", False), ("Маргааш уулзъя. Би 10 цагт очно, чи ирэх үү?", False), ("I will be late, sorry.", False)])
+def test_a_clean_sentence_is_not_tidied(text, wanted):
+    assert untidy(text) is wanted

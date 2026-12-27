@@ -12,7 +12,8 @@ from fastapi.testclient import TestClient
 
 from app.auth import FirebaseAuth
 from app.config import Settings
-from app.mail import PAGE, TOKEN, ConfirmationMail
+from app.google import TOKEN
+from app.mail import PAGE, ConfirmationMail
 from app.main import create_app
 from tests.test_firebase import BASE, KEY, PROJECT, claims
 
@@ -93,6 +94,6 @@ def test_a_wrong_setting_only_turns_it_off(bad, caplog):
     ok = Settings.from_env(BASE | MAIL | {"ZEV_MAIL_PASSWORD": "abcd efgh ijkl mnop"})
     assert (ok.mail_user, ok.mail_password) == ("zev@example.com", "abcdefghijklmnop") and "efgh" not in repr(ok) and "PRIVATE" not in repr(ok)
     off = Settings.from_env(BASE | MAIL | bad)
-    assert off.mail_account is None and off.mail_password is None and "confirmation_mail_off" in caplog.text and "app-password" not in caplog.text
+    assert off.mail_user is None and off.mail_password is None and "confirmation_mail_off" in caplog.text and "app-password" not in caplog.text
     assert TestClient(create_app(off)).get("/readyz").json()["confirmation_email"] == "firebase"
     assert TestClient(create_app(ok)).get("/readyz").json()["confirmation_email"] == "own"

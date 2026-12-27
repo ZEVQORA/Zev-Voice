@@ -27,9 +27,9 @@ jobs:
       - name: Test the shared code
         run: |
           python3 -m venv "$RUNNER_TEMP/v" && "$RUNNER_TEMP/v/bin/pip" -q install websockets==16.0
-          "$RUNNER_TEMP/v/bin/python" Tests/live_server.py 8123 & trap "kill $!" EXIT; sleep 2
-          set -o pipefail; ZEV_LIVE_TEST=http://127.0.0.1:8123 swift test 2>&1 | tee test.log | tail -15 || { grep -E 'error:' test.log | head -20 | sed 's/^/::error::/'; exit 1; }
-          grep -q "testLiveLine.*passed" test.log
+          "$RUNNER_TEMP/v/bin/python" Tests/live_server.py 8123 & one=$!; "$RUNNER_TEMP/v/bin/python" Tests/plans_server.py 8124 & trap "kill $one $!" EXIT; sleep 2
+          set -o pipefail; ZEV_LIVE_TEST=http://127.0.0.1:8123 ZEV_PLANS_PORT=8124 swift test 2>&1 | tee test.log | tail -15 || { grep -E 'error:' test.log | head -20 | sed 's/^/::error::/'; exit 1; }
+          grep -q "testLiveLine.*passed" test.log && grep -q "testBuying.*passed" test.log
       - name: Build for the simulator
         run: |
           set -o pipefail
@@ -39,7 +39,7 @@ jobs:
           grep -c 'warning:' build.log || true
           p=build/Build/Products/Debug-iphonesimulator
           xcrun -sdk iphonesimulator swiftc -swift-version 5 -target "$(uname -m)-apple-ios17.0-simulator" -I "$p" -L "$p" -lZevCore \
-            Tests/Pictures/main.swift Sources/ZevKeyboard/KeyboardView.swift Sources/ZevKeyboard/MicButton.swift Sources/ZevKeyboard/AnswerCard.swift -o build/pictures
+            Tests/Pictures/main.swift Sources/ZevKeyboard/KeyboardView.swift Sources/ZevKeyboard/MicButton.swift Sources/ZevKeyboard/AnswerCard.swift Sources/ZevKeyboard/ClipList.swift -o build/pictures
       - name: Open it and take pictures
         run: |
           id=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print([x['udid'] for k in sorted(d) if 'iOS' in k for x in d[k] if x['name'].startswith('iPhone')][-1])")
@@ -48,7 +48,12 @@ jobs:
           xcrun simctl launch "$id" com.zevqora.zevvoice
           sleep 12; mkdir -p shots; xcrun simctl io "$id" screenshot shots/light.png
           xcrun simctl spawn "$id" launchctl list | grep -q com.zevqora.zevvoice || { echo "::error::The app closed by itself"; exit 1; }
+          # A busy machine needs longer to open the app: an empty picture is a small file. After a minute it is a real problem.
+          shot() { for _ in $(seq 12); do sleep 5; xcrun simctl io "$id" screenshot "$1"; [ "$(stat -f %z "$1")" -gt 60000 ] && return; done; echo "::error::$1 stayed empty"; exit 1; }
           xcrun simctl ui "$id" appearance dark; sleep 4; xcrun simctl io "$id" screenshot shots/dark.png
+          for tab in 0 1 2 3 4; do xcrun simctl terminate "$id" com.zevqora.zevvoice || true; xcrun simctl launch "$id" com.zevqora.zevvoice -welcomed 1 -openTab $tab; shot shots/tab$tab-dark.png; done
+          xcrun simctl ui "$id" appearance light
+          for tab in 0 1 2 3 4; do xcrun simctl terminate "$id" com.zevqora.zevvoice || true; xcrun simctl launch "$id" com.zevqora.zevvoice -welcomed 1 -openTab $tab; shot shots/tab$tab.png; done
           xcrun simctl spawn "$id" "$PWD/build/pictures" "$PWD/shots" "$PWD/../android/app/src/main/res/drawable-nodpi/sky_day.webp" && ls shots
       - uses: actions/upload-artifact@v4
         if: always()

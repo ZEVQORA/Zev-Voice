@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { BackendProvider } from "@/lib/backend";
 import { LangProvider } from "@/lib/i18n";
 import Corners from "@/components/Corners";
+import Count from "@/components/Count";
 import { Arrive } from "@/components/Go";
 import Intro from "@/components/Intro";
 import Nav from "@/components/Nav";
@@ -23,6 +24,7 @@ export default function Layout({ children }: { children: ReactNode }) {
       <Intro />
       <Corners />
       <Arrive />
+      <Count />
     </BackendProvider></LangProvider>
   );
 }

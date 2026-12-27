@@ -56,8 +56,6 @@ final class AsrClient {
     String words = "";
     /** Mail and documents: the text comes back tidied as well. */
     boolean tidy;
-    /** App output selection. Keyboard requests keep their default. */
-    boolean english;
     /** How the user writes in chats, Style.manner(). Goes only with a request to write or change a text. */
     String manner;
     /** What the person and Zev said before: pairs of question and answer. Null where an answer cannot be shown. */
@@ -105,7 +103,7 @@ final class AsrClient {
             FutureTask<Result> answer = null;
             try (WebSocket s = new WebSocket(base + "/v1/live", "Bearer " + token, 4000, readMs)) {
                 socket = s; if (canceled) return null;
-                s.send("{\"style\":\"" + (tidy ? "natural" : "raw") + "\",\"output_language\":\"" + (english ? "en" : "mn") + "\",\"words\":" + Account.quote(hint()) + "}");
+                s.send("{\"style\":\"" + (tidy ? "natural" : "raw") + "\",\"output_language\":\"mn\",\"words\":" + Account.quote(hint()) + "}");
                 answer = new FutureTask<>(() -> {
                     for (String m; (m = s.receive()) != null; ) {
                         Map<String, Object> body = Json.object(Json.parse(m)); String partial = Json.string(body, "partial");
@@ -130,7 +128,7 @@ final class AsrClient {
                 java.util.ArrayDeque<byte[]> taken = new java.util.ArrayDeque<>();
                 if (live) { Result r = listen(token, taken); if (r != null || canceled) return r; }
                 String boundary = "zev" + UUID.randomUUID().toString().replace("-", "");
-                byte[] form = multipart(boundary, Wav.header(-1), hint(), tidy, english); int tail = ("\r\n--" + boundary + "--\r\n").length();
+                byte[] form = multipart(boundary, Wav.header(-1), hint(), tidy); int tail = ("\r\n--" + boundary + "--\r\n").length();
                 active = c = open("/v1/transcribe", token); c.setDoOutput(true); c.setRequestMethod("POST");
                 c.setRequestProperty("Content-Type", "multipart/form-data; boundary=" + boundary); c.setChunkedStreamingMode(4096);
                 OutputStream out = c.getOutputStream(); out.write(form, 0, form.length - tail); // not in a try: closing it would end the form
@@ -161,6 +159,20 @@ final class AsrClient {
         return body != null && Boolean.TRUE.equals(body.get("stream"));
     }
     private void heard(Usage u) { if (u != null) usage = u; }
+    /** What the server offers now: sign-in with Google, the prices. Asked without an account. Null: not known. */
+    Map<String, Object> config() {
+        HttpURLConnection c = null;
+        try { c = open("/v1/config", null); return c.getResponseCode() == 200 ? Json.object(Json.parse(read(c.getInputStream()))) : null; }
+        catch (IOException | RuntimeException e) { return null; } finally { if (c != null) c.disconnect(); }
+    }
+    boolean google() { Map<String, Object> c = config(); return c != null && Boolean.TRUE.equals(c.get("google")); }
+    /** A payment page for a plan: [number, address], or null. Only Byl's own address is ever opened. */
+    String[] checkout(String plan) {
+        Map<String, Object> r = send("POST", "/v1/checkout", "{\"plan\":\"" + plan + "\"}"); String url = Json.string(r, "url");
+        return url == null || !url.startsWith("https://byl.mn/") || !(r.get("id") instanceof Number) ? null : new String[]{String.valueOf(((Number) r.get("id")).longValue()), url};
+    }
+    /** The plan that was paid for, "" while it is not paid, null when it cannot be known now. */
+    String paid(long number) { Map<String, Object> r = send("POST", "/v1/checkout/" + number, "{}"); String plan = Json.string(r, "plan"); return r == null ? null : plan == null ? "" : plan; }
     /** Asks how full the month is. Null when it cannot be known now. */
     Usage ask() {
         HttpURLConnection c = null; boolean whole = false;
@@ -189,7 +201,7 @@ final class AsrClient {
     Result transcribe(byte[] wav, String requestId) {
         if (canceled) return canceledResult();
         String boundary = "zev" + UUID.randomUUID().toString().replace("-", "");
-        return post("/v1/transcribe", "multipart/form-data; boundary=" + boundary, multipart(boundary, wav, hint(), tidy, english), requestId);
+        return post("/v1/transcribe", "multipart/form-data; boundary=" + boundary, multipart(boundary, wav, hint(), tidy), requestId);
     }
     /** task: natural or translate. cleaned is null when the server refused or could not do it. */
     Result rewrite(String text, String task) {
@@ -197,16 +209,19 @@ final class AsrClient {
     }
 
     /** Does what the user said with a text they chose: changes, translates or answers it, or writes a new one when it is empty. */
-    Result edit(String text, String instruction) {
-        return post("/v1/text", "application/json", ("{\"task\":\"edit\",\"text\":" + Account.quote(text) + ",\"instruction\":" + Account.quote(instruction) + (manner == null ? "" : ",\"manner\":" + manner) + talk() + "}").getBytes(StandardCharsets.UTF_8), null);
+    Result edit(String text, String instruction) { return edit(text, instruction, null); }
+    /** `picture`: what the user copied or chose, JPEG in base64. Without an instruction: answers it. */
+    Result edit(String text, String instruction, String picture) {
+        return post("/v1/text", "application/json", ("{\"task\":\"" + (instruction == null ? "reply" : "edit") + "\",\"text\":" + Account.quote(text) + (instruction == null ? "" : ",\"instruction\":" + Account.quote(instruction)) + (picture == null ? "" : ",\"image\":\"" + picture + "\"") + (manner == null ? "" : ",\"manner\":" + manner) + talk() + "}").getBytes(StandardCharsets.UTF_8), null);
     }
 
     /** The user's own words with what their other devices changed. Null: it did not work. body null: delete them from the server. */
-    Map<String, Object> lists(String body) {
+    Map<String, Object> lists(String body) { return send(body == null ? "DELETE" : "POST", "/v1/words", body); }
+    private Map<String, Object> send(String method, String path, String body) {
         HttpURLConnection c = null; boolean whole = false;
         try {
             String token = account == null ? null : account.token(); if (token == null) return null;
-            c = open("/v1/words", token); c.setRequestMethod(body == null ? "DELETE" : "POST");
+            c = open(path, token); c.setRequestMethod(method);
             if (body != null) { byte[] b = body.getBytes(StandardCharsets.UTF_8); c.setDoOutput(true); c.setRequestProperty("Content-Type", "application/json"); c.setFixedLengthStreamingMode(b.length); try (OutputStream out = c.getOutputStream()) { out.write(b); } }
             int status = c.getResponseCode(); InputStream in = status >= 400 ? c.getErrorStream() : c.getInputStream(); String text = in == null ? "" : read(in); whole = true;
             return status == 200 ? Json.object(Json.parse(text)) : null;
@@ -265,11 +280,8 @@ final class AsrClient {
     static byte[] multipart(String boundary, byte[] wav) { return multipart(boundary, wav, ""); }
     static byte[] multipart(String boundary, byte[] wav, String words) { return multipart(boundary, wav, words, false); }
     static byte[] multipart(String boundary, byte[] wav, String words, boolean tidy) {
-        return multipart(boundary, wav, words, tidy, false);
-    }
-    static byte[] multipart(String boundary, byte[] wav, String words, boolean tidy, boolean english) {
         ByteArrayOutputStream b = new ByteArrayOutputStream(wav.length + 512);
-        field(b, boundary, "output_language", english ? "en" : "mn");
+        field(b, boundary, "output_language", "mn");
         field(b, boundary, "style", tidy ? "natural" : "raw");
         if (!words.isEmpty()) field(b, boundary, "words", words);
         ascii(b, "--" + boundary + "\r\nContent-Disposition: form-data; name=\"audio\"; filename=\"speech.wav\"\r\n"

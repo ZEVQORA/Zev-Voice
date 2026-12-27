@@ -111,6 +111,10 @@ final class DraftFlow {
             case "unauthorized": error = "Нэвтрэх шаардлагатай"; break;
             case "rate_limited": error = "Хэт олон хүсэлт. Түр хүлээнэ үү"; break;
             case "quota_exceeded": error = "Өнөөдрийнх дууслаа. Маргааш 1 минут нэмэгдэнэ"; break;
+            case "plan_required": error = "Энэ сарын үнэгүй «Зэв ээ» дууслаа"; break;
+            case "nothing_copied": error = "Хуулсан зүйл алга. Бичвэр эсвэл зураг хуулаад дахин оролдоно уу"; break;
+            case "copied_long": error = "Хуулсан бичвэр хэт урт байна. 2000 тэмдэгт хүртэл байх ёстой"; break;
+            case "reply_failed": error = "Хариулж чадсангүй. Дахин оролдоно уу"; break;
             case "no_selection": error = "Эхлээд бичвэрээ сонгоорой"; break;
             case "selection_long": error = "Хэт урт байна. 2000 тэмдэгт хүртэл сонгоорой"; break;
             case "edit_failed": error = "Болсонгүй. Өөрөөр хэлээд үзээрэй"; break;

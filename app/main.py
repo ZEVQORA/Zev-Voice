@@ -3,15 +3,17 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import re
 import threading
 import time
 import uuid
 from contextlib import asynccontextmanager
+from functools import partial
 from typing import Annotated, Literal
 
-from fastapi import Depends, FastAPI, Request, WebSocket, WebSocketDisconnect
+from fastapi import Depends, FastAPI, Path as PathParam, Request, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 from starlette.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse
@@ -27,9 +29,11 @@ from .engines import build_editor, build_engines, build_latin_stage, build_live
 from .engines.base import Recognizer, TextStage
 from .errors import ApiError, install_error_handlers
 from .mail import ConfirmationMail
+from .pay import Payments
 from .multipart_form import read_form
 from .loanwords import restore
 from .numbers import write_digits
+from .spoken import signs
 from .quota import FirestoreQuota, SupabaseQuota
 from .ratelimit import RateLimiter
 from .service import MOCK_SCENARIOS, OUTPUT_LANGUAGES, STYLES, TEXT_TASKS, TranscriptionService
@@ -60,16 +64,23 @@ class Turn(BaseModel):
 
 
 class TextRequest(BaseModel):
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(extra="forbid", hide_input_in_errors=True)
     text: str = Field(max_length=MAX_TEXT_CHARS)
     task: Literal[TEXT_TASKS]
     instruction: str | None = Field(default=None, min_length=1, max_length=500)
     manner: Manner | None = None
     #: The app can show an answer beside the field. What was said before comes from its memory; nothing is kept here.
     talk: list[Turn] | None = Field(default=None, max_length=4)
+    #: A picture the user copied or chose, often a screenshot: JPEG or PNG in base64, up to 1.5 MB. Passed on, never kept.
+    image: str | None = Field(default=None, pattern=r"^(?:/9j/|iVBOR)[A-Za-z0-9+/]+={0,2}$", max_length=2_000_000)
 
 
 Pair = Annotated[list[Annotated[str, Field(min_length=1, max_length=1000)]], Field(min_length=2, max_length=2)]
+
+
+class CheckoutRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    plan: Literal["plus", "pro"]
 
 
 class Lists(BaseModel):
@@ -144,6 +155,7 @@ def create_app(
     auth=None,
     quota=None,
     mail=None,
+    pay=None,
     live=None,
     lists=None,
 ) -> FastAPI:
@@ -179,9 +191,12 @@ def create_app(
         lists = words_of.FirestoreWords(settings.firebase_project_id)
     zevqora = telemetry.Zevqora(settings.zevqora_url, settings.zevqora_token) if settings.zevqora_token else None
 
-    if mail is None and settings.mail_account:
-        mail = ConfirmationMail(settings.firebase_project_id, settings.mail_account, settings.mail_user, settings.mail_password)
+    if mail is None and settings.mail_user:
+        mail = ConfirmationMail(settings.firebase_project_id, settings.google_account, settings.mail_user, settings.mail_password)
     mail_limiter = RateLimiter(2, 1)
+    if pay is None and settings.byl:
+        pay = Payments(settings.firebase_project_id, settings.google_account, *settings.byl)
+    pay_limiter = RateLimiter(6, 3)
 
     async def check_in(request: Request, limiter: RateLimiter) -> str | None:
         """Rate limits and sign-in. Returns the Authorization header for the quota check."""
@@ -192,14 +207,17 @@ def create_app(
         principal = await run_in_threadpool(auth.verify, authorization)
         limiter.check(("sub:" + principal.subject_hash) if principal else ("ip:" + client_ip))
         request.state.plan = principal.plan if principal else "free"
+        request.state.until = principal.until if principal else None
+        request.state.tastes = principal is not None and principal.plan not in plans.ZEV  # no sign-in: on a developer's computer
         return authorization
 
     async def admit(request: Request) -> str | None:
         return await check_in(request, user_limiter)
 
-    async def spend(request: Request, authorization: str | None, seconds: float) -> dict | None:
+    async def spend(request: Request, authorization: str | None, seconds: float, zev: bool = False) -> dict | None:
         """Counted after the input is known to be valid and before the paid call. Returns what is left, for the apps."""
-        counts = await run_in_threadpool(quota.consume, authorization, seconds) if quota is not None else None
+        taste = {"zev": int(zev)} if request.state.tastes else {}
+        counts = await run_in_threadpool(partial(quota.consume, authorization, seconds, **taste)) if quota is not None else None
         return plans.usage(request.state.plan, *counts) if counts else None
 
     async def left(request: Request, authorization: str | None) -> tuple[dict, dict] | None:
@@ -273,14 +291,15 @@ def create_app(
     async def config(request: Request) -> dict:
         """The Firebase web key is public by design; it only names the project. Apps fetch it here, so nobody types it."""
         ip_limiter.check("ip:" + (request.client.host if request.client else "unknown"))
-        return {"request_id": errors.request_id_of(request), "firebase_web_key": settings.firebase_web_key}
+        return {"request_id": errors.request_id_of(request), "firebase_web_key": settings.firebase_web_key,
+                "google": settings.google_sign_in, "prices": plans.PRICES if pay is not None else None}
 
     @app.get("/v1/account", summary="The user's plan and this month's use", responses=openapi_spec.ACCOUNT_RESPONSES)
     async def account(request: Request) -> dict:
         counts = await left(request, await check_in(request, warm_limiter))
         plan = request.state.plan
-        return {"request_id": errors.request_id_of(request), "plan": plan, "limit": plans.LIMITS[plan],
-                "used": counts[0] if counts else None, "usage": plans.usage(plan, *counts) if counts else None}
+        return {"request_id": errors.request_id_of(request), "plan": plan, "until": request.state.until, "limit": plans.LIMITS[plan],
+                "used": {k: counts[0][k] for k in ("requests", "seconds")} if counts else None, "usage": plans.usage(plan, *counts) if counts else None}
 
     async def own(request: Request) -> str:
         authorization = await check_in(request, warm_limiter)
@@ -311,6 +330,43 @@ def create_app(
         mail_limiter.check("sub:" + who)
         await run_in_threadpool(mail.send, address)
         return {"request_id": errors.request_id_of(request), "sent": True}
+
+    async def buyer(request: Request) -> tuple[str, str | None]:
+        authorization = await check_in(request, warm_limiter)
+        if pay is None or not hasattr(auth, "buyer"):
+            raise ApiError(503, errors.PAYMENT_UNAVAILABLE, "Nothing is sold here yet")
+        return await run_in_threadpool(auth.buyer, authorization)
+
+    @app.post("/v1/checkout", summary="A payment page for Plus or Pro", responses=openapi_spec.CHECKOUT_RESPONSES)
+    async def checkout(request: Request, body: CheckoutRequest, who: tuple = Depends(buyer)) -> dict:
+        """The app opens `url` in the browser and keeps `id` to ask about when the user is back."""
+        pay_limiter.check("sub:" + who[0])
+        return {"request_id": errors.request_id_of(request), **await run_in_threadpool(pay.begin, *who, body.plan)}
+
+    @app.post("/v1/checkout/{checkout_id}", summary="Has it been paid?", responses=openapi_spec.PAID_RESPONSES)
+    async def paid(request: Request, checkout_id: Annotated[int, PathParam(ge=1, le=10**15)], who: tuple = Depends(buyer)) -> dict:
+        """`plan` is null while it is not paid. After that the app renews its sign-in token, which then carries the plan."""
+        return {"request_id": errors.request_id_of(request), "plan": await run_in_threadpool(pay.settle, checkout_id, who[0])}
+
+    @app.post("/v1/byl", include_in_schema=False)
+    async def byl(request: Request) -> dict:
+        """Byl says that something was paid. Only its number is taken from here; what it is comes from Byl when asked again.
+        Any other answer than 200 makes them send it again later."""
+        body = await request.body()
+        if pay is None or len(body) > 100_000 or not pay.signed(body, request.headers.get("byl-signature")):
+            raise ApiError(401, errors.UNAUTHORIZED, "Unknown sender")
+        try:
+            event = json.loads(body)
+            number = int(event["data"]["object"]["id"]) if event["type"] == "checkout.completed" else 0
+        except (ValueError, KeyError, TypeError):
+            raise ApiError(400, errors.INVALID_REQUEST, "Not an event") from None
+        if number > 0:
+            try:
+                await run_in_threadpool(pay.settle, number)
+            except ApiError as exc:
+                if exc.status_code != 404:  # not one of ours: another project, or a page made by hand
+                    raise
+        return {"request_id": errors.request_id_of(request)}
 
     @app.get("/v1/warm", summary="Get ready while the user is still speaking", responses=openapi_spec.WARM_RESPONSES)
     async def warm(request: Request) -> dict:
@@ -432,8 +488,12 @@ def create_app(
             if len(words) > MAX_WORDS or any(len(w) > MAX_WORD_CHARS for w in words):
                 raise ApiError(422, errors.INVALID_REQUEST, f"words: at most {MAX_WORDS} lines of {MAX_WORD_CHARS} characters")
 
+            begun, first = time.perf_counter(), None
+
             async def show(text: str) -> None:
-                await ws.send_json({"partial": write_digits(restore(text))})
+                nonlocal first
+                first = first or time.perf_counter()
+                await ws.send_json({"partial": signs(write_digits(restore(text)))})
 
             calls = telemetry.begin()
             counted = False
@@ -450,17 +510,20 @@ def create_app(
                     raise ApiError(413, errors.AUDIO_TOO_LONG, "Speech is too long for one piece")
                 sound.put_nowait(bytes(piece))
             sound.put_nowait(None)
+            ended = time.perf_counter()
             clip = tighten(AudioClip(bytes(pcm[:len(pcm) // 2 * 2]), 16_000, 1, len(pcm) / 32_000))
             if clip.duration_seconds < 0.1:
                 raise ApiError(400, errors.AUDIO_EMPTY, "No audio")
             counted = True
             usage = await spend(ws, authorization, clip.duration_seconds)
             try:
-                heard = await asyncio.wait_for(hearing, 6)
+                heard = await asyncio.wait_for(hearing, 4)  # it gives up by itself sooner, unless Google was never reached
             except Exception as exc:  # whatever it was, the ordinary way still works with the same sound
-                log.warning("live_failed type=%s", type(exc).__name__)
+                log.warning("live_failed type=%s after_ms=%d", type(exc).__name__, int((time.perf_counter() - ended) * 1000))
                 heard = None
             result = await service.transcribe(clip, output_language=language, style=style, words=words, heard=heard)
+            log.info("live request_id=%s spoken_ms=%d first_words_ms=%d wait_ms=%d ordinary=%s style=%s", rid, int((ended - begun) * 1000),
+                     int((first - begun) * 1000) if first else -1, int((time.perf_counter() - ended) * 1000), not heard, style)
             await answer(200, {"raw_text": result.raw_text, "final_text": result.final_text, "output_language": language,
                                "style": style, "mode": service.mode, "warnings": result.warnings, "usage": usage})
             if zevqora and calls:
@@ -489,15 +552,21 @@ def create_app(
         # `admit` is a dependency so that sign-in and the rate limits answer before the fields are checked.
         started = time.perf_counter()
         source = body.text.strip()
-        if not source and body.task != "edit":  # an edit without a text writes a new one
+        zev = body.task in ("edit", "reply")
+        if body.image and not zev:
+            raise ApiError(422, errors.INVALID_REQUEST, "image goes with task=edit or task=reply")
+        if not source and body.task != "edit" and not body.image:  # an edit without a text writes a new one
             raise ApiError(422, errors.INVALID_REQUEST, "text must not be blank")
         told = write_digits((body.instruction or "").strip())
         if (body.task == "edit") != bool(told):
             raise ApiError(422, errors.INVALID_REQUEST, "instruction goes with task=edit, and only with it")
-        usage = await spend(request, authorization, 0)
+        if zev and request.state.tastes and not hasattr(quota, "used"):  # nobody here can count how often
+            raise ApiError(402, errors.PLAN_REQUIRED, "Zev is part of Plus and Pro")
+        # Free has a few calls of Zev a month, then 402 and not 403: apps take that for a lost sign-in.
+        usage = await spend(request, authorization, 0, zev=zev)
         calls = telemetry.begin()
-        result = await (service.edit(source, told, body.manner.model_dump() if body.manner else None,
-                                      [t.model_dump() for t in body.talk] if body.talk is not None else None) if told else service.rewrite(source, body.task))
+        result = await (service.edit(source, told or None, body.manner.model_dump() if body.manner else None,
+                                      [t.model_dump() for t in body.talk] if body.talk is not None else None, body.image) if zev else service.rewrite(source, body.task))
         return reply(request, {
             "raw_text": source, "final_text": result.final_text, "task": body.task,
             "new_text": result.new_text, "answer": result.answer,

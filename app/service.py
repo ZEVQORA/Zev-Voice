@@ -22,12 +22,13 @@ from .engines.gemini_text import NeedsText
 from .errors import ApiError
 from .loanwords import restore
 from .numbers import write_digits
+from .spoken import called, signs
 
 log = logging.getLogger("zev.service")
 
 OUTPUT_LANGUAGES = ("mn", "en")
 STYLES = ("raw", "natural")
-TEXT_TASKS = ("natural", "translate", "cyrillic", "edit")
+TEXT_TASKS = ("natural", "translate", "cyrillic", "mongolian", "edit", "reply")
 MOCK_SCENARIOS = ("ok", "empty_result", "stage_unavailable", "timeout", "busy", "not_ready")
 
 
@@ -88,7 +89,7 @@ class TranscriptionService:
         raw = live if live else "" if scenario == "empty_result" else (
             self.recognizer.transcribe(clip, words) if words and getattr(self.recognizer, "takes_words", False)
             else self.recognizer.transcribe(clip))
-        raw = write_digits(restore(raw.strip()))
+        raw = signs(write_digits(called(restore(raw.strip()))))
         if not raw:
             warnings.append(warning("no_speech_recognized", "The recognizer returned no text."))
             return TranscriptionResult(raw_text="", final_text=None, warnings=warnings)
@@ -97,7 +98,7 @@ class TranscriptionService:
             warnings.append(warning("unexpected_script", "Some letters are not Mongolian or Latin; check the text."))
 
         text: str | None = raw
-        if style == "natural":
+        if style == "natural" and getattr(self.polisher, "wanted", bool)(text):
             text = self._apply(self.polisher, text, "polish", warnings, force_off=scenario == "stage_unavailable")
             text = text and write_digits(text)
         if output_language == "en" and text is not None:
@@ -146,23 +147,26 @@ class TranscriptionService:
 
     async def rewrite(self, text: str, task: str) -> TranscriptionResult:
         """One text step the user asked for. The original always comes back as raw_text."""
-        stage = {"natural": self.polisher, "translate": self.translator, "cyrillic": self.latin}[task]
-        label = {"natural": "polish", "translate": "translation", "cyrillic": "cyrillic"}[task]
+        work = (lambda source: self.editor.mongolian(source)) if task == "mongolian" else None
+        stage = {"mongolian": self.editor, "natural": self.polisher, "translate": self.translator, "cyrillic": self.latin}[task]
+        label = {"mongolian": "translation", "natural": "polish", "translate": "translation", "cyrillic": "cyrillic"}[task]
 
         def run() -> TranscriptionResult:
             warnings: list[dict] = []
-            return TranscriptionResult(text, self._apply(stage, text, label, warnings, force_off=False), warnings)
+            return TranscriptionResult(text, self._apply(stage, text, label, warnings, force_off=False, work=work), warnings)
 
         return await self._run(run)
 
-    async def edit(self, text: str, instruction: str, style: dict | None = None,
-                   talk: list[dict] | None = None) -> TranscriptionResult:
-        """Changes a text the user chose the way they said. Refused or failed: the original stays."""
+    async def edit(self, text: str, instruction: str | None, style: dict | None = None,
+                   talk: list[dict] | None = None, image: str | None = None) -> TranscriptionResult:
+        """Changes a text the user chose the way they said. Refused or failed: the original stays. Without an
+        instruction: what to answer to what they copied."""
         def run() -> TranscriptionResult:
             seen: list[tuple[bool, ...]] = []
 
             def change(source: str) -> str:
-                out, *flags = self.editor.edit(source, instruction, **{k: v for k, v in (("style", style), ("talk", talk)) if v is not None})
+                more = {k: v for k, v in (("style", style), ("talk", talk if instruction else None), ("image", image)) if v is not None}
+                out, *flags = self.editor.edit(source, instruction, **more) if instruction else self.editor.reply(source, **more)
                 seen.append(tuple(flags))
                 return out
 

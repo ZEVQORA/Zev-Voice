@@ -24,6 +24,7 @@ MainActor.assumeIsolated {
         ("en", 393, { $0.page = .en; $0.english = true; $0.suggestions = [word("байна", true), word("баян")] }),
         ("numbers", 393, { $0.page = .numbers }), ("emoji", 393, { $0.page = .emoji }),
         ("said", 393, { $0.offers = [.remove, .tidy, .english] }),
+        ("tools", 393, { $0.offers = [.zev, .clips] }), ("copied", 393, { $0.offers = [.paste, .answerCopied] }), ("picture", 393, { $0.offers = [.pictureInMongolian, .answerPicture] }),
         ("speaking", 393, { $0.voice = .init(sound: true, note: "0:07") }),
         ("saying", 393, { $0.voice = .init(said: true, note: "Маргааш арван цагт GitHub дээр шинэ хувилбараа гаргана") }),
         ("need", 393, { $0.opens = true; $0.voice = .init(note: "Аппад нэг удаа нэвтэр") }),
@@ -61,12 +62,20 @@ MainActor.assumeIsolated {
         let answer = AnswerCard(text: "Монголын хамгийн өндөр уул бол Алтай Таван Богд уулын Хүйтэн оргил. Далайн түвшнээс дээш 4374 метр өндөр.", paint: .apple, put: {}, close: {})
         let shown = ImageRenderer(content: answer.frame(width: 393, height: 214).environment(\.colorScheme, style == .dark ? .dark : .light)); shown.scale = 3
         if let png = shown.uiImage?.pngData() { try! png.write(to: URL(fileURLWithPath: "\(folder)/answer-\(look).png")) }
+        var clips = Clips(pinned: ["Дархан-Уул, 5-р баг, 12-р байр"]); for t in ["The meeting is at 10 am tomorrow", "Монголын хамгийн өндөр уул юу вэ?", "Маргааш уулзах уу?"] { clips.add(t) }
+        let list = ImageRenderer(content: ClipList(clips: clips.list(), text: true, picture: false, paint: .apple, copied: { _ in }, act: { _, _ in }, close: {}).frame(width: 393, height: 268).background(Color(uiColor: back)).environment(\.colorScheme, style == .dark ? .dark : .light)); list.scale = 3
+        if let png = list.uiImage?.pngData() { try! png.write(to: URL(fileURLWithPath: "\(folder)/clips-\(look).png")) }
         save("top-\(look)", board(393, style, scenes[0].2), style, back, pressed: key("ф"))
     }
     if CommandLine.arguments.count > 2, let photo = UIImage(contentsOfFile: CommandLine.arguments[2]) {
         for dark in [true, false] {
             let solid = max(0.6, Picture.needed(dark: dark)), style: UIUserInterfaceStyle = dark ? .dark : .light
             for (i, name) in [(0, "photo"), (6, "photo-speaking")] { save("\(name)-\(dark ? "dark" : "light")", board(393, style, { $0.photo = photo; $0.photoDark = dark; $0.paint = .photo(dark: dark, solid: solid); scenes[i].2($0) }), style, UIColor(white: dark ? 0.13 : 0.84, alpha: 1)) }
+        }
+    }
+    for (name, form) in [("zev", KeyForm(make: 0)), ("samsung", KeyForm(make: 2)), ("split", KeyForm(place: 1)), ("left", KeyForm(shape: 1, place: 2)), ("flat", KeyForm(shape: 2, flat: true))] {
+        for (look, style) in [("light", UIUserInterfaceStyle.light), ("dark", .dark)] {
+            save("form-\(name)-\(look)", board(393, style, { $0.form = form; $0.paint = .plain(form.make); $0.frame.size.height = KeyboardView.height(landscape: false, form: form); scenes[0].2($0) }), style, UIColor(white: style == .dark ? 0.13 : 0.84, alpha: 1))
         }
     }
     for (n, t) in Theme.all.enumerated() {

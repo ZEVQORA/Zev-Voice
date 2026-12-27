@@ -79,6 +79,8 @@ final class Typist {
         picked = false;
         note();
     }
+    /** An emoji or a sign goes in as it is: nothing before it is corrected and it is no word. */
+    void sign(String text) { if (editor == null) return; undoTyped = null; picked = false; editor.replace(0, text); note(); }
     /** wasQuick: the previous space came a moment ago, so two spaces make a full stop. */
     void space(boolean wasQuick) {
         if (editor == null) return;
@@ -116,6 +118,8 @@ final class Typist {
         return false;
     }
 
+    /** Not in the middle of a word: there is room for something else than suggestions. */
+    boolean between() { return assist && editor != null && lastWord(editor.before(LOOK)).isEmpty(); }
     List<Suggestion> suggestions() {
         if (!assist || !suggest || words == null || editor == null || editor.hasSelection()) return Collections.emptyList();
         String b = editor.before(LOOK), w = lastWord(b), prev = previous(b);

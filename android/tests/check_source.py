@@ -27,9 +27,11 @@ for key,alphabet in [('MN','абвгдеёжзийклмноөпрстуүфхц
     print('PASS',key,len(layout),'keys; by long press:',''.join(missing) or '-')
 code = ''.join(p.read_text(encoding='utf-8') for p in folder.glob('*.java'))
 skin = (folder/'Skin.java').read_text(encoding='utf-8')
-assert code.count('newOutputStream') == skin.count('newOutputStream') == 1 and 'keyboard.jpg' in skin
+face = (folder/'Face.java').read_text(encoding='utf-8')
+assert code.count('newOutputStream') == 2 and skin.count('newOutputStream') == face.count('newOutputStream') == 1 and 'keyboard.jpg' in skin and 'face.webp' in face
 assert not re.search(r'Wav|Recorder|pcm|DraftFlow|InputConnection', skin)
-print('PASS the only file written is the picture the user chose for the keyboard')
+assert not re.search(r'Wav|Recorder|pcm|DraftFlow|InputConnection|http', face)
+print('PASS the only files written are the two pictures the user chose')
 for banned in ('performEditorAction', 'sendKeyEvent', 'sendDefaultEditorAction', 'android.util.Log', 'FileOutputStream', 'openFileOutput', 'getExternal'):
     assert banned not in code, banned
 print('PASS no auto-send, no logging, no audio files')

@@ -42,6 +42,12 @@ public class TypingTest {
         for (String line : Files.readAllLines(Paths.get("../shared/orders.tsv"), StandardCharsets.UTF_8)) if (!line.startsWith("#")) {
             String[] p = line.split("\t"); Orders o = Orders.of(p[0]); same(p[1].equals("-") ? null : p[1], o == null ? null : o.kind.name().toLowerCase(java.util.Locale.ROOT), "order " + p[0]); if (p.length > 2) { same(p[2], o.say, "said for short"); same(p[3], o.write, "the whole text"); }
         }
+        for (String line : Files.readAllLines(Paths.get("../shared/copied.tsv"), StandardCharsets.UTF_8)) if (!line.startsWith("#")) { String[] p = line.split("\t"); same(p[1].equals("yes"), Orders.copied(p[0]), "about what was copied: " + p[0]); }
+        Clips clips = new Clips(); clips.add("нэг", 1000); clips.add("хоёр\nмөр \\ зураас", 2000); clips.add("гурав", 3000); clips.add("нэг", 4000); clips.add("  ", 5000);
+        same(3, clips.list(5000).size(), "the same text once, nothing empty"); same("нэг", clips.list(5000).get(0).text, "the newest first"); clips.pin(clips.list(5000).get(2), true); same("хоёр\nмөр \\ зураас", clips.list(5000).get(0).text, "pinned ones on top");
+        same(1, clips.list(5000 + Clips.LIFE).size(), "only the pinned one after an hour"); Clips other = new Clips(); other.decode(clips.encode()); same("хоёр\nмөр \\ зураас", other.list(0).get(0).text, "as it was, lines and all");
+        for (int i = 0; i < 50; i++) clips.add("бичвэр " + i, 9000 + i); same(1 + Clips.MOST, clips.list(9100).size(), "the last twenty"); clips.forget(); same(1, clips.list(9100).size(), "the setting was turned off");
+        for (String x : new String[]{"See you at the meeting", "明日の会議は何時ですか", "Привет"}) same(!x.equals("Привет"), Clips.foreign(x), "another language: " + x); for (String x : new String[]{"https://zev-voice.vercel.app", "99112233", "AB12", "name@mail.com", "Маргааш ok"}) check(!Clips.foreign(x), "nothing to translate: " + x);
         same(null, Orders.of(""), "nothing asked"); same(null, Orders.of("сана"), "nothing to remember");
         Style young = new Style(); same(null, young.manner(), "nothing is known"); young.start = 1; check(young.manner().contains("бна") && young.finish("Маргааш уулзъя.").equals("маргааш уулзъя"), "an age to begin with"); young.start = 4; same("Маргааш уулзъя.", young.finish("Маргааш уулзъя."), "another age");
         for (Snippets x : new Snippets[]{s, Snippets.decode(s.encode())}) for (String line : Files.readAllLines(Paths.get("../shared/snippets.tsv"), StandardCharsets.UTF_8)) if (!line.startsWith("#")) { String[] p = line.split("\t"); same(p[1].replace("\\n", "\n"), x.fill(x.mark(p[0])), "snippet " + p[0]); }
@@ -91,6 +97,12 @@ public class TypingTest {
         // Dictation follows the script already in the field.
         f.s = "za tegeed "; check(t.dictateInLatin(), "Latin chat"); f.s = "за тэгээд "; check(!t.dictateInLatin(), "Cyrillic chat"); f.s = "За GitHub руу push request."; check(!t.dictateInLatin(), "English words in Cyrillic text"); f.s = ""; check(t.dictateInLatin(), "empty: EN keyboard");
 
+        // Emoji pages: the user's age decides which come first; without one everybody's are there.
+        String[][][] ages = new String[5][][]; for (int years = 0; years < 5; years++) ages[years] = Keys.pages(new java.io.InputStreamReader(new FileInputStream("../shared/emoji.tsv"), StandardCharsets.UTF_8), years, x -> true);
+        check(ages[1][0][0].startsWith("😭 💀") && ages[4][0][0].startsWith("🙏") && ages[0][0][0].startsWith("😂") && ages[1].length > ages[4].length - 1, "each age has its own first page");
+        for (String[][] pages : ages) for (String[] rows : pages) { check(rows.length == 3 && rows[2].split(" ").length <= 7, "room for delete"); for (String row : rows) check(row.split(" ").length <= 8 && !row.isBlank(), row); }
+        check(Keys.pages(new java.io.StringReader("*\ta b\tc\td\n*\ta\tb\tx"), 0, x -> !x.equals("x") && !x.equals("b")).length == 1, "what this phone cannot draw is left out");
+        Keys.EMOJI = ages[1];
         // Geometry: every point hits a key, no overlaps, thumbs-size targets on a small phone.
         for (Keys.Page p : Keys.Page.values()) for (float w : new float[]{320, 360, 411, 800}) for (int e = 0; e < (p == Keys.Page.EMOJI ? Keys.EMOJI.length : 1); e++) {
           for (int make = 0; make < 3; make++) {

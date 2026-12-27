@@ -28,6 +28,8 @@ public enum Wav {
 }
 
 public struct BackendError: Error, Equatable {
+    /// Something the plan gives is used up: more of it is the next thing to show.
+    public var ranOut: Bool { code == "plan_required" || code == "quota_exceeded" }
     public let code: String
     public init(_ code: String) { self.code = code }
     public var message: String {
@@ -41,8 +43,15 @@ public struct BackendError: Error, Equatable {
         case "unconfirmed": return "Холбоосыг хараахан нээгээгүй байна. Спам хавтсаа бас шалгаарай"
         case "rate_limited": return "Хэт олон хүсэлт. Түр хүлээнэ үү"
         case "quota_exceeded": return "Өнөөдрийнх дууслаа. Маргааш 1 минут нэмэгдэнэ"
+        case "plan_required": return "Энэ сарын үнэгүй «Зэв ээ» дууслаа"
+        case "not_deleted": return "Устгаж чадсангүй. Дахин оролдоно уу"
+        case "sign_in_again": return "Аюулгүй байдлын үүднээс гараад, дахин нэвтэрч байж устгана уу"
+        case "google": return "Google-ээр нэвтэрч чадсангүй. Имэйлээр оролдоорой"
         case "empty_result": return "Яриа танигдсангүй"
         case "not_configured": return "Сервер тохируулаагүй байна"
+        case "nothing_copied": return "Хуулсан зүйл алга"
+        case "copied_long": return "Хуулсан бичвэр хэт урт. 2000 тэмдэгт хүртэл"
+        case "reply_failed": return "Хариулж чадсангүй. Дахин оролдоорой"
         case "no_selection": return "Эхлээд бичвэрээ сонгоорой"
         case "selection_long": return "Хэт урт. 2000 тэмдэгт хүртэл сонгоорой"
         case "selection_changed": return "Өөр талбарт шилжсэн байна. Юу ч өөрчлөөгүй"
@@ -72,6 +81,8 @@ public actor Backend {
     private var session: Session?, refreshing: Task<String, Error>?
     /// What the last answer said about the month.
     public private(set) var usage: Usage?
+    /// When a paid plan ends, unix seconds. Nil: Free, or not asked yet.
+    public private(set) var until: Int?
 
     public init(_ config: Config, _ vault: Vault) {
         self.config = config; self.vault = vault
@@ -82,14 +93,17 @@ public actor Backend {
     public var waiting: String? { confirmed ? nil : session?.email }
     /// For the screen only. The server checks the signature.
     private var confirmed: Bool {
-        guard let part = session?.access.split(separator: ".").dropFirst().first else { return false }
-        var b = part.replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/"); while b.count % 4 != 0 { b += "=" }
         struct C: Decodable { let email_verified: Bool? }
-        return Data(base64Encoded: b).flatMap { try? JSONDecoder().decode(C.self, from: $0) }?.email_verified == true
+        return claims(C.self)?.email_verified == true
+    }
+    private func claims<T: Decodable>(_ kind: T.Type) -> T? {
+        guard let part = session?.access.split(separator: ".").dropFirst().first else { return nil }
+        var b = part.replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/"); while b.count % 4 != 0 { b += "=" }
+        return Data(base64Encoded: b).flatMap { try? JSONDecoder().decode(kind, from: $0) }
     }
     /// Reads the session again: the app may have signed in or out since. For the keyboard.
     public func reload() { session = vault.load().flatMap { try? JSONDecoder().decode(Session.self, from: $0) } }
-    public func signOut() { session = nil; usage = nil; vault.save(nil) }
+    public func signOut() { session = nil; usage = nil; until = nil; vault.save(nil) }
 
     public func signIn(_ email: String, _ password: String) async throws { try await enter("signInWithPassword", email, password) }
     public func create(_ email: String, _ password: String) async throws { try await enter("signUp", email, password) }
@@ -109,6 +123,63 @@ public actor Backend {
     public func resetPassword(_ email: String) async throws {
         let (s, d) = try await auth(config.users + "/v1/accounts:sendOobCode", ["requestType": "PASSWORD_RESET", "email": email])
         if s != 200 { let e = Self.refusal(s, d); if e.code != "wrong_password" { throw e } }
+    }
+    /// For good. Asks for the password again, so that nobody else holding the phone can do it. The own words on our server go
+    /// first; when that fails nothing else is deleted, so that nothing stays behind.
+    public func delete(_ password: String) async throws {
+        guard let address = session?.email else { throw BackendError("unauthorized") }
+        if !google {
+            let (s, d) = try await auth(config.users + "/v1/accounts:signInWithPassword", ["email": address, "password": password, "returnSecureToken": true])
+            _ = try keep(s, d, address)
+        }
+        do { try await forgetLists() } catch { throw BackendError((error as? BackendError)?.code == "no_network" ? "no_network" : "not_deleted") }
+        let (s, d) = try await auth(config.users + "/v1/accounts:delete", ["idToken": try await token()])
+        if s != 200 { throw BackendError(Self.says(d, "CREDENTIAL_TOO_OLD_LOGIN_AGAIN") ? "sign_in_again" : "not_deleted") }
+        signOut()
+    }
+    /// Signed in with Google: there is no password to ask for.
+    public var google: Bool {
+        struct C: Decodable { struct F: Decodable { let sign_in_provider: String? }; let firebase: F? }
+        return claims(C.self)?.firebase?.sign_in_provider == "google.com"
+    }
+    /// Google's page opens in the browser; it comes back through our site (site/app/auth/google). The session never leaves
+    /// the phone and Firebase wants it back, so a stolen answer is worth nothing.
+    public func askGoogle(_ page: String) async throws -> (address: URL, session: String) {
+        let ask: [String: Any] = ["providerId": "google.com", "continueUri": page, "oauthScope": "email", "customParameter": ["prompt": "select_account"]]
+        let (s, d) = try await auth(config.users + "/v1/accounts:createAuthUri", ask)
+        struct R: Decodable { let authUri: String; let sessionId: String }
+        guard s == 200, let r = try? JSONDecoder().decode(R.self, from: d), r.authUri.hasPrefix("https://accounts.google.com/"), let u = URL(string: r.authUri) else { throw BackendError("google") }
+        return (u, r.sessionId)
+    }
+    public func enterGoogle(_ page: String, query: String, session kept: String) async throws {
+        let (s, d) = try await auth(config.users + "/v1/accounts:signInWithIdp", ["requestUri": page + "?" + query, "sessionId": kept, "returnSecureToken": true])
+        struct R: Decodable { let email: String }
+        guard s == 200, let r = try? JSONDecoder().decode(R.self, from: d) else { throw BackendError("google") }
+        _ = try keep(s, d, r.email)
+    }
+    /// What the server offers now. Asked without an account.
+    private struct Offer: Decodable { struct P: Decodable { let plus, pro: Int }; let google: Bool?, prices: P? }
+    private func offer() async -> Offer? {
+        guard config.ready, let u = URL(string: config.api + "/v1/config"), let (d, a) = try? await URLSession.shared.data(from: u), (a as? HTTPURLResponse)?.statusCode == 200 else { return nil }
+        return try? JSONDecoder().decode(Offer.self, from: d)
+    }
+    /// Whether the server says that signing in with Google works.
+    public func hasGoogle() async -> Bool { await offer()?.google == true }
+    /// Prices for the plans page. Nil while nothing is sold.
+    public func prices() async -> [Int]? { await offer()?.prices.map { [0, $0.plus, $0.pro] } }
+    /// A payment page for a plan. Only Byl's own address is ever opened.
+    public func checkout(_ plan: String) async throws -> (number: Int, page: URL) {
+        struct R: Decodable { let id: Int, url: String }
+        let r = try JSONDecoder().decode(R.self, from: await send("POST", "checkout", JSONEncoder().encode(["plan": plan])))
+        guard r.url.hasPrefix("https://byl.mn/"), let u = URL(string: r.url) else { throw BackendError("engine_error") }
+        return (r.id, u)
+    }
+    /// The plan that was paid for, nil while it is not paid. A new sign-in token then brings the plan.
+    public func paid(_ number: Int) async throws -> String? {
+        struct R: Decodable { let plan: String? }
+        guard let plan = try JSONDecoder().decode(R.self, from: await send("POST", "checkout/\(number)", Data("{}".utf8))).plan else { return nil }
+        session?.expires = .distantPast; _ = try await token()
+        return plan
     }
     /// After the link was opened: only a new token says so.
     public func confirm() async throws {
@@ -198,11 +269,12 @@ public actor Backend {
     }
     /// Does what the user said with a text they chose: changes, translates or answers it, or writes a new one when it is empty.
     /// `look`: a number or a "not" changed, the user should read it again. `new`: not a change of the text but a new one.
-    public func edit(_ text: String, _ told: String, manner: Manner? = nil, talk: [Turn]? = nil) async throws -> Edited {
+    /// `picture`: what they copied, JPEG in base64. Without `told`: answers the text or the picture.
+    public func edit(_ text: String, _ told: String?, picture: String? = nil, manner: Manner? = nil, talk: [Turn]? = nil) async throws -> Edited {
         let t = text.trimmingCharacters(in: .whitespacesAndNewlines); if t.unicodeScalars.count > 2000 { throw BackendError("selection_long") }
-        struct Ask: Encodable { let text, task, instruction: String; let manner: Manner?; let talk: [Turn]? }
-        let r = try await api("text", JSONEncoder().encode(Ask(text: t, task: "edit", instruction: told, manner: manner, talk: talk)), "application/json")
-        guard let out = r.final, !out.isEmpty else { throw BackendError(r.warnings.contains("no_selection") ? "no_selection" : "edit_failed") }
+        struct Ask: Encodable { let text, task: String; let instruction, image: String?; let manner: Manner?; let talk: [Turn]? }
+        let r = try await api("text", JSONEncoder().encode(Ask(text: t, task: told == nil ? "reply" : "edit", instruction: told, image: picture, manner: manner, talk: talk)), "application/json")
+        guard let out = r.final, !out.isEmpty else { throw BackendError(r.warnings.contains("no_selection") ? "no_selection" : told == nil ? "reply_failed" : "edit_failed") }
         return Edited(text: out, look: r.warnings.contains("check_meaning"), new: r.new, answer: r.answer)
     }
     private func api(_ path: String, _ body: Data, _ type: String) async throws -> Text {
@@ -219,12 +291,12 @@ public actor Backend {
     public func sync(_ mine: Lists, before: Lists?) async throws -> Lists {
         struct Ask: Encodable { let words, snippets: [[String]]; let before: Lists? }
         let body = try JSONEncoder().encode(Ask(words: mine.words, snippets: mine.snippets, before: before))
-        return try JSONDecoder().decode(Lists.self, from: try await lists("POST", body))
+        return try JSONDecoder().decode(Lists.self, from: try await send("POST", "words", body))
     }
     /// Deletes them from the server. They stay on this phone.
-    public func forgetLists() async throws { _ = try await lists("DELETE", nil) }
-    private func lists(_ method: String, _ body: Data?) async throws -> Data {
-        guard config.ready, let u = URL(string: config.api + "/v1/words") else { throw BackendError("not_configured") }
+    public func forgetLists() async throws { _ = try await send("DELETE", "words", nil) }
+    private func send(_ method: String, _ path: String, _ body: Data?) async throws -> Data {
+        guard config.ready, let u = URL(string: config.api + "/v1/" + path) else { throw BackendError("not_configured") }
         let access = try await token()
         var r = URLRequest(url: u, timeoutInterval: 15); r.httpMethod = method; r.httpBody = body
         r.setValue("Bearer " + access, forHTTPHeaderField: "Authorization"); r.setValue("application/json", forHTTPHeaderField: "Content-Type")
@@ -248,9 +320,9 @@ public actor Backend {
     public func month() async -> Usage? {
         guard config.ready, session != nil, let access = try? await token(), let u = URL(string: config.api + "/v1/account") else { return nil }
         var r = URLRequest(url: u, timeoutInterval: 15); r.setValue("Bearer " + access, forHTTPHeaderField: "Authorization")
-        struct R: Decodable { let usage: Usage? }
-        guard let (d, a) = try? await URLSession.shared.data(for: r), (a as? HTTPURLResponse)?.statusCode == 200 else { return nil }
-        usage = (try? JSONDecoder().decode(R.self, from: d))?.usage ?? usage
+        struct R: Decodable { let usage: Usage?, until: Int? }
+        guard let (d, a) = try? await URLSession.shared.data(for: r), (a as? HTTPURLResponse)?.statusCode == 200, let r = try? JSONDecoder().decode(R.self, from: d) else { return nil }
+        usage = r.usage ?? usage; until = r.until
         return usage
     }
     private func auth(_ url: String, _ json: [String: Any]) async throws -> (Int, Data) {

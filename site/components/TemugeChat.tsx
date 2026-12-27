@@ -314,7 +314,7 @@ export default function TemugeChat() {
 
   return (
     <>
-      <button type="button" className="tc-launch" aria-haspopup="dialog" aria-controls="temuge-chat" aria-expanded={open} aria-label={c.open}
+      <button type="button" className="tc-launch" data-count="chat" aria-haspopup="dialog" aria-controls="temuge-chat" aria-expanded={open} aria-label={c.open}
         onPointerEnter={warm} onFocus={warm} onClick={() => setOpen(true)}>
         <span className="tl-say" aria-hidden><b>{c.hello}</b> {c.peek}</span>
         <span className="tl-orb" aria-hidden />

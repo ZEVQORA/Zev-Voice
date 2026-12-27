@@ -1,0 +1,39 @@
+"""Stands in for our server on this computer: prices, a payment page, paid at the second question. For CoreTests.testBuying.
+
+python ios/Tests/plans_server.py 8124        No payment is made."""
+
+import json
+import sys
+from http.server import BaseHTTPRequestHandler, HTTPServer
+
+asked = 0
+
+
+class Server(BaseHTTPRequestHandler):
+    def do_GET(self):
+        new = self.headers.get("Authorization") == "Bearer new.new.new"
+        usage = {"plan": "plus" if new else "free", "share": 0, "left_seconds": 900, "today_seconds": 60, "resets": "2099-01-01"}
+        self.say({"google": False, "prices": {"plus": 4900, "pro": 14900}} if self.path == "/v1/config" else {"until": 1_800_000_000 if new else None, "usage": usage})
+
+    def do_POST(self):
+        global asked
+        body = self.rfile.read(int(self.headers.get("Content-Length") or 0))
+        if self.path == "/v1/token":
+            return self.say({"id_token": "new.new.new", "refresh_token": "r", "expires_in": "3600"})
+        if self.path == "/v1/checkout":
+            return self.say({"id": 77, "url": "https://byl.mn/h/checkout/77/x" if json.loads(body)["plan"] == "plus" else "https://byl.mn.evil.example/"})
+        asked += 1
+        self.say({"plan": "plus" if asked > 1 else None})
+
+    def say(self, body):
+        data = json.dumps(body).encode()
+        self.send_response(200)
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+    def log_message(self, *a):
+        pass
+
+
+HTTPServer(("127.0.0.1", int(sys.argv[1])), Server).serve_forever()

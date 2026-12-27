@@ -19,22 +19,29 @@ def test_the_database_rules_hold_the_same_numbers():
     body = RULES[RULES.index("function userLimit()"):RULES.index("function totalLimit()")]
     found = [(int(r), int(ms)) for r, ms in re.findall(r"'requests': (\d+), 'ms': (\d+)", body)]
     assert found == [(v["requests"], v["seconds"] * 1000) for v in (*(plans.LIMITS[p] for p in ("pro", "plus", "free")), plans.DAILY)]
+    assert int(re.search(r"function taste\(\) { return (\d+); }", RULES)[1]) == plans.TASTE
 
 
 def test_what_the_apps_draw():
     now = 1798700000.0  # 2026-12-31 in Ulaanbaatar
     none, some = {"requests": 0, "seconds": 0}, {"requests": 90, "seconds": 450}
-    assert plans.usage("free", some, none, now) == {"plan": "free", "share": 0.5, "left_seconds": 450, "today_seconds": 60, "resets": "2027-01-01"}
+    assert plans.usage("free", some, none, now) == {"plan": "free", "zev": True, "zev_left": plans.TASTE, "share": 0.5, "left_seconds": 450, "today_seconds": 60, "resets": "2027-01-01"}
     over = plans.usage("free", {"requests": 95, "seconds": 910}, {"requests": 3, "seconds": 45}, now - 40 * 86400)
     assert (over["share"], over["left_seconds"], over["today_seconds"], over["resets"]) == (1, 0, 15, "2026-12-01")
     texts = plans.usage("plus", {"requests": 1800, "seconds": 5}, {"requests": 20, "seconds": 0}, now)
+    assert texts["zev"] and texts["zev_left"] is None and plans.usage("pro", none, none, now)["zev"]
+    for used, left in ((2, plans.TASTE - 2), (plans.TASTE, 0), (99, 0)):
+        out = plans.usage("free", none | {"zev": used}, none, now)
+        assert (out["zev"], out["zev_left"]) == (left > 0, left)
     assert (texts["share"], texts["left_seconds"], texts["today_seconds"]) == (1, 0, 0)
 
 
 def test_the_site_promises_the_same_minutes():
     site = (Path(__file__).resolve().parents[1] / "site/lib/plans.ts").read_text(encoding="utf-8")
+    assert int(re.search(r"TASTE = (\d+)", site)[1]) == plans.TASTE
     found = {name: int(minutes) * 60 for name, minutes in re.findall(r'id: "(\w+)", name: "\w+", minutes: (\d+)', site)}
     assert found == {name: limit["seconds"] for name, limit in plans.LIMITS.items()}
+    assert {name: int(price) for name, price in re.findall(r'id: "(plus|pro)".*?price: (\d+)', site)} == plans.PRICES
 
 
 def test_nobody_costs_more_than_they_pay():
@@ -75,6 +82,25 @@ def test_set_plan_changes_only_the_plan():
         set_plan("t", "a@b.mn", "gold", 30, post)
 
 
+def test_set_role_keeps_the_plan():
+    import json
+
+    import pytest
+
+    from scripts.set_role import set_role
+    calls = []
+
+    def post(what, token, body):
+        calls.append(body)
+        return {"users": [{"localId": "u1", "customAttributes": '{"plan":"plus","until":5,"counter":true}'}]}
+
+    for role, claims in (("admin", {"plan": "plus", "until": 5, "admin": True}), ("none", {"plan": "plus", "until": 5})):
+        set_role("t", "a@b.mn", role, post)
+        assert json.loads(calls[-1]["customAttributes"]) == claims
+    with pytest.raises(SystemExit):
+        set_role("t", "a@b.mn", "owner", post)
+
+
 def test_every_answer_says_what_is_left():
     from fastapi.testclient import TestClient
 
@@ -95,3 +121,20 @@ def test_every_answer_says_what_is_left():
     assert account["used"]["seconds"] == 450 and account["usage"]["left_seconds"] == 450
     r = c.post("/v1/transcribe", files={"audio": ("a.wav", make_wav(10.0), "audio/wav")}).json()
     assert r["usage"]["left_seconds"] == 450 - round(r["audio"]["duration_seconds"]) and r["usage"]["plan"] == "free"
+
+
+def test_every_app_says_the_same_about_the_plans():
+    """One list for the plans page of the phones and the computer, and the server's prices when it cannot be asked."""
+    root = Path(__file__).resolve().parents[1]
+    java, swift = root / "android/app/src/main/java/com/zevqora/zevvoice", root / "ios/Sources"
+    apps = {"android": (java / "Plans.java", java / "SetupActivity.java"), "ios": (swift / "ZevCore/Plans.swift", swift / "ZevVoice/ZevVoiceApp.swift"), "desktop": (root / "desktop/ui/words.js", root / "desktop/ui/main.js")}
+    lines = [line for line in (root / "shared/plans.tsv").read_text(encoding="utf-8").splitlines() if line and not line.startswith("#")]
+    assert len(lines) == 11
+    for name, files in apps.items():
+        text = "".join(f.read_text(encoding="utf-8") for f in files)
+        assert not [line for line in lines if line not in text], name
+        assert str(plans.PRICES["plus"]) in text and str(plans.PRICES["pro"]) in text, name
+    for plan, words in (("free", lines[0]), ("plus", lines[1]), ("pro", lines[2])):
+        minutes = plans.LIMITS[plan]["seconds"] // 60
+        assert (f"{minutes} минут" if minutes < 60 else f"{minutes // 60} цаг") in words
+    assert str(plans.TASTE) in lines[3]

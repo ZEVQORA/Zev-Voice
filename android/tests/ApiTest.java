@@ -67,6 +67,9 @@ public class ApiTest {
         check(none.line().equals("Өнөөдрийнх дууссан. Маргааш 1 минут нэмэгдэнэ."), "usage: comes back tomorrow");
         check(Usage.unpack(u.pack(), java.time.LocalDate.of(2026, 12, 31)).line().equals(u.line()) && Usage.unpack(u.pack(), java.time.LocalDate.of(2027, 1, 1)) == null, "usage: kept for its own month only");
         for (String odd : new String[]{"", "{}", "[]", "{\"usage\":null}", "{\"usage\":{\"plan\":\"plus\"}}", "{\"usage\":{\"plan\":\"plus\",\"resets\":\"soon\"}}"}) check(Usage.read(odd) == null, "usage: ignores " + odd);
+        Usage free = Usage.read("{\"usage\":{\"plan\":\"free\",\"share\":0.1,\"left_seconds\":800,\"today_seconds\":60,\"zev_left\":3,\"resets\":\"2027-01-01\"}}"), kept = Usage.unpack(free.pack(), java.time.LocalDate.of(2026, 12, 31));
+        check(kept.zev == 3 && kept.zevLine().equals("«Зэв ээ» үнэгүй 3 удаа үлдсэн.") && kept.next().equals("Plus") && u.zevLine() == null && u.next().equals("Pro"), "usage: the taste of Zev");
+        check(Usage.unpack("free|10|800|60|2027-01-01", java.time.LocalDate.of(2026, 12, 31)).zev == -1, "usage: kept by an older version");
         check(Usage.unpack("", java.time.LocalDate.of(2026, 1, 1)) == null, "usage: nothing kept yet");
     }
     /** A small server that speaks WebSocket: says the words so far, then the whole answer. */
@@ -96,9 +99,29 @@ public class ApiTest {
             else check("энгийн".equals(r.raw) && ordinary[0] == 1, how + ": the same sound goes the ordinary way: " + r.raw + " " + r.code + " " + ordinary[0]);
         }
     }
+    /** Buying: the page is only ever Byl's own, and what was paid comes from the server. */
+    static void buying() throws Exception {
+        java.util.Map<String, String> says = new java.util.HashMap<>(); AtomicReference<String> sent = new AtomicReference<>(""); HttpServer s = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        s.createContext("/", x -> { sent.set(x.getRequestMethod() + " " + x.getRequestURI() + " " + x.getRequestHeaders().getFirst("Authorization") + " " + new String(x.getRequestBody().readAllBytes(), StandardCharsets.UTF_8)); String a = says.get(x.getRequestURI().getPath()); byte[] b = (a == null ? "{}" : a).getBytes(StandardCharsets.UTF_8); x.sendResponseHeaders(a == null ? 503 : 200, b.length); try (OutputStream o = x.getResponseBody()) { o.write(b); } }); s.start();
+        String token = "h." + java.util.Base64.getUrlEncoder().withoutPadding().encodeToString("{\"email_verified\":true}".getBytes(StandardCharsets.UTF_8)) + ".s";
+        Account me = new Account("http://127.0.0.1:1", "http://127.0.0.1:1", "AIzaTest", new Account.Vault() { public String load() { return token + "\nr\n" + Long.MAX_VALUE / 2 + "\na@b.mn"; } public boolean save(String v) { return true; } public void clear() { } });
+        try {
+            AsrClient c = new AsrClient("http://127.0.0.1:" + s.getAddress().getPort(), 2000, 5000, false, me);
+            check(Plans.prices(c.config()) == null && c.checkout("plus") == null && c.paid(5) == null, "buying: nothing is sold here");
+            says.put("/v1/config", "{\"google\":true,\"prices\":null}"); check(Plans.prices(c.config()) == null && c.google(), "buying: not open yet");
+            says.put("/v1/config", "{\"prices\":{\"plus\":4900,\"pro\":14900}}"); check(Plans.prices(c.config())[1] == 4900 && !c.google(), "buying: the server says the price");
+            says.put("/v1/checkout", "{\"id\":77,\"url\":\"https://byl.mn/h/checkout/77/x\"}"); String[] page = c.checkout("plus");
+            check(page[0].equals("77") && page[1].endsWith("/77/x") && sent.get().equals("POST /v1/checkout Bearer " + token + " {\"plan\":\"plus\"}"), "buying: a page for this user");
+            says.put("/v1/checkout", "{\"id\":77,\"url\":\"https://byl.mn.evil.example/\"}"); check(c.checkout("plus") == null, "buying: no other address is opened");
+            says.put("/v1/checkout/77", "{\"plan\":null}"); check(c.paid(77).isEmpty(), "buying: not paid yet"); says.put("/v1/checkout/77", "{\"plan\":\"plus\"}"); check(c.paid(77).equals("plus"), "buying: paid");
+        } finally { s.stop(0); }
+        String kept = Plans.begun(77, 1000); check(Plans.waiting(kept, 2000) == 77 && Plans.waiting(kept, 1000 + 172_800_000L) == 0 && Plans.waiting("", 5) == 0, "buying: asked about for two days");
+        check(Plans.button(0, 0) == null && Plans.button(1, 0).equals("Plus авах") && Plans.button(1, 1).equals("30 хоног сунгах") && Plans.button(1, 2) == null && Plans.money(14900).equals("14,900₮") && Plans.until(1_800_000_000L).equals("1 сарын 15 хүртэл"), "buying: words of the page");
+        check(Usage.read("{\"until\":1800000000," + usage(.5, 60, 60).substring(1)).until == 1_800_000_000L, "buying: when the plan ends");
+    }
     static byte[] frame(String s) { byte[] d = s.getBytes(StandardCharsets.UTF_8); java.io.ByteArrayOutputStream b = new java.io.ByteArrayOutputStream(); b.write(0x81); if (d.length < 126) b.write(d.length); else { b.write(126); b.write(d.length >> 8); b.write(d.length); } b.writeBytes(d); return b.toByteArray(); }
 
-    public static void main(String[] args) throws Exception { liveWords();
+    public static void main(String[] args) throws Exception { liveWords(); buying();
         month();
         // WAV is exactly what the contract asks for.
         byte[] wav = Wav.pcm16Mono(new byte[]{1, 0, -1, -1}, 4);
@@ -122,12 +145,6 @@ public class ApiTest {
         check(sent.contains("name=\"audio\"; filename=\"speech.wav\"") && sent.contains("Content-Type: audio/wav")
                 && sent.contains("name=\"output_language\"\r\n\r\nmn\r\n") && sent.contains("name=\"style\"\r\n\r\nraw\r\n")
                 && sent.contains("RIFF") && !sent.contains("mock_scenario"), "multipart audio + mn + raw");
-        check(AppWriting.format("Сайн уу.", 0, false).equals("Сайн уу."), "default app output untouched");
-        check(AppWriting.format("Сайн уу.", 2, false).equals("Сайн уу"), "chat drops one final period");
-        check(AppWriting.format("За...", 2, false).equals("За..."), "chat preserves ellipsis");
-        check(AppWriting.format("Сайн уу?", 2, true).endsWith("?") && !AppWriting.format("Сайн", 0, true).contains("С"), "app Latin conversion keeps question");
-        String english = new String(AsrClient.multipart("zev", new byte[4], "", false, true), StandardCharsets.ISO_8859_1);
-        check(english.contains("name=\"output_language\"\r\n\r\nen\r\n"), "mobile app English output");
         DraftFlow f = flowWith(r);
         check(f.state == DraftFlow.State.READY && f.draft.equals("сайн уу өдөр") && f.warning.isEmpty(), "200 asr uses final_text");
 
@@ -302,6 +319,7 @@ public class ApiTest {
             String t = token(seen.size(), confirmed[0]);
             String out = refuse[0] != null ? "{\"error\":{\"code\":400,\"message\":\"" + refuse[0] + "\"}}" : path.equals("/v1/text") ? "{\"raw_text\":\"а\",\"final_text\":\"А.\",\"warnings\":[]}"
                     : path.equals("/v1/token") ? "{\"id_token\":\"" + t + "\",\"refresh_token\":\"ref\",\"expires_in\":\"" + life[0] + "\"}"
+                    : path.endsWith("createAuthUri") ? "{\"authUri\":\"https://accounts.google.com/o/oauth2/auth?x=1\",\"sessionId\":\"ses\"}" : path.endsWith("signInWithIdp") ? "{\"email\":\"g@x.mn\",\"idToken\":\"" + t + "\",\"refreshToken\":\"ref\",\"expiresIn\":\"3600\"}"
                     : path.endsWith("sendOobCode") || path.equals("/v1/confirm-email") ? "{\"email\":\"me@x.mn\"}" : "{\"idToken\":\"" + t + "\",\"refreshToken\":\"ref\",\"expiresIn\":\"" + life[0] + "\"}";
             byte[] b = out.getBytes(StandardCharsets.UTF_8); x.sendResponseHeaders(refuse[0] != null ? 400 : 200, b.length); x.getResponseBody().write(b); x.close();
         });
@@ -328,6 +346,13 @@ public class ApiTest {
             refuse[0] = null; life[0] = 1; a.signIn("me@x.mn", "p"); refuse[0] = "API key not valid.";
             client.rewrite("а", "natural"); check(a.signedIn(), "a server mistake does not sign the user out"); refuse[0] = "TOKEN_EXPIRED";
             check("unauthorized".equals(client.rewrite("а", "natural").code) && !a.signedIn() && vault.saved == null, "revoked session signs out");
+            // For good: the password again, then the words on our server, then the account.
+            refuse[0] = null; life[0] = 3600; a.signIn("me@x.mn", "p"); refuse[0] = "INVALID_LOGIN_CREDENTIALS"; boolean[] words = {false};
+            check("wrong_password".equals(a.delete("x", () -> words[0] = true)) && a.signedIn() && !words[0], "a wrong password deletes nothing");
+            refuse[0] = null; seen.clear(); check("not_deleted".equals(a.delete("p", () -> false)) && a.signedIn() && seen.stream().noneMatch(x -> x.contains("accounts:delete")), "the account stays while its words are still there");
+            check(a.delete("p", () -> words[0] = true) == null && words[0] && !a.signedIn() && vault.saved == null && seen.get(seen.size() - 1).startsWith("/v1/accounts:delete {\"idToken\":\"h."), "deleted, and signed out here");
+            String[] to = a.askGoogle("https://x/auth/google"); check(to != null && to[0].startsWith("https://accounts.google.com/") && to[1].equals("ses") && seen.get(seen.size() - 1).contains("google.com"), "Google's own page is opened");
+            check(a.enterGoogle("https://x/auth/google", "state=1&code=2", to[1]) == null && a.signedIn() && "g@x.mn".equals(a.email()) && seen.get(seen.size() - 1).contains("\"requestUri\":\"https://x/auth/google?state=1&code=2\",\"sessionId\":\"ses\""), "back from Google: signed in");
         } finally { s.stop(0); }
         String real = System.getenv("FIREBASE_AUTH_EMULATOR_HOST");
         if (real != null) emulator("http://" + real);

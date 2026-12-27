@@ -1,21 +1,15 @@
 #if canImport(UIKit)
 import AVFoundation
 import AudioToolbox
+import AuthenticationServices
 import SwiftUI
 import UIKit
 import ZevCore
 
-/// Only the standalone voice screen uses these choices. Leave commands and keyboard replies alone.
-func appWriting(_ text: String, tone: Int, latin: Bool) -> String {
-    var value = latin ? Translit.toLatin(text, nil) : text
-    if tone == 2 && value.hasSuffix(".") && !value.hasSuffix("..") { value.removeLast() }
-    return value
-}
-
 @main struct ZevVoiceApp: App {
     @StateObject private var model = Model()
     var body: some Scene {
-        WindowGroup { Root().environmentObject(model).tint(Brand.link).onOpenURL { _ in model.fromKeyboard = true; model.askedByKeyboard() } }
+        WindowGroup { Root().environmentObject(model).tint(Brand.link).onOpenURL { model.open($0) } }
     }
 }
 
@@ -41,6 +35,22 @@ extension Brand {
             if AudioServicesCreateSystemSoundID(url as CFURL, &id) == kAudioServicesNoError { ids[name] = id }
         }
         if let id = ids[name] { AudioServicesPlaySystemSound(id) }
+    }
+}
+
+/// Google's page, in the system's own sign-in window: the app never sees what is typed there.
+@MainActor final class Browser: NSObject, ASWebAuthenticationPresentationContextProviding {
+    private var session: ASWebAuthenticationSession?
+    func open(_ url: URL) async -> URL? {
+        await withCheckedContinuation { done in
+            let s = ASWebAuthenticationSession(url: url, callbackURLScheme: "zevvoice") { back, _ in done.resume(returning: back) }
+            s.presentationContextProvider = self; session = s
+            if !s.start() { done.resume(returning: nil) }
+        }
+    }
+    func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor {
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        return scenes.flatMap(\.windows).first { $0.isKeyWindow } ?? ASPresentationAnchor()
     }
 }
 
@@ -97,9 +107,13 @@ final class Recorder {
     @Published var ready = false
     @Published var seconds = 0
     @Published var usage: Usage?
-    /// Speech that did not get through. In memory, until it does or the user goes on. `before`: the text it may be about.
-    @Published private(set) var lost: Speech?
-    private var before = ""
+    /// When a paid plan ends. `prices` is nil while nothing is sold, and `asked` says that the server was asked.
+    @Published var until: Int?
+    @Published var prices: [Int]?
+    @Published var asked = false
+    @Published var showPlans = UserDefaults.standard.integer(forKey: "openTab") == 4
+    @Published var paying = false
+    @Published var paidFor: String?
     /// Newest first; real microphone input only.
     @Published var levels = [Float](repeating: 0, count: 20)
     /// The microphone is open for the keyboard. iOS shows its orange dot all this time.
@@ -108,7 +122,6 @@ final class Recorder {
     private var take: String?, lent = Date(), tail: [NSObjectProtocol] = []
     let shared = Shared(isExtension: false), configured: Bool
     private let backend: Backend, recorder = Recorder()
-    private var clock: Task<Void, Never>?, opening = false
     init() {
         func info(_ k: String) -> String { Bundle.main.object(forInfoDictionaryKey: k) as? String ?? "" }
         let c = Backend.Config(api: info("ZevAPIBaseURL"), key: info("ZevFirebaseWebKey"))
@@ -117,7 +130,40 @@ final class Recorder {
         Task { await look(); refreshUsage() }
     }
     /// The month's use is on the first screen all the time: what we know at once, then what the server says now.
-    func refreshUsage() { guard email != nil else { return }; Task { if let u = await backend.month() { usage = u; shared.usage = u } } }
+    func refreshUsage() { guard email != nil else { return }; Task { if let u = await backend.month() { usage = u; shared.usage = u; until = await backend.until } } }
+
+    /// From the keyboard: the microphone or the plans. From our page after paying: it says nothing, the server is asked.
+    func open(_ url: URL) {
+        switch url.host() {
+        case "plans": fromKeyboard = true; showPlans = true
+        case "paid": showPlans = true; settle(tell: false)
+        default: fromKeyboard = true; askedByKeyboard()
+        }
+    }
+    var waiting: Int? { Plans.waiting(UserDefaults.standard.string(forKey: "paying")) }
+    func askPrices() { Task { prices = await backend.prices(); asked = true } }
+    /// The payment page opens in the browser. Nothing about cards or banks passes through this app.
+    func buy(_ plan: String) {
+        guard !paying else { return }
+        paying = true; paidFor = nil
+        Task {
+            if let (number, page) = try? await backend.checkout(plan), await UIApplication.shared.open(page) {
+                UserDefaults.standard.set(Plans.begun(number), forKey: "paying")
+            } else { paidFor = Plans.failed }
+            paying = false
+        }
+    }
+    /// Back from the payment page: the server asks the payment service.
+    func settle(tell: Bool) {
+        guard email != nil, let number = waiting else { return }
+        Task {
+            do {
+                guard let plan = try await backend.paid(number) else { if tell { paidFor = Plans.unpaid }; return }
+                UserDefaults.standard.removeObject(forKey: "paying"); refreshUsage()
+                paidFor = Plans.names[Plans.at(plan)] + " нээгдлээ. Баярлалаа!"
+            } catch { if tell { paidFor = BackendError("no_network").message } }
+        }
+    }
     private func heard() async { if let u = await backend.usage { usage = u; shared.usage = u } }
     private func run(_ work: @escaping () async throws -> Void) {
         problem = ""
@@ -130,7 +176,7 @@ final class Recorder {
         }
     }
     enum Entry { case signIn, create, reset }
-    private func look() async { email = await backend.email; pending = await backend.waiting }
+    private func look() async { email = await backend.email; pending = await backend.waiting; viaGoogle = await backend.google }
     func enter(_ how: Entry, _ address: String, _ password: String) {
         let a = address.trimmingCharacters(in: .whitespaces)
         guard a.range(of: "^[^@\\s]+@[^@\\s]+[.][^@\\s]+$", options: .regularExpression) != nil else { problem = BackendError("bad_email").message; return }
@@ -155,16 +201,13 @@ final class Recorder {
             await look()
         }
     }
-    func signOut() { shared.sync = false; shared.common = nil; run { [self] in await backend.signOut(); usage = nil; shared.usage = nil; await look() } }
+    func signOut() { forget(); run { [self] in await backend.signOut(); await look() } }
     /// A newer version on our site.
     @Published private(set) var newer: String?
     func lookForNew() async {
         let mine = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"
         newer = await Backend.newer(than: mine)
     }
-    /// What Zev said back, here in the app. Nothing of it is stored.
-    @Published var reply = ""
-    private var talk: [Backend.Turn] = [], talked = Date.distantPast
     /// Grows when another device changed the lists, so that the page shows them.
     @Published private(set) var lists = 0
     /// Takes over what the other devices changed, and gives them what changed here. False: it did not work.
@@ -184,95 +227,53 @@ final class Recorder {
         if !on || !done { shared.sync = false; shared.common = nil }
         return done
     }
-    /// How a reply in the user's name is written. The keyboard knows more: it learns while they type.
-    private var manner: Manner? { let s = Style(); s.start = shared.age; return s.manner() }
+    private func dictation() -> Speech {
+        let names = shared.words.names, tidy = shared.tone == 1, backend = backend
+        let show: @Sendable (String) -> Void = { _ in }
+        return Speech(line: { backend.line(words: names, tidy: tidy, show: $0) }, show: show) { let t = try await backend.transcribe(Wav.pack($0), words: names, tidy: tidy); return t.final ?? t.raw }
+    }
 
-    /// Recording starts only from the button in this app, never from a link another app could open.
-    func record() {
-        guard phase == .idle, !opening else { return }
-        stopLending() // one microphone, one owner
-        lost?.cancel(); lost = nil
-        opening = true
+    // MARK: Google, and leaving for good
+
+    /// The server says so once Google is switched on; until then there is no button.
+    @Published private(set) var google = UserDefaults.standard.bool(forKey: "google")
+    private static let page = "https://zev-voice.vercel.app/auth/google"
+    private let browser = Browser()
+    func lookForGoogle() async { if !google, await backend.hasGoogle() { google = true; UserDefaults.standard.set(true, forKey: "google") } }
+    func enterGoogle() {
         run { [self] in
-            defer { opening = false }
-            guard await AVAudioApplication.requestRecordPermission() else { problem = "Тохиргооноос микрофоныг зөвшөөрнө үү"; return }
-            if Sfx.shared.on { Sfx.shared.play("voice_start"); try await Task.sleep(for: .milliseconds(150)) } // the cue ends before the microphone opens
-            guard opening else { return } // the app went to the background meanwhile
-            let preferences = UserDefaults.standard
-            try recorder.start(dictation(english: preferences.bool(forKey: "appEnglish"), tidy: preferences.integer(forKey: "appTone") == 1))
-            before = text; text = ""; reply = ""; ready = false; seconds = 0; phase = .recording
-            levels = [Float](repeating: 0, count: 20); let began = Date()
-            clock = Task {
-                while !Task.isCancelled {
-                    try? await Task.sleep(for: .milliseconds(60)); if Task.isCancelled { return }
-                    levels = [recorder.level] + levels.dropLast()
-                    let s = Int(Date().timeIntervalSince(began)); if s != seconds { seconds = s }
-                    if s >= Speech.most { finish(); return }
-                }
-            }
+            let ask = try await backend.askGoogle(Self.page)
+            guard let back = await browser.open(ask.address) else { return } // closed by the user
+            guard let query = URLComponents(url: back, resolvingAgainstBaseURL: false)?.percentEncodedQuery else { throw BackendError("google") }
+            try await backend.enterGoogle(Self.page, query: query, session: ask.session)
+            await look(); refreshUsage()
         }
     }
-    func cancel() {
-        if take != nil { return } // the keyboard is speaking through us; only it, or the user here, stops that
-        opening = false; clock?.cancel(); if phase == .recording { (lending ? recorder.take() : recorder.stop())?.cancel(); phase = .idle; text = before }
-    }
-    private func dictation(english: Bool = false, tidy: Bool = false) -> Speech {
-        let names = shared.words.names, backend = backend
-        let show: @Sendable (String) -> Void = { [weak self] t in
-            Task { @MainActor in if let self, self.phase == .recording, self.take == nil { self.text = t } }
-        }
-        return Speech(line: { backend.line(words: names, english: english, tidy: tidy, show: $0) }, show: show) { let t = try await backend.transcribe(Wav.pack($0), words: names, english: english, tidy: tidy); return t.final ?? t.raw }
-    }
-    func finish() {
-        if take != nil { answer(); return }
-        guard phase == .recording else { return }
-        clock?.cancel(); let speech = lending ? recorder.take() : recorder.stop(); phase = .working; Sfx.shared.play("voice_stop")
-        guard let speech, speech.end() else { text = before; run { throw BackendError("empty_result") }; return }
-        write(speech)
-    }
-    /// The same speech once more, after the network or the server failed.
-    func again() { guard phase == .idle, let speech = lost else { return }; lost = nil; phase = .working; write(speech) }
-    private func write(_ speech: Speech) {
+    /// Whether the account can be deleted without a password. Known after `look`.
+    @Published private(set) var viaGoogle = false
+    func deleteAccount(_ password: String) {
         run { [self] in
-            do {
-                let h = try await speech.answer()
-                if !h.cut, let told = Speech.told(h.text), let order = Order.of(told), obey(order) {}
-                else if !h.cut, let told = Speech.told(h.text) {
-                    if Date().timeIntervalSince(talked) > 300 { talk = [] }
-                    let made = try await backend.edit(before, told, manner: manner, talk: talk)
-                    if made.answer { reply = made.text; text = before; talk = Array((talk + [Backend.Turn(told, made.text)]).suffix(4)); talked = Date(); await heard(); Sfx.shared.play("voice_ready"); return }
-                    text = made.text
-                } // "Зэв ээ, ...": about the text that was here
-                else {
-                    let short = shared.snippets
-                    let raw = short.fill(shared.words.apply(short.mark(h.text)))
-                    let preferences = UserDefaults.standard
-                    let latin = preferences.bool(forKey: "appLatin") && !preferences.bool(forKey: "appEnglish")
-                    text = appWriting(raw, tone: preferences.integer(forKey: "appTone"), latin: latin)
-                    if h.cut { problem = "Хязгаар дууслаа. Энд хүртэл бичлээ" }
-                }
-                await heard(); offer(); Sfx.shared.play("voice_ready")
-            } catch {
-                text = before; if Speech.retryable((error as? BackendError)?.code ?? "engine_error") { lost = speech }
-                throw error
-            }
+            try await backend.delete(password)
+            forget(); await look(); problem = "Бүртгэл устлаа"
         }
     }
-    /// What needs no server, here in the app. False: this one does.
-    private func obey(_ order: Order) -> Bool {
-        switch order {
-        case .undo: text = before
-        case .clear: text = ""
-        case .latin: text = Translit.toLatin(before, nil)
-        case .cyrillic: return false
-        case .remember(let say, let write):
-            var short = shared.snippets
-            guard short.add(say, write) else { return false }
-            shared.snippets = short; text = before; problem = "Санлаа: \(say)"; lists += 1
-            Task { await share() }
+    private func forget() { shared.sync = false; shared.common = nil; usage = nil; shared.usage = nil; keepFace(nil) }
+
+    // MARK: the user's picture, on this phone only
+
+    @Published private(set) var face = UIImage(contentsOfFile: Model.faceFile.path)
+    private static var faceFile: URL { URL.documentsDirectory.appendingPathComponent("face.jpg") }
+    /// Cut to a square, small, and without what the camera wrote into it.
+    func keepFace(_ from: UIImage?) {
+        guard let from else { face = nil; try? FileManager.default.removeItem(at: Self.faceFile); return }
+        let side: CGFloat = 384, f = UIGraphicsImageRendererFormat(); f.scale = 1; f.opaque = true
+        let out = UIGraphicsImageRenderer(size: CGSize(width: side, height: side), format: f).image { _ in
+            let k = side / min(from.size.width, from.size.height), w = from.size.width * k, h = from.size.height * k
+            from.draw(in: CGRect(x: (side - w) / 2, y: (side - h) / 2, width: w, height: h))
         }
-        return true
+        if let d = out.jpegData(compressionQuality: 0.88), (try? d.write(to: Self.faceFile, options: [.atomic, .completeFileProtection])) != nil { face = out }
     }
+
     // MARK: speaking from the keyboard
 
     /// How long the microphone waits for the next dictation.
@@ -345,14 +346,5 @@ final class Recorder {
         lending = false; take = nil; outcome = .init(.ready); if phase == .recording { phase = .idle }
         recorder.stop()?.cancel(); shared.voice.leave(); tail.forEach(NotificationCenter.default.removeObserver); tail = []
     }
-
-    func rewrite(_ task: String) {
-        phase = .working; let source = text
-        run { [self] in
-            guard let t = try await backend.rewrite(source, task).final else { problem = "Утга өөрчлөгдөж магадгүй тул хэвээр үлдээлээ"; return }
-            if text == source { text = t; offer() }
-        }
-    }
-    func offer() { if take != nil { return }; let t = text.trimmingCharacters(in: .whitespacesAndNewlines); if t.isEmpty { shared.clearDraft(); ready = false } else { shared.offer(t); ready = true } }
 }
 #endif

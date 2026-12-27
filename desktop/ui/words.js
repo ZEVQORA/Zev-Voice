@@ -14,11 +14,19 @@ const WORDS = {
   not_ready: "Таних систем бэлэн биш",
   engine_not_ready: "Таних систем бэлэн биш",
   rate_limited: "Хэт олон хүсэлт. Түр хүлээнэ үү",
+  plan_required: "Энэ сарын үнэгүй «Зэв ээ» дууслаа",
+  google: "Google-ээр нэвтэрч чадсангүй. Имэйлээр оролдоорой",
+  google_waits: "Хөтөч дээрээ Google бүртгэлээ сонгоно уу",
+  sign_in_again: "Аюулгүй байдлын үүднээс гараад, дахин нэвтэрч байж устгана уу",
+  not_deleted: "Устгаж чадсангүй. Дахин оролдоно уу",
   quota_exceeded: "Өнөөдрийнх дууслаа. Маргааш 1 минут нэмэгдэнэ",
   no_speech_recognized: "Яриа танигдсангүй",
   audio_empty: "Яриа танигдсангүй",
   no_selection: "Засах бичвэр олдсонгүй",
   same_letters: "Солих үг олдсонгүй",
+  nothing_copied: "Хуулсан зүйл алга. Асуулт, screenshot хуулаад дахин дар",
+  copied_long: "Хуулсан бичвэр хэт урт. 2000 тэмдэгт хүртэл",
+  reply_failed: "Хариулж чадсангүй. Дахин оролдоно уу",
   selection_long: "Хэт урт байна. 2000 тэмдэгт хүртэл сонгоорой",
   edit_failed: "Болсонгүй. Бичвэр хэвээрээ. Өөрөөр хэлээд үзээрэй",
   nothing_kept: "Дахин бичих яриа алга",
@@ -27,19 +35,37 @@ const WORDS = {
   clipboard: "Бичвэрийг оруулж чадсангүй",
   undo: "Цонх солигдсон тул устгаж чадсангүй",
   shortcut_taken: "Энэ товчийг өөр апп ашиглаж байна",
+  not_opened: "Төлбөрийн хуудас нээгдсэнгүй. Дахин оролдоорой",
   autostart: "Автомат асаалтыг өөрчилж чадсангүй",
 };
 const say = (code) => WORDS[code] || "Болсонгүй. Дахин оролдоно уу";
+
+/** What each plan gives, in the same words on every device (shared/plans.tsv). The server says what it costs now. */
+const PLANS = {
+  ids: ["free", "plus", "pro"], names: ["Free", "Plus", "Pro"], usual: { plus: 3900, pro: 14900 },
+  time: ["Сард 15 минут ярина", "Сард 2 цаг ярина", "Сард 9 цаг ярина"],
+  zev: ["«Зэв ээ» сард 5 удаа", "«Зэв ээ» хүссэнээрээ", "«Зэв ээ» хүссэнээрээ"],
+  open: "Төлбөрийн хуудас хөтчид нээгдэнэ. Төлөөд апп руугаа буцаж ирээрэй. Дараа сард өөрөө мөнгө татахгүй.",
+  shut: "Төлбөр хараахан нээгдээгүй. Нээгдмэгц эндээс авна.",
+  check: "Төлбөрөө шалгах", unpaid: "Төлбөр хараахан ороогүй байна",
+  button: (plan, mine) => (plan === 0 || plan < mine ? null : plan === mine ? "30 хоног сунгах" : `${PLANS.names[plan]} авах`),
+  money: (n) => (n ? `${String(n).replace(/\B(?=(\d{3})+$)/g, ",")}₮` : "Үнэгүй"),
+  until: (seconds) => { const d = new Date((seconds + 8 * 3600) * 1000); return `${d.getUTCMonth() + 1} сарын ${d.getUTCDate()} хүртэл`; },
+};
 
 /** How full the month is, in words. The same words as Usage.java and Usage.swift. */
 const month = (u) => {
   const left = Math.max(0, u.left_seconds), spare = Math.max(0, u.today_seconds), m = (s) => Math.floor(s / 60);
   const time = (s) => (s < 60 ? `${s} секунд` : m(s) < 60 ? `${m(s)} минут` : `${Math.floor(m(s) / 60)} цаг${m(s) % 60 ? ` ${m(s) % 60} минут` : ""}`);
+  const short = (s) => (s < 60 ? `${s} сек` : m(s) < 60 ? `${m(s)} мин` : `${Math.floor(m(s) / 60)} цаг${m(s) % 60 ? ` ${m(s) % 60} мин` : ""}`), day = Number(u.resets.slice(5, 7));
   const percent = left ? Math.min(99, Math.floor(u.share * 100)) : 100;
   return {
     percent, low: percent >= 80, name: { plus: "Plus", pro: "Pro" }[u.plan] || "Free",
+    // The big number, what stands below it, what is left of Free's taste of Zev, and the plan that gives more.
+    amount: short(left || spare), rest: left ? `ярих хугацаа үлдсэн. ${day} сарын 1-нд дүүрнэ.` : null, next: { plus: "Pro", pro: null }[u.plan] === undefined ? "Plus" : { plus: "Pro", pro: null }[u.plan],
+    taste: typeof u.zev_left !== "number" ? "" : u.zev_left > 0 ? `«Зэв ээ» үнэгүй ${u.zev_left} удаа үлдсэн.` : "Үнэгүй «Зэв ээ» дууссан. Plus-д хүссэнээрээ дуудна.",
     brief: left ? `${time(left)} үлдсэн` : spare ? `Өнөөдөр ${time(spare)}` : "Маргааш 1 минут",
-    line: left ? `${time(left)} үлдсэн. ${Number(u.resets.slice(5, 7))} сарын 1-нд шинэчлэгдэнэ.`
+    line: left ? `${time(left)} үлдсэн. ${day} сарын 1-нд шинэчлэгдэнэ.`
       : spare ? `Сарынх дууссан ч өнөөдөр ${time(spare)} ярьж болно.` : "Өнөөдрийнх дууссан. Маргааш 1 минут нэмэгдэнэ.",
   };
 };

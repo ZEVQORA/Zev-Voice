@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import { useLang } from "@/lib/i18n";
 import { isReduced } from "@/lib/motion";
-import { PLANS, type Plan } from "@/lib/plans";
+import { PLANS, SELLING, TASTE, type Plan } from "@/lib/plans";
 import { cost, gives } from "@/lib/price";
 import { passHours } from "@/lib/sky";
 import Footer from "../Footer";
@@ -77,15 +77,16 @@ function Column({ plan, i, on, hand, onPick, onNear }: { plan: Plan; i: number; 
           <p className="pl-time">{before}<b>{time}</b>{after}</p>
         </div>
       </div>
-      <div className="pl-do">
+      <div className="pl-do" data-count={free ? undefined : plan.id}>
         {free ? <Magnetic href="/download"><T>{p.start}</T><Arrow /></Magnetic>
-          : plan.checkout ? <Magnetic href={plan.checkout}><T>{p.buy.replace("{plan}", plan.name)}</T><Arrow /></Magnetic>
+          : SELLING ? <Magnetic href="/download"><T>{p.inApp.replace("{plan}", plan.name)}</T><Arrow /></Magnetic>
           : <Buy name={plan.name} onAsk={onPick} />}
       </div>
       <div className="pl-has">
         <T as="h3">{free ? p.inFree : p.plus}</T>
         <ul>
           {!free && <li className="pl-tem"><Tick /><div><T as="b">{p.tem[0]}</T><T as="p">{p.tem[1]}</T></div></li>}
+          {free && <li><Tick /><T>{p.taste.replace("{n}", String(TASTE))}</T></li>}
           {rows.map((line) => <li key={line}><Tick /><T>{line}</T></li>)}
         </ul>
       </div>

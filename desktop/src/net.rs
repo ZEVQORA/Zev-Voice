@@ -50,6 +50,35 @@ pub fn web_key() -> Option<String> {
     body["firebase_web_key"].as_str().filter(|_| status == 200).map(str::to_owned)
 }
 
+/// What the server offers now: sign-in with Google, the prices. Asked without an account.
+pub fn offer() -> Option<Value> {
+    read(AGENT.get(format!("{}/v1/config", api())).call()).ok().filter(|(status, _)| *status == 200).map(|(_, body)| body)
+}
+
+/// A payment page for a plan: its number and address. Only Byl's own address is ever opened.
+pub fn checkout(plan: &str, token: &str) -> Result<(u64, String), &'static str> {
+    page(&pay("checkout", &serde_json::json!({"plan": plan}), token)?)
+}
+
+fn page(body: &Value) -> Result<(u64, String), &'static str> {
+    match (body["id"].as_u64(), body["url"].as_str()) {
+        (Some(id), Some(url)) if url.starts_with("https://byl.mn/") => Ok((id, url.into())),
+        _ => Err("not_opened"),
+    }
+}
+
+/// The plan that was paid for, or None while it is not paid.
+pub fn paid(number: u64, token: &str) -> Result<Option<String>, &'static str> {
+    Ok(pay(&format!("checkout/{number}"), &serde_json::json!({}), token)?["plan"].as_str().map(str::to_owned))
+}
+
+fn pay(path: &str, body: &Value, token: &str) -> Result<Value, &'static str> {
+    match post_json(&format!("{}/v1/{path}", api()), &[("Authorization", &format!("Bearer {token}"))], body)? {
+        (200, body) => Ok(body),
+        _ => Err("not_opened"),
+    }
+}
+
 /// The plan and this month's use, for the screen only: the server and the database hold the limits.
 pub fn plan(token: &str) -> Option<Value> {
     let bearer = format!("Bearer {token}");
@@ -121,6 +150,16 @@ pub struct Heard {
     pub usage: Option<Value>,
 }
 
+/// Single spaces inside a line. A line the user asked for ("шинэ мөр") stays, two at most.
+fn tidy_lines(text: &str) -> String {
+    let lines: Vec<String> = text.trim().lines().map(|l| l.split_whitespace().collect::<Vec<_>>().join(" ")).collect();
+    let mut out = lines.join("\n");
+    while out.contains("\n\n\n") {
+        out = out.replace("\n\n\n", "\n\n");
+    }
+    out
+}
+
 pub fn parse(status: u16, body: &Value) -> Result<Heard, String> {
     if status != 200 {
         return Err(match status {
@@ -136,7 +175,7 @@ pub fn parse(status: u16, body: &Value) -> Result<Heard, String> {
     let last = get("final_text");
     match last.or(get("raw_text")) {
         // One line: a line break pasted into a terminal would run the command.
-        Some(t) => Ok(Heard { text: t.split_whitespace().collect::<Vec<_>>().join(" "), fallback: last.is_none(), usage: body.get("usage").filter(|u| u.is_object()).cloned() }),
+        Some(t) => Ok(Heard { text: tidy_lines(t), fallback: last.is_none(), usage: body.get("usage").filter(|u| u.is_object()).cloned() }),
         None => Err("no_speech_recognized".into()),
     }
 }
@@ -177,10 +216,28 @@ pub fn lists(body: Option<&Value>, token: &str) -> Result<Value, String> {
 
 /// `manner`: how the user writes in chats (Style::manner), for a new text in their name.
 /// `talk`: what the person and Zev said to each other before.
-pub fn edit(text: &str, instruction: &str, manner: Option<Value>, talk: &[(String, String)], token: &str) -> Result<Edited, String> {
+/// What to answer to a text or a picture the user copied (JPEG in base64). No instruction: Zev sees by itself whether it is
+/// a question or a message.
+pub fn reply(text: &str, picture: Option<&str>, manner: Option<Value>, token: &str) -> Result<Edited, String> {
+    let mut ask = serde_json::json!({"task": "reply", "text": text});
+    if let Some(p) = picture {
+        ask["image"] = p.into();
+    }
+    if let Some(m) = manner {
+        ask["manner"] = m;
+    }
+    let (status, body) = post_json(&format!("{}/v1/text", api()), &[("Authorization", &format!("Bearer {token}"))], &ask)?;
+    edited(status, &body)
+}
+
+/// `picture`: what the instruction is about, when the user copied one and speaks of it.
+pub fn edit(text: &str, instruction: &str, picture: Option<&str>, manner: Option<Value>, talk: &[(String, String)], token: &str) -> Result<Edited, String> {
     let bearer = format!("Bearer {token}");
     let mut ask = serde_json::json!({"task": "edit", "text": text, "instruction": instruction,
         "talk": talk.iter().map(|(asked, answered)| serde_json::json!({"asked": asked, "answered": answered})).collect::<Vec<_>>()});
+    if let Some(p) = picture {
+        ask["image"] = p.into();
+    }
     if let Some(m) = manner {
         ask["manner"] = m;
     }
@@ -317,18 +374,27 @@ mod tests {
     #[test]
     fn answers() {
         let ok = |v| parse(200, &v);
-        assert_eq!(ok(json!({"mode":"asr","raw_text":"а","final_text":"б\nв"})).unwrap(), Heard { text: "б в".into(), fallback: false, usage: None });
+        assert_eq!(ok(json!({"mode":"asr","raw_text":"а","final_text":"б\nв"})).unwrap(), Heard { text: "б\nв".into(), fallback: false, usage: None });
         assert_eq!(ok(json!({"mode":"asr","raw_text":"а","final_text":null,"usage":null})).unwrap(), Heard { text: "а".into(), fallback: true, usage: None });
         assert_eq!(ok(json!({"mode":"asr","raw_text":"а","usage":{"share":0.5}})).unwrap().usage, Some(json!({"share":0.5})));
         assert_eq!(ok(json!({"mode":"mock","raw_text":"а","final_text":"а"})), Err("engine_error".into()));
         assert_eq!(ok(json!({"mode":"asr","raw_text":"","final_text":null})), Err("no_speech_recognized".into()));
         assert_eq!(parse(429, &json!({"error":{"code":"quota_exceeded"}})), Err("quota_exceeded".into()));
+        assert_eq!(edited(402, &json!({"error":{"code":"plan_required"}})).err(), Some("plan_required".into()));
+        assert_eq!(tidy_lines(" нэг  хоёр\nгурав \n\n\n\nдөрөв "), "нэг хоёр\nгурав\n\nдөрөв");
         assert_eq!(parse(403, &json!({"error":{"code":"forbidden"}})), Err("unauthorized".into()));
         assert_eq!(parse(502, &Value::Null), Err("engine_error".into()));
         let e = edited(200, &json!({"final_text": "б", "warnings": [{"code": "check_meaning"}]})).ok().unwrap();
         assert_eq!((e.text.as_str(), e.look), ("б", true));
         assert_eq!(edited(200, &json!({"final_text": null, "warnings": []})).err(), Some("edit_failed".into()));
         assert_eq!(edited(429, &json!({"error":{"code":"quota_exceeded"}})).err(), Some("quota_exceeded".into()));
+    }
+
+    #[test]
+    fn only_the_payment_service_is_opened() {
+        let page = |url: &str| page(&json!({"id": 77, "url": url}));
+        assert_eq!(page("https://byl.mn/h/checkout/77/x"), Ok((77, "https://byl.mn/h/checkout/77/x".into())));
+        assert!(page("https://byl.mn.evil.example/").is_err() && page("http://byl.mn/").is_err() && page("file:///etc/passwd").is_err());
     }
 
     /// A small server on this computer: answers /v1/warm, then reads the sound as it comes.

@@ -17,6 +17,7 @@ ERROR_CODES = [
     errors.ENGINE_ERROR, errors.BUSY, errors.TIMEOUT, errors.NOT_FOUND,
     errors.METHOD_NOT_ALLOWED, errors.INTERNAL_ERROR,
     errors.UNAUTHORIZED, errors.FORBIDDEN, errors.RATE_LIMITED, errors.QUOTA_EXCEEDED, errors.AUTH_UNAVAILABLE,
+    errors.PAYMENT_UNAVAILABLE,
 ]
 
 WARNING_CODES = [
@@ -70,9 +71,11 @@ TRANSCRIBE_REQUEST = {
 _AMOUNT = {"type": "object", "required": ["requests", "seconds"],
            "properties": {"requests": {"type": "integer"}, "seconds": {"type": "integer"}}}
 USAGE = {"type": ["object", "null"], "description": "How full the month is. Null when it cannot be read now.",
-         "required": ["plan", "share", "left_seconds", "today_seconds", "resets"],
+         "required": ["plan", "zev", "zev_left", "share", "left_seconds", "today_seconds", "resets"],
          "properties": {
              "plan": {"type": "string", "enum": list(LIMITS)},
+             "zev": {"type": "boolean", "description": "Whether task=edit (Zev) can be used now."},
+             "zev_left": {"type": ["integer", "null"], "description": "Free: how often Zev can still be called this month. Null: no such limit."},
              "share": {"type": "number", "description": "0 to 1, the part of the month that is used."},
              "left_seconds": {"type": "integer", "description": "Speech left this month."},
              "today_seconds": {"type": "integer", "description": "Speech that is still there today when the month is used up."},
@@ -132,9 +135,10 @@ TEXT_RESPONSES = {
                 "properties": {k: TRANSCRIBE_OK["properties"][k]
                                for k in ("request_id", "raw_text", "final_text", "warnings", "usage", "processing_ms")}
                 | {"task": {"type": "string", "enum": list(TEXT_TASKS)},
-                   "new_text": {"type": "boolean", "description": "task=edit: a new text, such as a reply, and not a change of the given one"},
-                   "answer": {"type": "boolean", "description": "task=edit with talk: Zev's own answer. Show it; never put it into the field by itself"}}}}}},
+                   "new_text": {"type": "boolean", "description": "task=edit, reply: a new text, such as a reply, and not a change of the given one"},
+                   "answer": {"type": "boolean", "description": "task=reply, and task=edit with talk: Zev's own answer. Show it; never put it into the field by itself"}}}}}},
     **{k: TRANSCRIBE_RESPONSES[k] for k in ("401", "403", "429", "503")},
+    "402": _err("plan_required: this month's free uses of task=edit and task=reply are gone. Plus and Pro have no such limit"),
     "422": _err("invalid_request: blank or too long text, unknown task or field"),
 }
 
@@ -151,7 +155,10 @@ CONFIG_RESPONSES = {
     "200": {"description": "firebase_web_key is null when this server has none",
             "content": {"application/json": {"schema": {
                 "type": "object", "required": ["request_id", "firebase_web_key"],
-                "properties": {"request_id": {"type": "string"}, "firebase_web_key": {"type": ["string", "null"]}}}}}},
+                "properties": {"request_id": {"type": "string"}, "firebase_web_key": {"type": ["string", "null"]},
+                               "google": {"type": "boolean", "description": "Sign-in with Google works"},
+                               "prices": {"type": ["object", "null"], "description": "Tögrög for 30 days of each plan; null while nothing is sold",
+                                          "properties": {"plus": {"type": "integer"}, "pro": {"type": "integer"}}}}}}}},
     "429": TRANSCRIBE_RESPONSES["429"],
 }
 
@@ -160,6 +167,7 @@ ACCOUNT_RESPONSES = {
             "content": {"application/json": {"schema": {
                 "type": "object", "required": ["request_id", "plan", "limit", "used"],
                 "properties": {"request_id": {"type": "string"}, "plan": {"type": "string", "enum": list(LIMITS)},
+                               "until": {"type": ["integer", "null"], "description": "When a paid plan ends, unix seconds"},
                                "limit": _AMOUNT, "used": {"anyOf": [_AMOUNT, {"type": "null"}]}, "usage": USAGE}}}}},
     **{k: TRANSCRIBE_RESPONSES[k] for k in ("401", "403", "429", "503")},
 }
@@ -181,6 +189,21 @@ CONFIRM_RESPONSES = {
     **{k: TRANSCRIBE_RESPONSES[k] for k in ("401", "403", "429", "503")},
 }
 
+CHECKOUT_RESPONSES = {
+    "200": {"description": "Open url in the browser, keep id",
+            "content": {"application/json": {"schema": {
+                "type": "object", "required": ["request_id", "id", "url"],
+                "properties": {"request_id": {"type": "string"}, "id": {"type": "integer"}, "url": {"type": "string"}}}}}},
+    **{k: TRANSCRIBE_RESPONSES[k] for k in ("401", "403", "429", "503")},
+}
+PAID_RESPONSES = {
+    "200": {"description": "The plan that was paid for, or null while it is not paid",
+            "content": {"application/json": {"schema": {
+                "type": "object", "required": ["request_id", "plan"],
+                "properties": {"request_id": {"type": "string"}, "plan": {"type": ["string", "null"]}}}}}},
+    **{k: TRANSCRIBE_RESPONSES[k] for k in ("401", "403", "429", "503")},
+}
+
 READY_RESPONSES = {
     "200": {"description": "Recognizer ready"},
     "503": {"description": "Recognizer not ready; same body shape with status=not_ready"},
@@ -198,7 +221,8 @@ def install_bearer_security(app) -> None:
         schema.setdefault("components", {})["securitySchemes"] = {
             "bearerAuth": {"type": "http", "scheme": "bearer", "bearerFormat": "JWT",
                            "description": "Firebase Authentication ID token of a user with a confirmed email."}}
-        for path, method in (("/v1/account", "get"), ("/v1/warm", "get"), ("/v1/transcribe", "post"), ("/v1/text", "post")):
+        for path, method in (("/v1/account", "get"), ("/v1/warm", "get"), ("/v1/transcribe", "post"), ("/v1/text", "post"),
+                             ("/v1/checkout", "post"), ("/v1/checkout/{checkout_id}", "post")):
             schema["paths"][path][method]["security"] = [{"bearerAuth": []}]
         app.openapi_schema = schema
         return schema

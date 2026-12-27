@@ -36,6 +36,8 @@ service cloud.firestore {
         : plan() == 'plus' ? {'requests': 1800, 'ms': 7200000}
         : {'requests': 900, 'ms': 900000};
     }
+    // How often Free may call Zev a month. The API writes this count for Free only.
+    function taste() { return 5; }
     function dailyLimit() { return {'requests': 20, 'ms': 60000}; }
     // Spending ceiling for everybody: 600 minutes a day, about $2.4 of gemini-transcribe-1.
     function totalLimit() { return {'requests': 20000, 'ms': 36000000}; }
@@ -53,7 +55,16 @@ service cloud.firestore {
 
     // One more request and 0-120 s more speech, whole numbers.
     function oneMore(old, now) {
-      return now.keys().hasOnly(['requests', 'ms']) && now.requests is int && now.ms is int
+      return now.keys().hasOnly(['requests', 'ms']) && counts(old, now);
+    }
+    // The month also knows how often Zev was called: never less than before, one more at a time.
+    function monthMore(old, now) {
+      return now.keys().hasOnly(['requests', 'ms', 'zev']) && counts(old, now)
+        && now.get('zev', 0) is int && now.get('zev', 0) >= old.get('zev', 0)
+        && now.get('zev', 0) <= old.get('zev', 0) + 1 && now.get('zev', 0) <= taste();
+    }
+    function counts(old, now) {
+      return now.requests is int && now.ms is int
         && now.requests == old.requests + 1
         && now.ms >= old.ms && now.ms <= old.ms + 120000;
     }
@@ -80,11 +91,31 @@ service cloud.firestore {
     match /voice_usage/{uid}/months/{month} {
       allow get: if request.auth != null && request.auth.uid == uid;
       allow create, update: if member() && request.auth.uid == uid && month == thisMonth()
-        && oneMore(before(monthDoc()), request.resource.data) && room() && together();
+        && monthMore(before(monthDoc()), request.resource.data) && room() && together();
     }
+    // The founders' dashboard (site/app/admin). `admin` and `counter` are claims only the project's owner can set
+    // (scripts/set_role.py). An admin reads three numbers a day and nothing about anybody.
+    function admin() { return member() && request.auth.token.get('admin', false) == true; }
     match /voice_totals/{day} {
+      allow get: if admin();
       allow create, update: if member() && day == today()
         && oneMore(before(totalDoc()), request.resource.data) && within(request.resource.data, totalLimit()) && together();
+    }
+    // How many people used the app today: one more with somebody's first request of the day.
+    match /voice_people/{day} {
+      allow get: if admin();
+      allow create, update: if member() && day == today() && request.resource.data.keys().hasOnly(['n'])
+        && request.resource.data.n == (resource == null ? 0 : resource.data.n) + 1
+        && exists(userDoc()) && get(userDoc()).data.requests == 1;
+    }
+    // How often the site's pages and buttons are used: names from a closed list (site/lib/counts.ts), whole numbers.
+    // Only the site's own small account adds to it. It stops at 5000 messages a day, so that it can never use up the
+    // database's free day and stand in the way of speech.
+    match /site_stats/{day} {
+      allow get: if admin();
+      allow create, update: if request.auth != null && request.auth.token.get('counter', false) == true && day == today()
+        && request.resource.data.size() <= 60 && request.resource.data.n is int
+        && request.resource.data.n == (resource == null ? 0 : resource.data.n) + 1 && request.resource.data.n <= 5000;
     }
   }
 }

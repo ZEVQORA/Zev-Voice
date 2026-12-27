@@ -29,13 +29,15 @@ import android.widget.ScrollView;
 import android.widget.Switch;
 import android.widget.TextView;
 
-/** The app: one step per screen the first time, then the four main tabs. */
+/** The app: one step per screen the first time, then four tabs. Speaking happens on the keyboard; here is what belongs to it. */
 public final class SetupActivity extends Activity {
     static final String EXTRA_FOCUS_MIC = "com.zevqora.zevvoice.FOCUS_MIC";
+    static final String EXTRA_FOCUS_PLANS = "com.zevqora.zevvoice.FOCUS_PLANS";
     static final String EXTRA_FOCUS_ACCOUNT = "com.zevqora.zevvoice.FOCUS_ACCOUNT";
-    private static final int MIC_REQUEST = 7, PICTURE_REQUEST = 8;
-    enum Step { WELCOME, ENABLE, SELECT, MIC, ACCOUNT, TRY }
-    private static final String[] TABS = {"Ярих", "Гар", "Хэв маяг", "Тохиргоо"};
+    private static final int MIC_REQUEST = 7, PICTURE_REQUEST = 8, FACE_REQUEST = 9;
+    private static final String GOOGLE_PAGE = "https://zev-voice.vercel.app/auth/google";
+    enum Step { WELCOME, AGE, ENABLE, SELECT, MIC, ACCOUNT, TRY }
+    private static final String[] TABS = {"Нүүр", "Гар", "Хэв маяг", "Тохиргоо"};
 
     private Store store; private Account account; private ZevUi ui;
     private Scene.Sky sky; private FrameLayout stage; private Temuge temuge;
@@ -69,21 +71,43 @@ public final class SetupActivity extends Activity {
             typedEmail = saved.getString("email", ""); tab = saved.getInt("tab"); single = saved.getBoolean("single"); askedMic = saved.getBoolean("asked");
             String s = saved.getString("step"); step = s == null ? null : Step.valueOf(s);
         } else if (!asked(getIntent())) step = store.flag("welcomed", false) ? null : Step.WELCOME;
-        show();
+        if (saved != null || !fromGoogle(getIntent())) show();
     }
     @Override protected void onSaveInstanceState(Bundle out) {
         super.onSaveInstanceState(out); out.putString("entry", entry.name()); out.putString("email", typedEmail); out.putInt("tab", tab); out.putBoolean("single", single); out.putBoolean("asked", askedMic); out.putString("step", step == null ? null : step.name());
     }
-    @Override protected void onNewIntent(Intent i) { super.onNewIntent(i); if (asked(i)) show(); }
-    /** The keyboard sends people here for one thing: the microphone or signing in. */
+    @Override protected void onNewIntent(Intent i) { super.onNewIntent(i); if (fromGoogle(i)) return; if (asked(i)) show(); }
+    /** Back from Google's page. Only an answer to a question this app asked in the last ten minutes counts. */
+    private boolean fromGoogle(Intent i) {
+        Uri u = i == null ? null : i.getData(); if (u == null || !"zevvoice".equals(u.getScheme()) || !"google".equals(u.getHost())) return false;
+        i.setData(null); String kept = store.secret("google"), query = u.getEncodedQuery(); store.remove("google"); String[] p = kept == null ? new String[0] : kept.split("\n");
+        if (query == null || p.length != 2 || System.currentTimeMillis() - Long.parseLong(p[1]) > 600_000) { toast("Дахин оролдоно уу"); return true; }
+        if (step == null) { step = Step.ACCOUNT; single = true; } show(); Account a = account;
+        network.execute(() -> { String wrong = a.enterGoogle(GOOGLE_PAGE, query, p[0]); runOnUiThread(() -> { if (isDestroyed()) return; if (wrong == null) entered(); else toast(says(wrong)); }); });
+        return true;
+    }
+    private void askGoogle(TextView problem) {
+        problem.setVisibility(View.VISIBLE); problem.setText("Google нээж байна…"); Account a = account;
+        network.execute(() -> {
+            String[] to = a.askGoogle(GOOGLE_PAGE); boolean kept = to != null && store.secret("google", to[1] + "\n" + System.currentTimeMillis());
+            runOnUiThread(() -> {
+                if (isDestroyed()) return; problem.setText("");
+                try { if (kept) { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(to[0]))); return; } } catch (android.content.ActivityNotFoundException e) { /* no browser */ }
+                problem.setText("Google-ээр нэвтэрч чадсангүй. Имэйлээр оролдоорой");
+            });
+        });
+    }
+    /** The keyboard sends people here for one thing: the microphone, signing in or the plans. */
     private boolean asked(Intent i) {
+        if (i.getBooleanExtra(EXTRA_FOCUS_PLANS, false)) { i.removeExtra(EXTRA_FOCUS_PLANS); step = null; single = false; tab = SETTINGS; sub = Sub.PLANS; return true; }
         Step s = i.getBooleanExtra(EXTRA_FOCUS_MIC, false) ? Step.MIC : i.getBooleanExtra(EXTRA_FOCUS_ACCOUNT, false) ? Step.ACCOUNT : null;
         if (s == null || done(s)) return false;
         step = s; single = true; return true;
     }
-    @Override protected void onDestroy() { stopSpeech(); network.shutdown(); if (answer != null) unregisterReceiver(answer); super.onDestroy(); }
+    @Override protected void onDestroy() { network.shutdown(); if (answer != null) unregisterReceiver(answer); super.onDestroy(); }
     @SuppressWarnings("deprecation") @Override public void onBackPressed() {
-        if (active) { stopSpeech(); return; }
+        if (guide != null) { tour(false); return; }
+        if (step == null && sub != null) { sub = null; show(); return; }
         if ((step == Step.ACCOUNT || (step == null && tab == 3)) && !account.signedIn() && !account.waiting() && entry != EntryPage.WELCOME) {
             entry = entry == EntryPage.RESET ? EntryPage.LOGIN : EntryPage.WELCOME; show(); return;
         }
@@ -107,7 +131,7 @@ public final class SetupActivity extends Activity {
     private boolean microphone() { return (!systemVoice() || store.flag("systemVoiceConsent", false)) && checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED; }
     private boolean done(Step s) {
         switch (s) {
-            case ENABLE: return enabled(); case SELECT: return selected(); case MIC: return microphone();
+            case AGE: return store.number("age", 0) > 0 || store.flag("ageAsked", false); case ENABLE: return enabled(); case SELECT: return selected(); case MIC: return microphone();
             case ACCOUNT: return TeamAuth.enabled(this) ? account.configured() && account.signedIn() : !account.configured() || account.signedIn(); default: return false;
         }
     }
@@ -119,10 +143,10 @@ public final class SetupActivity extends Activity {
     private void finishSetup() { if (!single) store.set("welcomed", true); single = false; step = null; tab = 0; show(); }
 
     @Override protected void onResume() {
-        super.onResume(); check(); share();
+        super.onResume(); check(); share(); settle(false);
         if (account.waiting()) network.execute(() -> { String e = account.confirm(); if (e == null) runOnUiThread(this::entered); }); // back from the email
     }
-    @Override protected void onPause() { stopSpeech(); super.onPause(); share(); }
+    @Override protected void onPause() { super.onPause(); share(); }
     /** Takes over what the other devices changed, and gives them what changed here. */
     private void share() {
         if (account == null || !account.signedIn() || !Lists.due(store)) return;
@@ -143,9 +167,7 @@ public final class SetupActivity extends Activity {
     private LinearLayout stack() { LinearLayout v = new LinearLayout(this); v.setOrientation(LinearLayout.VERTICAL); return v; }
     private void add(LinearLayout host, View child, int top) { LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2); p.topMargin = ui.dp(top); host.addView(child, p); }
     private LinearLayout card(int radius) {
-        LinearLayout v = stack(); v.setBackground(ui.shape(ui.panel, radius, false)); v.setPadding(ui.dp(20), ui.dp(20), ui.dp(20), ui.dp(20)); v.setElevation(ui.dp(3));
-        if (Build.VERSION.SDK_INT >= 28) { v.setOutlineAmbientShadowColor(0xff022259); v.setOutlineSpotShadowColor(0xff022259); }
-        return v;
+        LinearLayout v = stack(); v.setBackground(new Glass(ui, radius)); v.setPadding(ui.dp(20), ui.dp(20), ui.dp(20), ui.dp(20)); return v;
     }
     private TextView title(String s, int size) {
         TextView t = ui.text(s, size, ui.fg, true); t.setTypeface(ui.bold); t.setLetterSpacing(-.035f); if (Build.VERSION.SDK_INT >= 28) t.setAccessibilityHeading(true); return t;
@@ -157,13 +179,42 @@ public final class SetupActivity extends Activity {
         b.setOnClickListener(v -> click.run()); ui.springy(b); return b;
     }
     private Button quiet(String caption, Runnable click) { Button b = button(caption, false, click); b.setBackground(ui.touch(0, 19, false)); b.setTextColor(ui.link); return b; }
-    private void toggle(LinearLayout host, String caption, String about, String name, boolean otherwise) { toggle(host, caption, about, name, otherwise, () -> {}); }
-    private void toggle(LinearLayout host, String caption, String about, String name, boolean otherwise, Runnable then) {
-        Switch s = new Switch(this); s.setText(caption); s.setTextSize(16); s.setTypeface(ui.medium); s.setTextColor(ui.fg); s.setMinHeight(ui.dp(52));
-        s.setThumbTintList(tint(0xfff4f8ff, ui.dark ? ZevUi.BLUE : ui.link)); s.setTrackTintList(tint(0xff8299bd, ZevUi.BLUE)); s.setChecked(store.flag(name, otherwise)); s.setOnCheckedChangeListener((v, on) -> { store.set(name, on); then.run(); });
-        add(host, s, 4); if (about != null) add(host, body(about, 13), 0);
+    // Grouped lists, as in the phone's own settings: a quiet heading, rows with thin lines between them, a note below.
+    private LinearLayout group(LinearLayout page, String heading) {
+        if (heading != null) { TextView h = ui.text(heading, 14, ui.muted, true); h.setPadding(ui.dp(20), 0, ui.dp(20), 0); if (Build.VERSION.SDK_INT >= 28) h.setAccessibilityHeading(true); add(page, h, 26); }
+        LinearLayout c = card(24); c.setPadding(0, ui.dp(3), 0, ui.dp(3)); add(page, c, heading == null ? 26 : 8); return c;
     }
-    private static android.content.res.ColorStateList tint(int off, int on) { return new android.content.res.ColorStateList(new int[][]{{android.R.attr.state_checked}, {}}, new int[]{on, off}); }
+    private void foot(LinearLayout page, String text) { TextView v = body(text, 13); v.setPadding(ui.dp(20), 0, ui.dp(20), 0); add(page, v, 8); }
+    private void put(LinearLayout group, View row) {
+        if (group.getChildCount() > 0) { View l = new View(this); l.setBackgroundColor(ui.dark ? 0x24ffffff : 0x1a022259); LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, Math.max(1, ui.dp(.6f))); p.leftMargin = ui.dp(20); group.addView(l, p); }
+        row.setPadding(ui.dp(20), row.getPaddingTop(), ui.dp(16), row.getPaddingBottom()); group.addView(row, new LinearLayout.LayoutParams(-1, -2));
+    }
+    private static final int RED = 0xffc4242f, RED_NIGHT = 0xffff9a9a;
+    /** One line that does something. `end`: what stands on its right; null for a plain action. */
+    private View row(LinearLayout group, String caption, String end, Runnable click) {
+        LinearLayout v = new LinearLayout(this); v.setGravity(Gravity.CENTER_VERTICAL); v.setMinimumHeight(ui.dp(52)); v.setBackground(ui.touch(0, 20, false));
+        v.addView(ui.text(caption, 17, end == null ? ui.link : ui.fg, false), new LinearLayout.LayoutParams(0, -2, 1));
+        boolean opens = end != null && end.endsWith("›"); String shown = opens ? end.substring(0, end.length() - 1).trim() : end;
+        if (shown != null && !shown.isEmpty()) { TextView e = ui.text(shown, end.equals("✓") ? 18 : 17, end.equals("✓") ? ui.link : ui.muted, end.equals("✓")); e.setPadding(ui.dp(10), 0, ui.dp(4), 0); v.addView(e); }
+        if (opens) { ImageView go = new ImageView(this); go.setImageResource(R.drawable.next); go.setColorFilter(ui.muted); go.setAlpha(.6f); LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(ui.dp(20), ui.dp(20)); p.leftMargin = ui.dp(6); v.addView(go, p); }
+        v.setContentDescription(caption + (shown == null || shown.isEmpty() || shown.equals("✓") ? "" : ", " + shown) + ("✓".equals(end) ? ", сонгосон" : "")); v.setFocusable(true); v.setOnClickListener(x -> click.run()); put(group, v); return v;
+    }
+    /** One of a few, side by side. */
+    private void segments(LinearLayout group, String caption, String[] names, java.util.function.IntSupplier now, java.util.function.IntConsumer pick) {
+        LinearLayout box = stack(); box.setPadding(0, ui.dp(caption == null ? 10 : 13), 0, ui.dp(12)); if (caption != null) box.addView(ui.text(caption, 17, ui.fg, false));
+        LinearLayout row = new LinearLayout(this); row.setBackground(ui.shape(ui.dark ? 0x29ffffff : 0x14022259, 15, false)); row.setPadding(ui.dp(3), ui.dp(3), ui.dp(3), ui.dp(3)); Button[] all = new Button[names.length];
+        Runnable draw = () -> { for (int i = 0; i < all.length; i++) { boolean on = i == now.getAsInt(); all[i].setSelected(on); all[i].setTypeface(on ? ui.bold : ui.medium); all[i].setTextColor(on && ui.dark ? 0xffffffff : ui.fg); all[i].setBackground(on ? ui.shape(ui.dark ? 0xff3a67a8 : 0xffffffff, 12, false) : ui.touch(0, 12, false)); } };
+        for (int i = 0; i < names.length; i++) { int to = i; Button b = button(names[i], false, () -> { pick.accept(to); draw.run(); }); b.setTextSize(14); b.setPadding(0, 0, 0, 0); b.setSingleLine(true); all[i] = b; row.addView(b, new LinearLayout.LayoutParams(0, ui.dp(44), names[i].length() > 9 ? 1.4f : 1)); }
+        add(box, row, caption == null ? 0 : 10); draw.run(); put(group, box);
+    }
+    private void toggle(LinearLayout group, String caption, String about, String name, boolean otherwise) { toggle(group, caption, about, name, otherwise, () -> {}); }
+    private void toggle(LinearLayout group, String caption, String about, String name, boolean otherwise, Runnable then) {
+        Switch s = new Switch(this); s.setText(caption); s.setTextSize(17); s.setTypeface(ui.regular); s.setTextColor(ui.fg); s.setMinHeight(ui.dp(52)); s.setSwitchPadding(ui.dp(12));
+        android.graphics.drawable.GradientDrawable off = ui.shape(ui.dark ? 0x47ffffff : 0x2b022259, 16, false), on = ui.shape(ui.dark ? 0xff2f8df0 : 0xff0a74e8, 16, false), knob = ui.shape(0xffffffff, 16, false); for (android.graphics.drawable.GradientDrawable g : new android.graphics.drawable.GradientDrawable[]{off, on}) g.setSize(ui.dp(51), ui.dp(31)); knob.setSize(ui.dp(27), ui.dp(27));
+        android.graphics.drawable.StateListDrawable track = new android.graphics.drawable.StateListDrawable(); track.addState(new int[]{android.R.attr.state_checked}, on); track.addState(new int[0], off); s.setTrackDrawable(track); s.setThumbDrawable(new android.graphics.drawable.InsetDrawable(knob, ui.dp(2))); s.setSwitchMinWidth(ui.dp(51)); s.setShowText(false);
+        s.setChecked(store.flag(name, otherwise)); s.setOnCheckedChangeListener((v, now) -> { store.set(name, now); then.run(); });
+        LinearLayout box = stack(); box.addView(s, new LinearLayout.LayoutParams(-1, -2)); if (about != null) { TextView note = body(about, 13); note.setPadding(0, 0, ui.dp(66), 0); box.addView(note); box.setPadding(0, 0, 0, ui.dp(13)); } put(group, box);
+    }
     private EditText field(String hint) {
         EditText f = new EditText(this); f.setHint(hint); f.setTextSize(17); f.setTypeface(ui.regular); f.setTextColor(ui.fg); f.setHintTextColor(ui.muted); f.setSaveEnabled(false);
         f.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO); f.setMinHeight(ui.dp(56)); f.setPadding(ui.dp(16), ui.dp(14), ui.dp(16), ui.dp(14)); f.setBackground(ui.shape(ui.soft, 18, false));
@@ -190,11 +241,9 @@ public final class SetupActivity extends Activity {
     // ---- screens ----
 
     private void show() {
-        stopSpeech();
-        if (result != null) draft = result.getText().toString();
+        guide = null;
         if (keyboardTrial != null) trial = keyboardTrial.getText().toString();
-        result = keyboardTrial = null;
-        sheet = null; preview = null; mic = null; elapsed = null;
+        keyboardTrial = null; preview = null;
         stage.setBackgroundColor(0);
         sky.setVisibility(step == null ? View.GONE : View.VISIBLE);
         account = account(); temuge = null; wasReady = null; stage.removeAllViews(); sky.scrolled(0);
@@ -206,14 +255,10 @@ public final class SetupActivity extends Activity {
     }
     private void step() {
         if (step == Step.ACCOUNT) {
-            ImageView land = new ImageView(this);
-            land.setImageResource(ui.dark ? R.drawable.sky_night : R.drawable.steppe);
-            land.setScaleType(ImageView.ScaleType.CENTER_CROP);
-            land.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-            stage.addView(land, new FrameLayout.LayoutParams(-1, -1));
+            stage.setBackground(new Glass.Land(ui)); stage.addView(new Glass.Melting(ui, .32f, .56f), new FrameLayout.LayoutParams(-1, -1));
         }
         LinearLayout page = stack(); page.setPadding(ui.dp(16), ui.dp(12), ui.dp(16), ui.dp(14)); stage.addView(scroll(page), new FrameLayout.LayoutParams(-1, -1));
-        LinearLayout top = brand(single || step == Step.WELCOME ? null : new Scene.Steps(ui, 5, step.ordinal())); top.setPadding(ui.dp(6), 0, ui.dp(6), 0); page.addView(top, new LinearLayout.LayoutParams(-1, ui.dp(44)));
+        LinearLayout top = brand(single || step == Step.WELCOME ? null : new Scene.Steps(ui, 6, step.ordinal())); top.setPadding(ui.dp(6), 0, ui.dp(6), 0); page.addView(top, new LinearLayout.LayoutParams(-1, ui.dp(44)));
         temuge = new Temuge(ui); LinearLayout.LayoutParams art = new LinearLayout.LayoutParams(-1, 0, 1);
         if (step == Step.WELCOME) {
             LinearLayout words = slogan(Math.min(43, getResources().getConfiguration().screenWidthDp / 9)); words.setPadding(ui.dp(6), ui.dp(18), 0, 0); page.addView(words);
@@ -226,6 +271,10 @@ public final class SetupActivity extends Activity {
         temuge.setMinimumHeight(ui.dp(step == Step.ACCOUNT ? 90 : 130)); page.addView(temuge, art);
         LinearLayout sheet = card(30); page.addView(sheet, new LinearLayout.LayoutParams(-1, -2)); String app = String.valueOf(getApplicationInfo().loadLabel(getPackageManager()));
         switch (step) {
+            case AGE:
+                explain(sheet, "Чи хэдэн настай вэ?", "Эможи, тэмдэг, Зэвийн бичих өнгө насанд чинь таарна. Зөвхөн энэ утсанд үлдэнэ.");
+                for (int i = 0; i < AGES.length; i += 2) { LinearLayout row = new LinearLayout(this); add(sheet, row, i == 0 ? 18 : 8); for (int k = i; k < i + 2; k++) { int n = k + 1; Button b = button(AGES[k], false, () -> { store.number("age", n, true); next(); }); b.setTextSize(18); LinearLayout.LayoutParams at = new LinearLayout.LayoutParams(0, ui.dp(58), 1); if (k > i) at.leftMargin = ui.dp(8); row.addView(b, at); } }
+                add(sheet, quiet("Алгасах", () -> { store.set("ageAsked", true); next(); }), 4); break;
             case ENABLE:
                 explain(sheet, "Zev гараа асаая", "Нээгдэх жагсаалтаас «" + app + "»-ыг асаагаад буцаж ирээрэй. Android гар бүрт ижил анхааруулга гаргадаг. Zev бичсэнийг чинь хадгалахгүй.");
                 add(sheet, button("Тохиргоо нээх", true, () -> startActivity(new Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))), 18); break;
@@ -249,272 +298,126 @@ public final class SetupActivity extends Activity {
     }
     private void explain(LinearLayout sheet, String title, String text) { sheet.addView(title(title, 27)); add(sheet, body(text, 16), 8); }
 
-    private static final int[] ICONS = {R.drawable.tab_voice, R.drawable.tab_keyboard,
-            R.drawable.tab_style, R.drawable.tab_settings};
-    private static final int KEYBOARD = 1, STYLE = 2, SETTINGS = 3;
-    private AppDictation dictation;
-    private LinearLayout sheet;
-    private EditText result;
-    private VoiceButton mic;
-    private TextView elapsed;
-    private String draft = "", trial = "";
-    private boolean active;
+    private static final int[] ICONS = {R.drawable.tab_home, R.drawable.tab_keyboard, R.drawable.tab_style, R.drawable.tab_settings};
+    private static final int HOME = 0, KEYBOARD = 1, STYLE = 2, SETTINGS = 3;
+    private static final String[] AGES = {"13–17", "18–24", "25–39", "40+"};
+    private String trial = "";
+    /** Each tab is a short menu; one subject is behind each row. */
+    private enum Sub { LOOK("Загвар"), KEYS("Товч ба байрлал"), TYPE("Бичих"), VOICE("Ярих"), FEEL("Дуу, чичиргээ"), OWN("Таны бичдэгээр"), SNIPPETS("Товч үг"), WORDS("Миний үгс"), ACCOUNT("Бүртгэл"), PRIVACY("Нууцлал"), PLANS("Багц"); final String name; Sub(String name) { this.name = name; } }
+    private Sub sub;
+    private void open(Sub to) { sub = to; show(); }
 
     private void home() {
         wasReady = ready();
-        int surface = ui.dark ? 0xff0a1d35 : 0xfff2f7fc;
-        stage.setBackgroundColor(surface);
-        LinearLayout page = stack();
-        ScrollView list = scroll(page);
-        FrameLayout.LayoutParams space = new FrameLayout.LayoutParams(-1, -1);
-        space.bottomMargin = ui.dp(80);
-        stage.addView(list, space);
-        if (tab == 0) {
-            homeTab(page, list);
-        } else {
+        stage.setBackground(new Glass.Land(ui));
+        LinearLayout page = stack(); ScrollView list = scroll(page); list.setVerticalFadingEdgeEnabled(true); list.setFadingEdgeLength(ui.dp(26));
+        FrameLayout.LayoutParams space = new FrameLayout.LayoutParams(-1, -1); space.bottomMargin = ui.dp(92); stage.addView(list, space);
+        if (tab == HOME) homeTab(page);
+        else {
             page.setPadding(ui.dp(18), ui.dp(12), ui.dp(18), ui.dp(20));
-            LinearLayout header = new LinearLayout(this);
-            header.setGravity(Gravity.CENTER_VERTICAL);
-            header.addView(title(TABS[tab], 30), new LinearLayout.LayoutParams(0, -2, 1));
-            header.addView(help());
-            add(page, header, 0);
-            if (tab == KEYBOARD) keyboardTab(page);
-            else if (tab == STYLE) styleTab(page);
-            else settingsTab(page);
+            LinearLayout header = new LinearLayout(this); header.setGravity(Gravity.CENTER_VERTICAL);
+            if (sub != null) { Button back = quiet("‹  " + TABS[tab], () -> { sub = null; show(); }); back.setPadding(ui.dp(4), 0, ui.dp(16), 0); back.setMinWidth(0); back.setMinimumWidth(0); page.addView(back, new LinearLayout.LayoutParams(-2, ui.dp(44))); }
+            TextView name = title(sub != null ? sub.name : TABS[tab], 34); name.setPadding(ui.dp(4), 0, 0, 0); header.addView(name, new LinearLayout.LayoutParams(0, -2, 1)); add(page, header, sub != null ? 0 : 14);
+            if (sub != null) switch (sub) {
+                case LOOK: keyboardLook(page); break; case KEYS: keyboardKeys(page); break; case TYPE: typing(page); break; case VOICE: speaking(page); break; case FEEL: feeling(page); break;
+                case OWN: ownStyle(page); break; case SNIPPETS: mySnippets(page); break; case WORDS: myWords(page); break; case ACCOUNT: accountPage(page); break; case PLANS: plansPage(page); break; default: privacy(page);
+            }
+            else if (tab == KEYBOARD) keyboardTab(page); else if (tab == STYLE) styleTab(page); else { settingsTab(page); made(page); }
             ZevUi.rise(page, ui.dp(10), 0);
         }
         LinearLayout nav = new LinearLayout(this);
-        nav.setBackgroundColor(ui.panel);
-        nav.setElevation(ui.dp(2));
-        nav.setPadding(ui.dp(5), ui.dp(8), ui.dp(5), ui.dp(6));
-        stage.addView(nav, new FrameLayout.LayoutParams(-1, ui.dp(80), Gravity.BOTTOM));
+        nav.setBackground(new Glass(ui, 28)); nav.setPadding(ui.dp(5), ui.dp(7), ui.dp(5), ui.dp(5));
+        FrameLayout.LayoutParams dock = new FrameLayout.LayoutParams(-1, ui.dp(76), Gravity.BOTTOM); dock.setMargins(ui.dp(12), 0, ui.dp(12), ui.dp(10)); stage.addView(nav, dock);
         for (int i = 0; i < TABS.length; i++) {
-            boolean selected = i == tab;
-            int to = i, tint = selected ? ui.link : ui.muted;
+            boolean selected = i == tab; int to = i, tint = selected ? ui.link : ui.muted;
             LinearLayout item = stack(); item.setGravity(Gravity.CENTER);
-            ImageView glyph = new ImageView(this);
-            glyph.setImageResource(ICONS[i]); glyph.setColorFilter(tint);
-            glyph.setPadding(0, ui.dp(5), 0, ui.dp(5));
-            glyph.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-            if (selected) glyph.setBackground(ui.shape(ui.soft, 18, false));
+            ImageView glyph = new ImageView(this); glyph.setImageResource(ICONS[i]); glyph.setColorFilter(tint); glyph.setPadding(0, ui.dp(5), 0, ui.dp(5));
+            glyph.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO); if (selected) glyph.setBackground(ui.shape(ui.soft, 18, false));
             item.addView(glyph, new LinearLayout.LayoutParams(ui.dp(58), ui.dp(34)));
-            TextView caption = ui.text(TABS[i], 14, tint, selected);
-            if (selected) caption.setTypeface(ui.bold);
-            caption.setGravity(Gravity.CENTER); caption.setSingleLine(true);
-            caption.setAutoSizeTextTypeUniformWithConfiguration(11, 14, 1, android.util.TypedValue.COMPLEX_UNIT_SP);
-            Runnable open = () -> {
-                if (tab == to) return;
-                getSystemService(InputMethodManager.class).hideSoftInputFromWindow(stage.getWindowToken(), 0);
-                tab = to; show();
-            };
-            item.setContentDescription(TABS[i]); item.setSelected(selected); item.setFocusable(true);
-            item.setOnClickListener(v -> open.run());
-            caption.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-            caption.setOnClickListener(v -> open.run());
-            item.addView(caption, new LinearLayout.LayoutParams(-1, ui.dp(26)));
-            nav.addView(item, new LinearLayout.LayoutParams(0, -1, 1));
+            TextView caption = ui.text(TABS[i], 14, tint, selected); if (selected) caption.setTypeface(ui.bold);
+            caption.setGravity(Gravity.CENTER); caption.setSingleLine(true); caption.setAutoSizeTextTypeUniformWithConfiguration(11, 14, 1, android.util.TypedValue.COMPLEX_UNIT_SP);
+            Runnable open = () -> { if (tab == to && sub == null) return; getSystemService(InputMethodManager.class).hideSoftInputFromWindow(stage.getWindowToken(), 0); tab = to; sub = null; show(); };
+            item.setContentDescription(TABS[i]); item.setSelected(selected); item.setFocusable(true); item.setOnClickListener(v -> open.run());
+            caption.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO); caption.setOnClickListener(v -> open.run());
+            item.addView(caption, new LinearLayout.LayoutParams(-1, ui.dp(26))); nav.addView(item, new LinearLayout.LayoutParams(0, -1, 1));
         }
     }
-
     private View help() {
-        android.widget.ImageButton b = new android.widget.ImageButton(this);
-        b.setImageResource(R.drawable.tab_help); b.setColorFilter(ui.fg);
-        b.setContentDescription("Заавар");
-        b.setBackground(ui.touch(ui.dark ? ui.panel : 0xd9ffffff, 24, false));
-        b.setLayoutParams(new LinearLayout.LayoutParams(ui.dp(44), ui.dp(44)));
-        b.setOnClickListener(v -> {
-            if (active) { toast("Эхлээд яриагаа дуусгаарай"); return; }
-            new android.app.AlertDialog.Builder(this)
-                .setTitle("Хэрхэн ашиглах вэ?")
-                .setMessage("Цэнхэр микрофон дээр дарж ярина. Дуусаад улаан товчийг дараарай.\n\nБичвэрээ шалгаад «Хуулах» дээр дарна. Чат руу автоматаар илгээхгүй.\n\n«Гар» цэснээс Zev гарыг асааж, өнгө, байрлалыг нь сонгоорой.")
-                .setPositiveButton("Ойлголоо", null).show();
-        });
-        return b;
+        android.widget.ImageButton b = new android.widget.ImageButton(this); b.setImageResource(R.drawable.tab_help); b.setColorFilter(ui.fg); b.setContentDescription("Заавар");
+        b.setBackground(new Glass(ui, 22)); ui.springy(b); b.setLayoutParams(new LinearLayout.LayoutParams(ui.dp(44), ui.dp(44))); b.setOnClickListener(v -> tour(true)); return b;
     }
 
-    private void homeTab(LinearLayout page, ScrollView list) {
-        FrameLayout hero = new FrameLayout(this);
-        ImageView land = new ImageView(this);
-        land.setImageResource(ui.dark ? R.drawable.sky_night : R.drawable.steppe);
-        land.setScaleType(ImageView.ScaleType.CENTER_CROP);
-        land.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        hero.addView(land, new FrameLayout.LayoutParams(-1, -1));
-        LinearLayout top = brand(help());
-        top.setPadding(ui.dp(21), ui.dp(10), ui.dp(21), 0);
-        hero.addView(top, new FrameLayout.LayoutParams(-1, ui.dp(54)));
-        temuge = new Temuge(ui);
-        FrameLayout.LayoutParams art = new FrameLayout.LayoutParams(-1, -1);
-        art.setMargins(ui.dp(44), ui.dp(64), ui.dp(44), ui.dp(53));
-        hero.addView(temuge, art);
-        page.addView(hero, new LinearLayout.LayoutParams(-1, ui.dp(340)));
+    /** Who is signed in, what is left, what is still to be set up, a field to try the keyboard, and how it is done. */
+    private void homeTab(LinearLayout page) {
+        FrameLayout hero = new FrameLayout(this); hero.addView(new Glass.Melting(ui, .5f, 1), new FrameLayout.LayoutParams(-1, -1));
+        LinearLayout top = brand(help()); top.setPadding(ui.dp(21), ui.dp(10), ui.dp(21), 0); hero.addView(top, new FrameLayout.LayoutParams(-1, ui.dp(54)));
+        temuge = new Temuge(ui); temuge.pose(ready() ? Temuge.Pose.HAPPY : Temuge.Pose.WINK); FrameLayout.LayoutParams art = new FrameLayout.LayoutParams(-1, -1); art.setMargins(ui.dp(60), ui.dp(56), ui.dp(60), ui.dp(44)); hero.addView(temuge, art);
+        page.addView(hero, new LinearLayout.LayoutParams(-1, ui.dp(262)));
 
-        sheet = stack(); sheet.setGravity(Gravity.CENTER);
-        android.graphics.drawable.GradientDrawable bg = ui.shape(ui.panel, 0, false);
-        float r = ui.dp(36); bg.setCornerRadii(new float[]{r,r,r,r,0,0,0,0});
-        sheet.setBackground(bg); sheet.setPadding(ui.dp(18), ui.dp(18), ui.dp(18), ui.dp(18));
-        LinearLayout.LayoutParams at = new LinearLayout.LayoutParams(-1, -2);
-        at.topMargin = -ui.dp(40);
-        page.addView(sheet, at);
-        LinearLayout controls = sheet;
-        list.addOnLayoutChangeListener((v, l, t, right, bottom, ol, ot, or, ob) -> {
-            int height = bottom - t;
-            int scene = Math.max(ui.dp(174), Math.min(Math.round(height * .46f), height - ui.dp(322)));
-            ViewGroup.LayoutParams p = hero.getLayoutParams();
-            if (p.height != scene + ui.dp(40)) { p.height = scene + ui.dp(40); hero.setLayoutParams(p); }
-            int minimum = Math.max(ui.dp(322), height - scene);
-            if (controls.getMinimumHeight() != minimum) controls.setMinimumHeight(minimum);
-        });
-        idle();
-        LinearLayout more = stack();
-        more.setPadding(ui.dp(16), ui.dp(10), ui.dp(16), ui.dp(22));
-        page.addView(more);
-        LinearLayout news = stack(); more.addView(news);
-        if (updates == null) network.execute(() -> {
-            Updater u = Updater.look(this, store);
-            if (u != null) runOnUiThread(() -> {
-                if (!isDestroyed()) { updates = u; if (news.isAttachedToWindow()) newVersion(news); }
-            });
-        }); else newVersion(news);
-        if (!systemVoice() && account.configured() && account.signedIn()) month(more);
-        if (!ready()) {
-            LinearLayout left = card(24); add(more, left, 10); left.addView(title("Тохиргоогоо дуусгах", 20));
-            String[] names = {"Гар асаах", "Гар сонгох", "Микрофон зөвшөөрөх", "Нэвтрэх"};
-            for (int i = 0; i < names.length; i++) {
-                Step next = Step.values()[i + 1];
-                if (!done(next)) add(left, button(names[i], left.getChildCount() == 1, () -> setup(next)), 10);
-            }
+        LinearLayout sheet = stack(); sheet.setPadding(ui.dp(16), ui.dp(16), ui.dp(16), ui.dp(16));
+        LinearLayout.LayoutParams at = new LinearLayout.LayoutParams(-1, -2); at.topMargin = -ui.dp(36); page.addView(sheet, at);
+
+        LinearLayout news = stack(); sheet.addView(news);
+        if (updates == null) network.execute(() -> { Updater u = Updater.look(this, store); if (u != null) runOnUiThread(() -> { if (!isDestroyed()) { updates = u; if (news.isAttachedToWindow()) newVersion(news); } }); });
+        else newVersion(news);
+
+        if (!systemVoice() && account.configured()) {
+            LinearLayout who = card(26); add(sheet, who, 0); who.addView(person(false)); if (account.signedIn()) month(who); 
+            else add(who, button("Нэвтрэх", true, () -> setup(Step.ACCOUNT)), 14);
         }
-        LinearLayout zev = card(24); add(more, zev, 14); zev.addView(title("Гар дээр «Зэв ээ» гэж хэлээрэй", 19));
-        add(zev, body("«Зэв ээ, илүү зөөлөн болго»\n«Зэв ээ, англиар орчуул»\n«Зэв ээ, энэ юу гэсэн үг вэ?»", 15), 8);
+        if (!ready()) {
+            LinearLayout left = card(26); add(sheet, left, 12); left.addView(title("Үлдсэн алхам", 20));
+            Object[][] steps = {{Step.ENABLE, "Гараа асаах"}, {Step.SELECT, "Zev гараа сонгох"}, {Step.MIC, "Микрофон зөвшөөрөх"}}; boolean first = true;
+            for (Object[] s : steps) { Step next = (Step) s[0]; if (done(next)) add(left, body("✓  " + s[1], 16), 10); else if (first) { add(left, button((String) s[1], true, () -> setup(next)), 10); first = false; } else add(left, body((String) s[1], 16), 10); }
+        }
+        LinearLayout note = card(26); add(sheet, note, 12); note.addView(title("Гараа шалгах", 20));
+        keyboardTrial = pad("Энд дараад бич, эсвэл ярь…", 2); keyboardTrial.setText(trial); add(note, keyboardTrial, 12);
+        row(group(sheet, null), "Яаж ашиглах вэ?", Guide.SCENES.length + " алхам  ›", () -> tour(true));
+        if (!done(Step.AGE)) { ages(group(sheet, null)); foot(sheet, "Эможи, тэмдэг насанд чинь таарна. Зөвхөн энэ утсанд үлдэнэ."); }
+        made(sheet);
     }
-
+    /** The company's own mark, unchanged. */
+    private void made(LinearLayout page) {
+        LinearLayout row = new LinearLayout(this); row.setGravity(Gravity.CENTER); row.setContentDescription("ZEVQORA бүтээв"); row.setFocusable(true); ImageView mark = new ImageView(this); mark.setImageResource(ui.dark ? R.drawable.zevqora_night : R.drawable.zevqora_day); mark.setAdjustViewBounds(true);
+        row.addView(mark, new LinearLayout.LayoutParams(-2, ui.dp(22))); TextView by = ui.text("бүтээв", 14, ui.fg, true); by.setPadding(ui.dp(9), 0, 0, 0); by.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO); row.addView(by); add(page, row, 20);
+    }
     private void setup(Step target) { step = target; single = true; show(); }
 
-    private TextView center(TextView t, int margin) {
-        t.setGravity(Gravity.CENTER); add(sheet, t, margin); return t;
+    /** The picture, the address and the plan. A tap leads to where they are changed. */
+    private View person(boolean large) {
+        LinearLayout row = new LinearLayout(this); row.setGravity(Gravity.CENTER_VERTICAL); String email = account.signedIn() ? account.email() : ""; int side = ui.dp(large ? 72 : 52);
+        row.addView(new Face(ui, email), new LinearLayout.LayoutParams(side, side)); LinearLayout text = stack(); LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, -2, 1); p.leftMargin = ui.dp(14); row.addView(text, p);
+        TextView name = title(email.isEmpty() ? "Нэвтрээгүй байна" : email.substring(0, Math.max(1, email.indexOf('@'))), 19); name.setSingleLine(true); name.setEllipsize(android.text.TextUtils.TruncateAt.END); text.addView(name);
+        TextView more = body(email.isEmpty() ? "Дуугаар бичихэд бүртгэл хэрэгтэй" : email, 14); more.setSingleLine(true); more.setEllipsize(android.text.TextUtils.TruncateAt.END); text.addView(more); if (!large && !email.isEmpty()) { TextView to = ui.text("›", 20, ui.muted, false); to.setPadding(ui.dp(8), 0, 0, 0); row.addView(to); }
+        if (!large && !email.isEmpty()) { row.setOnClickListener(v -> { tab = SETTINGS; sub = Sub.ACCOUNT; show(); }); row.setContentDescription(email + ". Бүртгэл нээх"); ui.springy(row); }
+        return row;
     }
 
-    private void idle() {
-        active = false;
-        sheet.removeAllViews();
-        mic = null; elapsed = null;
-        temuge.pose(draft.isEmpty() ? Temuge.Pose.WINK : Temuge.Pose.HAPPY);
-        if (!draft.isEmpty()) {
-            LinearLayout head = new LinearLayout(this); head.setGravity(Gravity.CENTER_VERTICAL);
-            head.addView(title("Бичвэр бэлэн", 23), new LinearLayout.LayoutParams(0, -2, 1));
-            Button clear = quiet("×", () -> { draft = ""; idle(); });
-            clear.setContentDescription("Бичвэр арилгах"); clear.setTextSize(24);
-            head.addView(clear, new LinearLayout.LayoutParams(ui.dp(48), ui.dp(48)));
-            add(sheet, head, 0);
-            result = pad("Бичвэр", 4); result.setText(draft); add(sheet, result, 10);
-            LinearLayout actions = new LinearLayout(this); add(sheet, actions, 16);
-            actions.addView(button("Дахин ярих", false, this::startSpeech), new LinearLayout.LayoutParams(0, ui.dp(54), 1));
-            LinearLayout.LayoutParams gap = new LinearLayout.LayoutParams(0, ui.dp(54), 1); gap.leftMargin = ui.dp(8);
-            actions.addView(button("Хуулах", true, () -> copy(result)), gap);
-            return;
-        }
-        result = null;
-        center(title("Ярихад бэлэн", 27), 0);
-        center(body("Микрофон дээр дараад яриарай", 16), 5);
-        voiceButton(false);
-        Button language = button(languageNames()[english() ? 1 : 0] + "   ⌄", false, this::languagePicker);
-        language.setTextSize(16);
-        language.setBackground(ui.touch(ui.panel, 24, true));
-        language.setPadding(ui.dp(18), 0, ui.dp(18), 0);
-        sheet.addView(language, new LinearLayout.LayoutParams(-2, ui.dp(48)));
-    }
+    // ---- how it is done ----
 
-    private void copy(EditText text) {
-        if (text == null || text.length() == 0) { toast("Хуулах бичвэр алга"); return; }
-        getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("Zev Voice", text.getText().toString()));
-        if (Build.VERSION.SDK_INT < 33) toast("Хууллаа");
-        if (temuge != null) temuge.cheer();
-    }
-
-    private void voiceButton(boolean listening) {
-        mic = new VoiceButton(ui, listening);
-        mic.setOnClickListener(v -> {
-            if (listening) { v.setEnabled(false); dictation.finish(); }
-            else startSpeech();
-        });
-        LinearLayout.LayoutParams at = new LinearLayout.LayoutParams(-1, ui.dp(146));
-        at.topMargin = at.bottomMargin = ui.dp(13);
-        sheet.addView(mic, at);
-    }
-
-    private String[] languageNames() { return new String[]{"🇲🇳  Монгол хэл", "🇬🇧  Англи хэл"}; }
-    private String languageKey() { return systemVoice() ? "speechEnglish" : "appEnglish"; }
-    private boolean english() { return store.flag(languageKey(), false); }
-    private void languagePicker() {
-        new android.app.AlertDialog.Builder(this).setTitle(systemVoice() ? "Ярих хэл" : "Бичвэрийн хэл")
-                .setSingleChoiceItems(languageNames(), english() ? 1 : 0, (d, index) -> {
-                    store.set(languageKey(), index == 1); d.dismiss(); idle();
-                }).show();
-    }
-
-    private void startSpeech() {
-        if (active) return;
-        if (!microphone()) { setup(Step.MIC); return; }
-        boolean debug = (getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0;
-        String base = meta("ZEV_API_BASE_URL");
-        if (!systemVoice()) {
-            if (!done(Step.ACCOUNT)) { setup(Step.ACCOUNT); return; }
-            if (AsrClient.check(base, debug) != null || (!debug && !account.configured())) {
-                toast("Энэ хувилбарт яриа таних сервер тохируулаагүй."); return;
-            }
-        }
-        if (result != null) draft = result.getText().toString();
-        result = null;
+    private View guide; private Runnable[] turn; private int at;
+    private void tour(boolean open) {
+        if (guide != null) { stage.removeView(guide); guide = null; } if (!open) return;
         getSystemService(InputMethodManager.class).hideSoftInputFromWindow(stage.getWindowToken(), 0);
-        active = true;
-        sheet.removeAllViews();
-        temuge.pose(Temuge.Pose.LISTEN);
-        center(title("Сонсож байна…", 27), 0);
-        elapsed = center(body("0:00", 16), 4);
-        voiceButton(true);
-        sheet.addView(quiet("Цуцлах", this::stopSpeech), new LinearLayout.LayoutParams(-2, ui.dp(48)));
-        dictation = new AppDictation(store, new AppDictation.Screen() {
-            public void meter(float level, long ms) {
-                if (mic == null || elapsed == null) return;
-                mic.push(level);
-                int s = (int)(ms / 1000);
-                elapsed.setText(s / 60 + ":" + (s % 60 < 10 ? "0" : "") + s % 60);
-            }
-            public void processing() {
-                temuge.pose(Temuge.Pose.THINK); mic = null; elapsed = null;
-                sheet.removeAllViews();
-                center(title("Бичвэр болгож байна…", 22), 0);
-                sheet.addView(new android.widget.ProgressBar(SetupActivity.this), new LinearLayout.LayoutParams(ui.dp(56), ui.dp(90)));
-                sheet.addView(quiet("Цуцлах", SetupActivity.this::stopSpeech));
-            }
-            public void result(String value, String warning) {
-                draft = value; idle();
-                if (!warning.isEmpty()) toast(warning);
-            }
-            public void failed(String message) { idle(); toast(message); }
-        });
-        dictation.start(this, base, account.configured() ? account : null, debug, english());
+        LinearLayout page = stack(); page.setClickable(true); page.setBackground(new Glass.Land(ui)); page.setPadding(ui.dp(18), ui.dp(10), ui.dp(18), ui.dp(18));
+        LinearLayout top = new LinearLayout(this); top.setGravity(Gravity.CENTER_VERTICAL); top.addView(title("Заавар", 24), new LinearLayout.LayoutParams(0, -2, 1)); top.addView(quiet("Хаах", () -> tour(false)), new LinearLayout.LayoutParams(-2, ui.dp(46))); page.addView(top);
+        Guide film = new Guide(ui); page.addView(film, new LinearLayout.LayoutParams(-1, 0, 1)); LinearLayout words = card(28); LinearLayout.LayoutParams low = new LinearLayout.LayoutParams(-1, -2); low.topMargin = ui.dp(14); page.addView(words, low);
+        turn = new Runnable[]{() -> {
+            words.removeAllViews(); film.show(at); words.addView(ui.text((at + 1) + " / " + Guide.SCENES.length, 14, ui.link, true)); add(words, title(Guide.SCENES[at][0], 24), 4); TextView say = body(Guide.SCENES[at][1], 16); say.setMinLines(2); add(words, say, 6);
+            LinearLayout row = new LinearLayout(this); add(words, row, 16); boolean last = at == Guide.SCENES.length - 1;
+            if (at > 0) row.addView(button("Өмнөх", false, () -> film(at - 1)), new LinearLayout.LayoutParams(0, ui.dp(54), 1));
+            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, ui.dp(54), 1); if (at > 0) p.leftMargin = ui.dp(8); row.addView(button(last ? "Ойлголоо" : "Дараах", true, () -> { if (last) tour(false); else film(at + 1); }), p);
+        }};
+        guide = page; page.setElevation(ui.dp(12)); page.setOutlineProvider(null); stage.addView(page, new FrameLayout.LayoutParams(-1, -1)); film(0); ZevUi.rise(page, ui.dp(30), 0);
     }
-
-    private void stopSpeech() {
-        if (dictation != null) { dictation.cancel(); dictation = null; }
-        if (active) idle();
-    }
+    private void film(int n) { at = n; turn[0].run(); }
 
     private EditText keyboardTrial;
     private void keyboardTab(LinearLayout page) {
-        LinearLayout note = card(22); add(page, note, 14);
-        note.addView(body("Доорх талбарт дарж, бичиж үзээрэй.", 16));
-        keyboardTrial = pad("Энд бичээрэй…", 3); keyboardTrial.setText(trial);
-        add(note, keyboardTrial, 12);
-        LinearLayout tools = new LinearLayout(this); add(note, tools, 6);
-        EditText test = keyboardTrial;
-        tools.addView(quiet("Хуулах", () -> copy(test)), new LinearLayout.LayoutParams(0, -2, 1));
-        tools.addView(quiet("Цэвэрлэх", () -> test.setText("")), new LinearLayout.LayoutParams(0, -2, 1));
-        if (!enabled()) add(note, button("Гар асаах", true, () -> setup(Step.ENABLE)), 8);
-        else add(note, button("Гар сонгох", false, () -> getSystemService(InputMethodManager.class).showInputMethodPicker()), 8);
-        keyboardLook(page);
-        keyboardOptions(page);
+        preview = new FrameLayout(this); add(page, preview, 18); drawPreview();
+        LinearLayout look = group(page, null); int theme = store.number("theme", 0);
+        row(look, Sub.LOOK.name, (store.number("photo", 0) > 0 ? "Зураг" : Skin.ALL[theme].name) + "  ›", () -> open(Sub.LOOK)); row(look, Sub.KEYS.name, "›", () -> open(Sub.KEYS));
+        LinearLayout use = group(page, null); for (Sub s : new Sub[]{Sub.TYPE, Sub.VOICE, Sub.FEEL}) row(use, s.name, "›", () -> open(s));
     }
 
     private Updater updates; private String updating = ""; private android.content.BroadcastReceiver answer;
@@ -532,14 +435,14 @@ public final class SetupActivity extends Activity {
     }
     /** How full the month is: what we already know at once, then what the server says now. */
     private void month(LinearLayout page) {
-        LinearLayout c = card(26); add(page, c, 14); LinearLayout top = new LinearLayout(this); top.setGravity(Gravity.CENTER_VERTICAL); c.addView(top);
-        top.addView(title("Энэ сарын хэрэглээ", 20), new LinearLayout.LayoutParams(0, -2, 1)); TextView plan = ui.text("", 13, ui.onAccent, true); plan.setPadding(ui.dp(12), ui.dp(4), ui.dp(12), ui.dp(5)); plan.setBackground(ui.shape(ui.accent, 13, false)); top.addView(plan);
-        TextView share = title("", 34); add(c, share, 6); FrameLayout bar = new FrameLayout(this); bar.setBackground(ui.shape(ui.soft, 5, false)); bar.setClipToOutline(true); LinearLayout.LayoutParams at = new LinearLayout.LayoutParams(-1, ui.dp(10)); at.topMargin = ui.dp(8); c.addView(bar, at);
-        View full = new View(this); full.setPivotX(0); full.setScaleX(0); bar.addView(full, new FrameLayout.LayoutParams(-1, -1)); TextView line = body("", 14); add(c, line, 10);
+        LinearLayout c = stack(); add(page, c, 16); LinearLayout top = new LinearLayout(this); top.setGravity(Gravity.CENTER_VERTICAL); c.addView(top);
+        TextView left = title("", 30); top.addView(left, new LinearLayout.LayoutParams(0, -2, 1)); TextView plan = ui.text("", 14, ui.onAccent, true); plan.setPadding(ui.dp(13), ui.dp(5), ui.dp(13), ui.dp(6)); plan.setBackground(ui.shape(ui.accent, 14, false)); top.addView(plan);
+        Amount wave = new Amount(ui); add(c, wave, 8); TextView line = body("", 14); add(c, line, 8);
+        TextView zev = body("", 14); add(c, zev, 4); Button more = button("", false, () -> { tab = SETTINGS; sub = Sub.PLANS; show(); }); add(c, more, 14);
         java.util.function.Consumer<Usage> draw = u -> {
-            plan.setText(u == null ? "" : u.name()); plan.setVisibility(u == null ? View.INVISIBLE : View.VISIBLE); share.setText(u == null ? "–" : u.percent + "%"); line.setText(u == null ? "Интернэтэд холбогдоход харагдана." : u.line());
-            if (u == null) return; full.setBackground(ui.shape(u.low() ? 0xffecbf5c : ZevUi.BLUE, 5, false)); float to = Math.max(.02f, u.percent / 100f);
-            if (ZevUi.motion()) full.animate().scaleX(to).setDuration(700).setInterpolator(ZevUi.OUT); else full.setScaleX(to);
+            plan.setText(u == null ? "" : u.name()); plan.setVisibility(u == null ? View.INVISIBLE : View.VISIBLE); left.setText(u == null ? "–" : u.brief()); line.setText(u == null ? "Интернэтэд холбогдоход харагдана." : u.rest()); wave.set(u);
+            String taste = u == null ? null : u.zevLine(), next = u == null ? null : u.next(); boolean offer = next != null && (taste != null || u.low());
+            zev.setText(taste); zev.setVisibility(taste == null ? View.GONE : View.VISIBLE); more.setText(next + " үзэх"); more.setVisibility(offer ? View.VISIBLE : View.GONE);
         };
         draw.accept(store.usage());
         String base = meta("ZEV_API_BASE_URL"); if (AsrClient.check(base, (getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) != null) return;
@@ -547,57 +450,25 @@ public final class SetupActivity extends Activity {
         network.execute(() -> { Usage u = client.ask(); if (u != null) { store.usage(u); runOnUiThread(() -> { if (!isDestroyed() && c.isAttachedToWindow()) draw.accept(u); }); } });
     }
     private void styleTab(LinearLayout page) {
-        LinearLayout options = card(22); add(page, options, 12);
-        options.addView(title("Таны яриаг яаж бичих вэ?", 20));
-        int tone = store.number("appTone", 0);
-        boolean latin = store.flag("appLatin", false);
-        String[] names = {"Өдөр тутмын", "Албан", "Дотно"};
-        String[] captions = {"Ярьсан хэвээр нь бичнэ", "Өгүүлбэрийг цэгцэлнэ", "Төгсгөлийн цэгийг хасна"};
-        for (int i = 0; i < names.length; i++) {
-            if (systemVoice() && i == 1) continue;
-            int index = i;
-            android.widget.RadioButton item = new android.widget.RadioButton(this);
-            item.setText(names[i]); item.setTypeface(ui.medium); item.setTextSize(17);
-            item.setTextColor(ui.fg); item.setChecked(i == tone);
-            item.setButtonTintList(tint(ui.muted, ui.link));
-            item.setMinHeight(ui.dp(44));
-            item.setOnClickListener(v -> { store.number("appTone", index, true); show(); });
-            add(options, item, 6);
-            TextView note = body(captions[i], 14); note.setPadding(ui.dp(32), 0, 0, 0);
-            add(options, note, 0);
-        }
-        LinearLayout sample = stack(); sample.setBackground(ui.shape(ui.soft, 16, false));
-        sample.setPadding(ui.dp(16), ui.dp(14), ui.dp(16), ui.dp(14)); add(options, sample, 18);
-        sample.addView(ui.text("Жишээ", 14, ui.link, true));
-        String phrase = tone == 1 ? "Маргааш 10 цагт уулзъя." : "Маргааш арван цагт уулзъя.";
-        add(sample, ui.text(AppWriting.format(phrase, tone, latin), 17, ui.fg, false), 5);
-        toggle(options, "Латин үсгээр бичих", "Энэ сонголт аппын «Ярих» хэсэгт үйлчилнэ.", "appLatin", false, this::show);
+        LinearLayout how = group(page, "Таны яриаг яаж бичих вэ?"); int tone = store.number("appTone", 0);
+        String[] names = {"Ярьсан хэвээр", "Цэгцэлсэн", "Төгсгөлийн цэггүй"};
+        for (int i = 0; i < names.length; i++) { if (systemVoice() && i == 1) continue; int to = i; row(how, names[i], i == tone ? "✓" : "", () -> { store.number("appTone", to, true); show(); }); }
+        foot(page, "Жишээ: " + (tone == 1 ? "Маргааш 10 цагт уулзъя." : tone == 2 ? "Маргааш арван цагт уулзъя" : "Маргааш арван цагт уулзъя."));
 
-        LinearLayout c = card(26); add(page, c, 10); c.addView(title("Таны бичдэгээр", 20));
-        add(c, body("Жишээ нь, «байна» гэдгийг bna эсвэл baina гэж бичдэгийг тань сурна.", 16), 8);
-        toggle(c, "Хэв маягийг минь сур", "Утсан дотор шифрлэж хадгална. Чатын бичвэр хадгалахгүй, бусдын мессежийг уншихгүй. Нууц үг, incognito талбарт ажиллахгүй.", "learn", false);
-        add(c, title("Чатын хэв маяг", 20), 18);
-        add(c, body("Чиний өмнөөс хариу бичихдээ наснаас чинь эхэлнэ. «Минь сур» асаалттай бол явуулсан 5 мессежийн дараа чиний өөрийн хэв маяг орлоно.", 13), 2); ages(c);
-        add(c, button("Сурсныг арилгах", false, () -> { store.remove("style"); store.set("wipe", true); toast("Арилгалаа"); }), 16);
-        mySnippets(page);
-        myWords(page);
-        everywhere(page);
+        LinearLayout more = group(page, null); int shorts = Snippets.decode(store.secret("snippets")).all.size(), mine = Words.decode(store.secret("words")).pairs.size();
+        row(more, Sub.OWN.name, (store.flag("learn", false) ? "Сурч байна  " : "") + "›", () -> open(Sub.OWN));
+        row(more, Sub.SNIPPETS.name, (shorts > 0 ? shorts + "  " : "") + "›", () -> open(Sub.SNIPPETS)); row(more, Sub.WORDS.name, (mine > 0 ? mine + "  " : "") + "›", () -> open(Sub.WORDS));
     }
-    /** The user's age, for how a reply in their name begins. Another tap takes it back. It stays on the phone. */
-    private void ages(LinearLayout c) {
-        LinearLayout row = new LinearLayout(this); String[] names = {"13–17", "18–24", "25–39", "40+"}; Button[] all = new Button[names.length];
-        Runnable draw = () -> { for (int i = 0; i < all.length; i++) { boolean on = store.number("age", 0) == i + 1; all[i].setSelected(on); all[i].setBackground(ui.shape(on ? ui.link : ui.soft, 18, false)); all[i].setTextColor(on ? (ui.dark ? 0xff022259 : 0xffffffff) : ui.fg); } };
-        for (int i = 0; i < names.length; i++) {
-            int n = i + 1; Button b = button(names[i], false, () -> { store.number("age", store.number("age", 0) == n ? 0 : n, false); draw.run(); }); b.setTextSize(15); b.setPadding(0, 0, 0, 0); all[i] = b;
-            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, ui.dp(48), 1); if (i > 0) p.leftMargin = ui.dp(6); row.addView(b, p);
-        }
-        add(c, row, 8); draw.run();
+    private void ownStyle(LinearLayout page) {
+        LinearLayout own = group(page, null); toggle(own, "Хэв маягийг минь сур", null, "learn", false); row(own, "Сурсныг арилгах", null, () -> { store.remove("style"); store.set("wipe", true); toast("Арилгалаа"); });
+        foot(page, "«байна» гэдгийг bna эсвэл baina гэж бичдэгийг тань сурна. Утсанд чинь шифрлэгдэж үлдэнэ. Чат хадгалахгүй, бусдын мессежийг уншихгүй, нууц үгийн талбарт ажиллахгүй.");
+        ages(group(page, null)); foot(page, "Эможи, тэмдэг, Зэвийн бичих хариу насанд чинь тохирно.");
     }
+    /** The user's age. Another tap takes it back. It stays on the phone. */
+    private void ages(LinearLayout group) { segments(group, "Нас", AGES, () -> store.number("age", 0) - 1, n -> store.number("age", store.number("age", 0) == n + 1 ? 0 : n + 1, false)); }
     /** Own words and short phrases on the user's other devices. Off until they say so. */
-    private void everywhere(LinearLayout page) {
-        if (account == null) return;
-        LinearLayout c = card(26); add(page, c, 14); c.addView(title("Бүх төхөөрөмж дээрээ", 25));
-        toggle(c, "Миний үгс, товч үгийг ижил байлгах", "Асаавал энэ хоёр жагсаалт таны бүртгэлд хадгалагдаж, зөвхөн таны төхөөрөмжүүдэд очно. Унтраавал серверээс арчина. Чат, ярьсан зүйл орохгүй.", "sync", false, () -> {
+    private void everywhere(LinearLayout group) {
+        toggle(group, "Үгсээ бүх төхөөрөмж дээрээ", null, "sync", false, () -> {
             boolean on = store.flag("sync", false); AsrClient client = new AsrClient(meta("ZEV_API_BASE_URL"), 10_000, 15_000, false, account);
             network.execute(() -> {
                 boolean done = on ? Lists.sync(store, client::lists) : client.lists(null) != null; if (!on || !done) store.remove("common");
@@ -607,7 +478,7 @@ public final class SetupActivity extends Activity {
     }
     /** Names and terms: the recognizer gets them as a hint, and what it still hears wrong is written the user's way. */
     private void myWords(LinearLayout page) {
-        LinearLayout c = card(26); add(page, c, 14); c.addView(title("Миний үгс", 25));
+        LinearLayout c = card(24); add(page, c, 18);
         add(c, body("Нэр, нэр томьёогоо нэг удаа зааж өг. Ярихад чинь таних систем эдгээрийг анхаарна. Утсан дотор шифрлэж хадгална, ярих үед серверт зөвлөмж болгож явуулна.", 16), 8);
         EditText write = field("Зөв бичлэг: Claude"), heard = field("Буруу сонсдог бол: клауд"); add(c, write, 14); add(c, heard, 8);
         for (EditText f : new EditText[]{write, heard}) { f.setSingleLine(true); f.setInputType(InputType.TYPE_CLASS_TEXT); }
@@ -621,7 +492,7 @@ public final class SetupActivity extends Activity {
     }
     /** Said for short, written in full. Kept on the phone, encrypted, and never sent to the recognizer. */
     private void mySnippets(LinearLayout page) {
-        LinearLayout c = card(26); add(page, c, 14); c.addView(title("Товч үг", 25));
+        LinearLayout c = card(24); add(page, c, 18);
         add(c, body("Богинохон хэлэхэд бүтэн бичвэр орно: «миний хаяг» гэхэд хаяг чинь. Утсанд шифрлэж хадгална, таних системд явуулахгүй.", 16), 8);
         EditText say = field("Ингэж хэлнэ: миний хаяг"), full = field("Энэ орно: Сүхбаатар дүүрэг, 1-р хороо…"); add(c, say, 14); add(c, full, 8);
         say.setSingleLine(true); say.setInputType(InputType.TYPE_CLASS_TEXT); full.setSingleLine(false); full.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE); full.setMaxLines(5);
@@ -638,53 +509,121 @@ public final class SetupActivity extends Activity {
         add(c, list, 6); draw[0].run();
     }
     private void settingsTab(LinearLayout page) {
-        LinearLayout a = card(26); add(page, a, 10); a.addView(title(systemVoice() ? "Яриа таних хэл" : "Бүртгэл", 20));
-        if (systemVoice()) {
-            toggle(a, "Англиар ярих", "Унтраасан үед монголоор танина. Хэлний дэмжлэг утаснаас хамаарна.", "speechEnglish", false);
-        } else if (TeamAuth.enabled(this) && !account.configured()) signIn(a);
-        else if (!account.configured()) add(a, body("Энэ хувилбарт нэвтрэлт тохируулаагүй.", 15), 5);
-        else if (account.signedIn()) { add(a, body(account.email(), 16), 5); add(a, button("Гарах", false, () -> { account.signOut(); draft = trial = ""; store.remove("usage"); store.set("sync", false); store.remove("common"); show(); }), 12); }
-        else signIn(a);
-        LinearLayout look = card(26); add(page, look, 14); look.addView(title("Харагдац", 20)); LinearLayout row = new LinearLayout(this); add(look, row, 12);
-        String[] names = {"Утастай ижил", "Өдөр", "Шөнө"}; int now = store.flag("day", false) ? 1 : store.flag("night", false) ? 2 : 0;
-        for (int i = 0; i < 3; i++) {
-            int to = i; Button b = button(names[i], i == now, () -> { store.set("day", to == 1); store.set("night", to == 2); recreate(); }); b.setTextSize(14); b.setPadding(0, 0, 0, 0); b.setSelected(i == now);
-            LinearLayout.LayoutParams at = new LinearLayout.LayoutParams(0, ui.dp(50), i == 0 ? 1.5f : 1); if (i > 0) at.leftMargin = ui.dp(8); row.addView(b, at);
+        if (systemVoice()) toggle(group(page, "Яриа таних хэл"), "Англиар ярих", "Унтраасан үед монголоор танина. Хэлний дэмжлэг утаснаас хамаарна.", "speechEnglish", false);
+        else if (TeamAuth.enabled(this) && !account.configured()) { LinearLayout a = card(24); add(page, a, 18); signIn(a); }
+        else if (!account.configured()) foot(page, "Энэ хувилбарт нэвтрэлт тохируулаагүй.");
+        else if (account.signedIn()) {
+            LinearLayout a = card(24); add(page, a, 18); a.addView(person(false)); month(a); Usage u = store.usage(); row(group(page, null), Sub.PLANS.name, (u == null ? "" : u.name()) + "  ›", () -> open(Sub.PLANS));
         }
-        LinearLayout p = card(26); add(page, p, 14); p.addView(title("Нууцлал", 20));
-        add(p, body(systemVoice() ? "Zev Voice Beta нь утасны яриа таних үйлчилгээг ашиглана. Таны дууг уг үйлчилгээ сервертээ боловсруулж болно. Zev-д бичлэг илгээхгүй. Бичвэрийг зөвхөн «Оруулах» дарахад оруулна." : "Дуу зөвхөн Zev товч дарсан үед бичигдэж, Zev серверээр дамжин Google Gemini-д бичвэр болгуулахаар очно. «Цэгцлэх», «EN» дарвал тухайн бичвэр мөн адил очно. Апп, Zev сервер дуу, бичвэр хадгалахгүй. Чат руу өөрөө илгээхгүй.", 15), 6);
-        add(p, body("Үгийн жагсаалт: FineWeb, FineWeb-2 (Hugging Face), ODC-BY 1.0. Фонт: Onest, SIL OFL 1.1.", 12), 12);
+        else { LinearLayout a = card(24); add(page, a, 18); signIn(a); }
+        int now = store.flag("day", false) ? 1 : store.flag("night", false) ? 2 : 0;
+        segments(group(page, "Харагдац"), null, new String[]{"Утастай ижил", "Өдөр", "Шөнө"}, () -> now, to -> { if (to != now) { store.set("day", to == 1); store.set("night", to == 2); recreate(); } });
+        LinearLayout help = group(page, null); row(help, "Яаж ашиглах вэ?", "›", () -> tour(true)); row(help, "Нууцлал", "›", () -> open(Sub.PRIVACY));
     }
-    private void keyboardOptions(LinearLayout page) {
-        LinearLayout k = card(26); add(page, k, 14); k.addView(title("Гар", 20));
-        toggle(k, "Автомат засвар", "EN гар дээр «Кирилл» сонгосон үед зай дарахад sain → сайн болгоно. Унтраавал бичсэн үгэнд чинь огт хүрэхгүй.", "correct", true);
-        toggle(k, "Аппдаа тохируулах", "Чатад төгсгөлийн цэггүй, имэйл, баримтад цэгцэлсэн. Зөвхөн аппын нэрийг харна.", "fit", false);
-        toggle(k, "Ярьсныг шууд оруулах", "Бичвэр курсор дээр шууд орно. Гар дээрх «Устгах»-аар буцааж болно. Унтраавал эхлээд үзүүлнэ.", "direct", true); toggle(k, "Хуулсан мессежид хариу бичих", "Мессеж хуулаад хоосон талбар нээхэд товч гарна. Түүнийг дарсны дараа л уншина.", "copied", true); toggle(k, "Үг санал болгох", null, "suggest", true); toggle(k, "Том үсгээр эхлүүлэх", null, "capitals", true); toggle(k, "Товч дарахад чичрэх", null, "haptics", true); toggle(k, "Товч болон ярианы дуу", null, "sounds", true);
-        if ((getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) toggle(k, "QA жишээ товч (Mock)", null, "qa", false);
-        add(k, button("Системийн гарын тохиргоо", false, () -> startActivity(new Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))), 10);
-        add(k, button(microphone() ? "Микрофоны зөвшөөрөл" : "Микрофон зөвшөөрөх", false, () -> { if (microphone()) appSettings(); else { step = Step.MIC; single = true; show(); } }), 8);
+    private void accountPage(LinearLayout page) {
+        if (!account.signedIn()) { sub = null; show(); return; }
+        LinearLayout who = card(24); add(page, who, 18); who.addView(person(true));
+        LinearLayout more = group(page, null); row(more, Face.has(this) ? "Профайл зураг солих" : "Профайл зураг тавих", "›", () -> pick(FACE_REQUEST)); everywhere(more);
+        foot(page, "Зураг зөвхөн энэ утсанд үлдэнэ. Үгсээ бүх төхөөрөмж дээрээ гэж асаавал бүртгэлд чинь хадгалагдаж, зөвхөн таны төхөөрөмжүүдэд очно. Унтраавал серверээс арчина.");
+        LinearLayout end = group(page, null); row(end, "Гарах", null, this::leave); View gone = row(end, "Бүртгэлээ устгах", null, this::askDelete); ((TextView) ((LinearLayout) gone).getChildAt(0)).setTextColor(ui.dark ? RED_NIGHT : RED);
+    }
+    /** Free, Plus, Pro: what each gives and costs, and the way to have it. */
+    private void plansPage(LinearLayout page) {
+        LinearLayout all = stack(); add(page, all, 4); int[][] prices = {null}; boolean[] asked = {false};
+        Runnable draw = () -> {
+            all.removeAllViews(); Usage u = store.usage(); boolean in = account.signedIn(); int mine = in && u != null ? Plans.at(u.plan) : -1;
+            for (int i = 0; i < Plans.IDS.length; i++) {
+                LinearLayout c = card(26); add(all, c, 12); LinearLayout top = new LinearLayout(this); top.setGravity(Gravity.CENTER_VERTICAL); c.addView(top);
+                top.addView(title(Plans.NAMES[i], 24), new LinearLayout.LayoutParams(0, -2, 1));
+                if (i == mine) { TextView now = ui.text("Одоогийн багц", 13, ui.onAccent, true); now.setPadding(ui.dp(12), ui.dp(5), ui.dp(12), ui.dp(6)); now.setBackground(ui.shape(ui.accent, 14, false)); top.addView(now); }
+                int price = (prices[0] == null ? Plans.PRICES : prices[0])[i]; TextView cost = title(Plans.money(price), 20); add(c, cost, 4); if (price > 0) { cost.append(small(" / 30 хоног")); }
+                add(c, body("✓  " + Plans.TIME[i], 16), 10); add(c, body("✓  " + Plans.ZEV[i], 16), 5);
+                if (i == mine && u.until > 0) add(c, body(Plans.until(u.until), 14), 8);
+                String caption = Plans.button(i, Math.max(0, mine)); if (prices[0] == null || !in || caption == null) continue; int plan = i;
+                Button go = button(caption, i == Math.max(1, mine), () -> {}); add(c, go, 14); go.setOnClickListener(v -> buy(Plans.IDS[plan], go, caption));
+            }
+            if (!in) add(all, button("Нэвтрэх", true, () -> setup(Step.ACCOUNT)), 14);
+            if (Plans.waiting(store.text("paying"), System.currentTimeMillis()) > 0) add(all, quiet("Төлбөрөө шалгах", () -> settle(true)), 8);
+            foot(all, prices[0] != null ? Plans.OPEN : asked[0] ? Plans.SHUT : "");
+        };
+        draw.run(); AsrClient client = new AsrClient(meta("ZEV_API_BASE_URL"), 10_000, 15_000, false, account);
+        network.execute(() -> { int[] p = Plans.prices(client.config()); Usage u = account.signedIn() ? client.ask() : null; store.usage(u); runOnUiThread(() -> { if (isDestroyed() || all.getRootView() != stage.getRootView()) return; prices[0] = p; asked[0] = true; draw.run(); }); });
+    }
+    private CharSequence small(String s) { android.text.SpannableString t = new android.text.SpannableString(s); t.setSpan(new android.text.style.RelativeSizeSpan(.7f), 0, s.length(), 0); t.setSpan(new android.text.style.ForegroundColorSpan(ui.muted), 0, s.length(), 0); return t; }
+    /** The payment page opens in the browser. Nothing about cards or banks passes through this app. */
+    private void buy(String plan, Button go, String caption) {
+        go.setEnabled(false); go.setText("Нээж байна…"); AsrClient client = new AsrClient(meta("ZEV_API_BASE_URL"), 10_000, 15_000, false, account);
+        network.execute(() -> {
+            String[] to = client.checkout(plan);
+            runOnUiThread(() -> {
+                if (isDestroyed()) return; go.setEnabled(true); go.setText(caption);
+                try { if (to != null) { store.text("paying", Plans.begun(Long.parseLong(to[0]), System.currentTimeMillis())); startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(to[1]))); return; } } catch (android.content.ActivityNotFoundException e) { /* no browser */ }
+                toast("Төлбөрийн хуудас нээгдсэнгүй. Дахин оролдоорой");
+            });
+        });
+    }
+    /** Back from the payment page: the server asks the payment service. Then a new sign-in token brings the plan. */
+    private void settle(boolean tell) {
+        long number = Plans.waiting(store.text("paying"), System.currentTimeMillis()); Account a = account; if (number == 0 || a == null || !a.signedIn()) return;
+        AsrClient client = new AsrClient(meta("ZEV_API_BASE_URL"), 10_000, 15_000, false, a);
+        network.execute(() -> {
+            String plan = client.paid(number); if (plan != null && !plan.isEmpty() && a.confirm() != null) plan = null; // no new token yet: asked again next time
+            String got = plan; boolean paid = got != null && !got.isEmpty(); if (paid) { store.remove("paying"); store.usage(client.ask()); }
+            runOnUiThread(() -> { if (isDestroyed()) return; if (paid) { toast(Plans.NAMES[Plans.at(got)] + " нээгдлээ. Баярлалаа!"); if (step == null) show(); } else if (tell) toast(got == null ? says("no_network") : "Төлбөр хараахан ороогүй байна"); });
+        });
+    }
+    private void privacy(LinearLayout page) {
+        LinearLayout p = card(24); add(page, p, 18);
+        p.addView(body(systemVoice() ? "Zev Voice Beta нь утасны яриа таних үйлчилгээг ашиглана. Таны дууг уг үйлчилгээ сервертээ боловсруулж болно. Zev-д бичлэг илгээхгүй. Бичвэрийг зөвхөн «Оруулах» дарахад оруулна." : "Дуу зөвхөн Zev товч дарсан үед бичигдэж, Zev серверээр дамжин Google Gemini-д бичвэр болгуулахаар очно. «Цэгцлэх», «Англиар» дарах, Зэвээс гуйхад зөвхөн тухайн бичвэр мөн адил очно.\n\nАпп, Zev сервер дуу, бичвэр хадгалахгүй. Чат руу өөрөө илгээхгүй.\n\nНас, профайл зураг, сурсан хэв маяг чинь зөвхөн энэ утсанд үлдэнэ.", 16));
+        foot(page, "Үгийн жагсаалт: FineWeb, FineWeb-2 (Hugging Face), ODC-BY 1.0. Фонт: Onest, SIL OFL 1.1.");
+    }
+    private void leave() { account.signOut(); trial = ""; store.remove("usage"); store.remove("paying"); store.set("sync", false); store.remove("common"); Face.forget(this); entry = EntryPage.WELCOME; sub = null; show(); }
+    /** Deletes the account for good, after the password and in plain words about what goes. */
+    private void askDelete() {
+        boolean google = account.google(); LinearLayout box = stack(); box.setPadding(ui.dp(24), ui.dp(8), ui.dp(24), 0);
+        box.addView(body("Бүртгэл, серверт хадгалсан үгс, товч үг бүрмөсөн устана. Үлдсэн хугацаа, багц сэргэхгүй.", 15)); EditText password = field("Нууц үг");
+        password.setSingleLine(); password.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD); password.setTypeface(ui.regular); if (!google) add(box, password, 12);
+        android.app.AlertDialog d = new android.app.AlertDialog.Builder(this).setTitle("Бүртгэлээ устгах уу?").setView(box).setNegativeButton("Болих", null).setPositiveButton("Устгах", null).show();
+        d.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+            String pass = password.getText().toString(); if (!google && pass.isEmpty()) { toast(says("no_password")); return; }
+            v.setEnabled(false); Account a = account; AsrClient client = new AsrClient(meta("ZEV_API_BASE_URL"), 10_000, 15_000, false, a);
+            network.execute(() -> { String wrong = a.delete(pass, () -> client.lists(null) != null); runOnUiThread(() -> { if (isDestroyed()) return; if (wrong == null) { d.dismiss(); leave(); toast("Бүртгэл устлаа"); } else { v.setEnabled(true); toast(says(wrong)); } }); });
+        });
+    }
+    private void typing(LinearLayout page) {
+        LinearLayout c = group(page, null); toggle(c, "Автомат засвар", null, "correct", true); toggle(c, "Үг санал болгох", null, "suggest", true); toggle(c, "Том үсгээр эхлүүлэх", null, "capitals", true); toggle(c, "Хуулсныг санах", "Сүүлд хуулсан 20 бичвэр гар дээр 1 цаг харагдана. Зөвхөн энэ утсанд.", "copied", true, ZevKeyboard::forgetClips);
+        foot(page, "Автомат засвар: EN гар дээр «Кирилл» сонгосон үед зай дарахад sain → сайн болно.");
+    }
+    private void speaking(LinearLayout page) {
+        LinearLayout c = group(page, null); toggle(c, "Шууд оруулах", "Унтраавал бичвэрийг эхлээд үзүүлнэ.", "direct", true); toggle(c, "Аппдаа тохируулах", "Чатад цэггүй, имэйлд цэгцэлсэн. Зөвхөн аппын нэрийг харна.", "fit", false);
+        row(group(page, null), "Микрофон", microphone() ? "Зөвшөөрсөн  ›" : "›", () -> { if (microphone()) appSettings(); else { step = Step.MIC; single = true; show(); } });
+    }
+    private void feeling(LinearLayout page) {
+        LinearLayout c = group(page, null); toggle(c, "Товч дарахад чичрэх", null, "haptics", true); toggle(c, "Товч болон ярианы дуу", null, "sounds", true);
+        if ((getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) toggle(c, "QA жишээ товч (Mock)", null, "qa", false);
     }
     /** The keyboard's own look, with the real keyboard drawn live above the choices. */
     private void keyboardLook(LinearLayout page) {
-        LinearLayout c = card(26); add(page, c, 14); c.addView(title("Гарын загвар", 20)); preview = new FrameLayout(this); add(c, preview, 12); drawPreview();
-        add(c, body("Гар нь аль гар шиг байх вэ?", 14), 14); choice(c, Skin.MAKES, "make");
-        android.widget.HorizontalScrollView side = new android.widget.HorizontalScrollView(this); side.setHorizontalScrollBarEnabled(false); LinearLayout row = new LinearLayout(this); side.addView(row); add(c, side, 14);
+        preview = new FrameLayout(this); add(page, preview, 18); drawPreview();
+        LinearLayout c = group(page, null); choice(c, "Аль гар шиг байх вэ?", Skin.MAKES, "make");
+        android.widget.HorizontalScrollView side = new android.widget.HorizontalScrollView(this); side.setHorizontalScrollBarEnabled(false); side.setClipToPadding(false); LinearLayout row = new LinearLayout(this); side.addView(row); side.setPadding(0, ui.dp(14), 0, ui.dp(12)); put(c, side);
         int photo = store.number("photo", 0), chosen = photo > 0 ? -1 : store.number("theme", 0);
         row.addView(swatch("Зураг", null, chosen == -1, this::pickPicture));
         for (int i = 0; i < Skin.ALL.length; i++) { int n = i; row.addView(swatch(Skin.ALL[i].name, Skin.ALL[i], i == chosen, () -> { if (store.number("photo", 0) > 0) Skin.forget(this); store.number("theme", n, true); show(); })); }
         if (photo > 0) {
-            slider(c, "Зургийг бүдгэрүүлэх", "dim", 20, 70); slider(c, "Товчны тод байдал", "solid", 60, 100);
-            add(c, button("Өөр зураг сонгох", false, this::pickPicture), 10); add(c, body("Зураг зөвхөн энэ утсанд хадгалагдана. Үсэг үргэлж уншигдахаар товчны тод байдалд доод хязгаартай.", 13), 6);
+            LinearLayout how = stack(); how.setPadding(0, 0, 0, ui.dp(8)); slider(how, "Зургийг бүдгэрүүлэх", "dim", 20, 70); slider(how, "Товчны тод байдал", "solid", 60, 100); put(c, how);
+            row(c, "Өөр зураг сонгох", "›", this::pickPicture); foot(page, "Зураг зөвхөн энэ утсанд хадгалагдана. Үсэг үргэлж уншигдана.");
         }
-        add(c, body("Товчны хэлбэр", 14), 14); choice(c, Skin.SHAPES, "shape");
-        toggle(c, "Хүрээгүй товч", null, "flat", false, this::drawPreview);
-        add(c, body("Байрлал", 14), 8); choice(c, new String[]{"Энгийн", "Хуваасан", "Зүүн", "Баруун"}, "layout");
+    }
+    private void keyboardKeys(LinearLayout page) {
+        preview = new FrameLayout(this); add(page, preview, 18); drawPreview();
+        LinearLayout c = group(page, null); choice(c, "Хэлбэр", Skin.SHAPES, "shape"); choice(c, "Байрлал", new String[]{"Энгийн", "Хуваасан", "Зүүн", "Баруун"}, "layout"); toggle(c, "Хүрээгүй товч", null, "flat", false, this::drawPreview);
     }
     private FrameLayout preview;
     private void drawPreview() {
         if (preview == null) return; preview.removeAllViews(); ZevUi look = new ZevUi(this).wear(Skin.of(this));
         KeyboardView k = new KeyboardView(this, look, null); k.stripVisible = k.micOn = true; k.layout = store.number("layout", 0);
-        k.show(java.util.Arrays.asList(new Typist.Suggestion("сайн", false), new Typist.Suggestion("байна", false), new Typist.Suggestion("уу", false)));
+        k.show(java.util.Arrays.asList(new Typist.Suggestion("сайн", false), new Typist.Suggestion("байна", false), new Typist.Suggestion("уу", false)), java.util.Collections.<KeyboardView.Tool>emptyList());
         android.graphics.drawable.Drawable back = look.skin.background(); k.setBackground(back != null ? back : new android.graphics.drawable.ColorDrawable(look.bg));
         k.setEnabled(false); k.setOnTouchListener((v, e) -> true); k.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
         k.setClipToOutline(true); k.setOutlineProvider(new android.view.ViewOutlineProvider() { @Override public void getOutline(View v, android.graphics.Outline o) { o.setRoundRect(0, 0, v.getWidth(), v.getHeight(), ui.dp(18)); } });
@@ -696,13 +635,7 @@ public final class SetupActivity extends Activity {
         g.setCornerRadius(ui.dp(18)); if (on) g.setStroke(ui.dp(3), ZevUi.BLUE); dot.setBackground(g); v.addView(dot, new LinearLayout.LayoutParams(ui.dp(62), ui.dp(62)));
         TextView s = ui.text(name, 12, ui.fg, on); s.setGravity(Gravity.CENTER); add(v, s, 5); v.setContentDescription(name + (on ? ", сонгосон" : "")); v.setClickable(true); v.setOnClickListener(x -> click.run()); ui.springy(v); return v;
     }
-    private void choice(LinearLayout host, String[] names, String key) {
-        LinearLayout row = new LinearLayout(this); add(host, row, 6); int now = store.number(key, 0);
-        for (int i = 0; i < names.length; i++) {
-            int to = i; Button b = button(names[i], i == now, () -> { store.number(key, to, true); show(); }); b.setTextSize(13); b.setPadding(0, 0, 0, 0); b.setSelected(i == now); b.setSingleLine(true);
-            LinearLayout.LayoutParams at = new LinearLayout.LayoutParams(0, ui.dp(46), 1); if (i > 0) at.leftMargin = ui.dp(6); row.addView(b, at);
-        }
-    }
+    private void choice(LinearLayout group, String caption, String[] names, String key) { segments(group, caption, names, () -> store.number(key, 0), n -> { store.number(key, n, true); drawPreview(); }); }
     private void slider(LinearLayout host, String caption, String key, int otherwise, int max) {
         add(host, body(caption, 14), 12); android.widget.SeekBar s = new android.widget.SeekBar(this); s.setMax(max); s.setProgress(store.number(key, otherwise)); s.setContentDescription(caption); s.setMinimumHeight(ui.dp(44));
         s.setProgressTintList(android.content.res.ColorStateList.valueOf(ZevUi.BLUE)); s.setThumbTintList(android.content.res.ColorStateList.valueOf(ZevUi.BLUE)); add(host, s, 0);
@@ -712,10 +645,11 @@ public final class SetupActivity extends Activity {
         });
     }
     /** The phone's own picker: the app sees only the picture that was chosen, so it needs no permission. */
-    private void pickPicture() { startActivityForResult(new Intent(Intent.ACTION_GET_CONTENT).addCategory(Intent.CATEGORY_OPENABLE).setType("image/*"), PICTURE_REQUEST); }
+    private void pickPicture() { pick(PICTURE_REQUEST); }
+    private void pick(int why) { startActivityForResult(new Intent(Intent.ACTION_GET_CONTENT).addCategory(Intent.CATEGORY_OPENABLE).setType("image/*"), why); }
     @SuppressWarnings("deprecation") @Override protected void onActivityResult(int request, int result, Intent data) {
-        super.onActivityResult(request, result, data); if (request != PICTURE_REQUEST || result != RESULT_OK || data == null || data.getData() == null) return;
-        Uri from = data.getData(); network.execute(() -> { boolean ok; try { Skin.keep(this, from); ok = true; } catch (java.io.IOException | RuntimeException e) { ok = false; } boolean kept = ok; runOnUiThread(() -> { if (isDestroyed()) return; if (kept) show(); else toast("Энэ зургийг нээж чадсангүй"); }); });
+        super.onActivityResult(request, result, data); if (request != PICTURE_REQUEST && request != FACE_REQUEST || result != RESULT_OK || data == null || data.getData() == null) return;
+        Uri from = data.getData(); network.execute(() -> { boolean ok; try { if (request == FACE_REQUEST) Face.keep(this, from); else Skin.keep(this, from); ok = true; } catch (java.io.IOException | RuntimeException e) { ok = false; } boolean kept = ok; runOnUiThread(() -> { if (isDestroyed()) return; if (kept) show(); else toast("Энэ зургийг нээж чадсангүй"); }); });
     }
     private void toast(String s) { android.widget.Toast.makeText(this, s, android.widget.Toast.LENGTH_SHORT).show(); }
 
@@ -768,7 +702,11 @@ public final class SetupActivity extends Activity {
         if (entry == EntryPage.WELCOME) {
             TextView heading = title("Тавтай морил!", 29); heading.setGravity(Gravity.CENTER); add(host, heading, 4);
             TextView lead = body("Дуугаар бичихийн тулд нэвтэрнэ үү.", 15); lead.setGravity(Gravity.CENTER); add(host, lead, 8);
-            add(host, entryButton("Имэйлээр бүртгүүлэх", () -> { entry = EntryPage.REGISTER; show(); }), 22);
+            add(host, problem, 6); boolean google = store.flag("google", false);
+            if (google) { Button g = button("Google-ээр үргэлжлүүлэх", false, () -> askGoogle(problem)); g.setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.google, 0, 0, 0); g.setPadding(ui.dp(22), 0, ui.dp(46), 0); add(host, g, 16); }
+            else network.execute(() -> { if (new AsrClient(meta("ZEV_API_BASE_URL"), 8_000, 8_000, false, null).google()) { store.set("google", true); runOnUiThread(() -> { if (!isDestroyed() && host.isAttachedToWindow() && entry == EntryPage.WELCOME) show(); }); } });
+            Button mail = entryButton("Имэйлээр бүртгүүлэх", () -> { entry = EntryPage.REGISTER; show(); });
+            mail.setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.mail, 0, 0, 0); mail.setPadding(ui.dp(22), 0, ui.dp(46), 0); add(host, mail, google ? 10 : 22);
             TextView or = body("эсвэл", 13); or.setGravity(Gravity.CENTER); add(host, or, 10);
             add(host, button("Нэвтрэх", false, () -> { entry = EntryPage.LOGIN; show(); }), 10);
             return;
@@ -850,6 +788,8 @@ public final class SetupActivity extends Activity {
             case "unconfirmed": return "Холбоосыг хараахан нээгээгүй байна. Спам хавтсаа бас шалгаарай";
             case "sent": return "Дахин илгээлээ";
             case "reset": return "Бүртгэлтэй бол нууц үг солих холбоос имэйлд очно";
+            case "not_deleted": return "Устгаж чадсангүй. Дахин оролдоно уу";
+            case "sign_in_again": return "Аюулгүй байдлын үүднээс гараад, дахин нэвтэрч байж устгана уу";
             case "rate_limited": return "Хэт олон оролдлого. Түр хүлээнэ үү";
             case "no_network": return "Сүлжээний холболт алга";
             default: return "Нэвтэрч чадсангүй";

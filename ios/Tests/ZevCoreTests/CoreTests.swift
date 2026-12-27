@@ -43,12 +43,37 @@ final class CoreTests: XCTestCase {
         t.assist = false; f.before = ""; write(t, "bna "); XCTAssertEqual(f.before, "bna "); XCTAssertTrue(t.suggestions().isEmpty)
     }
     func testKeys() {
-        for globe in [false, true] { for p in [Keys.Page.mn, .en, .numbers, .more, .emoji] { for w in [320.0, 375, 393, 430, 852] {
-            let keys = Keys.layout(p, width: w, top: 44, row: 54, globe: globe)
+        for make in 0..<3 { for globe in [false, true] { for p in [Keys.Page.mn, .en, .numbers, .more, .emoji] { for w in [320.0, 375, 393, 430, 852] {
+            let keys = Keys.layout(p, width: w, top: 44, row: 54, globe: globe, form: KeyForm(make: make))
             for x in stride(from: 1.0, to: w, by: 7) { for y in stride(from: 45.0, to: 44 + 4 * 54, by: 9) { XCTAssertEqual(keys.filter { $0.contains(x, y) }.count, 1, "\(p) \(w) \(x) \(y)") } }
+            guard make == KeyForm.iphone else { continue }
             let drawn = keys.filter { $0.kind == .text && p != .emoji && ($0.y < 44 + 2 * 54 || p == .mn || p == .en) }.map { $0.width - $0.before - $0.after }
             for d in drawn { XCTAssertEqual(d, drawn[0], accuracy: 0.001, "letters are drawn equally wide") }
+        } } } }
+    }
+    func testForms() {
+        // Android's Keys.java builds the same: names of the choices, a row of digits, two spaces for two thumbs.
+        XCTAssertEqual(Set(Keys.layout(.mn, width: 393, top: 0, row: 55, form: KeyForm(make: KeyForm.samsung)).map(\.y)).count, 5)
+        XCTAssertEqual(Keys.layout(.mn, width: 393, top: 0, row: 55, form: KeyForm(make: KeyForm.zev)).filter { $0.text == "." }.count, 1)
+        for place in 1...3 { for make in 0..<3 { for p in [Keys.Page.mn, .en, .numbers, .emoji] {
+            let plain = Keys.layout(p, width: 393, top: 0, row: 55, form: KeyForm(make: make)), keys = Keys.layout(p, width: 393, top: 0, row: 55, form: KeyForm(make: make, place: place))
+            XCTAssertEqual(keys.count, plain.count + (place == 1 ? 1 : 0)); XCTAssertEqual(Set(keys.map(\.text)), Set(plain.map(\.text)))
+            for k in keys { XCTAssertTrue(k.x >= 0 && k.x + k.width <= 393.01); XCTAssertEqual(Keys.at(keys, k.x + k.width / 2, k.y + 5), k) }
+            if place > 1 { XCTAssertGreaterThan(place == 2 ? 393 - keys.map { $0.x + $0.width }.max()! : keys.map(\.x).min()!, 70) }
         } } }
+        let odd = KeyForm(make: 9, shape: -1, place: 7); XCTAssertEqual([odd.make, odd.shape, odd.place], [2, 0, 3])
+        XCTAssertNil(Theme.plain(KeyForm.iphone, night: true)); XCTAssertEqual(Theme.plain(KeyForm.zev, night: true)?.dark, true)
+    }
+    func testEmoji() throws {
+        let t = try String(contentsOf: Self.shared.appendingPathComponent("emoji.tsv"), encoding: .utf8)
+        for age in 0...4 {
+            let pages = Keys.pages(t, age: age); XCTAssertGreaterThan(pages.count, 8)
+            for p in pages { XCTAssertEqual(p.count, 3); XCTAssertLessThanOrEqual(p[2].split(separator: " ").count, 7, "room for delete") }
+        }
+        XCTAssertTrue(Keys.pages(t, age: 1)[0][0].hasPrefix("😭 💀")); XCTAssertTrue(Keys.pages(t, age: 4)[0][0].hasPrefix("🙏"))
+        Keys.emoji = Keys.pages(t, age: 1)
+        for n in Keys.emoji.indices { for w in [320.0, 430] { let keys = Keys.layout(.emoji, emoji: n, width: w, top: 44, row: 54); for x in stride(from: 1.0, to: w, by: 7) { for y in stride(from: 45.0, to: 44 + 4 * 54, by: 9) { XCTAssertEqual(keys.filter { $0.contains(x, y) }.count, 1) } } } }
+        let f = Field(); let typist = Typist(); typist.editor = f; f.before = "bna"; typist.sign("(T_T)"); XCTAssertEqual(f.before, "bna(T_T)", "a sign corrects nothing")
     }
     func testThemes() throws {
         // The same looks on both phones. Android's own test checks that every pair of colours can be read.
@@ -146,6 +171,17 @@ final class CoreTests: XCTestCase {
         }
         XCTAssertNil(Order.of("")); XCTAssertNil(Order.of("сана"))
     }
+    func testCopied() throws {
+        for line in try String(contentsOf: Self.shared.appendingPathComponent("copied.tsv"), encoding: .utf8).split(separator: "\n") where !line.hasPrefix("#") {
+            let p = line.split(separator: "\t").map(String.init); XCTAssertEqual(Order.copied(p[0]), p[1] == "yes", p[0])
+        }
+        var c = Clips(); c.add("нэг", now: 1000); c.add("хоёр\nмөр", now: 2000); c.add("нэг", now: 3000); c.add("  ", now: 3000)
+        XCTAssertEqual(c.list(now: 3100).map(\.text), ["нэг", "хоёр\nмөр"]); XCTAssertTrue(c.pin("хоёр\nмөр", true)); XCTAssertEqual(c.list(now: 3100).map(\.text), ["хоёр\nмөр", "нэг"])
+        XCTAssertEqual(c.list(now: 3000 + Clips.life + 1).map(\.text), ["хоёр\nмөр"]); XCTAssertEqual(Clips(pinned: c.pinned).pinned, ["хоёр\nмөр"])
+        for i in 0..<50 { c.add("бичвэр \(i)", now: 9000 + Double(i)) }; XCTAssertEqual(c.list(now: 9100).count, 21); c.drop("хоёр\nмөр"); XCTAssertEqual(c.pinned, [])
+        for t in ["See you at the meeting", "明日の会議は何時ですか"] { XCTAssertTrue(Clips.foreign(t), t) }
+        for t in ["https://zev-voice.vercel.app", "99112233", "AB12", "name@mail.com", "Маргааш ok"] { XCTAssertFalse(Clips.foreign(t), t) }
+    }
     func testManner() throws {
         XCTAssertEqual(Style.forms, Set(try String(contentsOf: Self.shared.appendingPathComponent("forms.txt"), encoding: .utf8).split(whereSeparator: \.isWhitespace).map(String.init)))
         func list(_ s: Substring) -> [String] { s.split(separator: " ").map(String.init) }
@@ -224,6 +260,24 @@ final class CoreTests: XCTestCase {
         try await b.resetPassword("nobody@example.com")
         await b.signOut(); XCTAssertNil(vault.d)
     }
+    func testPlans() throws {
+        XCTAssertNil(Plans.button(0, mine: 0)); XCTAssertEqual(Plans.button(1, mine: 0), "Plus авах"); XCTAssertEqual(Plans.button(1, mine: 1), "30 хоног сунгах"); XCTAssertNil(Plans.button(1, mine: 2))
+        XCTAssertEqual(Plans.money(14900), "14,900₮"); XCTAssertEqual(Plans.money(3900), "3,900₮"); XCTAssertEqual(Plans.money(0), "Үнэгүй"); XCTAssertEqual(Plans.until(1_800_000_000), "1 сарын 15 хүртэл")
+        let now = Date(timeIntervalSince1970: 1000), kept = Plans.begun(77, now)
+        XCTAssertEqual(Plans.waiting(kept, now + 5), 77); XCTAssertNil(Plans.waiting(kept, now + 172_800)); XCTAssertNil(Plans.waiting(nil, now)); XCTAssertNil(Plans.waiting("", now))
+    }
+    /// Against `ios/Tests/plans_server.py`, a stand-in for our server. No payment is made.
+    func testBuying() async throws {
+        guard let port = ProcessInfo.processInfo.environment["ZEV_PLANS_PORT"] else { throw XCTSkip("needs plans_server.py") }
+        let base = "http://127.0.0.1:" + port, vault = Memory()
+        vault.save(try JSONEncoder().encode(Backend.Session(access: "h.\(Data("{\"email_verified\":true}".utf8).base64EncodedString()).s", refresh: "r", expires: .distantFuture, email: "a@b.mn")))
+        let b = Backend(.init(api: base, key: "AIzaTest", users: base, tokens: base), vault)
+        let prices = await b.prices(); XCTAssertEqual(prices, [0, 4900, 14900])
+        let page = try await b.checkout("plus"); XCTAssertEqual(page.number, 77); XCTAssertEqual(page.page.host, "byl.mn")
+        do { _ = try await b.checkout("pro"); XCTFail("another address") } catch { }
+        let first = try await b.paid(77), then = try await b.paid(77); XCTAssertNil(first); XCTAssertEqual(then, "plus")
+        let u = await b.month(), end = await b.until; XCTAssertEqual(u?.plan, "plus"); XCTAssertEqual(end, 1_800_000_000) // only the new token has the plan
+    }
     func testMonthInWords() throws {
         func usage(_ share: Double, _ left: Int, _ today: Int) throws -> Usage {
             try JSONDecoder().decode(Usage.self, from: Data("{\"plan\":\"plus\",\"share\":\(share),\"left_seconds\":\(left),\"today_seconds\":\(today),\"resets\":\"2027-01-01\"}".utf8))
@@ -231,6 +285,10 @@ final class CoreTests: XCTestCase {
         let u = try usage(0.425, 4140, 60)
         XCTAssertEqual(u.percent, 42); XCTAssertEqual(u.name, "Plus"); XCTAssertFalse(u.low)
         XCTAssertEqual(u.line, "1 цаг 9 минут үлдсэн. 1 сарын 1-нд шинэчлэгдэнэ.")
+        XCTAssertNil(u.zevLine); XCTAssertEqual(u.next, "Pro"); XCTAssertTrue(BackendError("plan_required").ranOut); XCTAssertFalse(BackendError("busy").ranOut)
+        func free(_ zev: Int, _ plan: String = "free") throws -> Usage { try JSONDecoder().decode(Usage.self, from: Data("{\"plan\":\"\(plan)\",\"share\":0,\"left_seconds\":900,\"today_seconds\":60,\"zev_left\":\(zev),\"resets\":\"2027-01-01\"}".utf8)) }
+        XCTAssertEqual(try free(3).zevLine, "«Зэв ээ» үнэгүй 3 удаа үлдсэн."); XCTAssertEqual(try free(0).zevLine, "Үнэгүй «Зэв ээ» дууссан. Plus-д хүссэнээрээ дуудна.")
+        XCTAssertEqual(try free(3).next, "Plus"); XCTAssertNil(try free(3, "pro").next)
         XCTAssertEqual(try usage(0.9996, 3, 60).percent, 99)
         XCTAssertEqual(try usage(1, 0, 45).line, "Сарынх дууссан ч өнөөдөр 45 секунд ярьж болно.")
         XCTAssertEqual(try usage(1, 0, 0).line, "Өнөөдрийнх дууссан. Маргааш 1 минут нэмэгдэнэ.")

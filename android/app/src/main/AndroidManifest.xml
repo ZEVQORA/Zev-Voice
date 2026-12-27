@@ -9,9 +9,15 @@
         android:allowBackup="false" android:networkSecurityConfig="@xml/network_security_config">
         <meta-data android:name="ZEV_API_BASE_URL" android:value="${zevApiBaseUrl}"/>
         <meta-data android:name="ZEV_FIREBASE_KEY" android:value="${zevFirebaseKey}"/>
-        <activity android:name="com.zevqora.zevvoice.SetupActivity" android:exported="true" android:windowSoftInputMode="adjustResize">
+        <activity android:name="com.zevqora.zevvoice.SetupActivity" android:exported="true" android:launchMode="singleTask" android:windowSoftInputMode="adjustResize">
             <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+            <!-- Back from Google's page in the browser, by way of our site. It is taken only as the answer to a question this app asked. -->
+            <intent-filter><action android:name="android.intent.action.VIEW"/><category android:name="android.intent.category.DEFAULT"/><category android:name="android.intent.category.BROWSABLE"/><data android:scheme="zevvoice" android:host="google"/></intent-filter>
+            <!-- "Back to the app" on our page after paying. It says nothing: the app asks our server whether it was paid. -->
+            <intent-filter><action android:name="android.intent.action.VIEW"/><category android:name="android.intent.category.DEFAULT"/><category android:name="android.intent.category.BROWSABLE"/><data android:scheme="zevvoice" android:host="paid"/></intent-filter>
         </activity>
+        <!-- The phone's own picture chooser for the keyboard; nobody else can open it. -->
+        <activity android:name="com.zevqora.zevvoice.PickActivity" android:exported="false" android:excludeFromRecents="true" android:taskAffinity="" android:configChanges="orientation|screenSize|keyboardHidden" android:theme="@android:style/Theme.Translucent.NoTitleBar"/>
         <service android:name="com.zevqora.zevvoice.ZevKeyboard" android:label="${appLabel}" android:permission="android.permission.BIND_INPUT_METHOD" android:exported="true">
             <intent-filter><action android:name="android.view.InputMethod"/></intent-filter>
             <meta-data android:name="android.view.im" android:resource="@xml/input_method"/>
