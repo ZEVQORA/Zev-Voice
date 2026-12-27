@@ -44,25 +44,25 @@ final class CoreTests: XCTestCase {
     }
     func testKeys() {
         for make in 0..<3 { for globe in [false, true] { for p in [Keys.Page.mn, .en, .numbers, .more, .emoji] { for w in [320.0, 375, 393, 430, 852] {
-            let keys = Keys.layout(p, width: w, top: 44, row: 54, globe: globe, form: Form(make: make))
+            let keys = Keys.layout(p, width: w, top: 44, row: 54, globe: globe, form: KeyForm(make: make))
             for x in stride(from: 1.0, to: w, by: 7) { for y in stride(from: 45.0, to: 44 + 4 * 54, by: 9) { XCTAssertEqual(keys.filter { $0.contains(x, y) }.count, 1, "\(p) \(w) \(x) \(y)") } }
-            guard make == Form.iphone else { continue }
+            guard make == KeyForm.iphone else { continue }
             let drawn = keys.filter { $0.kind == .text && p != .emoji && ($0.y < 44 + 2 * 54 || p == .mn || p == .en) }.map { $0.width - $0.before - $0.after }
             for d in drawn { XCTAssertEqual(d, drawn[0], accuracy: 0.001, "letters are drawn equally wide") }
         } } } }
     }
     func testForms() {
         // Android's Keys.java builds the same: names of the choices, a row of digits, two spaces for two thumbs.
-        XCTAssertEqual(Set(Keys.layout(.mn, width: 393, top: 0, row: 55, form: Form(make: Form.samsung)).map(\.y)).count, 5)
-        XCTAssertEqual(Keys.layout(.mn, width: 393, top: 0, row: 55, form: Form(make: Form.zev)).filter { $0.text == "." }.count, 1)
+        XCTAssertEqual(Set(Keys.layout(.mn, width: 393, top: 0, row: 55, form: KeyForm(make: KeyForm.samsung)).map(\.y)).count, 5)
+        XCTAssertEqual(Keys.layout(.mn, width: 393, top: 0, row: 55, form: KeyForm(make: KeyForm.zev)).filter { $0.text == "." }.count, 1)
         for place in 1...3 { for make in 0..<3 { for p in [Keys.Page.mn, .en, .numbers, .emoji] {
-            let plain = Keys.layout(p, width: 393, top: 0, row: 55, form: Form(make: make)), keys = Keys.layout(p, width: 393, top: 0, row: 55, form: Form(make: make, place: place))
+            let plain = Keys.layout(p, width: 393, top: 0, row: 55, form: KeyForm(make: make)), keys = Keys.layout(p, width: 393, top: 0, row: 55, form: KeyForm(make: make, place: place))
             XCTAssertEqual(keys.count, plain.count + (place == 1 ? 1 : 0)); XCTAssertEqual(Set(keys.map(\.text)), Set(plain.map(\.text)))
             for k in keys { XCTAssertTrue(k.x >= 0 && k.x + k.width <= 393.01); XCTAssertEqual(Keys.at(keys, k.x + k.width / 2, k.y + 5), k) }
             if place > 1 { XCTAssertGreaterThan(place == 2 ? 393 - keys.map { $0.x + $0.width }.max()! : keys.map(\.x).min()!, 70) }
         } } }
-        let odd = Form(make: 9, shape: -1, place: 7); XCTAssertEqual([odd.make, odd.shape, odd.place], [2, 0, 3])
-        XCTAssertNil(Theme.plain(Form.iphone, night: true)); XCTAssertEqual(Theme.plain(Form.zev, night: true)?.dark, true)
+        let odd = KeyForm(make: 9, shape: -1, place: 7); XCTAssertEqual([odd.make, odd.shape, odd.place], [2, 0, 3])
+        XCTAssertNil(Theme.plain(KeyForm.iphone, night: true)); XCTAssertEqual(Theme.plain(KeyForm.zev, night: true)?.dark, true)
     }
     func testEmoji() throws {
         let t = try String(contentsOf: Self.shared.appendingPathComponent("emoji.tsv"), encoding: .utf8)

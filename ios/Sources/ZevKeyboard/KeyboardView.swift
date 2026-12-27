@@ -99,7 +99,7 @@ enum Offer: Equatable {
 /// Draws the keys and turns fingers into key presses. Knows nothing about the text field.
 final class KeyboardView: UIView, UIInputViewAudioFeedback {
     private static let strip: CGFloat = 44
-    static func height(landscape: Bool, form: Form = Form()) -> CGFloat { strip + 4 * ((landscape ? 38 : 55) * CGFloat(form.tall)).rounded() + 4 }
+    static func height(landscape: Bool, form: KeyForm = KeyForm()) -> CGFloat { strip + 4 * ((landscape ? 38 : 55) * CGFloat(form.tall)).rounded() + 4 }
     var enableInputClicksWhenVisible: Bool { true }
 
     var page = Keys.Page.mn, emojiSet = 0, shift = false, capsLock = false, english = false, convert = false, globe = false
@@ -118,7 +118,7 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
     /// Called when a finger lands on a key.
     var touched: (() -> Void)?
     var paint = Palette.apple { didSet { drawn = ""; relayout() } }
-    var form = Form() { didSet { if form != oldValue { drawn = ""; relayout() } } }
+    var form = KeyForm() { didSet { if form != oldValue { drawn = ""; relayout() } } }
     /// How much the picture is dimmed.
     var dim = CGFloat(Picture.dim) { didSet { if dim != oldValue { cut = nil; drawn = ""; relayout() } } }
     /// The user's own picture. It is cut to size once, not at every tap.
@@ -254,7 +254,7 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
         }
     }
     private func drawKeys(_ dirty: CGRect) {
-        let blank = fingers.values.contains { $0.dragging }, corner = CGFloat(form.radius), like = form.make == Form.samsung
+        let blank = fingers.values.contains { $0.dragging }, corner = CGFloat(form.radius), like = form.make == KeyForm.samsung
         for k in keys where rect(k).intersects(dirty) {
             let r = seen(k), down = fingers.values.contains { $0.key == k } && !pops(k), plain = k.kind == .text || k.kind == .space
             if !(form.flat && k.kind == .text && !down) { fill(r, min(corner, r.height / 2), down ? paint.down : plain || k.kind == .shift && upper ? paint.key : paint.side) } // flat: only letters, no boxes

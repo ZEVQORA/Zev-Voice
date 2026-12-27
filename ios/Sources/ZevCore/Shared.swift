@@ -47,8 +47,8 @@ public final class Shared {
     /// How much the picture is dimmed.
     public var dim: Double { get { min(0.7, max(0.2, d?.object(forKey: "dim") as? Double ?? Picture.dim)) } set { d?.set(newValue, forKey: "dim") } }
     /// Whose keyboard it is like, the keys' shape and where they stand.
-    public var form: Form {
-        get { Form(make: d?.object(forKey: "make") as? Int ?? Form.iphone, shape: d?.integer(forKey: "shape") ?? 0, place: d?.integer(forKey: "layout") ?? 0, flat: d?.bool(forKey: "flat") ?? false) }
+    public var form: KeyForm {
+        get { KeyForm(make: d?.object(forKey: "make") as? Int ?? KeyForm.iphone, shape: d?.integer(forKey: "shape") ?? 0, place: d?.integer(forKey: "layout") ?? 0, flat: d?.bool(forKey: "flat") ?? false) }
         set { d?.set(newValue.make, forKey: "make"); d?.set(newValue.shape, forKey: "shape"); d?.set(newValue.place, forKey: "layout"); d?.set(newValue.flat, forKey: "flat") }
     }
     /// Spoken text goes straight into the field. Off: the keyboard shows it first and it goes in with a tap.

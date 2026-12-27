@@ -69,7 +69,7 @@ MainActor.assumeIsolated {
             for (i, name) in [(0, "photo"), (6, "photo-speaking")] { save("\(name)-\(dark ? "dark" : "light")", board(393, style, { $0.photo = photo; $0.photoDark = dark; $0.paint = .photo(dark: dark, solid: solid); scenes[i].2($0) }), style, UIColor(white: dark ? 0.13 : 0.84, alpha: 1)) }
         }
     }
-    for (name, form) in [("zev", Form(make: 0)), ("samsung", Form(make: 2)), ("split", Form(place: 1)), ("left", Form(shape: 1, place: 2)), ("flat", Form(shape: 2, flat: true))] {
+    for (name, form) in [("zev", KeyForm(make: 0)), ("samsung", KeyForm(make: 2)), ("split", KeyForm(place: 1)), ("left", KeyForm(shape: 1, place: 2)), ("flat", KeyForm(shape: 2, flat: true))] {
         for (look, style) in [("light", UIUserInterfaceStyle.light), ("dark", .dark)] {
             save("form-\(name)-\(look)", board(393, style, { $0.form = form; $0.paint = .plain(form.make); $0.frame.size.height = KeyboardView.height(landscape: false, form: form); scenes[0].2($0) }), style, UIColor(white: style == .dark ? 0.13 : 0.84, alpha: 1))
         }

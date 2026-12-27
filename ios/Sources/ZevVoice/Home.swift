@@ -162,7 +162,7 @@ private struct Welcome: View {
     @State private var step = 0
     var body: some View {
         if step == 4 {
-            AccountPage(skip: next).onChange(of: m.email) { _, now in if now != nil { next() } }
+            SignInPage(skip: next).onChange(of: m.email) { _, now in if now != nil { next() } }
         } else {
         VStack(spacing: 12) {
             TopBar(step: step)
@@ -203,7 +203,7 @@ private struct Welcome: View {
 }
 
 /// The account screen is shared by onboarding and the voice sheet. It never opens keyboard settings.
-private struct AccountPage: View {
+private struct SignInPage: View {
     @Environment(\.colorScheme) private var scheme
     var skip: (() -> Void)? = nil
     var body: some View {
@@ -450,7 +450,7 @@ private struct Home: View {
                 if m.email != nil { Button { open(.settings) } label: { Person() }.buttonStyle(.plain); Left() }
                 else { Person(); Button("Нэвтрэх") { login = true }.buttonStyle(Press()) }
                 if !m.problem.isEmpty { words(m.problem, 14) }
-            }.sheet(isPresented: $login) { AccountPage() }.onChange(of: m.email) { _, now in if now != nil { login = false } }
+            }.sheet(isPresented: $login) { SignInPage() }.onChange(of: m.email) { _, now in if now != nil { login = false } }
         }
         NewVersion()
         Card {
@@ -612,7 +612,7 @@ private struct KeyboardTab: View {
     @State private var look = 0
     @State private var solid = 0.6
     @State private var dim = Picture.dim
-    @State private var form = Form()
+    @State private var form = KeyForm()
     @State private var photo: UIImage?
     var body: some View {
         Page("Гар") {
@@ -621,7 +621,7 @@ private struct KeyboardTab: View {
                     .listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
             }
             Section {
-                NavigationLink { LookPage() } label: { LabeledContent("Загвар", value: photo != nil ? "Зураг" : Theme.number(look)?.name ?? Form.makes[form.make]) }
+                NavigationLink { LookPage() } label: { LabeledContent("Загвар", value: photo != nil ? "Зураг" : Theme.number(look)?.name ?? KeyForm.makes[form.make]) }
                 NavigationLink("Товч ба байрлал") { KeysPage() }
             }
             Section {
@@ -680,7 +680,7 @@ private struct LookPage: View {
     @State private var picked: PhotosPickerItem?
     @State private var solid = 0.6
     @State private var dim = Picture.dim
-    @State private var form = Form()
+    @State private var form = KeyForm()
     @State private var photoNote = ""
     private func forgetPhoto() { m.shared.photo = 0; photo = nil; photoNote = ""; if let f = m.shared.photoFile { try? FileManager.default.removeItem(at: f) } }
     /// Copies the chosen picture, cut to the keyboard's shape, and looks whether it is dark.
@@ -716,7 +716,7 @@ private struct LookPage: View {
             Section {
                 VStack(alignment: .leading, spacing: 10) {
                     Text("Аль гар шиг байх вэ?")
-                    Picker("Аль гар шиг байх вэ?", selection: $form.make) { ForEach(0..<3, id: \.self) { n in Text(Form.makes[n]).tag(n) } }.pickerStyle(.segmented).labelsHidden()
+                    Picker("Аль гар шиг байх вэ?", selection: $form.make) { ForEach(0..<3, id: \.self) { n in Text(KeyForm.makes[n]).tag(n) } }.pickerStyle(.segmented).labelsHidden()
                 }.padding(.vertical, 4)
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(alignment: .top, spacing: 14) {
@@ -732,7 +732,7 @@ private struct LookPage: View {
                         Slider(value: $solid, in: Picture.needed(dim: dim, dark: m.shared.photoDark)...1).onChange(of: solid) { _, now in m.shared.solid = now }.accessibilityLabel("Товчны тод байдал")
                     }
                 }
-            } footer: { note(!photoNote.isEmpty ? photoNote : photo != nil ? "Зураг зөвхөн энэ утсанд хадгалагдана." : look == 0 && form.make == Form.iphone ? "Утасны чинь өөрийн гартай ижил. Өдөр, шөнөөрөө солигдоно." : "") }
+            } footer: { note(!photoNote.isEmpty ? photoNote : photo != nil ? "Зураг зөвхөн энэ утсанд хадгалагдана." : look == 0 && form.make == KeyForm.iphone ? "Утасны чинь өөрийн гартай ижил. Өдөр, шөнөөрөө солигдоно." : "") }
         }.navigationBarTitleDisplayMode(.inline)
         .onChange(of: form) { _, now in m.shared.form = now }
         .onAppear { look = m.shared.look; solid = m.shared.solid; dim = m.shared.dim; form = m.shared.form; photo = m.shared.photo > 0 ? m.shared.photoFile.flatMap { UIImage(contentsOfFile: $0.path) } : nil }
@@ -741,15 +741,15 @@ private struct LookPage: View {
 
 private struct KeysPage: View {
     @EnvironmentObject private var m: Model
-    @State private var form = Form()
+    @State private var form = KeyForm()
     var body: some View {
         Page("Товч ба байрлал") {
             Section {
                 LookPreview(theme: Theme.number(m.shared.look), photo: nil, dark: m.shared.photoDark, solid: 1, dim: 0, form: form).listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
             }
             Section {
-                choice("Хэлбэр", Form.shapes, $form.shape)
-                choice("Байрлал", Form.places, $form.place)
+                choice("Хэлбэр", KeyForm.shapes, $form.shape)
+                choice("Байрлал", KeyForm.places, $form.place)
                 Toggle("Хүрээгүй товч", isOn: $form.flat)
             }
         }.navigationBarTitleDisplayMode(.inline).onAppear { form = m.shared.form }.onChange(of: form) { _, now in m.shared.form = now }
@@ -852,7 +852,7 @@ private struct LookColors {
 }
 /// The real key positions, small.
 private struct LookPreview: View {
-    let theme: Theme?, photo: UIImage?, dark: Bool, solid: Double, dim: Double, form: Form
+    let theme: Theme?, photo: UIImage?, dark: Bool, solid: Double, dim: Double, form: KeyForm
     @Environment(\.colorScheme) private var scheme
     var body: some View {
         let l = photo == nil ? LookColors(theme ?? Theme.plain(form.make, night: scheme == .dark), night: scheme == .dark) : LookColors(photoDark: dark, solid: solid)
@@ -867,7 +867,7 @@ private struct LookPreview: View {
             c.draw(Text(Image(systemName: "mic.fill")).font(.system(size: 14)).foregroundStyle(.white), at: CGPoint(x: size.width - 23, y: 21))
             let wide = Double(size.width), row: Double = (Double(size.height) - 44.0) / 4.0
             for k in Keys.layout(.mn, width: wide, top: 40.0, row: row, form: form) {
-                let r = CGRect(x: k.x, y: k.y, width: k.width, height: k.height).insetBy(dx: 2.5, dy: form.make == Form.samsung ? 3 : 4)
+                let r = CGRect(x: k.x, y: k.y, width: k.width, height: k.height).insetBy(dx: 2.5, dy: form.make == KeyForm.samsung ? 3 : 4)
                 if !(form.flat && k.kind == .text) { c.fill(Path(roundedRect: r, cornerRadius: min(CGFloat(form.radius) * 0.85, r.height / 2)), with: .color(k.kind == .text || k.kind == .space ? l.key : l.side)) }
                 let name: String? = switch k.kind { case .shift: "shift"; case .delete: "delete.left"; case .enter: "return"; case .emoji: "face.smiling"; default: nil }
                 if let name { c.draw(Text(Image(systemName: name)).font(.system(size: 14)).foregroundStyle(l.text), at: CGPoint(x: r.midX, y: r.midY)) }

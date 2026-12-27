@@ -35,7 +35,7 @@ public enum Keys {
     static func key(_ t: String) -> Key { Key(.text, t, long[t]?.split(separator: " ").map(String.init) ?? []) }
 
     /// `row`: the height of four rows; Samsung's five share the same room. `globe`: iOS asks some phones to show a key for the next keyboard.
-    public static func layout(_ page: Page, emoji set: Int = 0, width: Double, top: Double, row: Double, globe: Bool = false, form: Form = Form()) -> [Key] {
+    public static func layout(_ page: Page, emoji set: Int = 0, width: Double, top: Double, row: Double, globe: Bool = false, form: KeyForm = KeyForm()) -> [Key] {
         let keys = build(page, emoji: set, width: width, top: top, row: row, globe: globe, make: form.make)
         return form.place == 0 ? keys : arrange(keys, form.place, width)
     }
@@ -52,7 +52,7 @@ public enum Keys {
         return out
     }
     private static func build(_ page: Page, emoji set: Int, width: Double, top: Double, row room: Double, globe: Bool, make: Int) -> [Key] {
-        let like = make == Form.samsung && page != .emoji, h = like ? room * 4 / 5 : room, foot = like ? 4 : 3
+        let like = make == KeyForm.samsung && page != .emoji, h = like ? room * 4 / 5 : room, foot = like ? 4 : 3
         var out: [Key] = []
         func add(_ k: Key, _ a: Double, _ b: Double, _ r: Int) { var k = k; k.x = a; k.width = b - a; k.y = top + Double(r) * h; k.height = h; out.append(k) }
         func bottom(_ keys: [(Key, Double)]) {
@@ -86,7 +86,7 @@ public enum Keys {
         }
         let pages = Key(.page, letters ? "123" : "АБВ"), smile = Key(.emoji, "😊"), language = Key(.language, "МН"), space = Key(.space, " "), enter = Key(.enter, "\n")
         if like { bottom([(pages, 0.14)] + next + [(smile, 0.1), (language, 0.11), (key(","), 0.09), (space, 0.33), (key("."), 0.09), (enter, 0.14)]) }
-        else if make == Form.zev { bottom([(pages, 0.13)] + next + [(language, 0.11), (smile, 0.1), (space, 0.4), (key("."), 0.09), (enter, 0.17)]) }
+        else if make == KeyForm.zev { bottom([(pages, 0.13)] + next + [(language, 0.11), (smile, 0.1), (space, 0.4), (key("."), 0.09), (enter, 0.17)]) }
         else { bottom([(Key(.page, letters ? "123" : "АБВ"), 0.125)] + next + [(Key(.emoji, "😊"), 0.115), (Key(.language, "МН"), 0.115), (Key(.space, " "), 0.42), (Key(.enter, "\n"), 0.225)]) }
         return out
     }
