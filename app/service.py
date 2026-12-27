@@ -28,7 +28,7 @@ log = logging.getLogger("zev.service")
 
 OUTPUT_LANGUAGES = ("mn", "en")
 STYLES = ("raw", "natural")
-TEXT_TASKS = ("natural", "translate", "cyrillic", "edit")
+TEXT_TASKS = ("natural", "translate", "cyrillic", "mongolian", "edit", "reply")
 MOCK_SCENARIOS = ("ok", "empty_result", "stage_unavailable", "timeout", "busy", "not_ready")
 
 
@@ -147,23 +147,26 @@ class TranscriptionService:
 
     async def rewrite(self, text: str, task: str) -> TranscriptionResult:
         """One text step the user asked for. The original always comes back as raw_text."""
-        stage = {"natural": self.polisher, "translate": self.translator, "cyrillic": self.latin}[task]
-        label = {"natural": "polish", "translate": "translation", "cyrillic": "cyrillic"}[task]
+        work = (lambda source: self.editor.mongolian(source)) if task == "mongolian" else None
+        stage = {"mongolian": self.editor, "natural": self.polisher, "translate": self.translator, "cyrillic": self.latin}[task]
+        label = {"mongolian": "translation", "natural": "polish", "translate": "translation", "cyrillic": "cyrillic"}[task]
 
         def run() -> TranscriptionResult:
             warnings: list[dict] = []
-            return TranscriptionResult(text, self._apply(stage, text, label, warnings, force_off=False), warnings)
+            return TranscriptionResult(text, self._apply(stage, text, label, warnings, force_off=False, work=work), warnings)
 
         return await self._run(run)
 
-    async def edit(self, text: str, instruction: str, style: dict | None = None,
-                   talk: list[dict] | None = None) -> TranscriptionResult:
-        """Changes a text the user chose the way they said. Refused or failed: the original stays."""
+    async def edit(self, text: str, instruction: str | None, style: dict | None = None,
+                   talk: list[dict] | None = None, image: str | None = None) -> TranscriptionResult:
+        """Changes a text the user chose the way they said. Refused or failed: the original stays. Without an
+        instruction: what to answer to what they copied."""
         def run() -> TranscriptionResult:
             seen: list[tuple[bool, ...]] = []
 
             def change(source: str) -> str:
-                out, *flags = self.editor.edit(source, instruction, **{k: v for k, v in (("style", style), ("talk", talk)) if v is not None})
+                more = {k: v for k, v in (("style", style), ("talk", talk if instruction else None), ("image", image)) if v is not None}
+                out, *flags = self.editor.edit(source, instruction, **more) if instruction else self.editor.reply(source, **more)
                 seen.append(tuple(flags))
                 return out
 

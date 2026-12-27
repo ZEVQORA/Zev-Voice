@@ -14,6 +14,8 @@
             <!-- Back from Google's page in the browser, by way of our site. It is taken only as the answer to a question this app asked. -->
             <intent-filter><action android:name="android.intent.action.VIEW"/><category android:name="android.intent.category.DEFAULT"/><category android:name="android.intent.category.BROWSABLE"/><data android:scheme="zevvoice" android:host="google"/></intent-filter>
         </activity>
+        <!-- The phone's own picture chooser for the keyboard; nobody else can open it. -->
+        <activity android:name="com.zevqora.zevvoice.PickActivity" android:exported="false" android:excludeFromRecents="true" android:taskAffinity="" android:configChanges="orientation|screenSize|keyboardHidden" android:theme="@android:style/Theme.Translucent.NoTitleBar"/>
         <service android:name="com.zevqora.zevvoice.ZevKeyboard" android:label="${appLabel}" android:permission="android.permission.BIND_INPUT_METHOD" android:exported="true">
             <intent-filter><action android:name="android.view.InputMethod"/></intent-filter>
             <meta-data android:name="android.view.im" android:resource="@xml/input_method"/>

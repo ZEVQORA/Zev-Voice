@@ -171,6 +171,17 @@ final class CoreTests: XCTestCase {
         }
         XCTAssertNil(Order.of("")); XCTAssertNil(Order.of("сана"))
     }
+    func testCopied() throws {
+        for line in try String(contentsOf: Self.shared.appendingPathComponent("copied.tsv"), encoding: .utf8).split(separator: "\n") where !line.hasPrefix("#") {
+            let p = line.split(separator: "\t").map(String.init); XCTAssertEqual(Order.copied(p[0]), p[1] == "yes", p[0])
+        }
+        var c = Clips(); c.add("нэг", now: 1000); c.add("хоёр\nмөр", now: 2000); c.add("нэг", now: 3000); c.add("  ", now: 3000)
+        XCTAssertEqual(c.list(now: 3100).map(\.text), ["нэг", "хоёр\nмөр"]); XCTAssertTrue(c.pin("хоёр\nмөр", true)); XCTAssertEqual(c.list(now: 3100).map(\.text), ["хоёр\nмөр", "нэг"])
+        XCTAssertEqual(c.list(now: 3000 + Clips.life + 1).map(\.text), ["хоёр\nмөр"]); XCTAssertEqual(Clips(pinned: c.pinned).pinned, ["хоёр\nмөр"])
+        for i in 0..<50 { c.add("бичвэр \(i)", now: 9000 + Double(i)) }; XCTAssertEqual(c.list(now: 9100).count, 21); c.drop("хоёр\nмөр"); XCTAssertEqual(c.pinned, [])
+        for t in ["See you at the meeting", "明日の会議は何時ですか"] { XCTAssertTrue(Clips.foreign(t), t) }
+        for t in ["https://zev-voice.vercel.app", "99112233", "AB12", "name@mail.com", "Маргааш ok"] { XCTAssertFalse(Clips.foreign(t), t) }
+    }
     func testManner() throws {
         XCTAssertEqual(Style.forms, Set(try String(contentsOf: Self.shared.appendingPathComponent("forms.txt"), encoding: .utf8).split(whereSeparator: \.isWhitespace).map(String.init)))
         func list(_ s: Substring) -> [String] { s.split(separator: " ").map(String.init) }

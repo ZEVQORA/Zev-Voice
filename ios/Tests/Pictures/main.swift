@@ -24,6 +24,7 @@ MainActor.assumeIsolated {
         ("en", 393, { $0.page = .en; $0.english = true; $0.suggestions = [word("байна", true), word("баян")] }),
         ("numbers", 393, { $0.page = .numbers }), ("emoji", 393, { $0.page = .emoji }),
         ("said", 393, { $0.offers = [.remove, .tidy, .english] }),
+        ("tools", 393, { $0.offers = [.zev, .clips] }), ("copied", 393, { $0.offers = [.paste, .answerCopied] }), ("picture", 393, { $0.offers = [.pictureInMongolian, .answerPicture] }),
         ("speaking", 393, { $0.voice = .init(sound: true, note: "0:07") }),
         ("saying", 393, { $0.voice = .init(said: true, note: "Маргааш арван цагт GitHub дээр шинэ хувилбараа гаргана") }),
         ("need", 393, { $0.opens = true; $0.voice = .init(note: "Аппад нэг удаа нэвтэр") }),
@@ -61,6 +62,9 @@ MainActor.assumeIsolated {
         let answer = AnswerCard(text: "Монголын хамгийн өндөр уул бол Алтай Таван Богд уулын Хүйтэн оргил. Далайн түвшнээс дээш 4374 метр өндөр.", paint: .apple, put: {}, close: {})
         let shown = ImageRenderer(content: answer.frame(width: 393, height: 214).environment(\.colorScheme, style == .dark ? .dark : .light)); shown.scale = 3
         if let png = shown.uiImage?.pngData() { try! png.write(to: URL(fileURLWithPath: "\(folder)/answer-\(look).png")) }
+        var clips = Clips(pinned: ["Дархан-Уул, 5-р баг, 12-р байр"]); for t in ["The meeting is at 10 am tomorrow", "Монголын хамгийн өндөр уул юу вэ?", "Маргааш уулзах уу?"] { clips.add(t) }
+        let list = ImageRenderer(content: ClipList(clips: clips.list(), text: true, picture: false, paint: .apple, copied: { _ in }, act: { _, _ in }, close: {}).frame(width: 393, height: 268).background(Color(uiColor: back)).environment(\.colorScheme, style == .dark ? .dark : .light)); list.scale = 3
+        if let png = list.uiImage?.pngData() { try! png.write(to: URL(fileURLWithPath: "\(folder)/clips-\(look).png")) }
         save("top-\(look)", board(393, style, scenes[0].2), style, back, pressed: key("ф"))
     }
     if CommandLine.arguments.count > 2, let photo = UIImage(contentsOfFile: CommandLine.arguments[2]) {

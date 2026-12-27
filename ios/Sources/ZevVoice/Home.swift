@@ -42,11 +42,36 @@ struct Temuge: View {
             let t: Double = still ? 0 : time.date.timeIntervalSinceReferenceDate / 7 * 2 * Double.pi
             let side: Double = sin(t), up: Double = cos(t)
             Art(name: "temuge_" + (smiling ? "happy" : pose)).scaledToFit()
+                .overlay { if pose == "wink" && !smiling { Palm(beat: 1 + 0.05 * sin(4 * t)) } }
                 .rotationEffect(.degrees(0.7 * side)).offset(x: CGFloat(2 * side), y: CGFloat(5 * up))
         }
         .scaleEffect(smiling ? 1.05 : 1).animation(still ? nil : .voice, value: smiling)
         .onTapGesture { smiling = true; Task { try? await Task.sleep(for: .seconds(1.6)); smiling = false } }
         .accessibilityHidden(true)
+    }
+}
+
+/// The mark above Temuge's open hand, as on the site and on Android.
+private struct Palm: View {
+    let beat: Double
+    var body: some View {
+        GeometryReader { g in
+            let side: CGFloat = g.size.height * 0.2
+            ZStack {
+                Circle().fill(RadialGradient(colors: [Color(red: 0.75, green: 0.94, blue: 1).opacity(0.9), Color(red: 0.37, green: 0.8, blue: 1).opacity(0)], center: .center, startRadius: 0, endRadius: side * 0.85)).frame(width: side * 1.7, height: side * 1.7).scaleEffect(CGFloat(beat))
+                ZevMark().stroke(.white, style: StrokeStyle(lineWidth: side * 0.1, lineJoin: .round)).frame(width: side, height: side)
+                ZevMark().fill(LinearGradient(colors: [Color(red: 0.21, green: 0.67, blue: 1), Color(red: 0.04, green: 0.45, blue: 0.88)], startPoint: .top, endPoint: .bottom)).frame(width: side, height: side)
+            }.position(x: g.size.width * 0.886, y: g.size.height * 0.445)
+        }.allowsHitTesting(false)
+    }
+}
+/// The land behind Temuge on the first page. It melts into the page below.
+private struct Land: View {
+    @Environment(\.colorScheme) private var scheme
+    var body: some View {
+        Color.clear.frame(height: 340).overlay { Art(name: scheme == .dark ? "sky_night" : "steppe").scaledToFill() }.clipped()
+            .mask { LinearGradient(stops: [.init(color: .black, location: 0.55), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom) }
+            .padding(.top, -80).allowsHitTesting(false).accessibilityHidden(true)
     }
 }
 
@@ -240,8 +265,7 @@ private struct AccountButton: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label.font(.zev(17, "Bold")).foregroundStyle(.white)
             .padding(.horizontal, 8).frame(maxWidth: .infinity, minHeight: 56)
-            .background(LinearGradient(colors: [Color(red: 0.04, green: 0.45, blue: 0.9), Color(red: 0.02, green: 0.34, blue: 0.8)], startPoint: .topLeading, endPoint: .bottomTrailing), in: RoundedRectangle(cornerRadius: 18))
-            .shadow(color: Brand.link.opacity(0.16), radius: 7, y: 4)
+            .background(Color(red: 0.031, green: 0.4, blue: 0.839), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
             .opacity(enabled ? 1 : 0.55).scaleEffect(configuration.isPressed ? 0.97 : 1)
     }
 }
@@ -358,7 +382,7 @@ private struct Main: View {
                 }
                 Home(open: { tab = $0 }, tour: { tour = .init(scene: $0) })
                 MadeBy()
-            }.padding(18)
+            }.padding(18).background(alignment: .top) { Land() }
         }.scrollDismissesKeyboard(.interactively).background(Backdrop())
     }
 }
@@ -637,6 +661,7 @@ private struct TypingPage: View {
     @State private var correct = true
     @State private var suggest = true
     @State private var capitals = true
+    @State private var copied = true
     var body: some View {
         Page("Бичих") {
             Section {
@@ -644,19 +669,18 @@ private struct TypingPage: View {
                 Toggle("Үг санал болгох", isOn: $suggest).onChange(of: suggest) { _, on in m.shared.suggest = on }
                 Toggle("Том үсгээр эхлүүлэх", isOn: $capitals).onChange(of: capitals) { _, on in m.shared.capitals = on }
             } footer: { note("Автомат засвар: EN гар дээр «Кирилл» сонгосон үед зай дарахад sain → сайн болно.") }
-        }.navigationBarTitleDisplayMode(.inline).onAppear { correct = m.shared.correct; suggest = m.shared.suggest; capitals = m.shared.capitals }
+            Section { Toggle("Хуулсныг санах", isOn: $copied).onChange(of: copied) { _, on in m.shared.copied = on } } footer: { note("Хуулсны дараа гар дээр «Буулгах», «Хариулах» товч гарна. Товч дартал уншихгүй. iPhone асуувал «Allow Paste» дар. Тохиргоо → Zev Voice → Paste from Other Apps → Allow гэвэл дахин асуухгүй.") }
+        }.navigationBarTitleDisplayMode(.inline).onAppear { copied = m.shared.copied; correct = m.shared.correct; suggest = m.shared.suggest; capitals = m.shared.capitals }
     }
 }
 private struct SpeakingPage: View {
     @EnvironmentObject private var m: Model
-    @State private var copied = true
     @State private var direct = true
     var body: some View {
         Page("Ярих") {
             Section { Toggle("Шууд оруулах", isOn: $direct).onChange(of: direct) { _, on in m.shared.direct = on } } footer: { note("Унтраавал бичвэрийг эхлээд үзүүлнэ. «Оруулах» дарахад орно.") }
-            Section { Toggle("Хуулсан мессежид хариу бичих", isOn: $copied).onChange(of: copied) { _, on in m.shared.copied = on } } footer: { note("Хуулсан мессежийг товч дарсны дараа л уншина.") }
             Section { Button("Утасны тохиргоо нээх") { if let u = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(u) } } } footer: { note("Гар асаах, «Allow Full Access», микрофон эндээс.") }
-        }.navigationBarTitleDisplayMode(.inline).onAppear { copied = m.shared.copied; direct = m.shared.direct }
+        }.navigationBarTitleDisplayMode(.inline).onAppear { direct = m.shared.direct }
     }
 }
 private struct FeelPage: View {
@@ -864,7 +888,7 @@ private struct LookPreview: View {
                 c.fill(Path(CGRect(origin: .zero, size: size)), with: .color((dark ? Color.black : Color.white).opacity(dim)))
             }
             c.fill(Path(ellipseIn: CGRect(x: size.width - 39, y: 5, width: 32, height: 32)), with: .color(l.voice))
-            c.draw(Text(Image(systemName: "mic.fill")).font(.system(size: 14)).foregroundStyle(.white), at: CGPoint(x: size.width - 23, y: 21))
+            c.fill(ZevMark().path(in: CGRect(x: size.width - 32, y: 12, width: 18, height: 18)), with: .color(.white))
             let wide = Double(size.width), row: Double = (Double(size.height) - 44.0) / 4.0
             for k in Keys.layout(.mn, width: wide, top: 40.0, row: row, form: form) {
                 let r = CGRect(x: k.x, y: k.y, width: k.width, height: k.height).insetBy(dx: 2.5, dy: form.make == KeyForm.samsung ? 3 : 4)

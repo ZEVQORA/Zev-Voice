@@ -52,7 +52,13 @@ final class KeyboardViewController: UIInputViewController, @preconcurrency Edito
         var whole: String { gap + text }
     }
     private var said: Said?
-    private var busy = false, copyThere = false
+    private var busy = false
+    /// What was copied since the keyboard last looked. Only its kind: the thing itself is read after a tap, and iOS then asks as well.
+    private enum Copy { case none, text, picture }
+    private var copyThere = Copy.none
+    /// Kept while the keyboard's process lives; the pinned ones stay.
+    private static var clips: Clips?
+    private var asking: Task<Void, Never>?
     private let typist = Typist(), shared = Shared(isExtension: true), own = UserDefaults.standard
     private lazy var board = KeyboardView(delegate: self)
     private var height: NSLayoutConstraint?, lastSpace = 0.0, lastShift = 0.0, shiftHeld = false
@@ -123,28 +129,96 @@ final class KeyboardViewController: UIInputViewController, @preconcurrency Edito
         if !board.capsLock && !shiftHeld { board.shift = typist.capital }
         board.english = typist.english; board.convert = typist.convert
         if said != nil && !standing { said = nil } // sent, or the cursor went elsewhere
-        board.offers = offers
+        let words = shared.suggest ? typist.suggestions() : []
+        board.offers = offers(words.isEmpty)
         board.draft = shown ?? draft.map { typist.dictated($0.text) }
-        board.suggestions = shared.suggest ? typist.suggestions() : []; board.relayout()
+        board.suggestions = words; board.relayout()
     }
 
     /// Only what fits the moment, three at most.
-    private var offers: [Offer] {
+    private func offers(_ quiet: Bool) -> [Offer] {
         if lost != nil { return [.again, .forget] }
         if busy { return [] }
         if let said { return said.changed ? [.putBack, .done] : mayListen ? [.remove, .tidy, .english] : [.remove, .done] }
         guard mayListen, typist.assist else { return [] }
         if !selected.isEmpty { return [.ask, .tidySelection, .englishSelection] }
-        return copyThere && empty ? [.answerCopied, .hideCopied] : []
+        if empty, copyThere == .text { return [.paste, .answerCopied] }
+        if empty, copyThere == .picture { return [.pictureInMongolian, .answerPicture] }
+        return quiet && typist.between && shown == nil && draft == nil ? [.zev, .clips] : []
     }
     private var selected: String { let s = textDocumentProxy.selectedText ?? ""; return s.allSatisfy(\.isWhitespace) ? "" : s }
     private var empty: Bool { (textDocumentProxy.documentContextBeforeInput ?? "").isEmpty && (textDocumentProxy.documentContextAfterInput ?? "").isEmpty }
     /// Whether something was copied since the keyboard last looked. What it is stays unread until the user taps the button;
     /// iOS then asks them as well.
     private func lookAtCopy() {
-        guard hasFullAccess, shared.copied else { copyThere = false; return }
+        guard hasFullAccess, shared.copied else { copyThere = .none; return }
         let now = UIPasteboard.general.changeCount, seen = own.object(forKey: "copySeen") as? Int
-        copyThere = seen != nil && seen != now && UIPasteboard.general.hasStrings; own.set(now, forKey: "copySeen")
+        copyThere = seen == nil || seen == now ? .none : UIPasteboard.general.hasImages ? .picture : UIPasteboard.general.hasStrings ? .text : .none; own.set(now, forKey: "copySeen")
+    }
+    /// What is on the clipboard now. iOS asks the user before it gives it out.
+    private func copiedText() -> String? {
+        guard let s = UIPasteboard.general.string, !s.allSatisfy(\.isWhitespace) else { return nil }
+        if shared.copied { edit { $0.add(s) } }; return s
+    }
+    private func edit(_ change: (inout Clips) -> Void) {
+        var c = Self.clips ?? Clips(pinned: own.stringArray(forKey: "clips") ?? []); let before = c.pinned
+        change(&c); Self.clips = c; if c.pinned != before { own.set(c.pinned, forKey: "clips") }
+    }
+    /// Puts a copied text in, as it is.
+    private func paste(_ text: String?) {
+        copyThere = .none; closeAnswer()
+        if let text { textDocumentProxy.insertText(text); typist.fieldChanged() } else { tell(BackendError("nothing_copied").message); watch() }
+        refresh()
+    }
+    /// Answers what was copied, or turns it into Mongolian. It is only shown: the user puts it in.
+    private func about(_ text: String?, _ picture: String?, mongolian: Bool) {
+        copyThere = .none; closeAnswer(); guard !busy else { return }
+        guard text != nil || picture != nil else { tell(BackendError("nothing_copied").message); watch(); refresh(); return }
+        guard (text ?? "").unicodeScalars.count <= 2000 else { tell(BackendError("copied_long").message); watch(); refresh(); return }
+        busy = true; tell(text == nil ? "Зургийг уншиж байна…" : mongolian ? "Орчуулж байна…" : "Хариу бодож байна…", for: 40); refresh(); watch()
+        let field = textDocumentProxy.documentIdentifier, manner = typist.style.manner(), backend = backend
+        asking = Task { [weak self] in
+            let out: Result<String, Error>
+            do {
+                if let text, mongolian { let made = try await backend.rewrite(text, "mongolian"); guard let new = made.final else { throw BackendError("reply_failed") }; out = .success(new) }
+                else { out = .success(try await backend.edit(text ?? "", mongolian ? "Энэ зурган дээрх бичвэрийг монгол руу орчуул" : nil, picture: picture, manner: manner).text) }
+            } catch { out = .failure(error) }
+            guard let self, !Task.isCancelled else { return }
+            asking = nil; busy = false; note = nil; if let u = await backend.usage { shared.usage = u }
+            switch out {
+            case .success(let new):
+                guard here(field) else { break }
+                var more: (name: String, go: () -> Void)?
+                if let text, !mongolian {
+                    if Clips.foreign(text), typist.words?.mongolian(text) == nil { more = (name: "Монголоор", go: { [weak self] in self?.about(text, nil, mongolian: true) }) }
+                    else { more = (name: "Өөрөөр хэлэх", go: { [weak self] in self?.closeAnswer(); self?.listenHere(.init(asked: true, text: text)) }) }
+                }
+                card(new, more)
+            case .failure(let e): let e = e as? BackendError ?? BackendError("engine_error"); tell(e.code == "edit_failed" ? BackendError("reply_failed") : e)
+            }
+            watch(); refresh()
+        }
+    }
+    private func openClips() {
+        var all: [Clips.Clip] = []; edit { all = $0.list() }; let board = UIPasteboard.general, free = hasFullAccess && shared.copied
+        let list = ClipList(clips: all, text: free && board.hasStrings && !board.hasImages, picture: free && board.hasImages, paint: self.board.paint, copied: { [weak self] act in
+            guard let self else { return }
+            switch act {
+            case .put: paste(copiedText())
+            case .mongolian: about(nil, Paper.picture(), mongolian: true)
+            default: if UIPasteboard.general.hasImages { about(nil, Paper.picture(), mongolian: false) } else { about(copiedText(), nil, mongolian: false) }
+            }
+        }, act: { [weak self] act, c in
+            guard let self else { return }
+            switch act {
+            case .put: paste(c.text)
+            case .answer: about(c.text, nil, mongolian: false)
+            case .mongolian: about(c.text, nil, mongolian: true)
+            case .pin: edit { $0.pin(c.text, !c.pinned) }; openClips()
+            case .drop: edit { $0.drop(c.text) }; openClips()
+            }
+        }, close: { [weak self] in self?.closeAnswer() })
+        over(UIHostingController(rootView: list), from: 0)
     }
     func take(_ offer: Offer) {
         switch offer {
@@ -153,8 +227,12 @@ final class KeyboardViewController: UIInputViewController, @preconcurrency Edito
         case .tidy, .english: if let s = said { change(s.text, .init(earlier: s)) { [backend] in try await backend.rewrite(s.text, offer == .tidy ? "natural" : "translate").final } }
         case .tidySelection, .englishSelection: let s = selected; change(s, .init(text: s)) { [backend] in try await backend.rewrite(s, offer == .tidySelection ? "natural" : "translate").final }
         case .ask: listenHere(.init(asked: true, text: selected))
-        case .answerCopied: copyThere = false; let s = UIPasteboard.general.string ?? ""; if s.isEmpty { refresh() } else { listenHere(.init(asked: true, text: s)) }
-        case .hideCopied: copyThere = false; refresh()
+        case .zev: listenHere(.init(asked: true, earlier: standing ? said : nil))
+        case .clips: openClips()
+        case .paste: paste(copiedText())
+        case .answerCopied: about(copiedText(), nil, mongolian: false)
+        case .pictureInMongolian: about(nil, Paper.picture(), mongolian: true)
+        case .answerPicture: about(nil, Paper.picture(), mongolian: false)
         case .again: if let l = lost { lost = nil; here = .writing(field: l.field); answer(l.speech, l.field, l.about); watch(); refresh() }
         case .forget: lost?.speech.cancel(); lost = nil; refresh()
         }
@@ -229,6 +307,7 @@ final class KeyboardViewController: UIInputViewController, @preconcurrency Edito
     }
     func cancelVoice() {
         wanted = nil
+        if let job = asking { job.cancel(); asking = nil; busy = false; note = nil; watch(); refresh(); return }
         if case .listening = here { ear.stop(); speech?.cancel(); speech = nil; here = .off; watch(); refresh(); return }
         if case .writing = here { speech?.cancel(); speech = nil; here = .off; watch(); refresh(); return }
         shared.voice.ask(.cancel); asked = nil; own.removeObject(forKey: "asked"); board.voice = nil; refresh()
@@ -275,7 +354,7 @@ final class KeyboardViewController: UIInputViewController, @preconcurrency Edito
     // MARK: keys
     func press(_ key: Keys.Key, _ text: String) {
         let now = ProcessInfo.processInfo.systemUptime
-        if [.text, .space, .enter, .delete].contains(key.kind) { said = nil; copyThere = false; lost = nil } // typing on means the text is fine
+        if [.text, .space, .enter, .delete].contains(key.kind) { said = nil; copyThere = .none; lost = nil } // typing on means the text is fine
         switch key.kind {
         case .shift:
             if board.capsLock { board.capsLock = false; board.shift = false; shiftHeld = true }
@@ -372,7 +451,7 @@ final class KeyboardViewController: UIInputViewController, @preconcurrency Edito
             guard let self else { return }
             do {
                 let heard = try await speech.answer(); guard self.speech === speech else { return } // cancelled meanwhile
-                if let told = about.asked ? heard.text : Speech.told(heard.text), !heard.cut {
+                if let told = Speech.told(heard.text) ?? (about.asked ? heard.text : nil), !heard.cut {
                     // The user went to another field meanwhile: nothing is changed there.
                     guard here(field) else { throw BackendError("selection_changed") }
                     try await zev(told, about, around) { self.speech === speech && here(field) }
@@ -479,6 +558,15 @@ final class KeyboardViewController: UIInputViewController, @preconcurrency Edito
     /// "Make it gentler" with nothing chosen: "it" is what stands in the field.
     private func zev(_ told: String, _ about: About, _ all: String, _ still: () -> Bool) async throws {
         if let order = Order.of(told) { await obey(order, about, all); return }
+        // "Хуулсныг орчуул": only then what was copied is read.
+        if about.text.isEmpty, hasFullAccess, Order.copied(told) {
+            let picture = UIPasteboard.general.hasImages ? Paper.picture() : nil, copy = picture == nil ? copiedText() : nil
+            guard picture != nil || copy != nil else { throw BackendError("nothing_copied") }
+            let made = try await copy == nil ? backend.edit("", told, picture: picture, manner: typist.style.manner()) : ask(copy ?? "", told)
+            guard still() else { return }
+            if made.answer { answered(told, made.text) } else { place(made.text, About()) }
+            return
+        }
         let text = about.text.isEmpty ? about.earlier?.text ?? "" : about.text
         var made: Backend.Edited, whole = false
         do { made = try await ask(text, told) } catch let e as BackendError where e.code == "no_selection" && text.isEmpty && !all.isEmpty { made = try await ask(all, told); whole = !made.new }
@@ -492,14 +580,19 @@ final class KeyboardViewController: UIInputViewController, @preconcurrency Edito
     private func answered(_ asked: String, _ text: String) {
         if Date().timeIntervalSince(talked) > 300 { talk = [] }
         talk = Array((talk + [Backend.Turn(asked, text)]).suffix(4)); talked = Date()
+        card(text, nil)
+    }
+    private func card(_ text: String, _ more: (name: String, go: () -> Void)?) {
+        over(UIHostingController(rootView: AnswerCard(text: text, paint: board.paint, more: more, put: { [weak self] in self?.closeAnswer(); self?.place(text, About()) }, close: { [weak self] in self?.closeAnswer() })), from: 46)
+    }
+    /// A page of its own over the keys, one at a time.
+    private func over(_ host: UIViewController, from top: CGFloat) {
         closeAnswer()
-        let card = AnswerCard(text: text, paint: board.paint, put: { [weak self] in self?.closeAnswer(); self?.place(text, About()) }, close: { [weak self] in self?.closeAnswer() })
-        let host = UIHostingController(rootView: card)
         host.view.backgroundColor = board.paint.back.last ?? UIColor { $0.userInterfaceStyle == .dark ? UIColor(white: 0.13, alpha: 1) : UIColor(red: 0.82, green: 0.83, blue: 0.86, alpha: 1) }
         host.view.translatesAutoresizingMaskIntoConstraints = false
         addChild(host); view.addSubview(host.view); host.didMove(toParent: self); reply = host
         NSLayoutConstraint.activate([host.view.leadingAnchor.constraint(equalTo: view.leadingAnchor), host.view.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-                                     host.view.topAnchor.constraint(equalTo: view.topAnchor, constant: 46), host.view.bottomAnchor.constraint(equalTo: view.bottomAnchor)])
+                                     host.view.topAnchor.constraint(equalTo: view.topAnchor, constant: top), host.view.bottomAnchor.constraint(equalTo: view.bottomAnchor)])
         UIAccessibility.post(notification: .screenChanged, argument: host.view)
     }
     private func closeAnswer() {

@@ -1,7 +1,8 @@
 //! Puts text where the user is typing: clipboard, paste, then the old clipboard comes back.
 //! Never presses Enter.
 
-use arboard::Clipboard;
+use arboard::{Clipboard, ImageData};
+use base64::Engine;
 use enigo::{Direction::*, Enigo, Key, Keyboard, Settings};
 use std::sync::Mutex;
 use std::thread::sleep;
@@ -22,16 +23,59 @@ fn clipboard<T>(work: impl FnOnce(&mut Clipboard) -> Result<T, arboard::Error>) 
 /// user had copied before, which can be private. 0.6 seconds was too short on GitHub's Windows (2026-12-26).
 const BACK: Duration = Duration::from_secs(3);
 
-struct Lent { ours: String, theirs: String, since: Instant }
+/// What was on the clipboard.
+#[derive(Clone, Debug, PartialEq)]
+enum Had { Text(String), Picture(usize, usize, Vec<u8>) }
+
+fn had() -> Option<Had> {
+    clipboard(|c| c.get_text()).map(Had::Text).or_else(|| clipboard(|c| c.get_image()).map(|p| Had::Picture(p.width, p.height, p.bytes.into_owned())))
+}
+
+fn give_back(had: Had) {
+    match had {
+        Had::Text(t) => { copy(&t); }
+        Had::Picture(width, height, bytes) => { let _ = clipboard(|c| c.set_image(ImageData { width, height, bytes: bytes.into() })); }
+    }
+}
+
+struct Lent { ours: String, theirs: Had, since: Instant }
 /// The clipboard is ours for a moment. What the user had there waits here.
 static LENT: Mutex<Option<Lent>> = Mutex::new(None);
 
 /// What the user had copied, also when the last dictated text is still on the clipboard.
-fn theirs(now: String, lent: Option<Lent>) -> String {
+fn theirs(now: Had, lent: Option<Lent>) -> Had {
     match lent {
-        Some(l) if l.ours == now => l.theirs,
+        Some(l) if matches!(&now, Had::Text(t) if *t == l.ours) => l.theirs,
         _ => now,
     }
+}
+
+/// What the user copied, for Zev to read. Only when they asked for it.
+pub enum Copied {
+    Text(String),
+    /// A picture, such as a screenshot: JPEG in base64.
+    Picture(String),
+}
+
+pub fn copied() -> Option<Copied> {
+    let lent = LENT.lock().unwrap_or_else(|e| e.into_inner()).as_ref().map(|l| Lent { ours: l.ours.clone(), theirs: l.theirs.clone(), since: l.since });
+    match theirs(had()?, lent) {
+        Had::Text(t) => (!t.trim().is_empty()).then_some(Copied::Text(t)),
+        Had::Picture(w, h, bytes) => picture(w, h, &bytes).map(Copied::Picture),
+    }
+}
+
+/// Small enough to send at once, large enough to read: 1600 points on the longer side. See-through parts become white.
+fn picture(w: usize, h: usize, rgba: &[u8]) -> Option<String> {
+    let flat: Vec<u8> = rgba.chunks_exact(4).flat_map(|p| [0, 1, 2].map(|i| ((p[i] as u32 * p[3] as u32 + 255 * (255 - p[3] as u32)) / 255) as u8)).collect();
+    let whole = image::RgbImage::from_raw(w as u32, h as u32, flat)?;
+    [(1600.0, 82), (1200.0, 60)].into_iter().find_map(|(side, quality)| {
+        let k = (side / w.max(h) as f32).min(1.0);
+        let small = if k < 1.0 { image::imageops::resize(&whole, ((w as f32 * k) as u32).max(1), ((h as f32 * k) as u32).max(1), image::imageops::FilterType::Triangle) } else { whole.clone() };
+        let mut out = Vec::new();
+        image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, quality).encode_image(&small).ok()?;
+        Some(base64::engine::general_purpose::STANDARD.encode(out)).filter(|t| t.len() <= 2_000_000)
+    })
 }
 
 pub fn copy(text: &str) -> bool {
@@ -54,7 +98,7 @@ pub enum Outcome {
 /// `window` is the one that was in front when the user stopped speaking. `over`: the text takes the place of the selected one.
 pub fn insert(text: &str, window: Option<u64>, over: bool) -> Outcome {
     let lent = LENT.lock().unwrap_or_else(|e| e.into_inner()).take();
-    let before = clipboard(|c| c.get_text()).map(|now| theirs(now, lent));
+    let before = had().map(|now| theirs(now, lent));
     if !put(text, over) {
         return Outcome::Failed;
     }
@@ -78,7 +122,7 @@ pub fn insert(text: &str, window: Option<u64>, over: bool) -> Outcome {
             // Dictated again meanwhile: the later one gives it back.
             if let Some(l) = lent.take_if(|l| l.since.elapsed() >= BACK) {
                 if clipboard(|c| c.get_text()).as_ref() == Some(&l.ours) {
-                    copy(&l.theirs);
+                    give_back(l.theirs);
                 }
             }
         });
@@ -100,7 +144,7 @@ pub fn selected(window: Option<u64>) -> Option<String> {
         return None;
     }
     let lent = LENT.lock().unwrap_or_else(|e| e.into_inner()).take();
-    let before = clipboard(|c| c.get_text()).map(|now| theirs(now, lent));
+    let before = had().map(|now| theirs(now, lent));
     clipboard(|c| c.clear())?;
     let asked = Instant::now();
     let mut text = None;
@@ -111,7 +155,7 @@ pub fn selected(window: Option<u64>) -> Option<String> {
         }
     }
     match before {
-        Some(old) => { copy(&old); }
+        Some(old) => give_back(old),
         None => { let _ = clipboard(|c| c.clear()); }
     }
     text
@@ -409,10 +453,25 @@ mod tests {
 
     #[test]
     fn dictating_twice_in_a_row_gives_the_users_own_copy_back() {
-        let lent = || Some(Lent { ours: "нэг ".into(), theirs: "old".into(), since: Instant::now() });
-        assert_eq!(theirs("нэг ".into(), lent()), "old");
-        assert_eq!(theirs("copied since".into(), lent()), "copied since");
-        assert_eq!(theirs("old".into(), None), "old");
+        let text = |t: &str| Had::Text(t.into());
+        let lent = || Some(Lent { ours: "нэг ".into(), theirs: text("old"), since: Instant::now() });
+        assert_eq!(theirs(text("нэг "), lent()), text("old"));
+        assert_eq!(theirs(text("copied since"), lent()), text("copied since"));
+        assert_eq!(theirs(text("old"), None), text("old"));
+        let shot = Had::Picture(1, 1, vec![1, 2, 3, 255]);
+        assert_eq!(theirs(text("нэг "), Some(Lent { ours: "нэг ".into(), theirs: shot.clone(), since: Instant::now() })), shot);
+    }
+
+    #[test]
+    fn a_picture_is_made_small_enough_to_send() {
+        let (w, h) = (3840usize, 2160usize);
+        let rgba: Vec<u8> = (0..w * h).flat_map(|i| [(i % 251) as u8, (i / w % 253) as u8, (i % 7 * 30) as u8, 255]).collect();
+        let sent = picture(w, h, &rgba).unwrap();
+        let small = image::load_from_memory(&base64::engine::general_purpose::STANDARD.decode(&sent).unwrap()).unwrap();
+        assert!(sent.starts_with("/9j/") && sent.len() <= 2_000_000 && (small.width(), small.height()) == (1600, 900));
+        let clear = image::load_from_memory(&base64::engine::general_purpose::STANDARD.decode(picture(8, 8, &[0; 256]).unwrap()).unwrap()).unwrap();
+        assert!(clear.to_rgb8().get_pixel(4, 4).0.iter().all(|c| *c > 250), "see-through is white, not black");
+        assert!(picture(8, 8, &[0; 3]).is_none());
     }
 
     /// Needs a desktop with a text box in front: desktop/tests/windows.ps1 opens one and reads it back.

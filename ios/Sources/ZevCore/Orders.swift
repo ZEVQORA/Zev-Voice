@@ -18,6 +18,15 @@ public enum Order: Equatable, Sendable {
     private static let toCyrillic = set("кирилл кирил кириллээр кирилээр крилл криллээр cyrillic")
     private static let keeping = set("сана санаарай санаач тогтоо тогтоогоорой тогтоогооч хадгал хадгалаарай хадгалаач")
 
+    /// Is it about what the user copied? Only then is the clipboard read. Same as orders.rs and Orders.java: shared/copied.tsv.
+    public static func copied(_ told: String) -> Bool {
+        let w = told.lowercased().split(whereSeparator: { !$0.isLetter && !$0.isNumber }).map(String.init)
+        func starts(_ word: String, _ with: String) -> Bool { with.split(separator: " ").contains { word.hasPrefix($0) } }
+        if let first = w.first(where: { !["энэ", "миний", "үүнийг", "энийг"].contains($0) }), first.hasPrefix("хуулс") { return true }
+        return w.indices.contains { i in
+            starts(w[i], "скриншот скрийншот screenshot") || starts(w[i], "зураг зурга зурги") && (i > 0 && w[i - 1] == "энэ" || i + 1 < w.count && starts(w[i + 1], "дээр дах доторх орчуул унш тайлбарла"))
+        }
+    }
     public static func of(_ told: String) -> Order? {
         var w = told.lowercased().split(whereSeparator: { !$0.isLetter && !$0.isNumber }).map(String.init)
         guard let end = w.last else { return nil }

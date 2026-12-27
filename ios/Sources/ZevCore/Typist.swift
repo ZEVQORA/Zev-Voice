@@ -84,6 +84,8 @@ public final class Typist {
         return true
     }
 
+    /// Not in the middle of a word: there is room for something else than suggestions.
+    public var between: Bool { assist && editor.map { Typist.lastWord($0.before).isEmpty } ?? false }
     public func suggestions() -> [Suggestion] {
         guard assist, let words, let editor, !editor.hasSelection else { return [] }
         let b = editor.before, w = Typist.lastWord(b), prev = previous(b)

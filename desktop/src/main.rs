@@ -36,6 +36,8 @@ const SHORTCUT: &str = "Ctrl+Alt+Z";
 const EDIT: &str = "Ctrl+Alt+X";
 /// Turns Mongolian in Latin letters into Cyrillic, and back.
 const LETTERS: &str = "Ctrl+Alt+C";
+/// Answers what the user copied: a question, a message or a screenshot.
+const COPIED: &str = "Ctrl+Alt+V";
 /// Speech that did not get through waits in memory this long.
 const KEEP: Duration = Duration::from_secs(600);
 /// Holding the shortcut longer than this means "listen while I hold it".
@@ -47,6 +49,9 @@ struct Config {
     shortcut: String,
     edit: String,
     letters: String,
+    copied: String,
+    /// The microphone the user chose (mic::list) and its name. Empty: the computer's own choice.
+    mic: (String, String),
     /// Which letters dictated Mongolian comes in: cyrillic, latin, or as the keyboard is set.
     script: String,
     mode: Mode,
@@ -74,7 +79,7 @@ struct Config {
 
 impl Default for Config {
     fn default() -> Self {
-        Self { shortcut: SHORTCUT.into(), edit: EDIT.into(), letters: LETTERS.into(), script: "cyrillic".into(), mode: Mode::Raw, sounds: true, key: String::new(), words: 0, theme: "auto".into(), color: "#179bfc".into(), small: false, place: None, style: style::Style::default(), sync: false, common: None, updates: true, updated: None }
+        Self { shortcut: SHORTCUT.into(), edit: EDIT.into(), letters: LETTERS.into(), copied: COPIED.into(), mic: Default::default(), script: "cyrillic".into(), mode: Mode::Raw, sounds: true, key: String::new(), words: 0, theme: "auto".into(), color: "#179bfc".into(), small: false, place: None, style: style::Style::default(), sync: false, common: None, updates: true, updated: None }
     }
 }
 
@@ -274,11 +279,11 @@ fn start(app: &AppHandle, edit: bool) {
         drop(phase);
         return fail(app, id, if !configured { "not_configured" } else if known { "unconfirmed" } else { "unauthorized" });
     }
-    let (mode, words) = {
+    let (mode, words, microphone) = {
         let c = lock(&state.config);
         // Mail and documents get the tidied text, unless the user speaks English there anyway.
         let work = c.style.fit && c.mode == Mode::Raw && insert::front_app(insert::front_window()).is_some_and(|a| apps::kind(&a) == apps::Kind::Work);
-        (if edit { Mode::Raw } else if work { Mode::Tidy } else { c.mode }, c.style.names())
+        (if edit { Mode::Raw } else if work { Mode::Tidy } else { c.mode }, c.style.names(), c.mic.0.clone())
     };
     let (signed, saying) = (app.clone(), app.clone());
     let speech = Speech::start(mode, words, Arc::new(move || lock(&signed.state::<App>().account).token()), asker(app, mode), Arc::new(move |text: &str| {
@@ -286,6 +291,7 @@ fn start(app: &AppHandle, edit: bool) {
     }));
     let (levels, full, ear) = (app.clone(), app.clone(), speech.clone());
     let sound = mic::start(
+        microphone,
         move |v| {
             let _ = levels.emit("level", v);
         },
@@ -445,12 +451,12 @@ fn change(app: &AppHandle, id: u64, speech: Kept, how: &str, chosen: Option<Stri
     let state = app.state::<App>();
     let manner = lock(&state.config).style.manner();
     let talk = Some(lock(&state.talk).clone()).filter(|t| t.0.is_some_and(|at| at.elapsed() < Duration::from_secs(300))).map(|t| t.1).unwrap_or_default();
-    let ask = |old: &str| -> Result<net::Edited, String> {
+    let ask = |old: &str, picture: Option<&str>| -> Result<net::Edited, String> {
         if old.trim().chars().count() > insert::LONGEST {
             return Err("selection_long".into());
         }
         let latin = letters::mongolian(old.trim());
-        let mut new = with_token(&state, |token| net::edit(latin.as_deref().unwrap_or(old.trim()), how, manner.clone(), &talk, token))?;
+        let mut new = with_token(&state, |token| net::edit(latin.as_deref().unwrap_or(old.trim()), how, picture, manner.clone(), &talk, token))?;
         let how = how.to_lowercase();
         if latin.is_some() && !new.new && !["кирил", "cyril", "kiril"].iter().any(|w| how.contains(w)) {
             new.text = letters::to_latin(&new.text); // in the letters it was written in
@@ -458,12 +464,18 @@ fn change(app: &AppHandle, id: u64, speech: Kept, how: &str, chosen: Option<Stri
         Ok(new)
     };
     let mut old = chosen.unwrap_or_default();
-    let mut result = ask(&old);
+    // "Зэв ээ, хуулсныг орчуул": the clipboard is read only when it is asked for and nothing is selected.
+    let copied = if old.is_empty() && orders::copied(how) { insert::copied() } else { None };
+    let mut result = match &copied {
+        Some(insert::Copied::Text(t)) => ask(t, None),
+        Some(insert::Copied::Picture(p)) => ask("", Some(p)),
+        None => ask(&old, None),
+    };
     // "Make it gentler" with nothing selected: "it" is what stands in the field.
-    let whole = old.is_empty() && matches!(&result, Err(code) if code == "no_selection");
+    let whole = old.is_empty() && copied.is_none() && matches!(&result, Err(code) if code == "no_selection");
     if whole {
         if let Some(all) = insert::field(window) {
-            result = ask(&all);
+            result = ask(&all, None);
             old = all;
             if !matches!(&result, Ok(new) if !new.new) && old.trim().chars().count() <= insert::LONGEST {
                 insert::let_go();
@@ -491,7 +503,48 @@ fn change(app: &AppHandle, id: u64, speech: Kept, how: &str, chosen: Option<Stri
                 return hide_later(app, id, Duration::from_millis(6000));
             }
             let text = if insert::terminal(window) { insert::one_line(&new.text) } else { insert::in_place_of(&old, &new.text) };
-            put(app, id, &text, window, !old.is_empty(), speech.since, if new.new { "done" } else if new.look { "look" } else { "changed" });
+            put(app, id, &text, window, !old.is_empty(), speech.since, if copied.is_some() && new.look { "check" } else if new.new { "done" } else if new.look { "look" } else { "changed" });
+        }
+    })
+}
+
+/// What the user copied is a question, a message or a screenshot: the answer comes up without a word being said. It goes
+/// into the field only by «Оруулах».
+fn reply(app: &AppHandle) {
+    let state = app.state::<App>();
+    let (configured, ready, known) = {
+        let a = lock(&state.account);
+        (a.configured(), a.ready(), a.email().is_some())
+    };
+    let id = {
+        let mut phase = lock(&state.phase);
+        if !matches!(phase.1, Phase::Idle) {
+            return;
+        }
+        phase.0 += 1;
+        phase.1 = Phase::Writing;
+        phase.0
+    };
+    show_bubble(app);
+    if !configured || !ready {
+        return settle(app, id, |app| fail(app, id, if !configured { "not_configured" } else if known { "unconfirmed" } else { "unauthorized" }));
+    }
+    let Some(copied) = insert::copied() else { return settle(app, id, |app| fail(app, id, "nothing_copied")) };
+    listen_for_escape(app, true);
+    bubble(app, "writing", "copied");
+    let (text, picture) = match &copied {
+        insert::Copied::Text(t) => (t.trim(), None),
+        insert::Copied::Picture(p) => ("", Some(p.as_str())),
+    };
+    let manner = lock(&state.config).style.manner();
+    let result = if text.chars().count() > insert::LONGEST { Err("copied_long".into()) } else { with_token(&state, |token| net::reply(text, picture, manner.clone(), token)) };
+    settle(app, id, |app| match result {
+        Err(code) => fail(app, id, if code == "edit_failed" { "reply_failed" } else { &code }),
+        Ok(new) => {
+            if new.usage.is_some() {
+                *lock(&state.usage) = new.usage;
+            }
+            answered(app, id, Vec::new(), if text.is_empty() { "(зураг)" } else { text }, new.text)
         }
     })
 }
@@ -694,6 +747,7 @@ enum Keys {
     Speak,
     Edit,
     Letters,
+    Copied,
 }
 
 impl Keys {
@@ -702,6 +756,7 @@ impl Keys {
             Keys::Speak => &mut c.shortcut,
             Keys::Edit => &mut c.edit,
             Keys::Letters => &mut c.letters,
+            Keys::Copied => &mut c.copied,
         }
     }
 }
@@ -709,11 +764,12 @@ impl Keys {
 fn bind(app: &AppHandle, shortcut: &str, what: Keys) -> Result<(), String> {
     app.global_shortcut()
         .on_shortcut(shortcut, move |app, _, e| match (what, e.state) {
-            (Keys::Letters, ShortcutState::Released) => {}
+            (Keys::Letters | Keys::Copied, ShortcutState::Released) => {}
             (_, ShortcutState::Released) => spawn(app, released),
             (Keys::Speak, _) => spawn(app, toggle),
             (Keys::Edit, _) => spawn(app, toggle_edit),
             (Keys::Letters, _) => spawn(app, turn),
+            (Keys::Copied, _) => spawn(app, reply),
         })
         .map_err(|_| "shortcut_taken".to_string())
 }
@@ -736,7 +792,7 @@ fn state(app: AppHandle) -> Value {
     let account = lock(&s.account);
     json!({
         "configured": account.configured(), "email": account.email(), "google": account.google(), "ready": account.ready(),
-        "shortcut": config.shortcut, "edit": config.edit, "letters": config.letters, "script": config.script, "follows": cfg!(windows), "mode": config.mode, "sounds": config.sounds,
+        "shortcut": config.shortcut, "edit": config.edit, "letters": config.letters, "copied": config.copied, "mic": config.mic, "script": config.script, "follows": cfg!(windows), "mode": config.mode, "sounds": config.sounds,
         "autostart": app.autolaunch().is_enabled().unwrap_or(false),
         "wayland": insert::wayland(), "problem": *lock(&s.problem), "words": config.words, "theme": config.theme, "loaded": *lock(&s.loaded), "color": config.color, "small": config.small, "moved": config.place.is_some(), "style": config.style, "sync": config.sync, "took": *lock(&s.took), "version": app.package_info().version.to_string(), "update": update,
     })
@@ -1011,7 +1067,7 @@ fn set_shortcut(app: AppHandle, shortcut: &str, what: Keys) -> Result<(), String
     let s = app.state::<App>();
     let old = {
         let mut c = lock(&s.config);
-        if [Keys::Speak, Keys::Edit, Keys::Letters].into_iter().any(|k| k != what && k.of(&mut c) == shortcut) {
+        if [Keys::Speak, Keys::Edit, Keys::Letters, Keys::Copied].into_iter().any(|k| k != what && k.of(&mut c) == shortcut) {
             return Err("shortcut_taken".into());
         }
         what.of(&mut c).clone()
@@ -1038,6 +1094,19 @@ fn set_script(app: AppHandle, script: &str) {
         lock(&app.state::<App>().config).script = script.into();
         save(&app);
     }
+}
+
+/// The microphones to choose from. It opens none of them.
+#[tauri::command(async)]
+fn mics() -> Vec<(String, String)> {
+    mic::list()
+}
+
+/// Empty: whatever the computer uses.
+#[tauri::command(async)]
+fn set_mic(app: AppHandle, id: &str, name: &str) {
+    lock(&app.state::<App>().config).mic = (id.into(), name.into());
+    save(&app);
 }
 
 #[tauri::command(async)]
@@ -1104,7 +1173,7 @@ fn main() {
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, Some(vec!["--hidden"])))
-        .invoke_handler(tauri::generate_handler![state, account, restore, connect, web, has_google, google, plan, set_look, set_style, learn, set_sync, pet, set_pet, bubble_drag, set_key, set_shortcut, set_script, set_options, update, bubble_again, bubble_click, answer_click, take_back])
+        .invoke_handler(tauri::generate_handler![state, account, restore, connect, web, has_google, google, plan, set_look, set_style, learn, set_sync, pet, set_pet, bubble_drag, set_key, set_shortcut, set_script, mics, set_mic, set_options, update, bubble_again, bubble_click, answer_click, take_back])
         .setup(|app| {
             let handle = app.handle().clone();
             let mut config: Config = app
@@ -1115,7 +1184,7 @@ fn main() {
                 .and_then(|b| serde_json::from_slice(&b).ok())
                 .unwrap_or_default();
             let key = if built_in_key().is_empty() { config.key.clone() } else { built_in_key().into() };
-            let (shortcut, edit, letters) = (config.shortcut.clone(), config.edit.clone(), config.letters.clone());
+            let (shortcut, edit, letters, copied) = (config.shortcut.clone(), config.edit.clone(), config.letters.clone(), config.copied.clone());
             let updated = update::after(config.updated.take(), &app.package_info().version.to_string());
             app.manage(App {
                 config: Mutex::new(config),
@@ -1135,6 +1204,7 @@ fn main() {
             // Taken by another program: the settings show it as not working, speaking is not held up.
             let _ = bind(&handle, &edit, Keys::Edit);
             let _ = bind(&handle, &letters, Keys::Letters);
+            let _ = bind(&handle, &copied, Keys::Copied);
             if let Err(e) = bind(&handle, &shortcut, Keys::Speak) {
                 *lock(&app.state::<App>().problem) = Some(e);
             }

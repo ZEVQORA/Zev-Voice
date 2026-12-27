@@ -14,7 +14,8 @@ final class Guide extends View {
             {"Гараа асаана", "Тохиргооны жагсаалтаас «Zev Voice»-ыг асаа. Нэг л удаа хийнэ."},
             {"Zev гараа сонгоно", "Бичих үедээ гарны жагсаалтаас «Zev Voice»-ыг сонго."},
             {"Товч дараад ярина", "Цэнхэр товч дараад ярь, дахин дарахад бичвэр орно. Илгээхийг чи өөрөө дарна."},
-            {"«Зэв ээ» гэж дуудна", "«Зэв ээ, англиар орчуул» гэхэд Зэв хийж өгнө. Free-д сар бүр 5 удаа."},
+            {"Зэвээс асууна", "«Зэвээс асуух» дараад «англиар орчуул» гэж хэл. «Зэв ээ, …» гэж эхэлж ярьсан ч болно. Free-д сар бүр 5 удаа."},
+            {"Хуулаад хариу авна", "Асуулт, мессеж, screenshot хуулаад «Хариулах» дар. Уншаад «Оруулах» дарж байж талбарт орно."},
             {"Тэмдэг, эможи хэлнэ", "«Шинэ мөр», «асуултын тэмдэг», «зүрхэн эможи» гэхэд тэмдэг нь орно."}};
     private static final long LONG = 5200;
     private final ZevUi ui; private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG), t = new Paint(Paint.ANTI_ALIAS_FLAG); private final RectF r = new RectF(); private final Path clip = new Path(); private final Mark mark = new Mark();
@@ -54,15 +55,18 @@ final class Guide extends View {
             for (int i = 0; i < 2; i++) { float y = 126 - 78 * up + 20 + i * 19; box(c, 9, y, 82, 16, 5, i == 1 ? 0x22179bfc : paper); say(c, names[i], 15, y + 10.2f, 6, ink, i == 1); p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(1.2f * u); p.setColor(ZevUi.BLUE); c.drawCircle(83 * u, (y + 8) * u, 3.2f * u, p); if (done == (i == 1)) { p.setStyle(Paint.Style.FILL); c.drawCircle(83 * u, (y + 8) * u, 1.8f * u, p); } }
             float go = part(now, 1.2f, 2.2f); finger(c, 40 + 38 * go, 118 - 23 * go, now > 2.25f && now < 2.8f ? 1 : 0);
         } else {
-            boolean hearing = now > 1.2f && now < 3.1f; String before = scene == 3 ? "Маргааш уулзъя" : "", after = scene == 2 ? "Маргааш 10 цагт уулзъя." : scene == 3 ? "See you tomorrow" : "Чи ирэх үү? ❤️";
-            String said = scene == 2 ? "«Маргааш арван цагт уулзъя»" : scene == 3 ? "«Зэв ээ, англиар орчуул»" : "«…асуултын тэмдэг, зүрхэн эможи»";
+            boolean copied = scene == 4, hearing = !copied && now > 1.2f && now < 3.1f; String before = scene == 3 ? "Маргааш уулзъя" : "", after = scene == 2 ? "Маргааш 10 цагт уулзъя." : scene == 3 ? "See you tomorrow" : copied ? "Хүйтэн оргил, 4374 м" : "Чи ирэх үү? ❤️";
+            String said = scene == 2 ? "«Маргааш арван цагт уулзъя»" : scene == 3 ? "«Англиар орчуул»" : copied ? "Хамгийн өндөр уул аль вэ?" : "«…асуултын тэмдэг, зүрхэн эможи»";
             box(c, 6, 10, 88, 26, 6, 0xffffffff); String shown = now > 3.4f ? after.substring(0, after.offsetByCodePoints(0, Math.round(after.codePointCount(0, after.length()) * part(now, 3.4f, 4)))) : before;
             say(c, shown.isEmpty() ? "Мессеж бичих" : shown, 11, 25, 6.2f, shown.isEmpty() ? dim : ink, !shown.isEmpty());
             if (now > .9f && now < 3.4f) { float a = part(now, .9f, 1.2f); t.setTextSize(5 * u); float w = t.measureText(said) / u + 10; box(c, 50 - w / 2, 48 - 4 * a, w, 13, 6.5f, ink); say(c, said, 55 - w / 2, 56.4f - 4 * a, 5, 0xffffffff, false); }
-            keys(c, 70, hearing, now); finger(c, now < 1 ? 60 + 28 * part(now, .3f, 1) : 88, now < 1 ? 100 - 24 * part(now, .3f, 1) : 76, now > 1 && now < 1.4f || now > 3 && now < 3.4f ? 1 : 0);
+            keys(c, 70, hearing, now); if (!hearing) { if (scene == 3) { pill(c, 6, "Зэвээс асуух", now > 1 && now < 1.4f); pill(c, 43, "Хуулсан", false); } else if (copied) { pill(c, 6, "Хамгийн өнд…", false); pill(c, 43, "Хариулах", now > 1 && now < 1.4f); } }
+            float to = scene == 3 && now < 2 ? 23 : copied ? 60 : 88; if (scene == 3 && now >= 2) to = 23 + 65 * part(now, 2, 2.9f);
+            finger(c, now < 1 ? 60 + (to - 60) * part(now, .3f, 1) : to, now < 1 ? 100 - 24 * part(now, .3f, 1) : 76, now > 1 && now < 1.4f || !copied && now > 3 && now < 3.4f ? 1 : 0);
         }
         c.restore(); if (motion && isShown()) postInvalidateOnAnimation();
     }
+    private void pill(Canvas c, float x, String s, boolean down) { box(c, x, 73.2f, 35, 6.8f, 3.4f, down ? 0xffb9cde9 : 0xffe8f1fe); t.setTypeface(ui.medium); t.setTextSize(4.2f * u); say(c, s, x + 17.5f - t.measureText(s) / u / 2, 78.1f, 4.2f, 0xff022259, false); }
     /** Our keyboard, simplified. While it hears, the letters give way to a wave. */
     private void keys(Canvas c, float top, boolean hearing, float now) {
         box(c, 0, top, 100, 60, 0, 0xffd3e2f6); box(c, 3, top + 2, 94, 9, 4.5f, 0xffffffff);

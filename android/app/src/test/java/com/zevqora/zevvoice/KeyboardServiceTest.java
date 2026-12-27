@@ -200,6 +200,8 @@ public class KeyboardServiceTest {
             call("putAnswer"); assertTrue(text(), text().startsWith("за Монголын хамгийн")); call("takeBack"); assertEquals("за ", text()); assertNull(get("answer"));
             call("keep"); field.setText(""); heard[0] = "алдагдах ёсгүй"; down[0] = true; say(url, "", null); assertEquals("", text()); assertEquals("busy", ((DraftFlow) get("flow")).errorCode); shoot("zev-retry");
             down[0] = false; call("retry"); settled(); assertEquals("Алдагдах ёсгүй".toLowerCase(), text().toLowerCase());
+            call("keep"); set(ZevKeyboard.class, "talked", -400_000L); field.setText(""); copy(android.content.ClipData.newPlainText("", "Маргааш хурал 10 цагт")); heard[0] = "Зэв ээ, хуулсныг англи руу орчуул"; say(url, "", null); assertEquals(((DraftFlow) get("flow")).errorCode + asked[0], "See you tomorrow.", text()); assertTrue(asked[0], asked[0].contains("\"text\":\"Маргааш хурал 10 цагт\""));
+            call("keep"); field.setText("маргааш уулзъя"); select(14, 14); heard[0] = "англиар болго"; sayToZev(url); assertTrue("no name needed", asked[0].contains("\"instruction\":\"англиар болго\"")); assertFalse("the clipboard is left alone", asked[0].contains("хурал"));
         } finally { s.close(); }
     }
     private void say(String url, String chosen, DraftFlow.Said earlier) throws Exception {
@@ -207,13 +209,56 @@ public class KeyboardServiceTest {
         byte[] b = new byte[64000]; for (int k = 0; k < b.length / 2; k++) { int v = (int) (Math.sin(k * .17) * 9000); b[2 * k] = (byte) v; b[2 * k + 1] = (byte) (v >> 8); } speech.hear(b, b.length); assertTrue(speech.end());
         java.lang.reflect.Method m = ZevKeyboard.class.getDeclaredMethod("send", long.class, Speech.class); m.setAccessible(true); m.invoke(service, flow.process(), speech); settled();
     }
-    private void settled() throws Exception { for (int i = 0; i < 100 && ((DraftFlow) get("flow")).state == DraftFlow.State.PROCESSING; i++) { Thread.sleep(50); Shadows.shadowOf(Looper.getMainLooper()).idle(); } layout(); }
-    @Test public void copiedMessage() throws Exception {
-        android.content.ClipboardManager c = service.getSystemService(android.content.ClipboardManager.class); android.content.ClipData d = android.content.ClipData.newPlainText("", "Маргааш хэдэн цагт завтай вэ?");
-        c.setPrimaryClip(d); java.lang.reflect.Method m = android.content.ClipDescription.class.getDeclaredMethod("setTimestamp", long.class); m.setAccessible(true); m.invoke(c.getPrimaryClipDescription(), System.currentTimeMillis());
-        set(ZevKeyboard.class, "voiceAllowed", true); draw(); assertNotNull(get("copied")); shoot("zev-copied");
-        type("за"); assertNull("not while the user writes", get("copied")); field.setText(""); draw(); new Store(service).set("copied", false); draw(); assertNull("can be turned off", get("copied")); new Store(service).set("copied", true);
+    private void sayToZev(String url) throws Exception {
+        Class<?> ask = Class.forName("com.zevqora.zevvoice.ZevKeyboard$Ask"); java.lang.reflect.Constructor<?> c = ask.getDeclaredConstructor(String.class); c.setAccessible(true); set(ZevKeyboard.class, "ask", c.newInstance((Object) null)); say(url, "", null); set(ZevKeyboard.class, "ask", null);
     }
+    private void settled() throws Exception { for (int i = 0; i < 100 && ((DraftFlow) get("flow")).state == DraftFlow.State.PROCESSING; i++) { Thread.sleep(50); Shadows.shadowOf(Looper.getMainLooper()).idle(); } layout(); }
+    private void copy(android.content.ClipData d) throws Exception {
+        android.content.ClipboardManager c = service.getSystemService(android.content.ClipboardManager.class);
+        java.lang.reflect.Method m = android.content.ClipDescription.class.getDeclaredMethod("setTimestamp", long.class); m.setAccessible(true); c.setPrimaryClip(d); m.invoke(c.getPrimaryClipDescription(), System.currentTimeMillis()); draw();
+    }
+    private java.util.List<String> tools() throws Exception { Field f = KeyboardView.class.getDeclaredField("tools"); f.setAccessible(true); java.util.List<String> out = new java.util.ArrayList<>(); for (Object o : (java.util.List<?>) f.get(board)) out.add(((KeyboardView.Tool) o).text); return out; }
+    private void tool(int i) throws Exception { Field f = KeyboardView.class.getDeclaredField("tools"); f.setAccessible(true); ((KeyboardView.Tool) ((java.util.List<?>) f.get(board)).get(i)).run.run(); layout(); }
+    private void open(String url) throws Exception {
+        Shadows.shadowOf(service.getPackageManager()).getInternalMutablePackageInfo(service.getPackageName()).applicationInfo.metaData.putString("ZEV_API_BASE_URL", url);
+        for (String f : new String[]{"mDecorViewVisible", "mIsInputViewShown"}) set(android.inputmethodservice.InputMethodService.class, f, true);
+        set(ZevKeyboard.class, "voiceAllowed", true); set(ZevKeyboard.class, "account", null); ((DraftFlow) get("flow")).bind(connection); draw();
+    }
+    private static View named(View v, String text) {
+        if (v instanceof android.widget.TextView && ((android.widget.TextView) v).getText().toString().equals(text)) return v; if (v instanceof android.view.ViewGroup) for (int i = 0; i < ((android.view.ViewGroup) v).getChildCount(); i++) { View x = named(((android.view.ViewGroup) v).getChildAt(i), text); if (x != null) return x; } return null;
+    }
+    private void click(String text) throws Exception { View v = named(root, text); assertNotNull(text, v); v.performClick(); layout(); }
+    private void read() throws Exception { for (int i = 0; i < 100 && get("reading") != null; i++) { Thread.sleep(50); Shadows.shadowOf(Looper.getMainLooper()).idle(); } layout(); }
+    /** What was copied: into the field, answered or turned into Mongolian. Nothing is sent before a tap. */
+    @Test public void whatWasCopied() throws Exception {
+        java.util.List<String> asked = java.util.Collections.synchronizedList(new java.util.ArrayList<>()); String[] code = {null}; java.nio.charset.Charset utf = java.nio.charset.StandardCharsets.UTF_8; java.net.ServerSocket s = new java.net.ServerSocket(0, 50, java.net.InetAddress.getByName("127.0.0.1"));
+        Thread serving = new Thread(() -> { while (!s.isClosed()) try (java.net.Socket x = s.accept()) {
+            java.io.InputStream in = x.getInputStream(); StringBuilder head = new StringBuilder(); while (head.indexOf("\r\n\r\n") < 0) { int c = in.read(); if (c < 0) break; head.append((char) c); }
+            java.util.regex.Matcher n = java.util.regex.Pattern.compile("(?i)content-length: (\\d+)").matcher(head); String body = n.find() ? new String(in.readNBytes(Integer.parseInt(n.group(1))), utf) : ""; asked.add(body);
+            byte[] b = (code[0] != null ? "{\"error\":{\"code\":\"" + code[0] + "\"}}" : "{\"raw_text\":\"\",\"final_text\":\"" + (body.contains("mongolian") ? "Хурал маргааш 10 цагт." : body.contains("Монголын") ? "Алтай Таван Богд уулын Хүйтэн оргил, 4374 метр." : "Хараад хэлье.") + "\",\"new_text\":true,\"answer\":true,\"warnings\":[]}").getBytes(utf);
+            x.getOutputStream().write(("HTTP/1.1 " + (code[0] != null ? 402 : 200) + " X\r\nContent-Length: " + b.length + "\r\nConnection: close\r\n\r\n").getBytes(utf)); x.getOutputStream().write(b);
+        } catch (java.io.IOException | RuntimeException e) { } }); serving.setDaemon(true); serving.start();
+        try {
+            open("http://127.0.0.1:" + s.getLocalPort()); assertEquals(java.util.Arrays.asList("Зэвээс асуух", "Хуулсан"), tools()); shoot("clip-tools");
+            type("са"); assertEquals("words come first", java.util.Collections.emptyList(), tools()); field.setText("");
+            copy(android.content.ClipData.newPlainText("", "Монголын хамгийн өндөр уул юу вэ?")); assertEquals("Хариулах", tools().get(1)); assertTrue(tools().get(0), tools().get(0).startsWith("Монголын хам")); shoot("clip-fresh"); assertTrue("nothing leaves the phone by itself", asked.isEmpty());
+            tool(1); assertNotNull(get("reading")); shoot("clip-reading"); read(); assertEquals("", text()); assertTrue(asked.get(0), asked.get(0).startsWith("{\"task\":\"reply\",\"text\":\"Монголын хамгийн өндөр уул юу вэ?\"")); shoot("clip-answer");
+            click("Оруулах"); assertEquals("Алтай Таван Богд уулын Хүйтэн оргил, 4374 метр.", text()); call("takeBack"); assertEquals("", text());
+            copy(android.content.ClipData.newPlainText("", "The meeting is at 10 am tomorrow")); assertEquals(java.util.Arrays.asList("Монголоор", "Хариулах"), tools()); shoot("clip-foreign"); tool(0); read(); assertTrue(asked.get(1), asked.get(1).startsWith("{\"task\":\"mongolian\"")); assertEquals("Хурал маргааш 10 цагт.", get("answer")); click("Хаах");
+            copy(android.content.ClipData.newPlainText("", "Маргааш уулзах уу?")); tool(0); assertEquals("one tap puts it in", "Маргааш уулзах уу?", text()); field.setText(""); draw(); assertEquals("and it is not offered again", "Зэвээс асуух", tools().get(0));
+            tool(1); shoot("clip-list"); assertNull("not the keys", named(root, "Тогтоох")); click("⋯"); shoot("clip-open"); click("Хариулах"); read(); assertEquals("Хараад хэлье.", get("answer")); assertNotNull(named(root, "Өөрөөр хэлэх")); click("Хаах");
+            tool(1); click("Монголын хамгийн өндөр уул юу вэ?"); assertEquals("Монголын хамгийн өндөр уул юу вэ?", text()); field.setText("");
+            android.content.ClipData secret = android.content.ClipData.newPlainText("", "нууц үг 123"); android.os.PersistableBundle b = new android.os.PersistableBundle(); b.putBoolean("android.content.extra.IS_SENSITIVE", true); secret.getDescription().setExtras(b); copy(secret); assertEquals("a password is left alone", "Зэвээс асуух", tools().get(0)); tool(1); assertNull(named(root, "нууц үг 123")); click("Буцах");
+            // A picture, chosen or copied.
+            Bitmap page = Bitmap.createBitmap(3000, 2000, Bitmap.Config.ARGB_8888); page.eraseColor(0xffffffff); java.io.ByteArrayOutputStream png = new java.io.ByteArrayOutputStream(); page.compress(Bitmap.CompressFormat.PNG, 100, png); android.net.Uri uri = android.net.Uri.parse("content://test/shot.png");
+            Shadows.shadowOf(service.getContentResolver()).registerInputStreamSupplier(uri, () -> new java.io.ByteArrayInputStream(png.toByteArray())); String jpeg = PickActivity.read(service, uri); assertTrue(jpeg.startsWith("/9j/")); byte[] small = android.util.Base64.decode(jpeg, 0); Bitmap back = android.graphics.BitmapFactory.decodeByteArray(small, 0, small.length); assertEquals(1600, back.getWidth()); assertEquals(1067, back.getHeight());
+            ZevKeyboard.chosen(jpeg); draw(); assertEquals(java.util.Arrays.asList("Зургийг орчуулах", "Зурагт хариулах"), tools()); shoot("clip-picture"); tool(1); read(); String last = asked.get(asked.size() - 1); assertTrue(last.startsWith("{\"task\":\"reply\",\"text\":\"\",\"image\":\"/9j/")); click("Хаах"); assertEquals("used once", "Зэвээс асуух", tools().get(0));
+            copy(new android.content.ClipData("", new String[]{"image/png"}, new android.content.ClipData.Item(uri))); assertEquals("Зургийг орчуулах", tools().get(0)); tool(0); read(); last = asked.get(asked.size() - 1); assertTrue(last.startsWith("{\"task\":\"edit\",\"text\":\"\",\"instruction\":\"Энэ зурган")); click("Хаах");
+            code[0] = "plan_required"; tool(1); click("Хариулах"); read(); assertEquals("plan_required", ((DraftFlow) get("flow")).errorCode); assertNotNull(named(root, "Plus үзэх")); call("cancel"); code[0] = null;
+            new Store(service).set("copied", false); copy(android.content.ClipData.newPlainText("", "санахгүй")); assertEquals("can be turned off", "Зэвээс асуух", tools().get(0)); new Store(service).set("copied", true);
+        } finally { s.close(); }
+    }
+    @Test @Config(qualifiers = "+night") public void clipListDark() throws Exception { open("http://127.0.0.1:9"); copy(android.content.ClipData.newPlainText("", "Can you send the file before Friday?")); copy(android.content.ClipData.newPlainText("", "Маргааш хэдэн цагт завтай вэ? Кофе уух уу?")); set(ZevKeyboard.class, "clipSeen", System.currentTimeMillis() + 1); field.setText("за "); draw(); shoot("clip-tools-dark"); tool(1); click("⋯"); shoot("clip-list-dark"); }
     @Test public void shortWordsAndTheAppInFront() throws Exception {
         Snippets s = new Snippets(); s.add("миний хаяг", "СБД, 5-р байр.\nКод 12."); Store store = new Store(service); store.secret("snippets", s.encode()); set(ZevKeyboard.class, "snippets", s); set(ZevKeyboard.class, "voiceAllowed", true);
         field.setText(""); hear(s.mark("Миний хаяг.")); assertEquals("nothing but the snippet, as it was written", "СБД, 5-р байр.\nКод 12.", text());
@@ -298,7 +343,7 @@ public class KeyboardServiceTest {
             Shadows.shadowOf(RuntimeEnvironment.getApplication()).grantPermissions(android.Manifest.permission.RECORD_AUDIO); c.pause().resume(); assertEquals("no account in this build, so straight to trying", SetupActivity.Step.TRY, a.step); break; } }
         app(a, "app-try"); press(a, "Бэлэн боллоо"); assertNull(a.step); app(a, "app-home");
         assertTrue(shows(a.getWindow().getDecorView(), "Гараа шалгах"));
-        press(a, "Яаж ашиглах вэ?"); assertTrue(shows(a.getWindow().getDecorView(), "1 / 5")); for (int i = 0; i < 3; i++) press(a, "Дараах"); assertTrue(shows(a.getWindow().getDecorView(), "4 / 5")); app(a, "app-guide"); press(a, "Дараах"); press(a, "Ойлголоо"); assertFalse(shows(a.getWindow().getDecorView(), "5 / 5"));
+        press(a, "Яаж ашиглах вэ?"); assertTrue(shows(a.getWindow().getDecorView(), "1 / 6")); for (int i = 0; i < 3; i++) press(a, "Дараах"); assertTrue(shows(a.getWindow().getDecorView(), "4 / 6")); app(a, "app-guide"); press(a, "Дараах"); app(a, "app-guide-copied"); press(a, "Дараах"); press(a, "Ойлголоо"); assertFalse(shows(a.getWindow().getDecorView(), "5 / 5"));
         press(a, "Гар"); assertEquals(1, a.tab); app(a, "app-keyboard"); for (String s : new String[]{"Товч ба байрлал", "Бичих", "Ярих", "Дуу, чичиргээ"}) { press(a, s); app(a, "app-" + s.length() + "-" + s.charAt(0)); a.onBackPressed(); }
         press(a, "Хэв маяг"); assertEquals(2, a.tab); app(a, "app-style");
         press(a, "Тохиргоо"); assertEquals(3, a.tab); app(a, "app-settings"); press(a, "Нууцлал"); app(a, "app-privacy");

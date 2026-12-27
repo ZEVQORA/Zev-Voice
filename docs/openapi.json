@@ -160,6 +160,19 @@
       "TextRequest": {
         "additionalProperties": false,
         "properties": {
+          "image": {
+            "anyOf": [
+              {
+                "maxLength": 2000000,
+                "pattern": "^(?:/9j/|iVBOR)[A-Za-z0-9+/]+={0,2}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Image"
+          },
           "instruction": {
             "anyOf": [
               {
@@ -203,7 +216,9 @@
               "natural",
               "translate",
               "cyrillic",
-              "edit"
+              "mongolian",
+              "edit",
+              "reply"
             ],
             "title": "Task",
             "type": "string"
@@ -1061,7 +1076,7 @@
                 "schema": {
                   "properties": {
                     "answer": {
-                      "description": "task=edit with talk: Zev's own answer. Show it; never put it into the field by itself",
+                      "description": "task=reply, and task=edit with talk: Zev's own answer. Show it; never put it into the field by itself",
                       "type": "boolean"
                     },
                     "final_text": {
@@ -1072,7 +1087,7 @@
                       ]
                     },
                     "new_text": {
-                      "description": "task=edit: a new text, such as a reply, and not a change of the given one",
+                      "description": "task=edit, reply: a new text, such as a reply, and not a change of the given one",
                       "type": "boolean"
                     },
                     "processing_ms": {
@@ -1090,7 +1105,9 @@
                         "natural",
                         "translate",
                         "cyrillic",
-                        "edit"
+                        "mongolian",
+                        "edit",
+                        "reply"
                       ],
                       "type": "string"
                     },
@@ -1302,7 +1319,7 @@
                 }
               }
             },
-            "description": "plan_required: this month's free uses of task=edit are gone. Plus and Pro have no such limit"
+            "description": "plan_required: this month's free uses of task=edit and task=reply are gone. Plus and Pro have no such limit"
           },
           "403": {
             "content": {

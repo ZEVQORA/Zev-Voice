@@ -1,0 +1,16 @@
+# What is said after "Зэв ээ,": is it about what the user copied (yes: the text or picture on the clipboard is read) or not (no: the clipboard is left alone).
+хуулсныг орчуул	yes
+Хуулсан асуултад хариул.	yes
+Энэ хуулсныг товчил	yes
+Энэ зургийг орчуул	yes
+энэ зурган дээр юу гэж бичсэн байна?	yes
+Зураг дээрх бичвэрийг бич	yes
+Зурган дээрх асуултад хариул	yes
+Зургийг тайлбарла	yes
+Скриншотыг орчуулаач	yes
+Энэ screenshot дээр юу байна?	yes
+Шалгалтыг хуулсан гэж бич	no
+Зургийг маргааш явуулна гэж бич	no
+Маргааш зураг авахуулна гэж хариул	no
+Үүнийг орчуул	no
+Энийг илүү зөөлөн болго	no

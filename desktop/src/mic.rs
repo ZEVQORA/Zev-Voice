@@ -10,6 +10,29 @@ pub const RATE: u32 = 16_000;
 /// One dictation. The server takes 30 seconds at a time: speech.rs cuts it at the pauses.
 pub const LIMIT: Duration = Duration::from_secs(300);
 
+/// The microphones of this computer: what each is remembered by, and its name.
+pub fn list() -> Vec<(String, String)> {
+    let Ok(all) = cpal::default_host().input_devices() else { return Vec::new() };
+    let mut out: Vec<(String, String)> = Vec::new();
+    for d in all {
+        let (Ok(id), Ok(about)) = (d.id(), d.description()) else { continue };
+        let (id, name) = (id.to_string(), about.name().trim().to_owned());
+        // Linux lists each one many times over, once for every way to open it. This way takes any speed of sound.
+        if cfg!(target_os = "linux") && !id.contains("plughw:") || name.is_empty() || out.iter().any(|(i, _)| *i == id) {
+            continue;
+        }
+        out.push((id, name));
+    }
+    out
+}
+
+/// The chosen one, or the computer's own choice when it is unplugged or none was chosen.
+fn devices(chosen: &str) -> Vec<cpal::Device> {
+    let host = cpal::default_host();
+    let own = chosen.parse().ok().and_then(|id| host.device_by_id(&id));
+    own.into_iter().chain(host.default_input_device()).collect()
+}
+
 pub struct Recording {
     stop: Sender<()>,
     sound: Receiver<Result<Vec<f32>, &'static str>>,
@@ -50,8 +73,9 @@ where
 }
 
 /// Starts at once. `level` gets the loudness about 20 times a second, `heard` the new sound as it comes in,
-/// and `full` runs when the time limit is reached.
+/// and `full` runs when the time limit is reached. `chosen`: one of `list`, or empty.
 pub fn start(
+    chosen: String,
     level: impl Fn(f32) + Send + 'static,
     mut heard: impl FnMut(&[f32]) + Send + 'static,
     full: impl FnOnce() + Send + 'static,
@@ -61,8 +85,7 @@ pub fn start(
     let (opened, ready) = channel();
     std::thread::spawn(move || {
         let buffer = Arc::new(Mutex::new(Buffer::default()));
-        let begin = || -> Option<(cpal::Stream, u32)> {
-            let device = cpal::default_host().default_input_device()?;
+        let begin = |device: cpal::Device| -> Option<(cpal::Stream, u32)> {
             let config = device.default_input_config().ok()?;
             let (rate, b) = (config.sample_rate(), buffer.clone());
             let stream = match config.sample_format() {
@@ -76,7 +99,7 @@ pub fn start(
             stream.play().ok()?;
             Some((stream, rate))
         };
-        let Some((stream, rate)) = begin() else {
+        let Some((stream, rate)) = devices(&chosen).into_iter().find_map(begin) else {
             let _ = opened.send(false);
             return;
         };
@@ -197,6 +220,15 @@ mod tests {
             assert!((438..=441).contains(&ups), "{rate}: {ups}");
             assert!(out.iter().cloned().fold(0.0, f32::max) > 0.95);
         }
+    }
+
+    #[test]
+    fn a_microphone_that_is_gone_is_not_the_end() {
+        // The build machines may have none at all: then there is nothing to choose, and nothing breaks.
+        for (id, name) in list() {
+            assert!(!name.is_empty() && id.parse::<cpal::DeviceId>().is_ok(), "{id}");
+        }
+        assert_eq!(devices("no such thing").len(), devices("").len());
     }
 
     #[test]

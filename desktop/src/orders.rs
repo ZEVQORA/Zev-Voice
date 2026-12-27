@@ -23,6 +23,17 @@ const LATIN: &str = "латин латинаар латиноор latin";
 const CYRILLIC: &str = "кирилл кирил кириллээр кирилээр крилл криллээр cyrillic";
 const KEEP: &str = "сана санаарай санаач тогтоо тогтоогоорой тогтоогооч хадгал хадгалаарай хадгалаач";
 
+/// Whether it is about what the user copied: only then is the clipboard read. Same as Orders.java and Orders.swift, shared/copied.tsv.
+pub fn copied(told: &str) -> bool {
+    let small = told.to_lowercase();
+    let w: Vec<&str> = small.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).collect();
+    let starts = |list: &str, w: &str| list.split(' ').any(|x| w.starts_with(x));
+    if w.iter().find(|x| !one_of("энэ миний үүнийг энийг", x)).is_some_and(|x| starts("хуулс", x)) || w.iter().any(|x| starts("скриншот скрийншот screenshot", x)) {
+        return true;
+    }
+    w.iter().enumerate().any(|(i, x)| starts("зураг зурга зурги", x) && (i > 0 && w[i - 1] == "энэ" || w.get(i + 1).is_some_and(|n| starts("дээр дах доторх орчуул унш тайлбарла", n))))
+}
+
 fn one_of(list: &str, w: &str) -> bool {
     list.split(' ').any(|x| x == w)
 }
@@ -84,6 +95,10 @@ mod tests {
                 _ => None,
             };
             assert_eq!(of(p[0]), want, "{}", p[0]);
+        }
+        for line in include_str!("../../shared/copied.tsv").lines().filter(|l| !l.starts_with('#')) {
+            let (said, want) = line.split_once('\t').unwrap();
+            assert_eq!(copied(said), want == "yes", "{said}");
         }
         assert!(of("").is_none() && of("сана").is_none());
     }
