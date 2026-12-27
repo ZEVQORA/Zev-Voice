@@ -108,7 +108,12 @@ final class Recorder {
     @Published var seconds = 0
     @Published var usage: Usage?
     /// When a paid plan ends. `prices` is nil while nothing is sold, and `asked` says that the server was asked.
-    @Published var until: Int?, prices: [Int]?, asked = false, showPlans = UserDefaults.standard.integer(forKey: "openTab") == 4, paying = false, paidFor: String?
+    @Published var until: Int?
+    @Published var prices: [Int]?
+    @Published var asked = false
+    @Published var showPlans = UserDefaults.standard.integer(forKey: "openTab") == 4
+    @Published var paying = false
+    @Published var paidFor: String?
     /// Newest first; real microphone input only.
     @Published var levels = [Float](repeating: 0, count: 20)
     /// The microphone is open for the keyboard. iOS shows its orange dot all this time.
