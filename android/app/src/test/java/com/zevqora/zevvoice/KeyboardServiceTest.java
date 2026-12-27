@@ -251,7 +251,8 @@ public class KeyboardServiceTest {
     /** Temuge opens one row in the strip's place: the keys write into it, Return asks, and the field changes only when Zev changed its text or after «Оруулах». */
     @Test public void writingToZev() throws Exception {
         java.util.List<Asked> asked = java.util.Collections.synchronizedList(new java.util.ArrayList<>()); String[] reply = {made("Алтай Таван Богд уулын Хүйтэн оргил, 4374 метр.", true)};
-        java.net.ServerSocket s = serve(asked, q -> q.path.equals("/v1/warm") ? "{\"stream\":true}" : reply[0]);
+        java.util.concurrent.atomic.AtomicBoolean thinks = new java.util.concurrent.atomic.AtomicBoolean(); // the server is slower than the look at the waiting row, on every computer
+        java.net.ServerSocket s = serve(asked, q -> { if (q.path.equals("/v1/warm")) return "{\"stream\":true}"; try { for (int i = 0; i < 1000 && thinks.get(); i++) Thread.sleep(5); } catch (InterruptedException e) { /* the test is over */ } return reply[0]; });
         try {
             type("за"); open("http://127.0.0.1:" + s.getLocalPort()); assertFalse("words have the whole strip", board.askOn); assertTrue(strip(), strip().startsWith("[Ярьж бичих, ")); shoot("ask-strip"); type(" ");
             if (!board.askOn) { field.setText("За ?"); field.setSelection(4); draw(); } String had = text(); shoot("ask-tools"); int tall = root.getHeight(); face(); assertEquals("nothing gets taller", tall, root.getHeight()); assertFalse(board.stripVisible); assertFalse(board.askOn); assertEquals("Зэвээс асуу", line().getHint().toString()); shoot("ask-open");
@@ -262,7 +263,7 @@ public class KeyboardServiceTest {
             tap(at(Keys.Kind.LANGUAGE, null)); type("ok"); tap(at(Keys.Kind.LANGUAGE, null)); assertEquals("Хамгийн өндөр уул ok", line().text()); tap(at(Keys.Kind.DELETE, null)); tap(at(Keys.Kind.DELETE, null)); assertEquals(had, text());
             // Closing gives the keys back; what was written waits.
             round("Хаах"); assertFalse((boolean) get("asking")); assertEquals(tall, root.getHeight()); type("я"); assertEquals(had + "я", text()); field.setText("За ?"); field.setSelection(4); draw(); face(); assertEquals("Хамгийн өндөр уул ", line().text());
-            enter(); assertTrue(row("Бодож байна…") > 0); assertEquals(tall, root.getHeight()); shoot("ask-thinking"); settled(); assertEquals("Return asks and is no new line, and an answer goes nowhere by itself", "За ?", text());
+            thinks.set(true); enter(); assertTrue(row("Бодож байна…") > 0); assertEquals(tall, root.getHeight()); shoot("ask-thinking"); thinks.set(false); settled(); assertEquals("Return asks and is no new line, and an answer goes nowhere by itself", "За ?", text());
             Asked last = asked.get(asked.size() - 1); assertTrue(last.body, last.body.startsWith("{\"task\":\"edit\"") && last.body.contains("\"instruction\":\"Хамгийн өндөр уул\"") && last.app.startsWith("android/")); assertEquals("", line().text()); shoot("ask-answer"); assertTrue(named(root, "Оруулах") != null && named(root, "Хаах") != null);
             type("тэр"); service.onUpdateSelection(2, 2, 0, 0, -1, -1); type(" хаана"); assertEquals("the app's cursor does not touch the line", "Тэр хаана", line().text()); assertNotNull("the answer stays while asking on", get("answer")); enter(); settled(); last = asked.get(asked.size() - 1); assertTrue(last.body, last.body.contains("\"asked\":\"Хамгийн өндөр уул\""));
             click("Оруулах"); assertEquals("За ? Алтай Таван Богд уулын Хүйтэн оргил, 4374 метр.", text()); assertFalse((boolean) get("asking")); assertFalse(board.askOn); shoot("ask-inserted"); call("takeBack"); assertEquals("За ?", text());
@@ -271,7 +272,7 @@ public class KeyboardServiceTest {
             // What needs no server.
             long before = asked.stream().filter(q -> q.path.equals("/v1/text")).count(); face(); type("бүгдийг устга"); enter(); settled(); assertEquals("", text()); call("takeBack"); assertEquals("За ?", text()); assertEquals("the server was not asked", before, asked.stream().filter(q -> q.path.equals("/v1/text")).count());
             // Waiting can be stopped: the words are back.
-            face(); type("ном"); enter(); round("Цуцлах"); assertEquals("Ном", line().text()); assertTrue((boolean) get("asking")); assertEquals(DraftFlow.State.IDLE, ((DraftFlow) get("flow")).state);
+            face(); type("ном"); thinks.set(true); enter(); round("Цуцлах"); thinks.set(false); assertEquals("Ном", line().text()); assertTrue((boolean) get("asking")); assertEquals(DraftFlow.State.IDLE, ((DraftFlow) get("flow")).state);
             // An error is said in the row for a few seconds, then the words are back. Writing on brings them back at once.
             reply[0] = ""; enter(); settled(); assertEquals("busy", ((DraftFlow) get("flow")).errorCode); assertTrue(row("Сервер завгүй. Түр хүлээнэ үү") > 0); assertEquals(tall, root.getHeight()); shoot("ask-error");
             Shadows.shadowOf(Looper.getMainLooper()).idleFor(4100, TimeUnit.MILLISECONDS); layout(); assertEquals("", ((DraftFlow) get("flow")).errorCode); assertEquals("Ном", line().text()); assertTrue(line().isAttachedToWindow() || line().getParent() != null);
