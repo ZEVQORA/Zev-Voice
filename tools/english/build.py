@@ -17,17 +17,17 @@ sys.path.insert(0, str(ROOT))
 from app.loanwords import CYRILLIC, SPELLINGS, WORDS, plain, rough, stems  # noqa: E402
 
 SOUND = {
-    "AA": "о а", "AE": "э а", "AH": "а э о у и", "AO": "о", "AW": "ау", "AY": "ай", "EH": "э", "ER": "эр ур ёр", "EY": "эй",
+    "AA": "о а", "AE": "э а", "AH": "а э о у и", "AO": "о", "AW": "ау", "AY": "ай", "EH": "э", "ER": "эр ур ёр ар", "EY": "эй",
     "IH": "и э", "IY": "и", "OW": "оу о", "OY": "ой", "UH": "у", "UW": "у ью", "B": "б", "CH": "ч", "D": "д", "DH": "д з",
     "F": "ф", "G": "г", "HH": "х", "JH": "ж", "K": "к", "L": "л", "M": "м", "N": "н", "NG": "нг", "P": "п", "R": "р",
     "S": "с", "SH": "ш", "T": "т", "TH": "т с", "V": "в", "W": "в у", "Y": "й", "Z": "з с", "ZH": "ж"}
 LETTERS = [("tion", "шн шин шэн"), ("sion", "шн жн шин"), ("ture", "чэр чур"), ("ck", "к"), ("ch", "ч к"), ("sh", "ш"), ("ph", "ф"),
            ("th", "т с"), ("qu", "кв"), ("oo", "у"), ("ee", "и"), ("ea", "и э"), ("ou", "ау у о"), ("au", "ау о"), ("ow", "ау о"), ("ai", "эй"), ("ay", "эй"),
-           ("ies", "ис из"), ("ey", "и"), ("ng", "нг"), ("wh", "в"), ("x", "кс"), ("a", "а э эй"), ("b", "б"), ("c", "к"), ("d", "д"), ("e", "э и"),
+           ("ies", "ис из"), ("ey", "и эй"), ("oard", "орд оард"), ("oa", "о оу"), ("dge", "ж"), ("sch", "ск ш"), ("ng", "нг"), ("wh", "в"), ("x", "кс"), ("a", "а э эй"), ("b", "б"), ("c", "к"), ("d", "д"), ("e", "э и"),
            ("f", "ф"), ("g", "г ж"), ("h", "х"), ("i", "и ай"), ("j", "ж"), ("k", "к"), ("l", "л"), ("m", "м"), ("n", "н"), ("o", "о оу"),
            ("p", "п"), ("r", "р"), ("s", "с"), ("t", "т"), ("u", "у ью а"), ("v", "в"), ("w", "в"), ("y", "и й"), ("z", "з")]
 # Met in real Mongolian text with another meaning (names, places, words the list does not have).
-NOT = {"грос", "ленокс", "мурж", "ипек", "камет", "топографи", "профессур", "ордор", "кром", "мержин"}
+NOT = {"грос", "ленокс", "мурж", "ипек", "камет", "топографи", "профессур", "ордор", "кром", "мержин", "пана", "панаа", "коллер", "адрес", "партнёр", "чемпион", "каламс"}
 MOST = 3000  # ways to read one word
 
 
@@ -45,6 +45,14 @@ def by_letters(word: str) -> list[list[str]]:
                 break
         else:
             i += 1
+    return out
+
+
+def by_sounds(phones: list[str]) -> list[list[str]]:
+    """The weak vowel before a last n, l or m is often not written: "фэйшн", "тэмплэйт", "симпл"."""
+    out = [SOUND[p].split() for p in phones]
+    if len(phones) > 3 and phones[-2] == "AH" and phones[-1] in ("N", "L", "M"):
+        out[-2].append("")
     return out
 
 
@@ -80,7 +88,7 @@ def main(dictionary: str) -> None:
     wide: dict[str, str] = {}
     for word in words:
         low = word.lower()
-        readings = [[SOUND[p].split() for p in phones] for phones in sounds.get(low, [])] + [by_letters(low)]
+        readings = [by_sounds(phones) for phones in sounds.get(low, [])] + [by_letters(low)]
         for i, reading in enumerate(readings):
             for s in sorted(ways(reading)):  # a short word only by its real sounds, not by its letters
                 if len(s) >= (4 if i < len(readings) - 1 else 6) and s not in mongolian:
@@ -88,7 +96,10 @@ def main(dictionary: str) -> None:
         for key in sorted(set().union(*(ways(r, rough) for r in readings))):
             if len(key) >= 8 and key not in loose:
                 wide.setdefault(key, word)
-    exact = {k: w for k, w in exact.items() if wide.get(rough(k)) != w and k not in {plain(s) for s in SPELLINGS}}
+    for heard, word in SPELLINGS.items():  # "дашборд" is listed, "дашбоорд" sounds the same
+        if " " not in heard and len(plain(heard)) >= 5 and plain(heard) not in mongolian:
+            exact[plain(heard)] = word
+    exact = {k: w for k, w in exact.items() if wide.get(rough(k)) != w}
     rows = [f"={k}\t{w}" for k, w in sorted(exact.items())] + [f"~{k}\t{w}" for k, w in sorted(wide.items())]
     (ROOT / "app/english.tsv").write_text("\n".join(rows) + "\n", encoding="utf-8")
     print(len(words), "words,", len(exact), "exact and", len(wide), "rough sounds; nothing for:",

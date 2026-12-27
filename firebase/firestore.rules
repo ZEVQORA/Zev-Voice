@@ -29,18 +29,25 @@ service cloud.firestore {
     // Voice limits. Counts only: no audio, no text. The API adds to three counters in one commit, as the signed-in
     // user, so it needs no service account: the user's month, the user's day and everybody's day. A user can only use
     // up their own share. While the month has room everything goes in; after that, a little every day.
-    // The plan is a claim that only the project's owner can put into the token (scripts/set_plan.py). app/plans.py has the same numbers.
-    function plan() { return request.auth.token.get('until', 0) > request.time.toMillis() / 1000 ? request.auth.token.get('plan', 'free') : 'free'; }
-    function userLimit() {
-      return plan() == 'pro' ? {'requests': 4500, 'ms': 32400000}
-        : plan() == 'plus' ? {'requests': 1800, 'ms': 7200000}
+    // The plan is a claim that only the project's owner can put into the token (scripts/set_plan.py), or a grant that an
+    // admin wrote in the dashboard, whichever is more. app/plans.py has the same numbers.
+    function nowSeconds() { return request.time.toMillis() / 1000; }
+    function claimPlan() { return request.auth.token.get('until', 0) > nowSeconds() ? request.auth.token.get('plan', 'free') : 'free'; }
+    function grantDoc() { return /databases/$(database)/documents/voice_grants/$(request.auth.uid); }
+    function grant() { return exists(grantDoc()) ? get(grantDoc()).data : {'plan': 'free', 'until': 0, 'blocked': false}; }
+    function grantPlan() { return grant().until > nowSeconds() ? grant().plan : 'free'; }
+    function limitOf(plan) {
+      return plan == 'pro' ? {'requests': 4500, 'ms': 32400000}
+        : plan == 'plus' ? {'requests': 1800, 'ms': 7200000}
         : {'requests': 900, 'ms': 900000};
     }
+    function userLimit() { return limitOf(claimPlan() == 'pro' || grantPlan() == 'pro' ? 'pro' : claimPlan() == 'plus' || grantPlan() == 'plus' ? 'plus' : 'free'); }
     // How often Free may call Zev a month. The API writes this count for Free only.
     function taste() { return 5; }
     function dailyLimit() { return {'requests': 20, 'ms': 60000}; }
-    // Spending ceiling for everybody: 600 minutes a day, about $2.4 of gemini-transcribe-1.
-    function totalLimit() { return {'requests': 20000, 'ms': 36000000}; }
+    // Spending ceiling for everybody: 600 minutes a day, about $2.4 of gemini-transcribe-1, until an admin sets another one.
+    function limitDoc() { return /databases/$(database)/documents/voice_settings/limits; }
+    function totalLimit() { return exists(limitDoc()) ? get(limitDoc()).data : {'requests': 20000, 'ms': 36000000}; }
 
     function today() { return string(int(math.floor((request.time.toMillis() + 28800000) / 86400000))); } // UTC+8
     function thisMonth() { return string((request.time + duration.value(8, 'h')).year() * 100 + (request.time + duration.value(8, 'h')).month()); }
@@ -52,14 +59,31 @@ service cloud.firestore {
     function monthDoc() { return /databases/$(database)/documents/voice_usage/$(request.auth.uid)/months/$(thisMonth()); }
     function totalDoc() { return /databases/$(database)/documents/voice_totals/$(today()); }
     function before(path) { return exists(path) ? get(path).data : {'requests': 0, 'ms': 0}; }
+    function old() { return resource == null ? {'requests': 0, 'ms': 0} : resource.data; }
 
     // One more request and 0-120 s more speech, whole numbers.
     function oneMore(old, now) {
       return now.keys().hasOnly(['requests', 'ms']) && counts(old, now);
     }
+    // What was used on which kind of device ("android_speech"), one more at a time. app/devices.py has the same names.
+    function uses(old, now) {
+      return now.get('use', {}) is map && now.get('use', {}).size() <= 35
+        && now.get('use', {}).diff(old.get('use', {})).affectedKeys().size() <= 1
+        && now.get('use', {}).diff(old.get('use', {})).removedKeys().size() == 0
+        && now.get('use', {}).diff(old.get('use', {})).affectedKeys().hasOnly(useNames());
+    }
+    function useNames() {
+      return ['android_speech', 'android_tidy', 'android_translate', 'android_letters', 'android_zev',
+        'iphone_speech', 'iphone_tidy', 'iphone_translate', 'iphone_letters', 'iphone_zev',
+        'windows_speech', 'windows_tidy', 'windows_translate', 'windows_letters', 'windows_zev',
+        'mac_speech', 'mac_tidy', 'mac_translate', 'mac_letters', 'mac_zev',
+        'linux_speech', 'linux_tidy', 'linux_translate', 'linux_letters', 'linux_zev',
+        'computer_speech', 'computer_tidy', 'computer_translate', 'computer_letters', 'computer_zev',
+        'other_speech', 'other_tidy', 'other_translate', 'other_letters', 'other_zev'];
+    }
     // The month also knows how often Zev was called: never less than before, one more at a time.
     function monthMore(old, now) {
-      return now.keys().hasOnly(['requests', 'ms', 'zev']) && counts(old, now)
+      return now.keys().hasOnly(['requests', 'ms', 'zev', 'use']) && counts(old, now) && uses(old, now)
         && now.get('zev', 0) is int && now.get('zev', 0) >= old.get('zev', 0)
         && now.get('zev', 0) <= old.get('zev', 0) + 1 && now.get('zev', 0) <= taste();
     }
@@ -71,35 +95,74 @@ service cloud.firestore {
     function within(count, limit) { return count.requests <= limit.requests && count.ms <= limit.ms; }
     // The last words of the month go in whole, even when they are longer than what is left.
     function room() {
-      return (before(monthDoc()).requests < userLimit().requests && before(monthDoc()).ms < userLimit().ms)
-        || within(getAfter(userDoc()).data, dailyLimit());
+      return grant().get('blocked', false) != true
+        && ((before(monthDoc()).requests < userLimit().requests && before(monthDoc()).ms < userLimit().ms)
+          || within(request.resource.data, dailyLimit()));
     }
-    // No counter moves without the others.
+    // No counter moves without the others. The day looks at all three; the other two only make sure that the day is there.
     function together() {
-      return getAfter(userDoc()).data.requests == before(userDoc()).requests + 1
-        && getAfter(monthDoc()).data.requests == before(monthDoc()).requests + 1
+      return getAfter(monthDoc()).data.requests == before(monthDoc()).requests + 1
         && getAfter(totalDoc()).data.requests == before(totalDoc()).requests + 1
-        && getAfter(userDoc()).data.ms - before(userDoc()).ms == getAfter(monthDoc()).data.ms - before(monthDoc()).ms
-        && getAfter(userDoc()).data.ms - before(userDoc()).ms == getAfter(totalDoc()).data.ms - before(totalDoc()).ms;
+        && request.resource.data.ms - old().ms == getAfter(monthDoc()).data.ms - before(monthDoc()).ms
+        && request.resource.data.ms - old().ms == getAfter(totalDoc()).data.ms - before(totalDoc()).ms;
     }
+    function withTheDay() { return getAfter(userDoc()).data.requests == before(userDoc()).requests + 1; }
 
     match /voice_usage/{uid}/days/{day} {
       allow get: if request.auth != null && request.auth.uid == uid;
       allow create, update: if member() && request.auth.uid == uid && day == today()
-        && oneMore(before(userDoc()), request.resource.data) && room() && together();
+        && oneMore(old(), request.resource.data) && room() && together();
     }
     match /voice_usage/{uid}/months/{month} {
-      allow get: if request.auth != null && request.auth.uid == uid;
+      allow get: if request.auth != null && request.auth.uid == uid || admin();
       allow create, update: if member() && request.auth.uid == uid && month == thisMonth()
-        && monthMore(before(monthDoc()), request.resource.data) && room() && together();
+        && monthMore(old(), request.resource.data) && withTheDay();
     }
     // The founders' dashboard (site/app/admin). `admin` and `counter` are claims only the project's owner can set
-    // (scripts/set_role.py). An admin reads three numbers a day and nothing about anybody.
+    // (scripts/set_role.py). An admin sees amounts and who uses Zev Voice, never what anybody said or wrote.
     function admin() { return member() && request.auth.token.get('admin', false) == true; }
     match /voice_totals/{day} {
       allow get: if admin();
       allow create, update: if member() && day == today()
-        && oneMore(before(totalDoc()), request.resource.data) && within(request.resource.data, totalLimit()) && together();
+        && request.resource.data.keys().hasOnly(['requests', 'ms', 'use']) && counts(old(), request.resource.data)
+        && uses(old(), request.resource.data) && within(request.resource.data, totalLimit()) && withTheDay();
+    }
+    // Who uses the app: address, plan, first and last day, and which app version on which kind of device. Everybody writes
+    // their own, only as their token says, and it goes when they delete their account.
+    match /voice_users/{uid} {
+      allow get, list: if admin();
+      allow delete: if member() && request.auth.uid == uid;
+      allow create, update: if member() && request.auth.uid == uid && isMe(request.resource.data);
+    }
+    function isMe(d) {
+      return d.keys().hasOnly(['email', 'plan', 'until', 'paid', 'since', 'last', 'apps'])
+        && d.email == request.auth.token.get('email', '') && d.plan == claimPlan() && d.until == request.auth.token.get('until', 0)
+        && d.paid == request.auth.token.get('paid', []).size() && string(d.last) == today()
+        && (resource == null ? string(d.since) == today() : d.since == resource.data.since)
+        && d.apps is map && d.apps.keys().hasOnly(['android', 'iphone', 'windows', 'mac', 'linux', 'computer', 'other'])
+        && version(d, 'android') && version(d, 'iphone') && version(d, 'windows') && version(d, 'mac') && version(d, 'linux')
+        && version(d, 'computer') && version(d, 'other');
+    }
+    function version(d, name) { return d.apps.get(name, '') is string && d.apps.get(name, '').matches('[0-9.]{0,11}'); }
+    // What an admin gives or takes in the dashboard: a plan until a day, or no use at all. It says who did it and when.
+    match /voice_grants/{uid} {
+      allow get: if admin() || member() && request.auth.uid == uid;
+      allow list, delete: if admin();
+      allow create, update: if admin()
+        && request.resource.data.keys().hasAll(['plan', 'until', 'blocked', 'by', 'at'])
+        && request.resource.data.keys().hasOnly(['plan', 'until', 'blocked', 'by', 'at'])
+        && request.resource.data.plan in ['free', 'plus', 'pro'] && request.resource.data.until is int
+        && request.resource.data.until <= nowSeconds() + 34560000 && request.resource.data.blocked is bool
+        && request.resource.data.by == request.auth.token.email && request.resource.data.at == request.time;
+    }
+    // The ceiling for everybody, which an admin can move: up to 6000 minutes a day, or down to nothing to stop at once.
+    match /voice_settings/limits {
+      allow get: if admin();
+      allow create, update: if admin()
+        && request.resource.data.keys().hasAll(['requests', 'ms', 'by', 'at']) && request.resource.data.keys().hasOnly(['requests', 'ms', 'by', 'at'])
+        && request.resource.data.requests is int && request.resource.data.requests >= 0 && request.resource.data.requests <= 200000
+        && request.resource.data.ms is int && request.resource.data.ms >= 0 && request.resource.data.ms <= 360000000
+        && request.resource.data.by == request.auth.token.email && request.resource.data.at == request.time;
     }
     // How many people used the app today: one more with somebody's first request of the day.
     match /voice_people/{day} {

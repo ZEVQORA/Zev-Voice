@@ -23,6 +23,13 @@ class RateLimiter:
         self._lock = threading.Lock()
         self._max_keys = max_keys
 
+    def full(self, key: str) -> bool:
+        """Is this key over its limit, without counting anything?"""
+        now = time.monotonic()
+        with self._lock:
+            q = self._hits.get(key) or ()
+            return sum(1 for t in q if now - t < 60.0) >= self.per_minute or sum(1 for t in q if now - t < 10.0) >= self.burst
+
     def check(self, key: str, now: float | None = None) -> None:
         now = time.monotonic() if now is None else now
         with self._lock:

@@ -9,9 +9,11 @@ import json
 import threading
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
+import httpx
 import pytest
 from fastapi.testclient import TestClient
 
+from app.audio import AudioClip
 from app.config import ConfigError, Settings
 from app.engines.gemini import GeminiRecognizer, parse_transcript
 from app.main import create_app
@@ -117,3 +119,24 @@ def test_the_users_own_words_go_along_with_one_request_only(stub):
     assert config(0)["customVocabulary"][:2] == ["Zevqora", "Тэнүүн"] and "Тэнүүн" not in usual
     assert config(0)["customVocabulary"][2:] == usual
     assert send("а" * 61).status_code == send("\n".join(f"w{i}" for i in range(101))).status_code == 422
+
+
+@pytest.mark.parametrize("status,heard", [(429, "сайн уу"), (503, "сайн уу"), (400, None)])
+def test_when_the_model_is_full_the_spare_one_hears_it(status, heard):
+    from app.engines.gemini import SPARE
+    asked = []
+
+    def google(request):
+        asked.append(request.url.path)
+        if SPARE in request.url.path:
+            return httpx.Response(200, json={"candidates": [{"content": {"parts": [{"text": "сайн уу"}]}, "finishReason": "STOP"}]})
+        return httpx.Response(status, json={})
+
+    r = GeminiRecognizer("key")
+    r._http = httpx.Client(base_url="http://x", transport=httpx.MockTransport(google))
+    if heard is None:
+        with pytest.raises(RuntimeError):
+            r.transcribe(AudioClip(b"\0" * 32000, 16000, 1, 1.0))
+    else:
+        assert r.transcribe(AudioClip(b"\0" * 32000, 16000, 1, 1.0)) == heard
+    assert len(asked) == (1 if heard is None else 2)

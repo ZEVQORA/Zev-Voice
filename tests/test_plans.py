@@ -16,7 +16,7 @@ def test_a_plan_needs_an_end_date_in_the_future():
 
 
 def test_the_database_rules_hold_the_same_numbers():
-    body = RULES[RULES.index("function userLimit()"):RULES.index("function totalLimit()")]
+    body = RULES[RULES.index("function limitOf(plan)"):RULES.index("function totalLimit()")]
     found = [(int(r), int(ms)) for r, ms in re.findall(r"'requests': (\d+), 'ms': (\d+)", body)]
     assert found == [(v["requests"], v["seconds"] * 1000) for v in (*(plans.LIMITS[p] for p in ("pro", "plus", "free")), plans.DAILY)]
     assert int(re.search(r"function taste\(\) { return (\d+); }", RULES)[1]) == plans.TASTE
@@ -138,3 +138,10 @@ def test_every_app_says_the_same_about_the_plans():
         minutes = plans.LIMITS[plan]["seconds"] // 60
         assert (f"{minutes} минут" if minutes < 60 else f"{minutes // 60} цаг") in words
     assert str(plans.TASTE) in lines[3]
+
+
+def test_what_an_admin_gives_counts_when_it_is_more():
+    soon, later = 4e9, 5e9
+    assert plans.better(("free", None), (None, None)) == ("free", None) == plans.better(("plus", 5), ("pro", 5))
+    assert plans.better(("free", None), ("plus", soon)) == ("plus", soon) == plans.better(("plus", soon), ("pro", 5))
+    assert plans.better(("plus", later), ("pro", soon)) == ("pro", soon) and plans.better(("plus", soon), ("plus", later)) == ("plus", later)

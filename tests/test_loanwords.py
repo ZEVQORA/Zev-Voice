@@ -2,7 +2,7 @@ import pytest
 
 from app.config import Settings
 from app.engines import build_engines
-from app.loanwords import EXACT, LANGUAGES, MAX_WORDS, SPELLINGS, WIDE, WORDS, mend, restore
+from app.loanwords import EXACT, LANGUAGES, MAX_WORDS, SPELLINGS, WIDE, WORDS, mend, own_letters, restore
 
 
 @pytest.mark.parametrize("heard,want", [
@@ -67,8 +67,8 @@ def test_no_common_mongolian_word_changes():
     from pathlib import Path
     lines = (Path(__file__).parents[1] / "shared/lexicon.tsv").read_text(encoding="utf-8").splitlines()
     words = [line.split("\t")[1] for line in lines if line.startswith("m\t")]
-    listed = {s for s in SPELLINGS if " " not in s}
-    changed = [w for w in words if w not in listed and restore(w) != w]
+    listed = tuple(s for s in SPELLINGS if " " not in s)  # on purpose, with any ending: "аппликейшнийг"
+    changed = [w for w in words if not w.startswith(listed) and restore(w) != w]
     assert len(words) == 50_000 and len(EXACT) > 5_000 and len(WIDE) > 5_000
     assert len(changed) <= 15, changed
 
@@ -78,3 +78,24 @@ def test_no_common_mongolian_word_changes():
     ("уntra-гаад", "унтрагаад"), ("GitHub-ийг push хийв, iPhone-оос", "GitHub-ийг push хийв, iPhone-оос"), ("А4 цаас, B2B", "А4 цаас, B2B")])
 def test_latin_letters_inside_a_mongolian_word(heard, want):
     assert mend(heard) == want
+
+
+@pytest.mark.parametrize("heard,written", [
+    ("Манай кейборд дээр бичнэ", "Манай keyboard дээр бичнэ"),
+    ("дашбоордоо шалгаарай", "dashboard-оо шалгаарай"),
+    ("Энэ баттон дээр дар", "Энэ button дээр дар"),
+    ("бүх юман дээр аксэстэй", "бүх юман дээр access-тэй"),
+    ("Ямар девайсаас орсон бэ", "Ямар device-аас орсон бэ"),  # "from", not "devices"
+    ("юзерсийг харах", "users-ийг харах"),
+    ("фийчрүүдээ нэм", "feature-үүдээ нэм"),
+    ("аппликейшн нээгдэхгүй", "application нээгдэхгүй"),
+    ("дизайн, сервер, маркетинг, контент", "дизайн, сервер, маркетинг, контент"),  # these are Mongolian by now
+    ("Утасны фон, финний аялгуу, динар", "Утасны фон, финний аялгуу, динар"),
+])
+def test_everyday_english_is_spelled_in_english(heard, written):
+    assert restore(heard) == written
+
+
+def test_a_letter_of_another_alphabet_in_a_mongolian_word_becomes_ours():
+    assert own_letters("Эنэ дэيرэмчид ирнэ") == "Энэ дэирэмчид ирнэ"
+    assert own_letters("שלום гэж хэлсэн") == "שלום гэж хэлсэн"

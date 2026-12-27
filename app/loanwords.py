@@ -31,8 +31,9 @@ def _load() -> tuple[tuple[str, ...], dict[str, str]]:
 WORDS, SPELLINGS = _load()
 
 # Case, possessive and plural endings, with the linking vowel or consonant that Mongolian adds before them.
-_ENDING = (r"(?:[гн]?(?:ийг|ыг|ийн|ын|аас|ээс|оос|өөс|аар|ээр|оор|өөр|аа|ээ|оо|өө)|г|ны|ний|н|[аэоө]?[дт]"
-           r"|т[аоэ]й|руу|рүү|луу|лүү|ууд|үүд|[дт](?:аа|ээ|оо|өө))")
+_CASE = (r"(?:[гн]?(?:ийг|ыг|ийн|ын|аас|ээс|оос|өөс|аар|ээр|оор|өөр|аа|ээ|оо|өө)|г|ны|ний|н|[аэоө]?[дт]"
+         r"|т[аоэ]й|руу|рүү|луу|лүү|[дт](?:аа|ээ|оо|өө))")
+_ENDING = rf"(?:{_CASE}|н?(?:ууд|үүд){_CASE}?)"  # "юзерүүдийг": many, and a case
 CYRILLIC = r"[а-яёөү]+"
 _SAME = str.maketrans({"э": "е", "ы": "и", "й": "и", "ү": "у", "ө": "о", "ё": "о", "ю": "у", "я": "а", "ь": "", "ъ": "", "щ": "ш"})
 
@@ -51,7 +52,7 @@ def rough(word: str) -> str:
 
 def stems(word: str) -> list[str]:
     """The word without its case ending, in every way that is possible. The longest stem first."""
-    return sorted({word[:-n] for n in range(1, min(6, len(word) - 2)) if re.fullmatch(_ENDING, word[-n:])}, key=len, reverse=True)
+    return sorted({word[:-n] for n in range(1, min(9, len(word) - 2)) if re.fullmatch(_ENDING, word[-n:])}, key=len, reverse=True)
 
 
 def _sounds() -> tuple[dict[str, str], dict[str, str]]:
@@ -68,7 +69,10 @@ EXACT, WIDE = _sounds()
 def english(token: str) -> tuple[str, str] | None:
     """The English word that this sounds like, and its Mongolian ending."""
     low = token.lower()
-    for stem in (low, *stems(low)):
+    whole = [low, *stems(low)]
+    if re.search("аас$|ээс$|оос$|өөс$", low):  # "девайсаас" is "from the device", not "devices"
+        whole = [*whole[1:], low]
+    for stem in whole:
         word = EXACT.get(plain(stem)) or WIDE.get(rough(stem))
         if word and (stem == low or len(plain(stem)) > 4):  # "short word + ending" is too often a Mongolian word
             return word, low[len(stem):]
@@ -97,6 +101,17 @@ def mend(text: str) -> str:
             middle = middle.replace(latin, letter)
         return m[1] + middle + m[3]
     return _MIXED.sub(cyrillic, text)
+
+
+# The recognizer now and then writes one letter of a Mongolian word in another alphabet: "Эنэ". It is always the same sound.
+_ALIKE = str.maketrans({"ن": "н", "נ": "н", "ן": "н", "ر": "р", "ל": "л", "ل": "л", "م": "м", "מ": "м", "ת": "т", "ت": "т", "ס": "с", "س": "с",
+                        "ד": "д", "د": "д", "ב": "б", "ب": "б", "غ": "г", "ג": "г", "ی": "и", "ي": "и", "י": "и"})
+_ODD = re.compile(r"[\w]*[\u0590-\u06ff][\w]*")
+
+
+def own_letters(text: str) -> str:
+    """Such a letter inside a word that is Mongolian otherwise becomes ours, so the sound need not be heard again."""
+    return _ODD.sub(lambda m: m[0].translate(_ALIKE) if len(re.findall("[а-яёөү]", m[0], re.I)) * 2 >= len(m[0]) else m[0], text)
 
 
 def restore(text: str) -> str:

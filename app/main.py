@@ -20,7 +20,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 from starlette.background import BackgroundTask
 
-from . import __version__, errors, openapi_spec, plans, telemetry
+from . import __version__, devices, errors, openapi_spec, plans, telemetry
 from . import words as words_of
 from .audio import AudioClip, decode_audio, tighten
 from .auth import FirebaseAuth, NoAuth, SupabaseAuth
@@ -174,6 +174,8 @@ def create_app(
     user_limiter = RateLimiter(settings.rate_limit_per_minute, settings.rate_limit_burst_10s)
     warm_limiter = RateLimiter(settings.rate_limit_per_minute, settings.rate_limit_burst_10s)
     ip_limiter = RateLimiter(settings.rate_limit_per_minute * 3, settings.rate_limit_burst_10s * 3)
+    # Asked before sign-in, and a school or a phone company is one address for very many people.
+    open_limiter = RateLimiter(settings.rate_limit_per_minute * 30, settings.rate_limit_burst_10s * 30)
     if recognizer is None or polisher is None or translator is None:
         r, p, t = build_engines(settings)
         recognizer = recognizer or r
@@ -199,35 +201,60 @@ def create_app(
     pay_limiter = RateLimiter(6, 3)
 
     async def check_in(request: Request, limiter: RateLimiter) -> str | None:
-        """Rate limits and sign-in. Returns the Authorization header for the quota check."""
-        client_ip = request.client.host if request.client else "unknown"
-        ip_limiter.check("ip:" + client_ip)
+        """Rate limits and sign-in. Returns the Authorization header for the quota check.
+
+        A signed-in person is limited as that person. The address counts only failed sign-ins: behind one address there
+        may be a whole school, or everybody of a phone company."""
+        address = "ip:" + (request.client.host if request.client else "unknown")
+        if ip_limiter.full(address):
+            raise ApiError(429, errors.RATE_LIMITED, "Too many requests", {"Retry-After": "10"})
         authorization = request.headers.get("authorization")
-        # JWKS refresh is blocking network I/O: keep it off the event loop.
-        principal = await run_in_threadpool(auth.verify, authorization)
-        limiter.check(("sub:" + principal.subject_hash) if principal else ("ip:" + client_ip))
-        request.state.plan = principal.plan if principal else "free"
-        request.state.until = principal.until if principal else None
-        request.state.tastes = principal is not None and principal.plan not in plans.ZEV  # no sign-in: on a developer's computer
+        try:
+            # JWKS refresh is blocking network I/O: keep it off the event loop.
+            principal = await run_in_threadpool(auth.verify, authorization)
+        except ApiError as exc:
+            if exc.status_code in (401, 403):
+                ip_limiter.check(address)
+            raise
+        limiter.check(("sub:" + principal.subject_hash) if principal else address)
+        request.state.signed_in = principal is not None
+        settle(request, principal.plan if principal else "free", principal.until if principal else None)
         return authorization
+
+    def settle(request: Request, plan: str, until: int | None) -> None:
+        request.state.plan, request.state.until = plan, until
+        request.state.tastes = request.state.signed_in and plan not in plans.ZEV  # no sign-in: on a developer's computer
+
+    def given(request: Request, grant: dict) -> None:
+        """An admin can give a plan or stop an account in the dashboard. The database holds the same limits by itself."""
+        if grant.get("blocked"):
+            raise ApiError(429, errors.QUOTA_EXCEEDED, "This account was stopped")
+        settle(request, *plans.better((request.state.plan, request.state.until), (grant.get("plan"), grant.get("until"))))
 
     async def admit(request: Request) -> str | None:
         return await check_in(request, user_limiter)
 
-    async def spend(request: Request, authorization: str | None, seconds: float, zev: bool = False) -> dict | None:
+    async def spend(request: Request, authorization: str | None, seconds: float, zev: bool = False, task: str | None = None) -> dict | None:
         """Counted after the input is known to be valid and before the paid call. Returns what is left, for the apps."""
+        use = {}
+        if isinstance(quota, FirestoreQuota):
+            given(request, await run_in_threadpool(quota.grant, authorization))
+            use = {"app": devices.app_of(request.headers), "feature": devices.feature(task)}
         taste = {"zev": int(zev)} if request.state.tastes else {}
-        counts = await run_in_threadpool(partial(quota.consume, authorization, seconds, **taste)) if quota is not None else None
+        counts = await run_in_threadpool(partial(quota.consume, authorization, seconds, **taste, **use)) if quota is not None else None
         return plans.usage(request.state.plan, *counts) if counts else None
 
     async def left(request: Request, authorization: str | None) -> tuple[dict, dict] | None:
         if not hasattr(quota, "used"):
             return None
         try:
-            return await run_in_threadpool(quota.used, authorization)
+            counts = await run_in_threadpool(quota.used, authorization)
         except Exception as exc:
             log.info("usage_unreadable type=%s", type(exc).__name__)
             return None
+        if counts and isinstance(quota, FirestoreQuota):
+            given(request, await run_in_threadpool(quota.grant, authorization))  # read together with the counts
+        return counts
 
     def reply(request: Request, body: dict, calls: list[dict]) -> JSONResponse:
         rid = errors.request_id_of(request)
@@ -290,7 +317,7 @@ def create_app(
     @app.get("/v1/config", summary="What an app needs before sign-in", responses=openapi_spec.CONFIG_RESPONSES)
     async def config(request: Request) -> dict:
         """The Firebase web key is public by design; it only names the project. Apps fetch it here, so nobody types it."""
-        ip_limiter.check("ip:" + (request.client.host if request.client else "unknown"))
+        open_limiter.check("ip:" + (request.client.host if request.client else "unknown"))
         return {"request_id": errors.request_id_of(request), "firebase_web_key": settings.firebase_web_key,
                 "google": settings.google_sign_in, "prices": plans.PRICES if pay is not None else None}
 
@@ -317,7 +344,10 @@ def create_app(
 
     @app.delete("/v1/words", summary="Delete the list from the server", responses=openapi_spec.WORDS_RESPONSES)
     async def forget_words(request: Request, authorization: str = Depends(own)) -> dict:
+        """Apps also call this right before an account is deleted, so the address in the founders' list goes with it."""
         await run_in_threadpool(lists.forget, authorization)
+        if isinstance(quota, FirestoreQuota):
+            await run_in_threadpool(quota.forget, authorization)
         return {"request_id": errors.request_id_of(request), "words": [], "snippets": []}
 
     @app.post("/v1/confirm-email", summary="Send the confirmation email in our own design", responses=openapi_spec.CONFIRM_RESPONSES)
@@ -542,7 +572,8 @@ def create_app(
                 spoken = tighten(AudioClip(bytes(pcm[:len(pcm) // 2 * 2]), 16_000, 1, len(pcm) / 32_000)).duration_seconds
                 try:
                     if quota is not None:  # goes on in its own thread even if this connection is torn down now
-                        await asyncio.get_running_loop().run_in_executor(None, quota.consume, authorization, min(spoken, settings.max_audio_seconds))
+                        await asyncio.get_running_loop().run_in_executor(None, partial(quota.consume, authorization, min(spoken, settings.max_audio_seconds),
+                            **({"app": devices.app_of(ws.headers)} if isinstance(quota, FirestoreQuota) else {})))
                 except Exception as exc:
                     log.info("live_uncounted type=%s", type(exc).__name__)
 
@@ -563,7 +594,7 @@ def create_app(
         if zev and request.state.tastes and not hasattr(quota, "used"):  # nobody here can count how often
             raise ApiError(402, errors.PLAN_REQUIRED, "Zev is part of Plus and Pro")
         # Free has a few calls of Zev a month, then 402 and not 403: apps take that for a lost sign-in.
-        usage = await spend(request, authorization, 0, zev=zev)
+        usage = await spend(request, authorization, 0, zev=zev, task=body.task)
         calls = telemetry.begin()
         result = await (service.edit(source, told or None, body.manner.model_dump() if body.manner else None,
                                       [t.model_dump() for t in body.talk] if body.talk is not None else None, body.image) if zev else service.rewrite(source, body.task))
