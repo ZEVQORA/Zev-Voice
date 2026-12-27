@@ -9,6 +9,8 @@ final class Usage {
     final String plan, resets; final int percent, left, today;
     /** How often Free can still call Zev this month. -1: no such limit, or the server did not say. */
     int zev = -1;
+    /** When a paid plan ends, unix seconds. -1: it has no end. 0: this answer did not say. */
+    long until;
     Usage(String plan, int percent, int left, int today, String resets) { this.plan = plan; this.percent = percent; this.left = left; this.today = today; this.resets = resets; }
 
     /** From any answer that has "usage" in it. Null when it has none. */
@@ -20,14 +22,14 @@ final class Usage {
         if (u.get("zev_left") instanceof Number) out.zev = Math.max(0, (int) number(u.get("zev_left")));
         return out;
     }
-    static Usage read(String text) { try { return of(Json.object(Json.parse(text))); } catch (RuntimeException e) { return null; } }
+    static Usage read(String text) { try { Map<String, Object> b = Json.object(Json.parse(text)); Usage u = of(b); if (u != null) u.until = b.get("until") instanceof Number ? ((Number) b.get("until")).longValue() : -1; return u; } catch (RuntimeException e) { return null; } }
     private static double number(Object o) { return o instanceof Number ? ((Number) o).doubleValue() : 0; }
 
     /** One line for the settings store, and back. Null once the month it speaks of is over. */
-    String pack() { return plan + "|" + percent + "|" + left + "|" + today + "|" + resets + "|" + zev; }
+    String pack() { return plan + "|" + percent + "|" + left + "|" + today + "|" + resets + "|" + zev + "|" + until; }
     static Usage unpack(String s, LocalDate now) {
         try {
-            String[] p = s.split("\\|"); Usage u = new Usage(p[0], Integer.parseInt(p[1]), Integer.parseInt(p[2]), Integer.parseInt(p[3]), p[4]); if (p.length > 5) u.zev = Integer.parseInt(p[5]);
+            String[] p = s.split("\\|"); Usage u = new Usage(p[0], Integer.parseInt(p[1]), Integer.parseInt(p[2]), Integer.parseInt(p[3]), p[4]); if (p.length > 5) u.zev = Integer.parseInt(p[5]); if (p.length > 6) u.until = Long.parseLong(p[6]);
             return now.isBefore(LocalDate.parse(u.resets)) ? u : null;
         } catch (RuntimeException e) { return null; }
     }

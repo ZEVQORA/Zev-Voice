@@ -99,6 +99,7 @@ function go(page) {
   document.querySelector("main").scrollTop = 0;
   if (page === "me" && now?.ready) plan();
   if (page === "mics") microphones();
+  if (page === "plans") { note("plans", ""); offers(); invoke("prices").catch(() => null).then((p) => { prices = p; asked = true; offers(); }); plan(); }
 }
 for (const b of document.querySelectorAll("#nav button[value], .open[value], .back")) b.onclick = () => go(b.value);
 
@@ -152,9 +153,38 @@ for (const w of document.querySelectorAll("[data-amounts]")) for (let i = 0; i <
   const bar = document.createElement("i"), tall = 0.16 + 0.8 * Math.abs(Math.sin(i * 0.52) * Math.sin(i * 0.19 + 0.7));
   bar.style.setProperty("--h", tall); bar.style.transitionDelay = `${i * 14}ms`; w.append(bar);
 }
+/** Free, Plus, Pro: what each gives and costs, and the way to have it. The payment page opens in the browser. */
+let held = null, prices = null, asked = false;
+const waiting = () => { const [id, since] = (localStorage.getItem("paying") || "").split("|").map(Number); return id && Date.now() - since < 172_800_000 ? id : 0; };
+function offers() {
+  const mine = held ? PLANS.ids.indexOf(held.plan) : -1;
+  $("offers").replaceChildren(...PLANS.names.map((name, i) => {
+    const card = document.createElement("section"), put = (tag, text, cls = "") => card.append(Object.assign(document.createElement(tag), { textContent: text, className: cls }));
+    card.className = "card"; put("h2", name); if (i === mine) put("b", "Одоогийн багц", "plan");
+    const cost = i && (prices || PLANS.usual)[PLANS.ids[i]]; put("b", PLANS.money(cost), "cost"); if (cost) card.lastChild.append(Object.assign(document.createElement("small"), { textContent: " / 30 хоног" }));
+    put("p", `✓  ${PLANS.time[i]}`); put("p", `✓  ${PLANS.zev[i]}`); if (i && i === mine && held.until) put("p", PLANS.until(held.until), "hint");
+    const caption = prices && now.ready && PLANS.button(i, Math.max(0, mine));
+    if (caption) { put("button", caption, i === Math.max(1, mine) ? "go" : "plain"); card.lastChild.onclick = () => act("plans", async () => { localStorage.setItem("paying", `${await invoke("buy", { plan: PLANS.ids[i] })}|${Date.now()}`); }).then(offers); }
+    return card;
+  }));
+  $("checkpaid").hidden = !waiting(); $("checkpaid").textContent = PLANS.check;
+  $("buying").textContent = prices ? PLANS.open : asked ? PLANS.shut : "";
+}
+/** Back from the browser: was it paid? Asked by itself when the window is used again. */
+async function settle(tell) {
+  if (!waiting() || !now?.ready) return;
+  try {
+    const got = await invoke("paid", { number: waiting() });
+    if (got) { localStorage.removeItem("paying"); await plan(); note("plans", `${PLANS.names[PLANS.ids.indexOf(got)]} нээгдлээ. Баярлалаа!`); } else if (tell) note("plans", PLANS.unpaid);
+  } catch (code) { if (tell) note("plans", say(code), true); }
+}
+$("checkpaid").onclick = () => settle(true);
+addEventListener("focus", () => settle(false));
+listen("page", ({ payload }) => now?.ready && go(payload));
+
 /** In the menu all the time, so that it never ends by surprise. */
 function usage(u) {
-  const m = u && month(u);
+  const m = u && month(u); held = u; $("nowplan").textContent = m ? m.name : ""; if (document.body.dataset.page === "plans") offers();
   $("month").hidden = !m;
   $("plan").textContent = m ? m.name : "";
   $("used").textContent = m ? m.amount : "–";
@@ -168,13 +198,13 @@ function usage(u) {
   }
   if (m) $("month").querySelector("[data-amount]").textContent = m.amount;
 }
-$("more").onclick = () => invoke("web", { page: "pricing" });
+$("more").onclick = () => go("plans");
 $("policy").onclick = () => invoke("web", { page: "privacy" });
 const plan = async () => usage(now.ready && (await invoke("plan").catch(() => null)));
 $("reset").onclick = () => $("email").reportValidity() && act("sign", () => account("reset"), "Нууц үг солих холбоосыг имэйлээр явууллаа");
 $("confirm").onclick = () => act("wait", () => account("confirm"));
 $("resend").onclick = () => act("wait", () => account("resend"), "Дахин явууллаа");
-$("out").onclick = () => act("leave", () => account("sign_out"));
+$("out").onclick = () => { localStorage.removeItem("paying"); act("leave", () => account("sign_out")); };
 const parting = (on) => { $("goodbye").hidden = !on; $("leave").hidden = on; $("proof").value = ""; if (on && !now.google) $("proof").focus(); };
 $("gone").onclick = () => parting(true);
 $("stay").onclick = () => parting(false);

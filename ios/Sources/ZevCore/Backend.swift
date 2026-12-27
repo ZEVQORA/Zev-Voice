@@ -81,6 +81,8 @@ public actor Backend {
     private var session: Session?, refreshing: Task<String, Error>?
     /// What the last answer said about the month.
     public private(set) var usage: Usage?
+    /// When a paid plan ends, unix seconds. Nil: Free, or not asked yet.
+    public private(set) var until: Int?
 
     public init(_ config: Config, _ vault: Vault) {
         self.config = config; self.vault = vault
@@ -101,7 +103,7 @@ public actor Backend {
     }
     /// Reads the session again: the app may have signed in or out since. For the keyboard.
     public func reload() { session = vault.load().flatMap { try? JSONDecoder().decode(Session.self, from: $0) } }
-    public func signOut() { session = nil; usage = nil; vault.save(nil) }
+    public func signOut() { session = nil; usage = nil; until = nil; vault.save(nil) }
 
     public func signIn(_ email: String, _ password: String) async throws { try await enter("signInWithPassword", email, password) }
     public func create(_ email: String, _ password: String) async throws { try await enter("signUp", email, password) }
@@ -155,11 +157,29 @@ public actor Backend {
         guard s == 200, let r = try? JSONDecoder().decode(R.self, from: d) else { throw BackendError("google") }
         _ = try keep(s, d, r.email)
     }
-    /// Whether the server says that signing in with Google works. Asked without an account.
-    public func hasGoogle() async -> Bool {
-        guard config.ready, let u = URL(string: config.api + "/v1/config"), let (d, a) = try? await URLSession.shared.data(from: u), (a as? HTTPURLResponse)?.statusCode == 200 else { return false }
-        struct R: Decodable { let google: Bool? }
-        return (try? JSONDecoder().decode(R.self, from: d))?.google == true
+    /// What the server offers now. Asked without an account.
+    private struct Offer: Decodable { struct P: Decodable { let plus, pro: Int }; let google: Bool?, prices: P? }
+    private func offer() async -> Offer? {
+        guard config.ready, let u = URL(string: config.api + "/v1/config"), let (d, a) = try? await URLSession.shared.data(from: u), (a as? HTTPURLResponse)?.statusCode == 200 else { return nil }
+        return try? JSONDecoder().decode(Offer.self, from: d)
+    }
+    /// Whether the server says that signing in with Google works.
+    public func hasGoogle() async -> Bool { await offer()?.google == true }
+    /// Prices for the plans page. Nil while nothing is sold.
+    public func prices() async -> [Int]? { await offer()?.prices.map { [0, $0.plus, $0.pro] } }
+    /// A payment page for a plan. Only Byl's own address is ever opened.
+    public func checkout(_ plan: String) async throws -> (number: Int, page: URL) {
+        struct R: Decodable { let id: Int, url: String }
+        let r = try JSONDecoder().decode(R.self, from: await send("POST", "checkout", JSONEncoder().encode(["plan": plan])))
+        guard r.url.hasPrefix("https://byl.mn/"), let u = URL(string: r.url) else { throw BackendError("engine_error") }
+        return (r.id, u)
+    }
+    /// The plan that was paid for, nil while it is not paid. A new sign-in token then brings the plan.
+    public func paid(_ number: Int) async throws -> String? {
+        struct R: Decodable { let plan: String? }
+        guard let plan = try JSONDecoder().decode(R.self, from: await send("POST", "checkout/\(number)", Data("{}".utf8))).plan else { return nil }
+        session?.expires = .distantPast; _ = try await token()
+        return plan
     }
     /// After the link was opened: only a new token says so.
     public func confirm() async throws {
@@ -271,12 +291,12 @@ public actor Backend {
     public func sync(_ mine: Lists, before: Lists?) async throws -> Lists {
         struct Ask: Encodable { let words, snippets: [[String]]; let before: Lists? }
         let body = try JSONEncoder().encode(Ask(words: mine.words, snippets: mine.snippets, before: before))
-        return try JSONDecoder().decode(Lists.self, from: try await lists("POST", body))
+        return try JSONDecoder().decode(Lists.self, from: try await send("POST", "words", body))
     }
     /// Deletes them from the server. They stay on this phone.
-    public func forgetLists() async throws { _ = try await lists("DELETE", nil) }
-    private func lists(_ method: String, _ body: Data?) async throws -> Data {
-        guard config.ready, let u = URL(string: config.api + "/v1/words") else { throw BackendError("not_configured") }
+    public func forgetLists() async throws { _ = try await send("DELETE", "words", nil) }
+    private func send(_ method: String, _ path: String, _ body: Data?) async throws -> Data {
+        guard config.ready, let u = URL(string: config.api + "/v1/" + path) else { throw BackendError("not_configured") }
         let access = try await token()
         var r = URLRequest(url: u, timeoutInterval: 15); r.httpMethod = method; r.httpBody = body
         r.setValue("Bearer " + access, forHTTPHeaderField: "Authorization"); r.setValue("application/json", forHTTPHeaderField: "Content-Type")
@@ -300,9 +320,9 @@ public actor Backend {
     public func month() async -> Usage? {
         guard config.ready, session != nil, let access = try? await token(), let u = URL(string: config.api + "/v1/account") else { return nil }
         var r = URLRequest(url: u, timeoutInterval: 15); r.setValue("Bearer " + access, forHTTPHeaderField: "Authorization")
-        struct R: Decodable { let usage: Usage? }
-        guard let (d, a) = try? await URLSession.shared.data(for: r), (a as? HTTPURLResponse)?.statusCode == 200 else { return nil }
-        usage = (try? JSONDecoder().decode(R.self, from: d))?.usage ?? usage
+        struct R: Decodable { let usage: Usage?, until: Int? }
+        guard let (d, a) = try? await URLSession.shared.data(for: r), (a as? HTTPURLResponse)?.statusCode == 200, let r = try? JSONDecoder().decode(R.self, from: d) else { return nil }
+        usage = r.usage ?? usage; until = r.until
         return usage
     }
     private func auth(_ url: String, _ json: [String: Any]) async throws -> (Int, Data) {

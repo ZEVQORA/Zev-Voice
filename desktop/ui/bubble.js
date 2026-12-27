@@ -82,7 +82,7 @@ listen("said", ({ payload }) => {
 });
 listen("level", ({ payload }) => $("pill").dataset.phase === "listening" && wave.push(payload));
 $("stop").onclick = () => invoke("bubble_click", { stop: true });
-$("more").onclick = () => { invoke("web", { page: "pricing" }); invoke("bubble_click", { stop: false }); };
+$("more").onclick = () => { invoke("plans"); invoke("bubble_click", { stop: false }); };
 $("again").onclick = () => invoke("bubble_again");
 $("putin").onclick = () => invoke("answer_click", { putIn: true });
 $("close").onclick = () => invoke("answer_click", { putIn: false });

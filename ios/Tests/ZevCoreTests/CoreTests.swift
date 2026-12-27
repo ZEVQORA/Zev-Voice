@@ -260,6 +260,24 @@ final class CoreTests: XCTestCase {
         try await b.resetPassword("nobody@example.com")
         await b.signOut(); XCTAssertNil(vault.d)
     }
+    func testPlans() throws {
+        XCTAssertNil(Plans.button(0, mine: 0)); XCTAssertEqual(Plans.button(1, mine: 0), "Plus авах"); XCTAssertEqual(Plans.button(1, mine: 1), "30 хоног сунгах"); XCTAssertNil(Plans.button(1, mine: 2))
+        XCTAssertEqual(Plans.money(14900), "14,900₮"); XCTAssertEqual(Plans.money(3900), "3,900₮"); XCTAssertEqual(Plans.money(0), "Үнэгүй"); XCTAssertEqual(Plans.until(1_800_000_000), "1 сарын 15 хүртэл")
+        let now = Date(timeIntervalSince1970: 1000), kept = Plans.begun(77, now)
+        XCTAssertEqual(Plans.waiting(kept, now + 5), 77); XCTAssertNil(Plans.waiting(kept, now + 172_800)); XCTAssertNil(Plans.waiting(nil, now)); XCTAssertNil(Plans.waiting("", now))
+    }
+    /// Against `ios/Tests/plans_server.py`, a stand-in for our server. No payment is made.
+    func testBuying() async throws {
+        guard let port = ProcessInfo.processInfo.environment["ZEV_PLANS_PORT"] else { throw XCTSkip("needs plans_server.py") }
+        let base = "http://127.0.0.1:" + port, vault = Memory()
+        vault.save(try JSONEncoder().encode(Backend.Session(access: "h.\(Data("{\"email_verified\":true}".utf8).base64EncodedString()).s", refresh: "r", expires: .distantFuture, email: "a@b.mn")))
+        let b = Backend(.init(api: base, key: "AIzaTest", users: base, tokens: base), vault)
+        let prices = await b.prices(); XCTAssertEqual(prices, [0, 4900, 14900])
+        let page = try await b.checkout("plus"); XCTAssertEqual(page.number, 77); XCTAssertEqual(page.page.host, "byl.mn")
+        do { _ = try await b.checkout("pro"); XCTFail("another address") } catch { }
+        let first = try await b.paid(77), then = try await b.paid(77); XCTAssertNil(first); XCTAssertEqual(then, "plus")
+        let u = await b.month(), end = await b.until; XCTAssertEqual(u?.plan, "plus"); XCTAssertEqual(end, 1_800_000_000) // only the new token has the plan
+    }
     func testMonthInWords() throws {
         func usage(_ share: Double, _ left: Int, _ today: Int) throws -> Usage {
             try JSONDecoder().decode(Usage.self, from: Data("{\"plan\":\"plus\",\"share\":\(share),\"left_seconds\":\(left),\"today_seconds\":\(today),\"resets\":\"2027-01-01\"}".utf8))

@@ -35,9 +35,23 @@ const WORDS = {
   clipboard: "Бичвэрийг оруулж чадсангүй",
   undo: "Цонх солигдсон тул устгаж чадсангүй",
   shortcut_taken: "Энэ товчийг өөр апп ашиглаж байна",
+  not_opened: "Төлбөрийн хуудас нээгдсэнгүй. Дахин оролдоорой",
   autostart: "Автомат асаалтыг өөрчилж чадсангүй",
 };
 const say = (code) => WORDS[code] || "Болсонгүй. Дахин оролдоно уу";
+
+/** What each plan gives, in the same words on every device (shared/plans.tsv). The server says what it costs now. */
+const PLANS = {
+  ids: ["free", "plus", "pro"], names: ["Free", "Plus", "Pro"], usual: { plus: 3900, pro: 14900 },
+  time: ["Сард 15 минут ярина", "Сард 2 цаг ярина", "Сард 9 цаг ярина"],
+  zev: ["«Зэв ээ» сард 5 удаа", "«Зэв ээ» хүссэнээрээ", "«Зэв ээ» хүссэнээрээ"],
+  open: "Төлбөрийн хуудас хөтчид нээгдэнэ. Төлөөд апп руугаа буцаж ирээрэй. Дараа сард өөрөө мөнгө татахгүй.",
+  shut: "Төлбөр хараахан нээгдээгүй. Нээгдмэгц эндээс авна.",
+  check: "Төлбөрөө шалгах", unpaid: "Төлбөр хараахан ороогүй байна",
+  button: (plan, mine) => (plan === 0 || plan < mine ? null : plan === mine ? "30 хоног сунгах" : `${PLANS.names[plan]} авах`),
+  money: (n) => (n ? `${String(n).replace(/\B(?=(\d{3})+$)/g, ",")}₮` : "Үнэгүй"),
+  until: (seconds) => { const d = new Date((seconds + 8 * 3600) * 1000); return `${d.getUTCMonth() + 1} сарын ${d.getUTCDate()} хүртэл`; },
+};
 
 /** How full the month is, in words. The same words as Usage.java and Usage.swift. */
 const month = (u) => {

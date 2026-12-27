@@ -15,7 +15,7 @@ Mongolian-first keyboard with voice typing. Speak or type, check the text, inser
 | `firebase/` | Firestore rules: usage limits, download links | `sh firebase/test.sh` runs them in Google's emulator |
 | `supabase/` | Not used since 2026-12-22, kept as a fallback | `supabase/README.md` |
 | `benchmark/`, `training/`, `tools/` | Measurements, own-model work, word list builder | Not deployed |
-| `docs/` | `deploy.md`, `api-contract.md`, `gemini-provider.md` | `payments.md` is a proposal, nothing is connected. `roadmap.md`: what to build next, measured and read. User-facing docs are in Mongolian |
+| `docs/` | `deploy.md`, `api-contract.md`, `gemini-provider.md` | `payments.md`: buying is built, no payment account yet. `roadmap.md`: what to build next, measured and read. User-facing docs are in Mongolian |
 
 Voice: phone → `wss /v1/live` (sound while speaking, words back) → `gemini-transcribe-live-1`; if anything fails, the same sound goes `POST /v1/transcribe` (WAV + Firebase ID token) → `gemini-transcribe-1` → text → straight into the field at the cursor, with a button that takes exactly that back.
 Tidy, translate, hard Latin text: `POST /v1/text` → `gemini-3.1-flash-lite`, checked by `gemini_text.check`.
@@ -51,6 +51,8 @@ cd desktop && cargo test
 - Changed a route or a reply? Run `python scripts/export_openapi.py` and update `docs/api-contract.md`.
 - Numbers and clock times: `app/numbers.py`. A phrase with a second meaning ("хоёр сая ирлээ", "гурван цаг хүлээсэн") stays as heard; add both sides to `tests/test_numbers.py`.
 - Plans: an amount a month and a minute a day when it is gone. "Зэв ээ" (`task=edit`) is for Plus and Pro; Free gets a taste of 5 a month (`plans.TASTE`), then 402 `plan_required` and one button to the plans. Every other feature is for everybody. `app/plans.py` and `firebase/firestore.rules` hold the same numbers: publish the rules first, the API right after. Only a signed claim gives a plan, never the app.
+- Buying happens inside the apps («Багц»), never on the site: `app/pay.py`, off until its settings are there. The words of that page are the same in all three apps: `shared/plans.tsv`. Prices also stand in `app/plans.py` and `site/lib/plans.ts`.
+- The site counts pages and clicks in numbers only, never who: `site/lib/counts.ts` holds the closed lists. `/admin` shows them to an account with the admin role (`scripts/set_role.py`).
 - Signs and emoji said aloud ("шинэ мөр", "зүрх эможи"): `app/spoken.py`. The first emoji row by age: `shared/emoji.tsv`, both phones. The age never leaves the device.
 - English words in speech: `app/vocabulary.txt`. Add a Cyrillic spelling only if it cannot mean anything else. Other English words are known by their sound: `tools/english/words.txt`, then `tools/english/build.py`, never `app/english.tsv` by hand.
 - Changed the Latin ↔ Cyrillic code? Change Java (`Translit`, `Style`, `Lexicon`), Swift and the desktop's `letters.rs` together; `shared/translit.tsv` must pass in all three.

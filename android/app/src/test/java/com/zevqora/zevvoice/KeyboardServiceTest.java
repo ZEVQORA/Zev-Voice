@@ -324,6 +324,35 @@ public class KeyboardServiceTest {
         Class<?> pages = Class.forName("com.zevqora.zevvoice.SetupActivity$Sub"); java.lang.reflect.Field deep = SetupActivity.class.getDeclaredField("sub"); deep.setAccessible(true); deep.set(a, pages.getEnumConstants()[8]); ((android.view.ViewGroup) g.get(a)).removeAllViews(); call(a, "home");
         View all = a.getWindow().getDecorView(); assertTrue(shows(all, "Бүртгэлээ устгах") && shows(all, "Гарах") && shows(all, "Үгсээ бүх төхөөрөмж дээрээ")); app(a, "app-account-page");
     }
+    /** The plans page: closed, open, and the whole way from the button to the plan with a server of our own. */
+    @Test public void plans() throws Exception {
+        java.util.concurrent.atomic.AtomicBoolean open = new java.util.concurrent.atomic.AtomicBoolean(), paid = new java.util.concurrent.atomic.AtomicBoolean(); String resets = Usage.now().plusMonths(1).withDayOfMonth(1).toString();
+        String token = "h." + java.util.Base64.getUrlEncoder().withoutPadding().encodeToString("{\"email_verified\":true}".getBytes(java.nio.charset.StandardCharsets.UTF_8)) + ".s"; int[] renewed = {0};
+        java.net.ServerSocket server = new java.net.ServerSocket(0, 50, java.net.InetAddress.getByName("127.0.0.1"));
+        Thread serving = new Thread(() -> { while (!server.isClosed()) try (java.net.Socket x = server.accept()) {
+            java.io.InputStream in = x.getInputStream(); StringBuilder h = new StringBuilder(); while (h.indexOf("\r\n\r\n") < 0) { int c = in.read(); if (c < 0) break; h.append((char) c); }
+            java.util.regex.Matcher n = java.util.regex.Pattern.compile("(?i)content-length: (\\d+)").matcher(h); if (n.find()) in.readNBytes(Integer.parseInt(n.group(1))); String p = h.toString().split(" ")[1], plan = paid.get() ? "plus" : "free";
+            if (p.equals("/v1/token")) renewed[0]++; byte[] b = (p.equals("/v1/token") ? "{\"id_token\":\"" + token + "\",\"refresh_token\":\"r\",\"expires_in\":\"3600\"}" : p.equals("/v1/config") ? "{\"prices\":" + (open.get() ? "{\"plus\":3900,\"pro\":14900}" : "null") + "}" : p.equals("/v1/checkout") ? "{\"id\":77,\"url\":\"https://byl.mn/h/checkout/77/x\"}" : p.equals("/v1/checkout/77") ? "{\"plan\":" + (paid.get() ? "\"plus\"" : "null") + "}"
+                    : p.equals("/v1/account") ? "{\"until\":" + (paid.get() ? "1801000000" : "null") + ",\"usage\":{\"plan\":\"" + plan + "\",\"share\":0.2,\"left_seconds\":700,\"today_seconds\":60,\"resets\":\"" + resets + "\"}}" : "{}").getBytes(java.nio.charset.StandardCharsets.UTF_8);
+            x.getOutputStream().write(("HTTP/1.1 200 OK\r\nContent-Length: " + b.length + "\r\nConnection: close\r\n\r\n").getBytes()); x.getOutputStream().write(b);
+        } catch (java.io.IOException e) { /* the next one */ } }); serving.setDaemon(true); serving.start();
+        android.os.Bundle meta = Shadows.shadowOf(service.getPackageManager()).getInternalMutablePackageInfo(service.getPackageName()).applicationInfo.metaData; String before = meta.getString("ZEV_API_BASE_URL"); meta.putString("ZEV_API_BASE_URL", "http://127.0.0.1:" + server.getLocalPort());
+        try {
+            webKey("AIzaTest"); Store s = new Store(service); s.set("welcomed", true); s.number("age", 1, true); s.usage(new Usage("free", 20, 700, 60, resets));
+            SetupActivity a = Robolectric.buildActivity(SetupActivity.class, new android.content.Intent().putExtra(SetupActivity.EXTRA_FOCUS_PLANS, true)).setup().get(); View all = a.getWindow().getDecorView(); waitFor(all, Plans.SHUT);
+            assertTrue(shows(all, "Багц") && shows(all, "Нэвтрэх")); assertFalse(shows(all, "Plus авах")); app(a, "app-plans-shut");
+            Account me = new Account("http://127.0.0.1:1", "http://127.0.0.1:" + server.getLocalPort(), "AIzaTest", new Account.Vault() { public String load() { return token + "\nr\n" + Long.MAX_VALUE / 2 + "\ntemuge@example.com"; } public boolean save(String x) { return true; } public void clear() {} });
+            Field f = SetupActivity.class.getDeclaredField("account"), g = SetupActivity.class.getDeclaredField("stage"); f.setAccessible(true); g.setAccessible(true); open.set(true);
+            f.set(a, me); ((android.view.ViewGroup) g.get(a)).removeAllViews(); call(a, "home"); waitFor(all, Plans.OPEN); assertTrue(shows(all, "Plus авах") && shows(all, "Pro авах") && shows(all, "Одоогийн багц")); assertFalse(shows(all, "Төлбөрөө шалгах")); app(a, "app-plans-open");
+            press(a, "Plus авах"); android.content.Intent page = null; for (int i = 0; i < 100 && page == null; i++) { Thread.sleep(20); Shadows.shadowOf(Looper.getMainLooper()).idle(); page = Shadows.shadowOf(a).getNextStartedActivity(); }
+            assertEquals("https://byl.mn/h/checkout/77/x", page.getDataString()); assertEquals(77, Plans.waiting(s.text("paying"), System.currentTimeMillis()));
+            java.lang.reflect.Method back = SetupActivity.class.getDeclaredMethod("settle", boolean.class); back.setAccessible(true); back.invoke(a, true); toast("Төлбөр хараахан ороогүй байна"); assertFalse(s.text("paying").isEmpty());
+            paid.set(true); back.invoke(a, false); toast("Plus нээгдлээ. Баярлалаа!"); assertTrue(s.text("paying").isEmpty()); assertEquals("plus", s.usage().plan); assertEquals("a new sign-in token brings the plan", 1, renewed[0]);
+            f.set(a, me); ((android.view.ViewGroup) g.get(a)).removeAllViews(); call(a, "home"); waitFor(all, "30 хоног сунгах"); assertTrue(shows(all, "Pro авах") && shows(all, Plans.until(1801000000L))); assertFalse(shows(all, "Plus авах")); app(a, "app-plans-plus");
+        } finally { meta.putString("ZEV_API_BASE_URL", before); server.close(); }
+    }
+    private void toast(String text) throws Exception { for (int i = 0; i < 150 && !text.equals(org.robolectric.shadows.ShadowToast.getTextOfLatestToast()); i++) { Thread.sleep(20); Shadows.shadowOf(Looper.getMainLooper()).idle(); } assertEquals(text, org.robolectric.shadows.ShadowToast.getTextOfLatestToast()); }
+    private static void waitFor(View all, String text) throws Exception { for (int i = 0; i < 150 && !shows(all, text); i++) { Thread.sleep(20); Shadows.shadowOf(Looper.getMainLooper()).idle(); } assertTrue(text, shows(all, text)); }
     /** The key this build carries. Tests set it themselves, so they pass with and without app/web-key.txt. */
     private static void webKey(String key) {
         android.app.Application app = RuntimeEnvironment.getApplication();

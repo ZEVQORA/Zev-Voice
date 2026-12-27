@@ -25,6 +25,7 @@ Root Directory **хоосон** (repo-гийн үндэс), framework FastAPI, `
 | `ZEV_GEMINI_LIVE` | `false` бол ярьж байхад үг гарахгүй, минут нь хоёр дахин хямд. Өгөөгүй бол `true` |
 | `ZEV_GOOGLE_SIGN_IN` | Заавал биш. `true` бол апп «Google-ээр нэвтрэх» товч гаргана. «Google нэвтрэлт» хэсгийг дуусгасны дараа л |
 | `ZEV_MAIL_USER`, `ZEV_MAIL_PASSWORD`, `ZEV_MAIL_GOOGLE_ACCOUNT` | Заавал биш, гурвуулаа хамт. «Имэйл» хэсгийг үз. Sensitive |
+| `ZEV_BYL_PROJECT`, `ZEV_BYL_TOKEN`, `ZEV_BYL_SECRET` | Заавал биш. `ZEV_MAIL_GOOGLE_ACCOUNT`-тай хамт байвал апп дотор Plus, Pro авна: [payments.md](payments.md). Sensitive |
 
 `free` үед Google агуулгыг уншиж болно, мөн Google өөрөө бүх хэрэглэгчид нийлээд өдөрт 300 хүсэлт л өгнө (доорх 20,000 бол `paid` үеийн зардлын таг, тусдаа хязгаар). Тиймээс зөвхөн баг, хувийн биш яриа. `paid` болгохын өмнө Google төсөлд billing асаана.
 Нэвтрэлт, өдрийн хязгаар тохируулаагүй бол API асахгүй. Hobby багц байгууллагын хувийн repo-г Git-ээр холбохгүй байж магадгүй; тэгвэл `vercel --prod`.
@@ -83,6 +84,15 @@ apksigner sign --ks zev-voice-android.keystore --out Zev-Voice.apk aligned.apk
 ## Сайт
 
 Root Directory `site`. Татах товчийг нээхэд `ZEV_FIREBASE_PROJECT_ID`, `ZEV_DOWNLOAD_HOSTS` ([site/README.md](../site/README.md)). Сайт дууны API-г дууддаггүй.
+
+### Хандалт, даралтын самбар (`/admin`)
+
+Сайт хуудас бүрийн үзэлт, товчны даралтыг **зөвхөн тоогоор** Firestore-ийн `site_stats/{өдөр}`-т нэмнэ: хэн гэдэг, IP, cookie хадгалахгүй. Админ сайтын `/admin` дээр Zev бүртгэлээрээ нэвтэрч харна.
+
+1. Шинэ дүрмээ эхлээд нийтэлнэ (`firebase/firestore.rules`), дараа нь API, сайтаа.
+2. Тоолуурын бүртгэл: Firebase Auth-д тусдаа хэрэглэгч үүсгэж `python scripts/set_role.py <имэйл> counter`. Энэ эрхээр зөвхөн тоо нэмнэ, өөр юу ч уншихгүй.
+3. Vercel → сайтын төсөл: `ZEV_COUNTER_EMAIL`, `ZEV_COUNTER_PASSWORD` (Sensitive). Байхгүй бол юу ч тоолохгүй, сайт хэвийн ажиллана.
+4. Админ: `python scripts/set_role.py <имэйл> admin`. Гараад дахин нэвтэрнэ.
 
 Temuge-ийн чат `claude-haiku-5.5` загварыг Vercel AI Gateway-ээр ашиглана (`site/app/api/temuge`). Түлхүүр хэрэггүй: Vercel → AI Gateway дээр карт бүртгүүлэхэд сарын $5 үнэгүй кредит нээгдэнэ. Энэ загвар үнэгүй кредитэд багтах эсэхийг карт нэмсний дараа шалгана; багтахгүй бол `route.ts`-ийн `MODEL`-ийг [үнэгүй жагсаалтаас](https://vercel.com/ai-gateway/models?freeTier=true) солино. Нэг хариулт ~$0.0003. Кредит дуусвал эсвэл карт байхгүй бол Temuge `TemugeChat.tsx` доторх бэлэн хариултаа өгнө. Кредит **худалдаж аваагүй** цагт нэмэлт төлбөр гарахгүй.
 

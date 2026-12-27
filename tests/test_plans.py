@@ -121,3 +121,20 @@ def test_every_answer_says_what_is_left():
     assert account["used"]["seconds"] == 450 and account["usage"]["left_seconds"] == 450
     r = c.post("/v1/transcribe", files={"audio": ("a.wav", make_wav(10.0), "audio/wav")}).json()
     assert r["usage"]["left_seconds"] == 450 - round(r["audio"]["duration_seconds"]) and r["usage"]["plan"] == "free"
+
+
+def test_every_app_says_the_same_about_the_plans():
+    """One list for the plans page of the phones and the computer, and the server's prices when it cannot be asked."""
+    root = Path(__file__).resolve().parents[1]
+    java, swift = root / "android/app/src/main/java/com/zevqora/zevvoice", root / "ios/Sources"
+    apps = {"android": (java / "Plans.java", java / "SetupActivity.java"), "ios": (swift / "ZevCore/Plans.swift", swift / "ZevVoice/ZevVoiceApp.swift"), "desktop": (root / "desktop/ui/words.js", root / "desktop/ui/main.js")}
+    lines = [line for line in (root / "shared/plans.tsv").read_text(encoding="utf-8").splitlines() if line and not line.startswith("#")]
+    assert len(lines) == 11
+    for name, files in apps.items():
+        text = "".join(f.read_text(encoding="utf-8") for f in files)
+        assert not [line for line in lines if line not in text], name
+        assert str(plans.PRICES["plus"]) in text and str(plans.PRICES["pro"]) in text, name
+    for plan, words in (("free", lines[0]), ("plus", lines[1]), ("pro", lines[2])):
+        minutes = plans.LIMITS[plan]["seconds"] // 60
+        assert (f"{minutes} минут" if minutes < 60 else f"{minutes // 60} цаг") in words
+    assert str(plans.TASTE) in lines[3]

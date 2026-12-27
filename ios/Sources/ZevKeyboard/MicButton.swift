@@ -24,7 +24,7 @@ struct MicLink: View {
                     .simultaneousGesture(TapGesture().onEnded { mic.opening() })
             }
             if !mic.open, let more = mic.more {
-                Link(destination: URL(string: Usage.plans)!) { Text(more + " үзэх").font(.system(size: 15, weight: .medium)).foregroundStyle(Color(uiColor: mic.paint.onAccent)).padding(.horizontal, 14).frame(height: 34).background(Color(uiColor: mic.paint.accent), in: Capsule()) }
+                Link(destination: URL(string: "zevvoice://plans")!) { Text(more + " үзэх").font(.system(size: 15, weight: .medium)).foregroundStyle(Color(uiColor: mic.paint.onAccent)).padding(.horizontal, 14).frame(height: 34).background(Color(uiColor: mic.paint.accent), in: Capsule()) }
             }
             Button { mic.tap() } label: { face }.buttonStyle(.plain).disabled(mic.face == .writing)
                 .accessibilityLabel(mic.face == .listening ? "Дуусгаад оруулах" : mic.face == .writing ? "Бичиж байна" : "Ярих")

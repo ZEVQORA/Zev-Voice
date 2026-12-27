@@ -50,9 +50,33 @@ pub fn web_key() -> Option<String> {
     body["firebase_web_key"].as_str().filter(|_| status == 200).map(str::to_owned)
 }
 
-/// Whether the server says that signing in with Google works. Asked without an account.
-pub fn has_google() -> bool {
-    read(AGENT.get(format!("{}/v1/config", api())).call()).is_ok_and(|(status, body)| status == 200 && body["google"] == true)
+/// What the server offers now: sign-in with Google, the prices. Asked without an account.
+pub fn offer() -> Option<Value> {
+    read(AGENT.get(format!("{}/v1/config", api())).call()).ok().filter(|(status, _)| *status == 200).map(|(_, body)| body)
+}
+
+/// A payment page for a plan: its number and address. Only Byl's own address is ever opened.
+pub fn checkout(plan: &str, token: &str) -> Result<(u64, String), &'static str> {
+    page(&pay("checkout", &serde_json::json!({"plan": plan}), token)?)
+}
+
+fn page(body: &Value) -> Result<(u64, String), &'static str> {
+    match (body["id"].as_u64(), body["url"].as_str()) {
+        (Some(id), Some(url)) if url.starts_with("https://byl.mn/") => Ok((id, url.into())),
+        _ => Err("not_opened"),
+    }
+}
+
+/// The plan that was paid for, or None while it is not paid.
+pub fn paid(number: u64, token: &str) -> Result<Option<String>, &'static str> {
+    Ok(pay(&format!("checkout/{number}"), &serde_json::json!({}), token)?["plan"].as_str().map(str::to_owned))
+}
+
+fn pay(path: &str, body: &Value, token: &str) -> Result<Value, &'static str> {
+    match post_json(&format!("{}/v1/{path}", api()), &[("Authorization", &format!("Bearer {token}"))], body)? {
+        (200, body) => Ok(body),
+        _ => Err("not_opened"),
+    }
 }
 
 /// The plan and this month's use, for the screen only: the server and the database hold the limits.
@@ -364,6 +388,13 @@ mod tests {
         assert_eq!((e.text.as_str(), e.look), ("б", true));
         assert_eq!(edited(200, &json!({"final_text": null, "warnings": []})).err(), Some("edit_failed".into()));
         assert_eq!(edited(429, &json!({"error":{"code":"quota_exceeded"}})).err(), Some("quota_exceeded".into()));
+    }
+
+    #[test]
+    fn only_the_payment_service_is_opened() {
+        let page = |url: &str| page(&json!({"id": 77, "url": url}));
+        assert_eq!(page("https://byl.mn/h/checkout/77/x"), Ok((77, "https://byl.mn/h/checkout/77/x".into())));
+        assert!(page("https://byl.mn.evil.example/").is_err() && page("http://byl.mn/").is_err() && page("file:///etc/passwd").is_err());
     }
 
     /// A small server on this computer: answers /v1/warm, then reads the sound as it comes.
