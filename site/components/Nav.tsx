@@ -12,14 +12,15 @@ import { T } from "./Type";
 const slide = { duration: TIME.tab, ease: EASE.out };
 const LINKS = [["features", "/#features"], ["price", "/pricing"], ["faq", "/faq"]] as const;
 
-export function LangSwitch({ id = "nav" }: { id?: string }) {
+/** `names`: the languages by their whole names, where there is room for them. */
+export function LangSwitch({ id = "nav", names = false }: { id?: string; names?: boolean }) {
   const { lang, setLang, t } = useLang();
   return (
     <div className="lang" role="group" aria-label={t.nav.lang}>
       {(["mn", "en"] as Lang[]).map((l) => (
         <button key={l} type="button" lang={l} aria-pressed={lang === l} aria-label={l === "mn" ? "Монгол" : "English"} onClick={() => { if (lang !== l) setLang(l); }}>
           {lang === l && <motion.span layoutId={`lang-${id}`} className="lang-dot" transition={slide} />}
-          <span>{l.toUpperCase()}</span>
+          <span>{names ? (l === "mn" ? "Монгол" : "English") : l.toUpperCase()}</span>
         </button>
       ))}
     </div>
@@ -108,6 +109,7 @@ export default function Nav() {
                 </motion.span>
               </span>
             ))}
+            <motion.div className="menu-lang" initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.36, duration: 0.4, ease: EASE.out }}><LangSwitch id="menu" names /></motion.div>
             <Mark className="menu-mark" />
           </motion.div>
         )}

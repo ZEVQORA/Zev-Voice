@@ -22,7 +22,7 @@ export default function Pricing() {
   // side by side on a wide screen; on a phone they slide, and the one in the middle is the one being read
   const slid = useCallback(() => {
     const ul = list.current!; if (ul.scrollWidth <= ul.clientWidth + 4) return;
-    const mid = ul.scrollLeft + ul.clientWidth / 2, far = [...ul.children].map((e) => Math.abs((e as HTMLElement).offsetLeft + (e as HTMLElement).offsetWidth / 2 - mid)); setAt(far.indexOf(Math.min(...far)));
+    const mid = ul.scrollLeft + ul.clientWidth / 2, far = [...ul.children].slice(0, PLANS.length).map((e) => Math.abs((e as HTMLElement).offsetLeft + (e as HTMLElement).offsetWidth / 2 - mid)); setAt(far.indexOf(Math.min(...far)));
   }, []);
   const slide = (i: number) => { const ul = list.current!, e = ul.children[i] as HTMLElement; ul.scrollTo({ left: e.offsetLeft + e.offsetWidth / 2 - ul.clientWidth / 2, behavior: isReduced() ? "auto" : "smooth" }); };
   const cut = PLANS.map((x): [string, string] => (x.minutes < 60 ? [String(x.minutes), p.min] : [String(x.minutes / 60), p.hour]));
@@ -38,9 +38,10 @@ export default function Pricing() {
             {PLANS.map((x, i) => <button key={x.id} type="button" aria-pressed={at === i} onClick={() => slide(i)}>{x.name}</button>)}
           </div>
           <div className="pl-box">
-            <Gerege key={lang} list={list} at={at} cut={cut} hand={hand} />
             <ul ref={list} className="pl" onScroll={slid}>
               {PLANS.map((plan, i) => <Column key={plan.id} plan={plan} i={i} on={at === i} hand={hand} onPick={() => setAt(i)} onNear={() => slide(i)} />)}
+              {/* one canvas for the three gereges. It lies in the list, so that on a phone it slides with the cards */}
+              <li className="pl-air" aria-hidden><Gerege key={lang} list={list} at={at} cut={cut} hand={hand} /></li>
             </ul>
           </div>
           <Footer on="sky" />
@@ -51,7 +52,7 @@ export default function Pricing() {
 }
 
 function Column({ plan, i, on, hand, onPick, onNear }: { plan: Plan; i: number; on: boolean; hand: React.RefObject<Hand>; onPick: () => void; onNear: () => void }) {
-  const { t } = useLang(), p = t.price, { time, more } = gives(plan, t), [before, after] = p.time.split("{n}");
+  const { t, lang } = useLang(), p = t.price, { time, more } = gives(plan, t), [before, after] = p.time.split("{n}");
   const free = plan.price === 0, rows = free ? p.has : more, grip = useRef({ x: 0, far: 0, held: false });
   return (
     <li className={`pl-one is-${plan.id}`} data-on={on ? "" : undefined} style={{ "--n": i } as CSSProperties} onPointerEnter={(e) => { if (e.pointerType === "mouse") onPick(); }} onFocus={onPick}
@@ -65,7 +66,9 @@ function Column({ plan, i, on, hand, onPick, onNear }: { plan: Plan; i: number; 
           onPointerUp={() => { const g = grip.current; if (g.held && g.far > 6) hand.current.free(i); g.held = false; }}
           onPointerCancel={() => { grip.current.held = false; hand.current.free(i); }}
           onClick={() => { if (grip.current.far <= 6) { onPick(); hand.current.flip(i); } }}>
-          <div className="pl-flat"><b>{plan.minutes < 60 ? plan.minutes : plan.minutes / 60}</b>{plan.minutes < 60 ? p.min : p.hour}</div>
+          {/* seen until the living one is ready, and where there is no WebGL. The time is cut into the picture: a new plan needs a new one */}
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img className="pl-still" src={`/art/gerege-${plan.id}-${lang}.webp`} alt="" width={280} height={504} draggable={false} />
         </div>
         <div className="pl-say">
           <h2>{plan.name}</h2>

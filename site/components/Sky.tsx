@@ -108,7 +108,7 @@ export default function Sky() {
       const moving = Math.abs(s.white - sky.now.white) + Math.abs(s.night - sky.now.night) + Math.abs(s.clear - sky.now.clear) + Math.abs(s.cover - sky.now.cover) + Math.abs(s.cloud - sky.now.cloud) + Math.abs(s.gold - sky.now.gold) > 0.0004 || Math.abs(sky.wind - wind) > 0.01;
       sky.now = s;
       const nt = s.night > 0.52 ? "night" : "day";
-      if (nt !== tone) { tone = nt; root.dataset.tone = nt; }
+      if (nt !== tone) { tone = nt; root.dataset.tone = nt; document.querySelector('meta[name="theme-color"]')?.setAttribute("content", nt === "night" ? "#04194a" : "#cfe3fb"); }
       acc += dt;
       if (!gl || !prog || document.hidden) return;
       const rise = (scrollY / innerHeight) * 0.42 + sky.drift;

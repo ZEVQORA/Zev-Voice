@@ -7,7 +7,7 @@ import { back, front, pair } from "./engrave";
 import { SHADE_FS, SHADE_VS, slab, SLAB_FS, SLAB_VS } from "./metal";
 
 export const IDLE: Hand = { flip: () => {}, pull: () => {}, free: () => {} };
-const PI = Math.PI;
+const PI = Math.PI, STILL = [0.24, 0.12, -0.2]; // how far each is turned in its still picture, /art/gerege-*.webp
 /** What a hand can do to one: turn it over, pull it round, let it go. */
 export type Hand = { flip: (i: number) => void; pull: (i: number, by: number) => void; free: (i: number) => void };
 type One = { x: number; y: number; vy: number; turn: number; tip: number; near: number; was: number; vx: number; glow: number; voice: number };
@@ -21,9 +21,9 @@ export default function Gerege({ list, at, cut, hand }: { list: RefObject<HTMLUL
   useEffect(() => { want.current = at; again.current(); }, [at]);
   useEffect(() => { text.current = cut; }, [cut]);
   useEffect(() => {
-    const c = cv.current!, box = c.parentElement!, ul = list.current!, calm = isReduced(), spots = [...ul.querySelectorAll<HTMLElement>(".pl-hang")];
+    const c = cv.current!, box = c.closest<HTMLElement>(".pl-box")!, ul = list.current!, calm = isReduced(), spots = [...ul.querySelectorAll<HTMLElement>(".pl-hang")];
     const gl = c.getContext("webgl", { alpha: true, premultipliedAlpha: true, antialias: true });
-    const flat = () => box.setAttribute("data-flat", ""); if (!gl) { flat(); return; }
+    if (!gl) return; // the still pictures under the canvas stay
     let S: Program, H: Program; const programs = Promise.all([makeProgramLater(gl, SLAB_VS, SLAB_FS), makeProgramLater(gl, SHADE_VS, SHADE_FS)]);
     let dead = false, stop = () => {};
     const buffer = (d: Float32Array, how: number = gl.STATIC_DRAW) => { const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, d, how); return b; };
@@ -33,22 +33,25 @@ export default function Gerege({ list, at, cut, hand }: { list: RefObject<HTMLUL
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.depthFunc(gl.LEQUAL);
 
     // the page, measured from the middle of the canvas, y up
-    const view = { W: 1, H: 1, y: 0, tall: 300, side: false }, centre = [0, 0, 0];
+    const view = { W: 1, H: 1, y: 0, tall: 300, side: false, far: 0, spare: 0 }, centre = [0, 0, 0];
+    // on a phone the canvas is moved to where the cards have slid, so that the two never part, however fast the finger is; it is wider than the screen by `spare` on each side
+    const slid = () => clamp(ul.scrollLeft - view.spare, 0, view.far), follow = () => { c.style.transform = view.side ? `translate3d(${slid()}px,0,0)` : ""; };
     const size = () => {
+      c.style.transform = "";
       const k = c.getBoundingClientRect(), dpr = Math.min(devicePixelRatio || 1, innerWidth < 900 ? 2 : 1.6), W = Math.round(k.width * dpr), h = Math.round(k.height * dpr);
       if (c.width !== W || c.height !== h) { c.width = W; c.height = h; } gl.viewport(0, 0, W, h);
-      const s = spots[0].getBoundingClientRect(); view.side = ul.scrollWidth > ul.clientWidth + 4; view.W = k.width; view.H = k.height;
+      const s = spots[0].getBoundingClientRect(); view.side = ul.scrollWidth > ul.clientWidth + 4; view.far = Math.max(0, ul.scrollWidth - k.width); view.spare = (k.width - ul.clientWidth) / 2; view.W = k.width; view.H = k.height;
       view.y = k.height / 2 - (s.top + s.height / 2 - k.top); view.tall = s.height * 0.985;
-      spots.forEach((e, i) => { const r = e.getBoundingClientRect(); centre[i] = r.left + ul.scrollLeft + r.width / 2 - k.left - k.width / 2; });
+      spots.forEach((e, i) => { const r = e.getBoundingClientRect(); centre[i] = r.left + r.width / 2 - k.left - k.width / 2; }); follow();
     };
-    const one = (i: number): One => ({ x: centre[i], y: -0.7 + i * 0.1, vy: 0, turn: 0, tip: 0, near: 0, was: centre[i], vx: 0, glow: 0, voice: 0 });
+    const one = (i: number): One => ({ x: centre[i], y: STILL[i], vy: -2.2, turn: 0, tip: 0, near: 0, was: centre[i], vx: 0, glow: 0, voice: 0 });
     size(); const all = [0, 1, 2].map(one), mouse = { x: 0, y: 0, here: false }, lamp = { x: -0.45, y: 0.6 };
-    if (calm) all.forEach((a, i) => { a.y = [0.24, 0.12, -0.2][i]; a.voice = 1; });
+    if (calm) all.forEach((a, i) => { a.y = STILL[i]; a.voice = 1; });
 
     const step = (t: number, dt: number) => all.forEach((a, i) => {
       const chosen = want.current === i; if (!chosen) a.turn = Math.round(a.turn / (PI * 2)) * PI * 2; // left alone it shows its face
-      const x = centre[i] - ul.scrollLeft, px = (mouse.x - x) / (view.tall * 0.5), over = mouse.here && chosen && !view.side;
-      const v = (x - a.was) / dt; a.was = x; a.x = x; a.vx += (v - a.vx) * Math.min(1, dt * 14);
+      const x = centre[i] - slid(), px = (mouse.x - x) / (view.tall * 0.5), over = mouse.here && chosen && !view.side;
+      const seen = centre[i] - ul.scrollLeft, v = (seen - a.was) / dt; a.was = seen; a.x = x; a.vx += (v - a.vx) * Math.min(1, dt * 14);
       const face = a.turn + (over ? clamp(px, -1, 1) * 0.36 : Math.sin(t * 0.43 + i * 2.1) * 0.16) + clamp(-a.vx * 0.0005, -0.5, 0.5);
       a.vy += ((face - a.y) * 15 - a.vy * 3.6) * dt; a.y += a.vy * dt;
       const tip = over ? clamp((mouse.y - view.y) / view.tall, -0.6, 0.6) * -0.32 : Math.sin(t * 0.61 + i) * 0.03;
@@ -56,6 +59,7 @@ export default function Gerege({ list, at, cut, hand }: { list: RefObject<HTMLUL
     });
     let art: (WebGLTexture | null)[] = [];
     const paint = (t: number) => {
+      follow();
       gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); gl.enable(gl.BLEND); gl.disable(gl.DEPTH_TEST);
       const y = view.y, put = all.map((a, i) => ({ a, i, s: (view.tall / 2) * (1 + a.near * 0.02), x: a.x })).filter((o) => Math.abs(o.x) < view.W * 0.5 + view.tall * 0.4);
       // shadows on the page
@@ -74,10 +78,10 @@ export default function Gerege({ list, at, cut, hand }: { list: RefObject<HTMLUL
 
     const redraw = () => { if (!art.length) return; paint(2.4); };
     const load = (src: string) => new Promise<HTMLImageElement | null>((ok) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => ok(null); i.src = src; });
-    const ro = new ResizeObserver(() => { size(); all.forEach((a, i) => { a.was = a.x = centre[i] - ul.scrollLeft; a.vx = 0; }); if (calm) redraw(); });
+    const ro = new ResizeObserver(() => { size(); all.forEach((a, i) => { a.x = centre[i] - slid(); a.was = centre[i] - ul.scrollLeft; a.vx = 0; }); if (calm) redraw(); });
     const font = `800 200px ${getComputedStyle(document.body).fontFamily}`;
     Promise.all([programs, load("/art/bichig-640.webp"), document.fonts.load(font, text.current.flat().join(""))]).then(async ([[s, h], script]) => {
-      if (dead) return; if (!s || !h) { flat(); return; } S = s; H = h;
+      if (dead || !s || !h) return; S = s; H = h;
       // the cutting is heavy for a small phone: one piece at a time, the page breathes in between
       const rest = () => new Promise<void>((ok) => { setTimeout(ok, 24); }), cut: (WebGLTexture | null)[] = []; await rest(); const behind = back(script);
       for (const [a, b] of text.current) { await rest(); if (dead) return; const face = front(a, b); await rest(); if (dead) return; cut.push(picture(pair(face, behind))); }
@@ -85,13 +89,13 @@ export default function Gerege({ list, at, cut, hand }: { list: RefObject<HTMLUL
       if (calm) { again.current = () => { all.forEach((a, i) => { a.near = a.glow = want.current === i ? 1 : 0; }); redraw(); }; again.current(); ul.addEventListener("scroll", redraw0, { passive: true }); return; }
       let clock = 0; stop = whileVisible(box, (_, ms) => { const dt = Math.min(ms, 50) / 1000, n = Math.max(1, Math.ceil(dt / 0.008)); clock += dt; for (let k = 0; k < n; k++) step(clock, dt / n); paint(clock); }, "0px");
     });
-    const redraw0 = () => { all.forEach((a, i) => { a.x = centre[i] - ul.scrollLeft; }); redraw(); };
+    const redraw0 = () => { all.forEach((a, i) => { a.x = centre[i] - slid(); }); redraw(); };
 
     if (!calm) hand.current = { flip: (i) => { want.current = i; all[i].turn += PI; all[i].vy += 5; }, pull: (i, by) => { want.current = i; all[i].turn += by; }, free: (i) => { all[i].turn = Math.round((all[i].turn + all[i].vy * 0.25) / PI) * PI; } };
     else hand.current = { flip: (i) => { all[i].y += PI; redraw(); }, pull: () => {}, free: () => {} };
     const move = (e: PointerEvent) => { if (e.pointerType === "touch") return; const o = c.getBoundingClientRect(); mouse.x = e.clientX - o.left - o.width / 2; mouse.y = o.height / 2 - (e.clientY - o.top); mouse.here = true; }, out = () => { mouse.here = false; };
     ul.addEventListener("pointermove", move, { passive: true }); ul.addEventListener("pointerleave", out);
-    const lost = (e: Event) => { e.preventDefault(); stop(); box.removeAttribute("data-live"); flat(); }; c.addEventListener("webglcontextlost", lost);
+    const lost = (e: Event) => { e.preventDefault(); stop(); box.removeAttribute("data-live"); }; c.addEventListener("webglcontextlost", lost);
     return () => {
       dead = true; stop(); again.current = () => {}; hand.current = IDLE; ro.disconnect(); ul.removeEventListener("pointermove", move); ul.removeEventListener("pointerleave", out); ul.removeEventListener("scroll", redraw0); c.removeEventListener("webglcontextlost", lost);
       window.setTimeout(() => { if (!c.isConnected) gl.getExtension("WEBGL_lose_context")?.loseContext(); }, 0);

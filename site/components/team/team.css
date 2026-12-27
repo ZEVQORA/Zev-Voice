@@ -38,7 +38,7 @@ html[data-reduced] .tm-stage, html[data-reduced] .tm-by { position: absolute; le
   .tm-by .hero-by { left: 22px; }
   .tm-part { padding: 0 22px; } .tm-say, .tm-one:nth-of-type(3) .tm-say { width: auto; max-width: none; margin: 0; }
   .tm-open { align-items: end; padding: max(33svh, 236px) 22px max(11svh, 84px); } .tm-open .tm-land { display: none; }
-  .tm-tag { font-size: 13px; } .tm-tag > * { left: 46px; width: 9.2em; } .tm-tag > i { left: 26px; width: 15px; }
-  .tm-one { min-height: 124svh; } .tm-one h2 { font-size: clamp(1.7rem, 8.8vw, 4rem); } .tm-links { gap: 4px 17px; font-size: 15px; } .tm-links a { padding: 8px 0; }
-  .tm-end { min-height: 0; padding: 0; } .tm-end .tm-say { padding: 0 22px; margin: 68svh 0 200px; } .tm-land { --iw: 1500px; --ix: max(calc(50% - 1236px), calc(100% - 1500px)); height: 222px; }
+  .tm-tag { font-size: 13px; } .tm-tag > * { left: 46px; width: 9.2em; top: 0; translate: 0 calc(0.7em - 100%); } .tm-tag > i { left: 26px; width: 15px; translate: none; } /* its last line stands by the belt, clear of the leg below */
+  .tm-one { min-height: 108svh; } .tm-one h2 { font-size: clamp(1.7rem, 8.8vw, 4rem); } .tm-links { gap: 4px 17px; font-size: 15px; } .tm-links a { padding: 8px 0; }
+  .tm-end { min-height: 0; padding: 0; } .tm-end .tm-say { padding: 0 22px; margin: 50svh 0 200px; } .tm-land { --iw: 1500px; --ix: max(calc(50% - 1236px), calc(100% - 1500px)); height: 222px; }
 }

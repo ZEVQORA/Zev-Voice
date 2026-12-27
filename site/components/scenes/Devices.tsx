@@ -68,7 +68,7 @@ export default function Devices() {
   const [s, setS] = useState(0);
   const [auto, setAuto] = useState(true);
   const [seen, setSeen] = useState(false);
-  const [desk, setDesk] = useState(560); // how wide the laptop may be here
+  const [desk, setDesk] = useState([560, 358]); // how wide and how high the laptop may be here
   const root = useRef<HTMLElement>(null);
   const d = t.dev[os];
   const n = d.steps.length;
@@ -85,11 +85,12 @@ export default function Devices() {
   const pick = (o: OS) => {
     if (o === os) return;
     const el = root.current!, zoom = parseFloat(getComputedStyle(el.querySelector(".dv-phone")!).zoom) || 1;
-    setDesk(Math.round(Math.min(620, el.querySelector(".dv-copy")!.clientWidth / zoom)));
+    const copy = el.querySelector(".dv-copy")!.clientWidth, w = Math.round(Math.min(620, (copy || el.querySelector(".dv-pick")!.clientWidth) / zoom)); // on a phone .dv-copy has no box of its own
+    setDesk([w, Math.round(w * (copy ? 0.64 : 0.76))]);
     setOs(o); setS(0); setAuto(true);
   };
   const A = os === "android", C = os === "computer";
-  const body = C ? { borderRadius: 24, padding: 10, width: desk, height: Math.round(desk * 0.64) } : A ? { borderRadius: 40, padding: 8, width: 330, height: 690 } : { borderRadius: 56, padding: 11, width: 336, height: 690 };
+  const body = C ? { borderRadius: 24, padding: 10, width: desk[0], height: desk[1] } : A ? { borderRadius: 40, padding: 8, width: 330, height: 690 } : { borderRadius: 56, padding: 11, width: 336, height: 690 };
   return (
     <section ref={root} id="devices" className="dv" data-sky="night" data-os={os}>
       <div className="dv-light" aria-hidden />
@@ -118,7 +119,7 @@ export default function Devices() {
           </motion.div>
         </AnimatePresence>
       </div>
-      <div className="dv-phone" data-os={os} aria-hidden>
+      <div className="dv-phone" data-os={os} aria-hidden onClick={() => { setS((v) => (v + 1) % n); setAuto(false); }}>
         <motion.div className="dv-body" initial={false} animate={body} transition={morph}>
           <motion.div className="dv-screen" initial={false} animate={{ borderRadius: C ? 15 : A ? 32 : 45 }} transition={morph}>
             <AnimatePresence initial={false}>
