@@ -247,7 +247,10 @@ public class KeyboardServiceTest {
         webKey("AIzaTest");
         android.content.Intent open = new android.content.Intent().putExtra(SetupActivity.EXTRA_FOCUS_ACCOUNT, true);
         SetupActivity a = Robolectric.buildActivity(SetupActivity.class, open).setup().get(); assertEquals(SetupActivity.Step.ACCOUNT, a.step); app(a, "app-account");
-        press(a, "Нэвтрэх"); assertTrue(shows(a.getWindow().getDecorView(), SetupActivity.says("bad_email"))); app(a, "app-account-problem");
+        press(a, "Имэйлээр бүртгүүлэх"); assertTrue(shows(a.getWindow().getDecorView(), "Бүртгэл үүсгэх")); app(a, "app-register");
+        press(a, "‹   Буцах"); press(a, "Нэвтрэх"); app(a, "app-login");
+        press(a, "Нууц үгээ мартсан уу?"); assertTrue(shows(a.getWindow().getDecorView(), "Холбоос авах")); app(a, "app-reset");
+        press(a, "‹   Буцах"); press(a, "Нэвтрэх"); assertTrue(shows(a.getWindow().getDecorView(), SetupActivity.says("bad_email"))); app(a, "app-account-problem");
     }
     /** How full the month is stays in sight: on the first screen of the app and next to the voice button. */
     @Test public void monthInSight() throws Exception {

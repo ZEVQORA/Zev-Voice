@@ -1,0 +1,56 @@
+name: Verify Zev Voice main APK
+on:
+  push:
+    branches: ["checks/zev-main-android018"]
+permissions: { contents: read }
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v5
+        with: { persist-credentials: false }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '8.11.1', cache-disabled: true }
+      - name: Build the original package and verify the existing release signature
+        working-directory: android
+        run: |
+          export JAVA_HOME="$JAVA_HOME_17_X64"
+          test -s ../app/web-key.txt
+          gradle --no-daemon --console=plain :app:assembleRelease -PzevApiBaseUrl=https://zev-voice-api-lovat.vercel.app
+          tools="$ANDROID_HOME/build-tools/35.0.0"
+          apk=Zev-Voice-0.18-Android-unsigned.apk
+          "$tools/zipalign" -P 16 -f 4 app/build/outputs/apk/release/app-release-unsigned.apk "$apk"
+          "$tools/zipalign" -c -P 16 4 "$apk"
+          "$tools/aapt" dump badging "$apk" > "$RUNNER_TEMP/meta"
+          grep -F "name='com.zevqora.zevvoice' versionCode='18' versionName='0.18'" "$RUNNER_TEMP/meta"
+          grep -F "application-label:'Zev Voice'" "$RUNNER_TEMP/meta"
+          if grep -q application-debuggable "$RUNNER_TEMP/meta"; then exit 1; fi
+          "$tools/apksigner" verify --print-certs ../site/public/downloads/Zev-Voice-0.16-Android.apk | grep 'certificate SHA-256 digest:'
+          sha256sum "$apk"
+      - uses: actions/upload-artifact@v4
+        with: { name: zev-unsigned, path: android/Zev-Voice-0.18-Android-unsigned.apk, if-no-files-found: error }
+      - name: Run Android tests
+        working-directory: android
+        run: JAVA_HOME="$JAVA_HOME_17_X64" gradle --no-daemon --console=plain :app:testDebugUnitTest :app:assembleDebug
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: account-screens
+          path: |
+            android/app/build/screens/app-account*.png
+            android/app/build/screens/app-login.png
+            android/app/build/screens/app-register.png
+            android/app/build/screens/app-reset.png
+  guidance:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with: { persist-credentials: false, sparse-checkout: site }
+      - uses: actions/setup-node@v4
+        with: { node-version: '24' }
+      - working-directory: site
+        run: |
+          npm ci --no-audit --no-fund
+          cd node_modules/next/dist/docs/app/api-reference
+          head -50 file-conventions/public-folder.md config/next-config-js/headers.md
