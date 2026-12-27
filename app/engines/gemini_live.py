@@ -22,7 +22,9 @@ MODEL = "gemini-transcribe-live-1"
 URL = ("wss://generativelanguage.googleapis.com/ws/"
        "google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent")
 # "анда" and "бро" were heard as "андаа" and "хандаа" without a hint (docs/gemini-provider.md).
-SPOKEN = ("анда", "бро")
+# "Зэв ээ" calls our helper. Without the hint it came out as "За", "Заве" or "Завь" in 7 of 8 clips, with it in 1 of 12, and
+# "За, маргааш…" stayed as it was in 8 of 8 (made-up voices, 2026-12-27).
+SPOKEN = ("Зэв ээ", "анда", "бро")
 WORDS = (*SPOKEN, "GitHub", "Google Drive", "ChatGPT", "Claude Code", "Vercel", "Figma", "Firebase", "Slack", "Zoom", "Instagram",
          "Facebook", "Messenger", "push", "pull request", "merge", "main branch", "deploy", "review", "commit", "fix", "bug",
          "feature", "sprint", "backend", "frontend", "API key", "budget", "deadline", "meeting", "error", "app", "link",

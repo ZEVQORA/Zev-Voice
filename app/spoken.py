@@ -34,6 +34,15 @@ _FACE = re.compile(_phrase(rf"(?P<face>{_NAMES}) (?:эможи|эможи|имо
 _CALLED = re.compile(r"\s*(?:зэв|зев|zev)\W*(?:э+|ee)?(?![^\W_])", re.I)
 
 
+# What "Зэв ээ" was heard as. None of these is a word that a sentence begins with; "завь" (a boat) is, so it is not here.
+_NAME = re.compile(r"^\W*(?:(?:зэв|зев|зав|zev)[ -](?:э{1,3}|ээй|эй|е|ee|хөө)|(?:зэв|зев|зав|zev)(?:э|е|ээ|еэ|эй|ей|ээй|ee|e))(?!\w)\W*(?=\w)", re.I)
+
+
+def called(text: str) -> str:
+    """The name the way the apps know it, when somebody calls Zev at the beginning."""
+    return _NAME.sub("Зэв ээ, ", text, count=1)
+
+
 def signs(text: str) -> str:
     if _CALLED.match(text):  # what Zev is asked to do stays in words
         return text
