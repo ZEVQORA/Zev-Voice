@@ -25,6 +25,8 @@ final class DraftFlow {
         Said swapped() { return new Said(gap, styled, original, text, instead); }
     }
     void bind(Object target) { cancel(); connection = target; }
+    /** The same field under a new connection: what is under way goes on. */
+    void carry(Object target) { if (connection != null) connection = target; }
     boolean matches(Object target) { return target != null && connection == target; }
     void cancel() {
         active++;

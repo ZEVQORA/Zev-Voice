@@ -50,7 +50,7 @@ public final class SetupActivity extends Activity {
     private final java.util.concurrent.ExecutorService network = java.util.concurrent.Executors.newSingleThreadExecutor();
 
     @Override public void onCreate(Bundle saved) {
-        super.onCreate(saved); ui = new ZevUi(this); store = new Store(this); account = account();
+        super.onCreate(saved); ZevKeyboard.version(this); ui = new ZevUi(this); store = new Store(this); account = account();
         FrameLayout root = new FrameLayout(this); sky = new Scene.Sky(ui); root.addView(sky, new FrameLayout.LayoutParams(-1, -1));
         stage = new FrameLayout(this); stage.setFocusableInTouchMode(true); root.addView(stage, new FrameLayout.LayoutParams(-1, -1));
         root.setOnApplyWindowInsetsListener((v, insets) -> {
@@ -574,7 +574,7 @@ public final class SetupActivity extends Activity {
     }
     private void privacy(LinearLayout page) {
         LinearLayout p = card(24); add(page, p, 18);
-        p.addView(body(systemVoice() ? "Zev Voice Beta нь утасны яриа таних үйлчилгээг ашиглана. Таны дууг уг үйлчилгээ сервертээ боловсруулж болно. Zev-д бичлэг илгээхгүй. Бичвэрийг зөвхөн «Оруулах» дарахад оруулна." : "Дуу зөвхөн Zev товч дарсан үед бичигдэж, Zev серверээр дамжин Google Gemini-д бичвэр болгуулахаар очно. «Цэгцлэх», «Англиар» дарах, Зэвээс гуйхад зөвхөн тухайн бичвэр мөн адил очно.\n\nАпп, Zev сервер дуу, бичвэр хадгалахгүй. Чат руу өөрөө илгээхгүй.\n\nНас, профайл зураг, сурсан хэв маяг чинь зөвхөн энэ утсанд үлдэнэ.", 16));
+        p.addView(body(systemVoice() ? "Zev Voice Beta нь утасны яриа таних үйлчилгээг ашиглана. Таны дууг уг үйлчилгээ сервертээ боловсруулж болно. Zev-д бичлэг илгээхгүй. Бичвэрийг зөвхөн «Оруулах» дарахад оруулна." : "Дуу зөвхөн Zev товч дарсан үед бичигдэж, Zev серверээр дамжин Google Gemini-д бичвэр болгуулахаар очно. «Цэгцлэх», «Англиар» дарах, Зэвээс асуухад зөвхөн тухайн бичвэр, асуулт мөн адил очно. Чат руу өөрөө илгээхгүй.\n\nZev сервер имэйл, багц, төхөөрөмжийн төрөл, аппын хувилбар, функц бүрийг хэдэн удаа ашигласныг хадгална. Хэлсэн, бичсэнийг чинь хадгалахгүй. «Үгсээ бүх төхөөрөмж дээрээ» асаавал зөвхөн тэр үгс хадгалагдана.\n\nНас, профайл зураг, сурсан хэв маяг чинь зөвхөн энэ утсанд үлдэнэ.", 16));
         foot(page, "Үгийн жагсаалт: FineWeb, FineWeb-2 (Hugging Face), ODC-BY 1.0. Фонт: Onest, SIL OFL 1.1.");
     }
     private void leave() { account.signOut(); trial = ""; store.remove("usage"); store.remove("paying"); store.set("sync", false); store.remove("common"); Face.forget(this); entry = EntryPage.WELCOME; sub = null; show(); }

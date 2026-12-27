@@ -24,7 +24,7 @@ final class WebSocket implements Closeable {
     private final Socket socket; private final InputStream in; private final OutputStream out; private final SecureRandom random = new SecureRandom();
 
     /** `address` starts with https:// (or http:// in tests). The certificate and the name on it are checked like for any request. */
-    WebSocket(String address, String authorization, int connectMs, int readMs) throws IOException {
+    WebSocket(String address, String authorization, String app, int connectMs, int readMs) throws IOException {
         URL u = new URL(address); boolean secure = u.getProtocol().equals("https"); int port = u.getPort() > 0 ? u.getPort() : secure ? 443 : 80;
         Socket plain = new Socket(), s = plain;
         try {
@@ -35,8 +35,8 @@ final class WebSocket implements Closeable {
             }
             in = new BufferedInputStream(s.getInputStream()); out = s.getOutputStream(); socket = s;
             byte[] nonce = new byte[16]; random.nextBytes(nonce); String key = Base64.getEncoder().encodeToString(nonce);
-            if (authorization.indexOf('\n') >= 0 || authorization.indexOf('\r') >= 0) throw new IOException("header");
-            out.write(("GET " + u.getFile() + " HTTP/1.1\r\nHost: " + u.getHost() + (u.getPort() > 0 ? ":" + port : "") + "\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: " + key + "\r\nAuthorization: " + authorization + "\r\n\r\n").getBytes(StandardCharsets.UTF_8)); out.flush();
+            if ((authorization + app).indexOf('\n') >= 0 || (authorization + app).indexOf('\r') >= 0) throw new IOException("header");
+            out.write(("GET " + u.getFile() + " HTTP/1.1\r\nHost: " + u.getHost() + (u.getPort() > 0 ? ":" + port : "") + "\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: " + key + "\r\nAuthorization: " + authorization + (app.isEmpty() ? "" : "\r\nX-Zev-App: " + app) + "\r\n\r\n").getBytes(StandardCharsets.UTF_8)); out.flush();
             String head = head(); String want; try { want = Base64.getEncoder().encodeToString(MessageDigest.getInstance("SHA-1").digest((key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11").getBytes(StandardCharsets.US_ASCII))); } catch (java.security.NoSuchAlgorithmException e) { throw new IOException(e); }
             if (!head.startsWith("HTTP/1.1 101") || !head.toLowerCase(Locale.ROOT).contains("sec-websocket-accept: " + want.toLowerCase(Locale.ROOT))) throw new IOException("no websocket");
         } catch (IOException | RuntimeException e) { try { s.close(); } catch (IOException ignored) { } throw e; }

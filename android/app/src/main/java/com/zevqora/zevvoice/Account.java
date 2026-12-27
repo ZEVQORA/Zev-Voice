@@ -141,7 +141,7 @@ final class Account {
         try {
             c = (HttpURLConnection) new URL(url).openConnection();
             c.setConnectTimeout(8000); c.setReadTimeout(12000); c.setInstanceFollowRedirects(false); c.setDoOutput(true); c.setRequestMethod("POST");
-            c.setRequestProperty("Content-Type", "application/json"); c.setRequestProperty(token == null ? "X-Goog-Api-Key" : "Authorization", token == null ? key : "Bearer " + token);
+            c.setRequestProperty("Content-Type", "application/json"); c.setRequestProperty(token == null ? "X-Goog-Api-Key" : "Authorization", token == null ? key : "Bearer " + token); if (token != null && !AsrClient.app.isEmpty()) c.setRequestProperty("X-Zev-App", AsrClient.app);
             try (OutputStream o = c.getOutputStream()) { o.write(json.getBytes(StandardCharsets.UTF_8)); }
             int status = c.getResponseCode(); InputStream in = status >= 400 ? c.getErrorStream() : c.getInputStream();
             ByteArrayOutputStream b = new ByteArrayOutputStream(); byte[] buf = new byte[4096];

@@ -74,6 +74,7 @@ public class ApiTest {
     }
     /** A small server that speaks WebSocket: says the words so far, then the whole answer. */
     static void liveWords() throws Exception {
+        AsrClient.app("0.22-qa"); check(AsrClient.app.equals("android/0.22"), "only the platform and our version: " + AsrClient.app); AsrClient.app("x\r\nEvil: 1"); check(AsrClient.app.equals("android"), "nothing odd in the header"); AsrClient.app("0.22");
         for (String how : new String[]{"good", "cut", "refused"}) {
             java.net.ServerSocket s = new java.net.ServerSocket(0, 50, java.net.InetAddress.getByName("127.0.0.1")); java.nio.charset.Charset utf = StandardCharsets.UTF_8;
             java.io.ByteArrayOutputStream sound = new java.io.ByteArrayOutputStream(); List<String> texts = java.util.Collections.synchronizedList(new java.util.ArrayList<>()); int[] ordinary = {0};
@@ -95,14 +96,14 @@ public class ApiTest {
             Speech speech = new Speech(() -> { AsrClient c = new AsrClient("http://127.0.0.1:" + s.getLocalPort(), 2000, 5000, false, null); c.words = "Тэнүүн"; return c; }, shown::add);
             byte[] tone = new byte[32_000]; for (int k = 0; k < tone.length / 2; k++) { int v = (int) (Math.sin(k * .17) * 9000); tone[2 * k] = (byte) v; tone[2 * k + 1] = (byte) (v >> 8); }
             for (int k = 0; k < 4; k++) { speech.hear(tone, tone.length); Thread.sleep(60); } check(speech.end(), "somebody spoke"); AsrClient.Result r = speech.answer(); s.close();
-            if (how.equals("good")) { check("Маргааш уулзъя.".equals(r.raw) && ordinary[0] == 0, "the live answer is the answer: " + r.raw + " " + ordinary[0]); check(shown.contains("маргааш"), "words while speaking " + shown); check(sound.size() == 4 * tone.length, "all of the sound"); check(texts.get(1).contains("Тэнүүн"), "own words: " + texts); }
+            if (how.equals("good")) { check("Маргааш уулзъя.".equals(r.raw) && ordinary[0] == 0, "the live answer is the answer: " + r.raw + " " + ordinary[0]); check(shown.contains("маргааш"), "words while speaking " + shown); check(sound.size() == 4 * tone.length, "all of the sound"); check(texts.get(1).contains("Тэнүүн"), "own words: " + texts); check(texts.get(0).contains("\r\nX-Zev-App: android/0.22\r\n"), "the live connection says which app"); }
             else check("энгийн".equals(r.raw) && ordinary[0] == 1, how + ": the same sound goes the ordinary way: " + r.raw + " " + r.code + " " + ordinary[0]);
         }
     }
     /** Buying: the page is only ever Byl's own, and what was paid comes from the server. */
     static void buying() throws Exception {
         java.util.Map<String, String> says = new java.util.HashMap<>(); AtomicReference<String> sent = new AtomicReference<>(""); HttpServer s = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
-        s.createContext("/", x -> { sent.set(x.getRequestMethod() + " " + x.getRequestURI() + " " + x.getRequestHeaders().getFirst("Authorization") + " " + new String(x.getRequestBody().readAllBytes(), StandardCharsets.UTF_8)); String a = says.get(x.getRequestURI().getPath()); byte[] b = (a == null ? "{}" : a).getBytes(StandardCharsets.UTF_8); x.sendResponseHeaders(a == null ? 503 : 200, b.length); try (OutputStream o = x.getResponseBody()) { o.write(b); } }); s.start();
+        s.createContext("/", x -> { if (!"android/0.22".equals(x.getRequestHeaders().getFirst("X-Zev-App"))) says.clear(); sent.set(x.getRequestMethod() + " " + x.getRequestURI() + " " + x.getRequestHeaders().getFirst("Authorization") + " " + new String(x.getRequestBody().readAllBytes(), StandardCharsets.UTF_8)); String a = says.get(x.getRequestURI().getPath()); byte[] b = (a == null ? "{}" : a).getBytes(StandardCharsets.UTF_8); x.sendResponseHeaders(a == null ? 503 : 200, b.length); try (OutputStream o = x.getResponseBody()) { o.write(b); } }); s.start();
         String token = "h." + java.util.Base64.getUrlEncoder().withoutPadding().encodeToString("{\"email_verified\":true}".getBytes(StandardCharsets.UTF_8)) + ".s";
         Account me = new Account("http://127.0.0.1:1", "http://127.0.0.1:1", "AIzaTest", new Account.Vault() { public String load() { return token + "\nr\n" + Long.MAX_VALUE / 2 + "\na@b.mn"; } public boolean save(String v) { return true; } public void clear() { } });
         try {

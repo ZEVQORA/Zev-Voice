@@ -97,5 +97,9 @@ final class Speech {
         if (text == null) return null;
         java.util.regex.Matcher m = CALLED.matcher(text.trim()); return m.matches() && !m.group(1).isEmpty() ? m.group(1) : null;
     }
+    /** Zev is called by name, whatever comes after it. */
+    static boolean called(String text) { return CALLED.matcher(text.trim()).matches(); }
+    /** So far it could still become "Зэв ээ": too early to tell. */
+    static boolean calling(String text) { return text.trim().matches("(?iu)(?:з|зэ|зе|зэв|зев|z|ze|zev)(?:[ -](?:э{0,3}|e{0,2}))?"); }
     private static final java.util.regex.Pattern CALLED = java.util.regex.Pattern.compile("(?:(?:зэв|зев|zev)[ -](?:э{1,3}|ee)|зэвээ|зевээ|зэвэ|zevээ|zevee)(?![\\p{L}])[^\\p{L}\\p{N}]*(.*)", java.util.regex.Pattern.CASE_INSENSITIVE | java.util.regex.Pattern.UNICODE_CASE | java.util.regex.Pattern.DOTALL);
 }

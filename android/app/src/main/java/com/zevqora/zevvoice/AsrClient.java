@@ -46,6 +46,9 @@ final class AsrClient {
         return "insecure_url";
     }
 
+    /** Which app asks, "android/0.22": the platform and our own version, nothing else about the phone. Empty: not said. */
+    static volatile String app = "";
+    static void app(String version) { java.util.regex.Matcher m = java.util.regex.Pattern.compile("[0-9]+(\\.[0-9]+)*").matcher(version == null ? "" : version); app = m.lookingAt() ? "android/" + m.group() : "android"; }
     private final String base;
     private final int connectMs, readMs;
     private final boolean allowMock;
@@ -101,7 +104,7 @@ final class AsrClient {
         /** The sound out and the words back over one connection. Null: it did not work, and `taken` has the sound for the ordinary way. */
         private Result listen(String token, java.util.ArrayDeque<byte[]> taken) throws InterruptedException {
             FutureTask<Result> answer = null;
-            try (WebSocket s = new WebSocket(base + "/v1/live", "Bearer " + token, 4000, readMs)) {
+            try (WebSocket s = new WebSocket(base + "/v1/live", "Bearer " + token, app, 4000, readMs)) {
                 socket = s; if (canceled) return null;
                 s.send("{\"style\":\"" + (tidy ? "natural" : "raw") + "\",\"output_language\":\"mn\",\"words\":" + Account.quote(hint()) + "}");
                 answer = new FutureTask<>(() -> {
@@ -158,6 +161,10 @@ final class AsrClient {
         heard(Usage.of(body)); takesWords = body != null && Boolean.TRUE.equals(body.get("words")); live = body != null && Boolean.TRUE.equals(body.get("live"));
         return body != null && Boolean.TRUE.equals(body.get("stream"));
     }
+    /** Before the first question, so that its answer comes sooner. Nothing the user wrote goes along. */
+    void warm() {
+        try { String token = account == null ? null : account.token(); if (account == null || token != null) streams(token); } catch (IOException | RuntimeException e) { /* the question itself will say so */ } finally { active = null; }
+    }
     private void heard(Usage u) { if (u != null) usage = u; }
     /** What the server offers now: sign-in with Google, the prices. Asked without an account. Null: not known. */
     Map<String, Object> config() {
@@ -187,7 +194,7 @@ final class AsrClient {
         HttpURLConnection c = (HttpURLConnection) new URL(base + path).openConnection();
         c.setConnectTimeout(connectMs); c.setReadTimeout(readMs); c.setUseCaches(false); c.setInstanceFollowRedirects(false);
         if (token != null) c.setRequestProperty("Authorization", "Bearer " + token);
-        c.setRequestProperty("Accept", "application/json"); return c;
+        if (!app.isEmpty()) c.setRequestProperty("X-Zev-App", app); c.setRequestProperty("Accept", "application/json"); return c;
     }
 
     /** Called on the UI thread before any asynchronous disconnect. This client is per request. */
