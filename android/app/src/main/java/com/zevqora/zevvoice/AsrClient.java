@@ -159,13 +159,21 @@ final class AsrClient {
         return body != null && Boolean.TRUE.equals(body.get("stream"));
     }
     private void heard(Usage u) { if (u != null) usage = u; }
-    /** Asks how full the month is. Null when it cannot be known now. */
-    /** Whether the server says that signing in with Google works. Asked without an account. */
-    boolean google() {
+    /** What the server offers now: sign-in with Google, the prices. Asked without an account. Null: not known. */
+    Map<String, Object> config() {
         HttpURLConnection c = null;
-        try { c = open("/v1/config", null); return c.getResponseCode() == 200 && Boolean.TRUE.equals(Json.object(Json.parse(read(c.getInputStream()))).get("google")); }
-        catch (IOException | RuntimeException e) { return false; } finally { if (c != null) c.disconnect(); }
+        try { c = open("/v1/config", null); return c.getResponseCode() == 200 ? Json.object(Json.parse(read(c.getInputStream()))) : null; }
+        catch (IOException | RuntimeException e) { return null; } finally { if (c != null) c.disconnect(); }
     }
+    boolean google() { Map<String, Object> c = config(); return c != null && Boolean.TRUE.equals(c.get("google")); }
+    /** A payment page for a plan: [number, address], or null. Only Byl's own address is ever opened. */
+    String[] checkout(String plan) {
+        Map<String, Object> r = send("POST", "/v1/checkout", "{\"plan\":\"" + plan + "\"}"); String url = Json.string(r, "url");
+        return url == null || !url.startsWith("https://byl.mn/") || !(r.get("id") instanceof Number) ? null : new String[]{String.valueOf(((Number) r.get("id")).longValue()), url};
+    }
+    /** The plan that was paid for, "" while it is not paid, null when it cannot be known now. */
+    String paid(long number) { Map<String, Object> r = send("POST", "/v1/checkout/" + number, "{}"); String plan = Json.string(r, "plan"); return r == null ? null : plan == null ? "" : plan; }
+    /** Asks how full the month is. Null when it cannot be known now. */
     Usage ask() {
         HttpURLConnection c = null; boolean whole = false;
         try {
@@ -208,11 +216,12 @@ final class AsrClient {
     }
 
     /** The user's own words with what their other devices changed. Null: it did not work. body null: delete them from the server. */
-    Map<String, Object> lists(String body) {
+    Map<String, Object> lists(String body) { return send(body == null ? "DELETE" : "POST", "/v1/words", body); }
+    private Map<String, Object> send(String method, String path, String body) {
         HttpURLConnection c = null; boolean whole = false;
         try {
             String token = account == null ? null : account.token(); if (token == null) return null;
-            c = open("/v1/words", token); c.setRequestMethod(body == null ? "DELETE" : "POST");
+            c = open(path, token); c.setRequestMethod(method);
             if (body != null) { byte[] b = body.getBytes(StandardCharsets.UTF_8); c.setDoOutput(true); c.setRequestProperty("Content-Type", "application/json"); c.setFixedLengthStreamingMode(b.length); try (OutputStream out = c.getOutputStream()) { out.write(b); } }
             int status = c.getResponseCode(); InputStream in = status >= 400 ? c.getErrorStream() : c.getInputStream(); String text = in == null ? "" : read(in); whole = true;
             return status == 200 ? Json.object(Json.parse(text)) : null;

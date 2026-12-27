@@ -861,14 +861,46 @@ fn browse(address: &str) -> bool {
 /// A page of our own site, and nothing else.
 #[tauri::command(async)]
 fn web(page: &str) {
-    if ["pricing", "privacy"].contains(&page) {
+    if page == "privacy" {
         browse(&format!("https://zev-voice.vercel.app/{page}"));
     }
 }
 
+/// From the small window: the plans page of the app.
+#[tauri::command(async)]
+fn plans(app: AppHandle) {
+    open_main(&app);
+    let _ = app.emit_to("main", "page", "plans");
+}
+
+/// What Plus and Pro cost now. None while nothing is sold.
+#[tauri::command(async)]
+fn prices() -> Option<Value> {
+    net::offer().map(|o| o["prices"].clone()).filter(Value::is_object)
+}
+
+/// Opens the payment page in the browser. Nothing about cards or banks passes through this app. Gives the number to ask about.
+#[tauri::command(async)]
+fn buy(app: AppHandle, plan: &str) -> Result<u64, &'static str> {
+    let token = lock(&app.state::<App>().account).token()?;
+    let (number, page) = net::checkout(plan, &token)?;
+    if browse(&page) { Ok(number) } else { Err("not_opened") }
+}
+
+/// Back from the payment page: the server asks the payment service. Then a new sign-in token brings the plan.
+#[tauri::command(async)]
+fn paid(app: AppHandle, number: u64) -> Result<Option<String>, &'static str> {
+    let token = lock(&app.state::<App>().account).token()?;
+    let plan = net::paid(number, &token)?;
+    if plan.is_some() {
+        lock(&app.state::<App>().account).confirm()?;
+    }
+    Ok(plan)
+}
+
 #[tauri::command(async)]
 fn has_google() -> bool {
-    net::has_google()
+    net::offer().is_some_and(|o| o["google"] == true)
 }
 
 /// Signs in with Google: its page in the browser, and the answer back to this computer only (google.rs).
@@ -913,8 +945,11 @@ fn plan(app: AppHandle) -> Option<Value> {
         a.token().ok()?
     };
     let answer = net::plan(&token)?;
-    let usage = answer.get("usage").filter(|u| u.is_object()).cloned();
+    let mut usage = answer.get("usage").filter(|u| u.is_object()).cloned();
     *lock(&app.state::<App>().usage) = usage.clone();
+    if let Some(u) = &mut usage {
+        u["until"] = answer["until"].clone();
+    }
     usage
 }
 
@@ -1173,7 +1208,7 @@ fn main() {
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, Some(vec!["--hidden"])))
-        .invoke_handler(tauri::generate_handler![state, account, restore, connect, web, has_google, google, plan, set_look, set_style, learn, set_sync, pet, set_pet, bubble_drag, set_key, set_shortcut, set_script, mics, set_mic, set_options, update, bubble_again, bubble_click, answer_click, take_back])
+        .invoke_handler(tauri::generate_handler![state, account, restore, connect, web, plans, prices, buy, paid, has_google, google, plan, set_look, set_style, learn, set_sync, pet, set_pet, bubble_drag, set_key, set_shortcut, set_script, mics, set_mic, set_options, update, bubble_again, bubble_click, answer_click, take_back])
         .setup(|app| {
             let handle = app.handle().clone();
             let mut config: Config = app

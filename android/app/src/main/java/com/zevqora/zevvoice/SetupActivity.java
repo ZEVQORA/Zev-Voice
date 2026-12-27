@@ -32,6 +32,7 @@ import android.widget.TextView;
 /** The app: one step per screen the first time, then four tabs. Speaking happens on the keyboard; here is what belongs to it. */
 public final class SetupActivity extends Activity {
     static final String EXTRA_FOCUS_MIC = "com.zevqora.zevvoice.FOCUS_MIC";
+    static final String EXTRA_FOCUS_PLANS = "com.zevqora.zevvoice.FOCUS_PLANS";
     static final String EXTRA_FOCUS_ACCOUNT = "com.zevqora.zevvoice.FOCUS_ACCOUNT";
     private static final int MIC_REQUEST = 7, PICTURE_REQUEST = 8, FACE_REQUEST = 9;
     private static final String GOOGLE_PAGE = "https://zev-voice.vercel.app/auth/google";
@@ -96,8 +97,9 @@ public final class SetupActivity extends Activity {
             });
         });
     }
-    /** The keyboard sends people here for one thing: the microphone or signing in. */
+    /** The keyboard sends people here for one thing: the microphone, signing in or the plans. */
     private boolean asked(Intent i) {
+        if (i.getBooleanExtra(EXTRA_FOCUS_PLANS, false)) { i.removeExtra(EXTRA_FOCUS_PLANS); step = null; single = false; tab = SETTINGS; sub = Sub.PLANS; return true; }
         Step s = i.getBooleanExtra(EXTRA_FOCUS_MIC, false) ? Step.MIC : i.getBooleanExtra(EXTRA_FOCUS_ACCOUNT, false) ? Step.ACCOUNT : null;
         if (s == null || done(s)) return false;
         step = s; single = true; return true;
@@ -141,7 +143,7 @@ public final class SetupActivity extends Activity {
     private void finishSetup() { if (!single) store.set("welcomed", true); single = false; step = null; tab = 0; show(); }
 
     @Override protected void onResume() {
-        super.onResume(); check(); share();
+        super.onResume(); check(); share(); settle(false);
         if (account.waiting()) network.execute(() -> { String e = account.confirm(); if (e == null) runOnUiThread(this::entered); }); // back from the email
     }
     @Override protected void onPause() { super.onPause(); share(); }
@@ -301,7 +303,7 @@ public final class SetupActivity extends Activity {
     private static final String[] AGES = {"13–17", "18–24", "25–39", "40+"};
     private String trial = "";
     /** Each tab is a short menu; one subject is behind each row. */
-    private enum Sub { LOOK("Загвар"), KEYS("Товч ба байрлал"), TYPE("Бичих"), VOICE("Ярих"), FEEL("Дуу, чичиргээ"), OWN("Таны бичдэгээр"), SNIPPETS("Товч үг"), WORDS("Миний үгс"), ACCOUNT("Бүртгэл"), PRIVACY("Нууцлал"); final String name; Sub(String name) { this.name = name; } }
+    private enum Sub { LOOK("Загвар"), KEYS("Товч ба байрлал"), TYPE("Бичих"), VOICE("Ярих"), FEEL("Дуу, чичиргээ"), OWN("Таны бичдэгээр"), SNIPPETS("Товч үг"), WORDS("Миний үгс"), ACCOUNT("Бүртгэл"), PRIVACY("Нууцлал"), PLANS("Багц"); final String name; Sub(String name) { this.name = name; } }
     private Sub sub;
     private void open(Sub to) { sub = to; show(); }
 
@@ -318,7 +320,7 @@ public final class SetupActivity extends Activity {
             TextView name = title(sub != null ? sub.name : TABS[tab], 34); name.setPadding(ui.dp(4), 0, 0, 0); header.addView(name, new LinearLayout.LayoutParams(0, -2, 1)); add(page, header, sub != null ? 0 : 14);
             if (sub != null) switch (sub) {
                 case LOOK: keyboardLook(page); break; case KEYS: keyboardKeys(page); break; case TYPE: typing(page); break; case VOICE: speaking(page); break; case FEEL: feeling(page); break;
-                case OWN: ownStyle(page); break; case SNIPPETS: mySnippets(page); break; case WORDS: myWords(page); break; case ACCOUNT: accountPage(page); break; default: privacy(page);
+                case OWN: ownStyle(page); break; case SNIPPETS: mySnippets(page); break; case WORDS: myWords(page); break; case ACCOUNT: accountPage(page); break; case PLANS: plansPage(page); break; default: privacy(page);
             }
             else if (tab == KEYBOARD) keyboardTab(page); else if (tab == STYLE) styleTab(page); else { settingsTab(page); made(page); }
             ZevUi.rise(page, ui.dp(10), 0);
@@ -436,7 +438,7 @@ public final class SetupActivity extends Activity {
         LinearLayout c = stack(); add(page, c, 16); LinearLayout top = new LinearLayout(this); top.setGravity(Gravity.CENTER_VERTICAL); c.addView(top);
         TextView left = title("", 30); top.addView(left, new LinearLayout.LayoutParams(0, -2, 1)); TextView plan = ui.text("", 14, ui.onAccent, true); plan.setPadding(ui.dp(13), ui.dp(5), ui.dp(13), ui.dp(6)); plan.setBackground(ui.shape(ui.accent, 14, false)); top.addView(plan);
         Amount wave = new Amount(ui); add(c, wave, 8); TextView line = body("", 14); add(c, line, 8);
-        TextView zev = body("", 14); add(c, zev, 4); Button more = button("", false, () -> { try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(Updater.PLANS))); } catch (android.content.ActivityNotFoundException e) { /* no browser */ } }); add(c, more, 14);
+        TextView zev = body("", 14); add(c, zev, 4); Button more = button("", false, () -> { tab = SETTINGS; sub = Sub.PLANS; show(); }); add(c, more, 14);
         java.util.function.Consumer<Usage> draw = u -> {
             plan.setText(u == null ? "" : u.name()); plan.setVisibility(u == null ? View.INVISIBLE : View.VISIBLE); left.setText(u == null ? "–" : u.brief()); line.setText(u == null ? "Интернэтэд холбогдоход харагдана." : u.rest()); wave.set(u);
             String taste = u == null ? null : u.zevLine(), next = u == null ? null : u.next(); boolean offer = next != null && (taste != null || u.low());
@@ -511,7 +513,7 @@ public final class SetupActivity extends Activity {
         else if (TeamAuth.enabled(this) && !account.configured()) { LinearLayout a = card(24); add(page, a, 18); signIn(a); }
         else if (!account.configured()) foot(page, "Энэ хувилбарт нэвтрэлт тохируулаагүй.");
         else if (account.signedIn()) {
-            LinearLayout a = card(24); add(page, a, 18); a.addView(person(false)); month(a);
+            LinearLayout a = card(24); add(page, a, 18); a.addView(person(false)); month(a); Usage u = store.usage(); row(group(page, null), Sub.PLANS.name, (u == null ? "" : u.name()) + "  ›", () -> open(Sub.PLANS));
         }
         else { LinearLayout a = card(24); add(page, a, 18); signIn(a); }
         int now = store.flag("day", false) ? 1 : store.flag("night", false) ? 2 : 0;
@@ -525,12 +527,57 @@ public final class SetupActivity extends Activity {
         foot(page, "Зураг зөвхөн энэ утсанд үлдэнэ. Үгсээ бүх төхөөрөмж дээрээ гэж асаавал бүртгэлд чинь хадгалагдаж, зөвхөн таны төхөөрөмжүүдэд очно. Унтраавал серверээс арчина.");
         LinearLayout end = group(page, null); row(end, "Гарах", null, this::leave); View gone = row(end, "Бүртгэлээ устгах", null, this::askDelete); ((TextView) ((LinearLayout) gone).getChildAt(0)).setTextColor(ui.dark ? RED_NIGHT : RED);
     }
+    /** Free, Plus, Pro: what each gives and costs, and the way to have it. */
+    private void plansPage(LinearLayout page) {
+        LinearLayout all = stack(); add(page, all, 4); int[][] prices = {null}; boolean[] asked = {false};
+        Runnable draw = () -> {
+            all.removeAllViews(); Usage u = store.usage(); boolean in = account.signedIn(); int mine = in && u != null ? Plans.at(u.plan) : -1;
+            for (int i = 0; i < Plans.IDS.length; i++) {
+                LinearLayout c = card(26); add(all, c, 12); LinearLayout top = new LinearLayout(this); top.setGravity(Gravity.CENTER_VERTICAL); c.addView(top);
+                top.addView(title(Plans.NAMES[i], 24), new LinearLayout.LayoutParams(0, -2, 1));
+                if (i == mine) { TextView now = ui.text("Одоогийн багц", 13, ui.onAccent, true); now.setPadding(ui.dp(12), ui.dp(5), ui.dp(12), ui.dp(6)); now.setBackground(ui.shape(ui.accent, 14, false)); top.addView(now); }
+                int price = (prices[0] == null ? Plans.PRICES : prices[0])[i]; TextView cost = title(Plans.money(price), 20); add(c, cost, 4); if (price > 0) { cost.append(small(" / 30 хоног")); }
+                add(c, body("✓  " + Plans.TIME[i], 16), 10); add(c, body("✓  " + Plans.ZEV[i], 16), 5);
+                if (i == mine && u.until > 0) add(c, body(Plans.until(u.until), 14), 8);
+                String caption = Plans.button(i, Math.max(0, mine)); if (prices[0] == null || !in || caption == null) continue; int plan = i;
+                Button go = button(caption, i == Math.max(1, mine), () -> {}); add(c, go, 14); go.setOnClickListener(v -> buy(Plans.IDS[plan], go, caption));
+            }
+            if (!in) add(all, button("Нэвтрэх", true, () -> setup(Step.ACCOUNT)), 14);
+            if (Plans.waiting(store.text("paying"), System.currentTimeMillis()) > 0) add(all, quiet("Төлбөрөө шалгах", () -> settle(true)), 8);
+            foot(all, prices[0] != null ? Plans.OPEN : asked[0] ? Plans.SHUT : "");
+        };
+        draw.run(); AsrClient client = new AsrClient(meta("ZEV_API_BASE_URL"), 10_000, 15_000, false, account);
+        network.execute(() -> { int[] p = Plans.prices(client.config()); Usage u = account.signedIn() ? client.ask() : null; store.usage(u); runOnUiThread(() -> { if (isDestroyed() || all.getRootView() != stage.getRootView()) return; prices[0] = p; asked[0] = true; draw.run(); }); });
+    }
+    private CharSequence small(String s) { android.text.SpannableString t = new android.text.SpannableString(s); t.setSpan(new android.text.style.RelativeSizeSpan(.7f), 0, s.length(), 0); t.setSpan(new android.text.style.ForegroundColorSpan(ui.muted), 0, s.length(), 0); return t; }
+    /** The payment page opens in the browser. Nothing about cards or banks passes through this app. */
+    private void buy(String plan, Button go, String caption) {
+        go.setEnabled(false); go.setText("Нээж байна…"); AsrClient client = new AsrClient(meta("ZEV_API_BASE_URL"), 10_000, 15_000, false, account);
+        network.execute(() -> {
+            String[] to = client.checkout(plan);
+            runOnUiThread(() -> {
+                if (isDestroyed()) return; go.setEnabled(true); go.setText(caption);
+                try { if (to != null) { store.text("paying", Plans.begun(Long.parseLong(to[0]), System.currentTimeMillis())); startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(to[1]))); return; } } catch (android.content.ActivityNotFoundException e) { /* no browser */ }
+                toast("Төлбөрийн хуудас нээгдсэнгүй. Дахин оролдоорой");
+            });
+        });
+    }
+    /** Back from the payment page: the server asks the payment service. Then a new sign-in token brings the plan. */
+    private void settle(boolean tell) {
+        long number = Plans.waiting(store.text("paying"), System.currentTimeMillis()); Account a = account; if (number == 0 || a == null || !a.signedIn()) return;
+        AsrClient client = new AsrClient(meta("ZEV_API_BASE_URL"), 10_000, 15_000, false, a);
+        network.execute(() -> {
+            String plan = client.paid(number); if (plan != null && !plan.isEmpty() && a.confirm() != null) plan = null; // no new token yet: asked again next time
+            String got = plan; boolean paid = got != null && !got.isEmpty(); if (paid) { store.remove("paying"); store.usage(client.ask()); }
+            runOnUiThread(() -> { if (isDestroyed()) return; if (paid) { toast(Plans.NAMES[Plans.at(got)] + " нээгдлээ. Баярлалаа!"); if (step == null) show(); } else if (tell) toast(got == null ? says("no_network") : "Төлбөр хараахан ороогүй байна"); });
+        });
+    }
     private void privacy(LinearLayout page) {
         LinearLayout p = card(24); add(page, p, 18);
         p.addView(body(systemVoice() ? "Zev Voice Beta нь утасны яриа таних үйлчилгээг ашиглана. Таны дууг уг үйлчилгээ сервертээ боловсруулж болно. Zev-д бичлэг илгээхгүй. Бичвэрийг зөвхөн «Оруулах» дарахад оруулна." : "Дуу зөвхөн Zev товч дарсан үед бичигдэж, Zev серверээр дамжин Google Gemini-д бичвэр болгуулахаар очно. «Цэгцлэх», «Англиар» дарах, Зэвээс гуйхад зөвхөн тухайн бичвэр мөн адил очно.\n\nАпп, Zev сервер дуу, бичвэр хадгалахгүй. Чат руу өөрөө илгээхгүй.\n\nНас, профайл зураг, сурсан хэв маяг чинь зөвхөн энэ утсанд үлдэнэ.", 16));
         foot(page, "Үгийн жагсаалт: FineWeb, FineWeb-2 (Hugging Face), ODC-BY 1.0. Фонт: Onest, SIL OFL 1.1.");
     }
-    private void leave() { account.signOut(); trial = ""; store.remove("usage"); store.set("sync", false); store.remove("common"); Face.forget(this); entry = EntryPage.WELCOME; sub = null; show(); }
+    private void leave() { account.signOut(); trial = ""; store.remove("usage"); store.remove("paying"); store.set("sync", false); store.remove("common"); Face.forget(this); entry = EntryPage.WELCOME; sub = null; show(); }
     /** Deletes the account for good, after the password and in plain words about what goes. */
     private void askDelete() {
         boolean google = account.google(); LinearLayout box = stack(); box.setPadding(ui.dp(24), ui.dp(8), ui.dp(24), 0);

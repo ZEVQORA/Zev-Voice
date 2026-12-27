@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import re
 import threading
@@ -12,7 +13,7 @@ from contextlib import asynccontextmanager
 from functools import partial
 from typing import Annotated, Literal
 
-from fastapi import Depends, FastAPI, Request, WebSocket, WebSocketDisconnect
+from fastapi import Depends, FastAPI, Path as PathParam, Request, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 from starlette.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse
@@ -28,6 +29,7 @@ from .engines import build_editor, build_engines, build_latin_stage, build_live
 from .engines.base import Recognizer, TextStage
 from .errors import ApiError, install_error_handlers
 from .mail import ConfirmationMail
+from .pay import Payments
 from .multipart_form import read_form
 from .loanwords import restore
 from .numbers import write_digits
@@ -74,6 +76,11 @@ class TextRequest(BaseModel):
 
 
 Pair = Annotated[list[Annotated[str, Field(min_length=1, max_length=1000)]], Field(min_length=2, max_length=2)]
+
+
+class CheckoutRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    plan: Literal["plus", "pro"]
 
 
 class Lists(BaseModel):
@@ -148,6 +155,7 @@ def create_app(
     auth=None,
     quota=None,
     mail=None,
+    pay=None,
     live=None,
     lists=None,
 ) -> FastAPI:
@@ -183,9 +191,12 @@ def create_app(
         lists = words_of.FirestoreWords(settings.firebase_project_id)
     zevqora = telemetry.Zevqora(settings.zevqora_url, settings.zevqora_token) if settings.zevqora_token else None
 
-    if mail is None and settings.mail_account:
-        mail = ConfirmationMail(settings.firebase_project_id, settings.mail_account, settings.mail_user, settings.mail_password)
+    if mail is None and settings.mail_user:
+        mail = ConfirmationMail(settings.firebase_project_id, settings.google_account, settings.mail_user, settings.mail_password)
     mail_limiter = RateLimiter(2, 1)
+    if pay is None and settings.byl:
+        pay = Payments(settings.firebase_project_id, settings.google_account, *settings.byl)
+    pay_limiter = RateLimiter(6, 3)
 
     async def check_in(request: Request, limiter: RateLimiter) -> str | None:
         """Rate limits and sign-in. Returns the Authorization header for the quota check."""
@@ -196,6 +207,7 @@ def create_app(
         principal = await run_in_threadpool(auth.verify, authorization)
         limiter.check(("sub:" + principal.subject_hash) if principal else ("ip:" + client_ip))
         request.state.plan = principal.plan if principal else "free"
+        request.state.until = principal.until if principal else None
         request.state.tastes = principal is not None and principal.plan not in plans.ZEV  # no sign-in: on a developer's computer
         return authorization
 
@@ -280,13 +292,13 @@ def create_app(
         """The Firebase web key is public by design; it only names the project. Apps fetch it here, so nobody types it."""
         ip_limiter.check("ip:" + (request.client.host if request.client else "unknown"))
         return {"request_id": errors.request_id_of(request), "firebase_web_key": settings.firebase_web_key,
-                "google": settings.google_sign_in}
+                "google": settings.google_sign_in, "prices": plans.PRICES if pay is not None else None}
 
     @app.get("/v1/account", summary="The user's plan and this month's use", responses=openapi_spec.ACCOUNT_RESPONSES)
     async def account(request: Request) -> dict:
         counts = await left(request, await check_in(request, warm_limiter))
         plan = request.state.plan
-        return {"request_id": errors.request_id_of(request), "plan": plan, "limit": plans.LIMITS[plan],
+        return {"request_id": errors.request_id_of(request), "plan": plan, "until": request.state.until, "limit": plans.LIMITS[plan],
                 "used": {k: counts[0][k] for k in ("requests", "seconds")} if counts else None, "usage": plans.usage(plan, *counts) if counts else None}
 
     async def own(request: Request) -> str:
@@ -318,6 +330,43 @@ def create_app(
         mail_limiter.check("sub:" + who)
         await run_in_threadpool(mail.send, address)
         return {"request_id": errors.request_id_of(request), "sent": True}
+
+    async def buyer(request: Request) -> tuple[str, str | None]:
+        authorization = await check_in(request, warm_limiter)
+        if pay is None or not hasattr(auth, "buyer"):
+            raise ApiError(503, errors.PAYMENT_UNAVAILABLE, "Nothing is sold here yet")
+        return await run_in_threadpool(auth.buyer, authorization)
+
+    @app.post("/v1/checkout", summary="A payment page for Plus or Pro", responses=openapi_spec.CHECKOUT_RESPONSES)
+    async def checkout(request: Request, body: CheckoutRequest, who: tuple = Depends(buyer)) -> dict:
+        """The app opens `url` in the browser and keeps `id` to ask about when the user is back."""
+        pay_limiter.check("sub:" + who[0])
+        return {"request_id": errors.request_id_of(request), **await run_in_threadpool(pay.begin, *who, body.plan)}
+
+    @app.post("/v1/checkout/{checkout_id}", summary="Has it been paid?", responses=openapi_spec.PAID_RESPONSES)
+    async def paid(request: Request, checkout_id: Annotated[int, PathParam(ge=1, le=10**15)], who: tuple = Depends(buyer)) -> dict:
+        """`plan` is null while it is not paid. After that the app renews its sign-in token, which then carries the plan."""
+        return {"request_id": errors.request_id_of(request), "plan": await run_in_threadpool(pay.settle, checkout_id, who[0])}
+
+    @app.post("/v1/byl", include_in_schema=False)
+    async def byl(request: Request) -> dict:
+        """Byl says that something was paid. Only its number is taken from here; what it is comes from Byl when asked again.
+        Any other answer than 200 makes them send it again later."""
+        body = await request.body()
+        if pay is None or len(body) > 100_000 or not pay.signed(body, request.headers.get("byl-signature")):
+            raise ApiError(401, errors.UNAUTHORIZED, "Unknown sender")
+        try:
+            event = json.loads(body)
+            number = int(event["data"]["object"]["id"]) if event["type"] == "checkout.completed" else 0
+        except (ValueError, KeyError, TypeError):
+            raise ApiError(400, errors.INVALID_REQUEST, "Not an event") from None
+        if number > 0:
+            try:
+                await run_in_threadpool(pay.settle, number)
+            except ApiError as exc:
+                if exc.status_code != 404:  # not one of ours: another project, or a page made by hand
+                    raise
+        return {"request_id": errors.request_id_of(request)}
 
     @app.get("/v1/warm", summary="Get ready while the user is still speaking", responses=openapi_spec.WARM_RESPONSES)
     async def warm(request: Request) -> dict:

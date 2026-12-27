@@ -28,6 +28,7 @@ ASYMMETRIC_ALGS = ["ES256", "RS256", "EdDSA"]
 class Principal:
     subject_hash: str  # sha256(sub)[:16]; never the raw id in logs
     plan: str = "free"
+    until: int | None = None  # unix seconds, when a paid plan ends
 
 
 class NoAuth:
@@ -110,7 +111,8 @@ class SupabaseAuth:
     def verify(self, authorization: str | None) -> Principal:
         claims = self._claims(authorization)
         self._admit(claims)
-        return Principal(subject_hash=self._hash(claims), plan=plans.of(claims))
+        plan = plans.of(claims)
+        return Principal(subject_hash=self._hash(claims), plan=plan, until=claims["until"] if plan != "free" else None)
 
     def _admit(self, claims: dict) -> None:
         # Only signed-in end users. anon / service_role / missing role are refused.
@@ -141,6 +143,12 @@ class FirebaseAuth(SupabaseAuth):
         provider = firebase.get("sign_in_provider") if isinstance(firebase, dict) else None
         if provider in (None, "anonymous", "custom") or claims.get("email_verified") is not True:
             raise ApiError(403, errors.FORBIDDEN, "A confirmed email is required")
+
+    def buyer(self, authorization: str | None) -> tuple[str, str | None]:
+        """Who is paying: (user id, address for the receipt). For app/pay.py only; neither is ever logged."""
+        claims = self._claims(authorization)
+        self._admit(claims)
+        return claims["sub"], claims.get("email")
 
     def unconfirmed(self, authorization: str | None) -> tuple[str, str]:
         """Whose address waits to be confirmed: (short hash of the user, address). Good for nothing but sending that email."""

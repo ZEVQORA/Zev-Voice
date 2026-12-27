@@ -13,6 +13,8 @@
             <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
             <!-- Back from Google's page in the browser, by way of our site. It is taken only as the answer to a question this app asked. -->
             <intent-filter><action android:name="android.intent.action.VIEW"/><category android:name="android.intent.category.DEFAULT"/><category android:name="android.intent.category.BROWSABLE"/><data android:scheme="zevvoice" android:host="google"/></intent-filter>
+            <!-- "Back to the app" on our page after paying. It says nothing: the app asks our server whether it was paid. -->
+            <intent-filter><action android:name="android.intent.action.VIEW"/><category android:name="android.intent.category.DEFAULT"/><category android:name="android.intent.category.BROWSABLE"/><data android:scheme="zevvoice" android:host="paid"/></intent-filter>
         </activity>
         <!-- The phone's own picture chooser for the keyboard; nobody else can open it. -->
         <activity android:name="com.zevqora.zevvoice.PickActivity" android:exported="false" android:excludeFromRecents="true" android:taskAffinity="" android:configChanges="orientation|screenSize|keyboardHidden" android:theme="@android:style/Theme.Translucent.NoTitleBar"/>

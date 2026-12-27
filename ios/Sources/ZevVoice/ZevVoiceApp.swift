@@ -9,7 +9,7 @@ import ZevCore
 @main struct ZevVoiceApp: App {
     @StateObject private var model = Model()
     var body: some Scene {
-        WindowGroup { Root().environmentObject(model).tint(Brand.link).onOpenURL { _ in model.fromKeyboard = true; model.askedByKeyboard() } }
+        WindowGroup { Root().environmentObject(model).tint(Brand.link).onOpenURL { model.open($0) } }
     }
 }
 
@@ -107,6 +107,13 @@ final class Recorder {
     @Published var ready = false
     @Published var seconds = 0
     @Published var usage: Usage?
+    /// When a paid plan ends. `prices` is nil while nothing is sold, and `asked` says that the server was asked.
+    @Published var until: Int?
+    @Published var prices: [Int]?
+    @Published var asked = false
+    @Published var showPlans = UserDefaults.standard.integer(forKey: "openTab") == 4
+    @Published var paying = false
+    @Published var paidFor: String?
     /// Newest first; real microphone input only.
     @Published var levels = [Float](repeating: 0, count: 20)
     /// The microphone is open for the keyboard. iOS shows its orange dot all this time.
@@ -123,7 +130,40 @@ final class Recorder {
         Task { await look(); refreshUsage() }
     }
     /// The month's use is on the first screen all the time: what we know at once, then what the server says now.
-    func refreshUsage() { guard email != nil else { return }; Task { if let u = await backend.month() { usage = u; shared.usage = u } } }
+    func refreshUsage() { guard email != nil else { return }; Task { if let u = await backend.month() { usage = u; shared.usage = u; until = await backend.until } } }
+
+    /// From the keyboard: the microphone or the plans. From our page after paying: it says nothing, the server is asked.
+    func open(_ url: URL) {
+        switch url.host() {
+        case "plans": fromKeyboard = true; showPlans = true
+        case "paid": showPlans = true; settle(tell: false)
+        default: fromKeyboard = true; askedByKeyboard()
+        }
+    }
+    var waiting: Int? { Plans.waiting(UserDefaults.standard.string(forKey: "paying")) }
+    func askPrices() { Task { prices = await backend.prices(); asked = true } }
+    /// The payment page opens in the browser. Nothing about cards or banks passes through this app.
+    func buy(_ plan: String) {
+        guard !paying else { return }
+        paying = true; paidFor = nil
+        Task {
+            if let (number, page) = try? await backend.checkout(plan), await UIApplication.shared.open(page) {
+                UserDefaults.standard.set(Plans.begun(number), forKey: "paying")
+            } else { paidFor = Plans.failed }
+            paying = false
+        }
+    }
+    /// Back from the payment page: the server asks the payment service.
+    func settle(tell: Bool) {
+        guard email != nil, let number = waiting else { return }
+        Task {
+            do {
+                guard let plan = try await backend.paid(number) else { if tell { paidFor = Plans.unpaid }; return }
+                UserDefaults.standard.removeObject(forKey: "paying"); refreshUsage()
+                paidFor = Plans.names[Plans.at(plan)] + " нээгдлээ. Баярлалаа!"
+            } catch { if tell { paidFor = BackendError("no_network").message } }
+        }
+    }
     private func heard() async { if let u = await backend.usage { usage = u; shared.usage = u } }
     private func run(_ work: @escaping () async throws -> Void) {
         problem = ""

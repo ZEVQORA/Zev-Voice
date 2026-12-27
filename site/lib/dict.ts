@@ -94,7 +94,7 @@ const mn = {
   price: {
     h: "Ярих цагаа сонгоорой",
     min: "минут", hour: "цаг",
-    month: "30 хоног", soon: "Удахгүй", start: "Үнэгүй эхлэх", buy: "{plan} авах",
+    month: "30 хоног", soon: "Удахгүй", start: "Үнэгүй эхлэх", buy: "{plan} авах", inApp: "{plan}-г аппаас авах",
     shut: "Төлбөр хараахан нээгдээгүй",
     time: "{n} ярина",
     pass: { free: "Төмөр гэрэгэ", plus: "Мөнгөн гэрэгэ", pro: "Алтан гэрэгэ" }, pick: "Багц сонгох", later: "Одоогоор үнэгүй эхлээрэй",
@@ -167,6 +167,11 @@ const mn = {
     full: "Бүх алхам нэг дор", ask: "Бидэнд бичих", again: "Эхнээс нь үзэх",
   },
   end: { a: "Одоо", b: "таны ээлж.", get: "Үнэгүй татах", price: "Үнэ харах" },
+  paid: {
+    yes: ["Баярлалаа!", "Одоо Zev Voice апп руугаа буцаарай. Төлбөр орсныг апп өөрөө шалгаад багцыг тань нээнэ."],
+    no: ["Төлбөр хийгдээгүй", "Мөнгө хасагдаагүй. Zev Voice апп руугаа буцаад хүссэн үедээ дахин оролдоорой."],
+    back: "Апп руу буцах",
+  },
   auth: {
     verifyEmail: { title: "Имэйлээ баталгаажуулъя", text: "Доорх товчийг дарахад бүртгэл тань бэлэн болно.", go: "Баталгаажуулах", done: "Баталгаажлаа!", next: "Одоо Zev Voice апп руугаа буцаад яриарай." },
     resetPassword: { title: "Шинэ нууц үг", text: "Холбоосыг шалгаж байна…", go: "Хадгалах", done: "Нууц үг солигдлоо", next: "Одоо Zev Voice апп руугаа буцаад шинэ нууц үгээрээ нэвтэрнэ үү." },
@@ -275,7 +280,7 @@ const en: Dict = {
   price: {
     h: "Choose your time",
     min: "minutes", hour: "hours",
-    month: "30 days", soon: "Coming soon", start: "Start for free", buy: "Get {plan}",
+    month: "30 days", soon: "Coming soon", start: "Start for free", buy: "Get {plan}", inApp: "Get {plan} in the app",
     shut: "Payment is not open yet",
     time: "{n} to talk",
     pass: { free: "Iron gerege", plus: "Silver gerege", pro: "Golden gerege" }, pick: "Choose a plan", later: "Start for free meanwhile",
@@ -348,6 +353,11 @@ const en: Dict = {
     full: "All steps on one page", ask: "Write to us", again: "Start over",
   },
   end: { a: "Now it’s", b: "your turn.", get: "Download free", price: "See the price" },
+  paid: {
+    yes: ["Thank you!", "Now go back to the Zev Voice app. It checks the payment by itself and opens your plan."],
+    no: ["Nothing was paid", "No money was taken. Go back to the Zev Voice app and try again whenever you like."],
+    back: "Back to the app",
+  },
   auth: {
     verifyEmail: { title: "Confirm your email", text: "Tap the button below and your account is ready.", go: "Confirm", done: "Confirmed!", next: "Go back to the Zev Voice app and speak." },
     resetPassword: { title: "New password", text: "Checking the link…", go: "Save", done: "Password changed", next: "Go back to the Zev Voice app and sign in with your new password." },

@@ -418,7 +418,7 @@ public final class ZevKeyboard extends InputMethodService implements KeyboardVie
                     else if ("unauthorized".equals(flow.errorCode))
                         action(actions,"Нэвтрэх","Zev Voice апп нээж нэвтрэх",1.6f,true,() -> openSetup(SetupActivity.EXTRA_FOCUS_ACCOUNT));
                     else if (more() != null)
-                        action(actions,more()+" үзэх","Багц, үнийг хөтчөөр нээх",1.6f,true,this::openPlans);
+                        action(actions,more()+" үзэх","Багц, үнийг апп дотор нээх",1.6f,true,() -> openSetup(SetupActivity.EXTRA_FOCUS_PLANS));
                     else if (speech != null && DraftFlow.retryable(flow.errorCode))
                         action(actions,"Дахин илгээх","Ижил бичлэгийг дахин илгээх",1.6f,true,this::retry);
                     else if (!"not_configured".equals(flow.errorCode) && !"insecure_url".equals(flow.errorCode) && !"quota_exceeded".equals(flow.errorCode) && !"plan_required".equals(flow.errorCode))
@@ -852,10 +852,6 @@ public final class ZevKeyboard extends InputMethodService implements KeyboardVie
     private String more() {
         boolean zev = "plan_required".equals(flow.errorCode); if (!zev && !"quota_exceeded".equals(flow.errorCode)) return null;
         Usage u = store.usage(); return zev || u == null ? "Plus" : u.next();
-    }
-    private void openPlans() {
-        cancel();
-        try { startActivity(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(Updater.PLANS)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); } catch (android.content.ActivityNotFoundException e) { /* no browser */ }
     }
     private void openSetup(String focus) {
         cancel();

@@ -99,9 +99,29 @@ public class ApiTest {
             else check("энгийн".equals(r.raw) && ordinary[0] == 1, how + ": the same sound goes the ordinary way: " + r.raw + " " + r.code + " " + ordinary[0]);
         }
     }
+    /** Buying: the page is only ever Byl's own, and what was paid comes from the server. */
+    static void buying() throws Exception {
+        java.util.Map<String, String> says = new java.util.HashMap<>(); AtomicReference<String> sent = new AtomicReference<>(""); HttpServer s = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        s.createContext("/", x -> { sent.set(x.getRequestMethod() + " " + x.getRequestURI() + " " + x.getRequestHeaders().getFirst("Authorization") + " " + new String(x.getRequestBody().readAllBytes(), StandardCharsets.UTF_8)); String a = says.get(x.getRequestURI().getPath()); byte[] b = (a == null ? "{}" : a).getBytes(StandardCharsets.UTF_8); x.sendResponseHeaders(a == null ? 503 : 200, b.length); try (OutputStream o = x.getResponseBody()) { o.write(b); } }); s.start();
+        String token = "h." + java.util.Base64.getUrlEncoder().withoutPadding().encodeToString("{\"email_verified\":true}".getBytes(StandardCharsets.UTF_8)) + ".s";
+        Account me = new Account("http://127.0.0.1:1", "http://127.0.0.1:1", "AIzaTest", new Account.Vault() { public String load() { return token + "\nr\n" + Long.MAX_VALUE / 2 + "\na@b.mn"; } public boolean save(String v) { return true; } public void clear() { } });
+        try {
+            AsrClient c = new AsrClient("http://127.0.0.1:" + s.getAddress().getPort(), 2000, 5000, false, me);
+            check(Plans.prices(c.config()) == null && c.checkout("plus") == null && c.paid(5) == null, "buying: nothing is sold here");
+            says.put("/v1/config", "{\"google\":true,\"prices\":null}"); check(Plans.prices(c.config()) == null && c.google(), "buying: not open yet");
+            says.put("/v1/config", "{\"prices\":{\"plus\":4900,\"pro\":14900}}"); check(Plans.prices(c.config())[1] == 4900 && !c.google(), "buying: the server says the price");
+            says.put("/v1/checkout", "{\"id\":77,\"url\":\"https://byl.mn/h/checkout/77/x\"}"); String[] page = c.checkout("plus");
+            check(page[0].equals("77") && page[1].endsWith("/77/x") && sent.get().equals("POST /v1/checkout Bearer " + token + " {\"plan\":\"plus\"}"), "buying: a page for this user");
+            says.put("/v1/checkout", "{\"id\":77,\"url\":\"https://byl.mn.evil.example/\"}"); check(c.checkout("plus") == null, "buying: no other address is opened");
+            says.put("/v1/checkout/77", "{\"plan\":null}"); check(c.paid(77).isEmpty(), "buying: not paid yet"); says.put("/v1/checkout/77", "{\"plan\":\"plus\"}"); check(c.paid(77).equals("plus"), "buying: paid");
+        } finally { s.stop(0); }
+        String kept = Plans.begun(77, 1000); check(Plans.waiting(kept, 2000) == 77 && Plans.waiting(kept, 1000 + 172_800_000L) == 0 && Plans.waiting("", 5) == 0, "buying: asked about for two days");
+        check(Plans.button(0, 0) == null && Plans.button(1, 0).equals("Plus авах") && Plans.button(1, 1).equals("30 хоног сунгах") && Plans.button(1, 2) == null && Plans.money(14900).equals("14,900₮") && Plans.until(1_800_000_000L).equals("1 сарын 15 хүртэл"), "buying: words of the page");
+        check(Usage.read("{\"until\":1800000000," + usage(.5, 60, 60).substring(1)).until == 1_800_000_000L, "buying: when the plan ends");
+    }
     static byte[] frame(String s) { byte[] d = s.getBytes(StandardCharsets.UTF_8); java.io.ByteArrayOutputStream b = new java.io.ByteArrayOutputStream(); b.write(0x81); if (d.length < 126) b.write(d.length); else { b.write(126); b.write(d.length >> 8); b.write(d.length); } b.writeBytes(d); return b.toByteArray(); }
 
-    public static void main(String[] args) throws Exception { liveWords();
+    public static void main(String[] args) throws Exception { liveWords(); buying();
         month();
         // WAV is exactly what the contract asks for.
         byte[] wav = Wav.pcm16Mono(new byte[]{1, 0, -1, -1}, 4);

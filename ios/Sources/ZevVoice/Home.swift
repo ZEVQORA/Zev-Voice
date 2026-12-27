@@ -370,6 +370,7 @@ private struct Main: View {
             NavigationStack { SettingsTab { tour = .init(scene: 0) } }.tabItem { Label(SectionPage.settings.label, systemImage: SectionPage.settings.symbol) }.tag(SectionPage.settings)
         }
         .tint(Brand.link)
+        .onChange(of: m.showPlans, initial: true) { _, show in if show { tour = nil; tab = .settings } }
         .onChange(of: m.lending) { _, active in if active { tour = nil; tab = .home } }
         .sheet(item: $tour) { Tour(at: $0.scene) }
     }
@@ -453,10 +454,10 @@ private struct Left: View {
             words(m.usage?.rest ?? "Интернэтэд холбогдоход харагдана.", 14)
             if let u = m.usage {
                 if let taste = u.zevLine { words(taste, 14) }
-                if let next = u.next, u.zevLine != nil || u.low, let page = URL(string: Usage.plans) { Button(next + " үзэх") { UIApplication.shared.open(page) }.buttonStyle(Press(main: false)).padding(.top, 6) }
+                if let next = u.next, u.zevLine != nil || u.low { Button(next + " үзэх") { m.showPlans = true }.buttonStyle(Press(main: false)).padding(.top, 6) }
             }
         }
-        .onAppear { m.refreshUsage(); Task { await m.share() } }.onChange(of: scene) { _, now in if now == .active { m.refreshUsage(); Task { await m.share() } } }
+        .onAppear { m.refreshUsage(); Task { await m.share() } }.onChange(of: scene) { _, now in if now == .active { m.refreshUsage(); m.settle(tell: false); Task { await m.share() } } }
     }
 }
 
@@ -795,6 +796,11 @@ private struct SettingsTab: View {
             if m.email != nil {
                 Section { NavigationLink { AccountPage() } label: { Person().padding(.vertical, 6) }; Left().padding(.vertical, 8) }
             } else if m.configured { Section { SignIn().buttonStyle(.borderless).padding(.vertical, 8) } }
+            if m.configured {
+                Section {
+                    Button { m.showPlans = true } label: { HStack { Text("Багц").foregroundStyle(Brand.ink); Spacer(); Text(m.email == nil ? "" : m.usage?.name ?? "").foregroundStyle(Brand.soft); Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).foregroundStyle(.tertiary) }.contentShape(Rectangle()) }
+                }
+            }
             Section {
                 Picker("Харагдац", selection: $theme) { Text("Утастай ижил").tag(0); Text("Өдөр").tag(1); Text("Шөнө").tag(2) }.pickerStyle(.segmented)
                     .onChange(of: theme) { _, now in m.shared.theme = now }
@@ -804,6 +810,38 @@ private struct SettingsTab: View {
                 NavigationLink("Нууцлал") { PrivacyPage() }
             }
             Section { MadeBy().listRowBackground(Color.clear) }
+        }.navigationDestination(isPresented: $m.showPlans) { PlansPage() }
+    }
+}
+/// Free, Plus, Pro: what each gives and costs, and the way to have it.
+private struct PlansPage: View {
+    @EnvironmentObject private var m: Model
+    private var mine: Int { m.email == nil ? -1 : m.usage.map { Plans.at($0.plan) } ?? -1 }
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 14) {
+                if let said = m.paidFor { Card { title(said, 17) } }
+                ForEach(0..<3) { card($0) }
+                if m.email == nil { Button("Нэвтрэх") { m.showPlans = false }.buttonStyle(Press()) }
+                if m.waiting != nil { Button(Plans.check) { m.settle(tell: true) }.font(.zev(16, "Medium")).foregroundStyle(Brand.link).frame(minHeight: 44) }
+                if m.asked { words(m.prices == nil ? Plans.shut : Plans.open, 14).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 20) }
+            }.padding(18)
+        }.background(Backdrop()).navigationTitle("Багц").navigationBarTitleDisplayMode(.inline)
+            .onAppear { m.askPrices(); m.refreshUsage() }.onDisappear { m.paidFor = nil }
+    }
+    private func card(_ i: Int) -> some View {
+        let price = (m.prices ?? Plans.usual)[i]
+        return Card {
+            HStack {
+                title(Plans.names[i], 24); Spacer()
+                if i == mine { Text("Одоогийн багц").font(.zev(13, "Bold")).foregroundStyle(.white).padding(.horizontal, 12).padding(.vertical, 6).background(Brand.navy, in: Capsule()) }
+            }
+            HStack(alignment: .firstTextBaseline, spacing: 5) { title(Plans.money(price), 20); if price > 0 { words("/ 30 хоног", 14) } }
+            words("✓  " + Plans.time[i]); words("✓  " + Plans.zev[i])
+            if i == mine, i > 0, let end = m.until { words(Plans.until(end), 14) }
+            if m.prices != nil, m.email != nil, let caption = Plans.button(i, mine: max(0, mine)) {
+                Button(m.paying ? "Нээж байна…" : caption) { m.buy(Plans.ids[i]) }.buttonStyle(Press(main: i == max(1, mine))).disabled(m.paying).padding(.top, 4)
+            }
         }
     }
 }

@@ -19,6 +19,7 @@ LIMITS = {
     "plus": {"requests": 1_800, "seconds": 7_200},
     "pro": {"requests": 4_500, "seconds": 32_400},
 }
+PRICES = {"plus": 3_900, "pro": 14_900}  # tögrög for 30 days, the same as site/lib/plans.ts
 DAILY = {"requests": 20, "seconds": 60}
 # Who may call Zev ("Зэв ээ, ...": change, reply, ask) as often as they like. Free gets a taste of it every month.
 # What the phone does by itself, such as "Зэв ээ, буцаа", is everybody's.
