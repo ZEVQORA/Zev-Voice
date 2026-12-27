@@ -14,16 +14,19 @@ gradle.taskGraph.whenReady { graph ->
     if (releaseApi && !firebaseKey && graph.allTasks.any { it.name.endsWith('Release') }) throw new GradleException('A release with a server needs zevFirebaseKey')
 }
 
+// A separately installed mobile test build. Never replace the signed production app.
+def preview = project.hasProperty('zevPreview')
+
 android {
     namespace 'com.zevqora.zevvoice'
     compileSdk 35
     defaultConfig {
-        applicationId 'com.zevqora.zevvoice'
+        applicationId (preview ? 'com.zevqora.zevvoice.preview017' : 'com.zevqora.zevvoice')
         minSdk 26
         targetSdk 35
-        versionCode 16
-        versionName '0.16'
-        manifestPlaceholders = [zevFirebaseKey: firebaseKey, zevApiBaseUrl: releaseApi, appLabel: 'Zev Voice']
+        versionCode 17
+        versionName '0.17'
+        manifestPlaceholders = [zevFirebaseKey: firebaseKey, zevApiBaseUrl: releaseApi, appLabel: (preview ? 'Zev Voice Preview' : 'Zev Voice')]
     }
     buildTypes {
         debug {

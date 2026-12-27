@@ -42,6 +42,7 @@ final class Updater {
     static long installed(Context c) { try { android.content.pm.PackageInfo p = c.getPackageManager().getPackageInfo(c.getPackageName(), 0); return Build.VERSION.SDK_INT >= 28 ? p.getLongVersionCode() : p.versionCode; } catch (android.content.pm.PackageManager.NameNotFoundException e) { return Long.MAX_VALUE; } }
     /** Asks our site, once an hour at most. Off the main thread. It says nothing about who asks. */
     static Updater look(Context c, Store store) {
+        if (c.getPackageName().equals("com.zevqora.zevvoice.preview017")) return null; // A separate install, never offer the main APK.
         if (store.number("lookedForNew", 0) != Lists.hour()) {
             HttpURLConnection h = null;
             try {
