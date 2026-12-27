@@ -22,6 +22,7 @@ fn open(base: &str, bearer: &str) -> Option<WebSocket<MaybeTlsStream<TcpStream>>
     let host = base.split("://").nth(1)?;
     let mut request = format!("{}://{host}/v1/live", if secure { "wss" } else { "ws" }).into_client_request().ok()?;
     request.headers_mut().insert("Authorization", bearer.parse().ok()?);
+    request.headers_mut().insert("X-Zev-App", net::APP.parse().ok()?);
     let address = if host.contains(':') { host.to_owned() } else { format!("{host}:443") };
     let stream = std::net::ToSocketAddrs::to_socket_addrs(&address).ok()?.find_map(|a| TcpStream::connect_timeout(&a, Duration::from_secs(4)).ok())?;
     stream.set_nodelay(true).ok()?;
@@ -114,7 +115,7 @@ mod tests {
             let mut key = String::new();
             #[allow(clippy::result_large_err)]
             let look = |r: &tungstenite::handshake::server::Request, a| {
-                key = r.headers()["Authorization"].to_str().unwrap().to_owned();
+                key = ["Authorization", "X-Zev-App"].map(|h| r.headers()[h].to_str().unwrap()).join(" ");
                 Ok(a)
             };
             let mut s = tungstenite::accept_hdr(l.accept().unwrap().0, look).unwrap();
@@ -168,7 +169,7 @@ mod tests {
                     assert_eq!(answer.unwrap().unwrap().text, "Маргааш.");
                     let (sound, texts) = work.join().unwrap();
                     assert_eq!(sound, all);
-                    assert!(texts[0].contains("Тэнүүн") && texts[0].contains("natural") && texts[2] == "Bearer t");
+                    assert!(texts[0].contains("Тэнүүн") && texts[0].contains("natural") && texts[2] == format!("Bearer t {}", net::APP));
                     assert!(shown.lock().unwrap().contains(&"маргааш".to_owned()));
                 }
                 "cancelled" => assert!(answer.unwrap().is_none()),

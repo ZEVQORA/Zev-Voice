@@ -38,6 +38,12 @@ const EDIT: &str = "Ctrl+Alt+X";
 const LETTERS: &str = "Ctrl+Alt+C";
 /// Answers what the user copied: a question, a message or a screenshot.
 const COPIED: &str = "Ctrl+Alt+V";
+/// Opens the line where the user types what Zev should do.
+const ASK: &str = "Ctrl+Alt+A";
+/// The longest request the server takes, in characters.
+const LINE: usize = 500;
+/// How wide the panel with that line is.
+const PANEL: f64 = 380.0;
 /// Speech that did not get through waits in memory this long.
 const KEEP: Duration = Duration::from_secs(600);
 /// Holding the shortcut longer than this means "listen while I hold it".
@@ -50,6 +56,7 @@ struct Config {
     edit: String,
     letters: String,
     copied: String,
+    ask: String,
     /// The microphone the user chose (mic::list) and its name. Empty: the computer's own choice.
     mic: (String, String),
     /// Which letters dictated Mongolian comes in: cyrillic, latin, or as the keyboard is set.
@@ -79,7 +86,7 @@ struct Config {
 
 impl Default for Config {
     fn default() -> Self {
-        Self { shortcut: SHORTCUT.into(), edit: EDIT.into(), letters: LETTERS.into(), copied: COPIED.into(), mic: Default::default(), script: "cyrillic".into(), mode: Mode::Raw, sounds: true, key: String::new(), words: 0, theme: "auto".into(), color: "#179bfc".into(), small: false, place: None, style: style::Style::default(), sync: false, common: None, updates: true, updated: None }
+        Self { shortcut: SHORTCUT.into(), edit: EDIT.into(), letters: LETTERS.into(), copied: COPIED.into(), ask: ASK.into(), mic: Default::default(), script: "cyrillic".into(), mode: Mode::Raw, sounds: true, key: String::new(), words: 0, theme: "auto".into(), color: "#179bfc".into(), small: false, place: None, style: style::Style::default(), sync: false, common: None, updates: true, updated: None }
     }
 }
 
@@ -100,6 +107,10 @@ struct App {
     took: Mutex<Option<u64>>,
     /// How full the month is, as the server last said it.
     usage: Mutex<Option<Value>>,
+    /// «Зэвээс асуух» is open, and for which window. In memory only.
+    panel: Mutex<Option<Panel>>,
+    /// Where the bubble's corner is when it is as small as a pill, and how large the window is now.
+    seat: Mutex<((i32, i32), (f64, f64))>,
     /// The user holds the bubble and moves it.
     dragging: Mutex<bool>,
     /// The kept session has been looked up.
@@ -110,6 +121,13 @@ struct App {
     updates: Mutex<update::Updates>,
     /// The last speech that did not get through, so that nobody has to say it again.
     kept: Mutex<Option<Kept>>,
+}
+
+/// The window that was in front when the panel opened, and what was selected there: the panel itself has the keyboard now.
+#[derive(Clone)]
+struct Panel {
+    window: Option<u64>,
+    chosen: Option<String>,
 }
 
 struct Kept {
@@ -133,42 +151,76 @@ fn bubble(app: &AppHandle, phase: &str, text: &str) {
     let sounds = lock(&app.state::<App>().config).sounds;
     let took = *lock(&app.state::<App>().took);
     let usage = lock(&app.state::<App>().usage).clone();
-    let _ = app.emit("bubble", json!({"phase": phase, "text": text, "sounds": sounds, "took": took, "usage": usage, "again": phase == "error" && lock(&app.state::<App>().kept).is_some()}));
+    let panel = lock(&app.state::<App>().panel).is_some();
+    let _ = app.emit("bubble", json!({"panel": panel, "phase": phase, "text": text, "sounds": sounds, "took": took, "usage": usage, "again": phase == "error" && lock(&app.state::<App>().kept).is_some()}));
+}
+
+fn pill(app: &AppHandle) -> (f64, f64) {
+    if lock(&app.state::<App>().config).small { (212.0, 72.0) } else { (380.0, 96.0) }
+}
+
+/// Where a window of another size goes, so that its middle and its lower edge stay (on a Mac the upper one).
+fn corner((x, y): (i32, i32), was: (f64, f64), now: (f64, f64), scale: f64) -> (i32, i32) {
+    let down = if cfg!(target_os = "macos") { 0.0 } else { was.1 - now.1 };
+    (x + ((was.0 - now.0) / 2.0 * scale).round() as i32, y + (down * scale).round() as i32)
+}
+
+/// Makes the little window as large as what it shows.
+fn room(app: &AppHandle, wide: f64, high: f64) {
+    let Some(w) = app.get_webview_window("bubble") else { return };
+    let state = app.state::<App>();
+    if std::mem::take(&mut *lock(&state.dragging)) {
+        save(app); // this move is ours, not the person's
+    }
+    let small = pill(app);
+    let at = {
+        let mut seat = lock(&state.seat);
+        seat.1 = (wide, high);
+        seat.0
+    };
+    let monitor = app.monitor_from_point(at.0 as f64 + 40.0, at.1 as f64 + 30.0).ok().flatten();
+    let scale = monitor.as_ref().map_or_else(|| w.scale_factor().unwrap_or(1.0), |m| m.scale_factor());
+    let (mut x, mut y) = corner(at, small, (wide, high), scale);
+    // Something larger than the pill may not fit where the person left the pill.
+    if let Some(area) = monitor.as_ref().map(|m| m.work_area()).filter(|_| (wide, high) != small) {
+        let fit = |v: i32, from: i32, all: u32, own: f64| v.min(from + all as i32 - (own * scale) as i32).max(from);
+        x = fit(x, area.position.x, area.size.width, wide);
+        y = fit(y, area.position.y, area.size.height, high);
+    }
+    let _ = w.set_size(tauri::LogicalSize::new(wide, high));
+    let _ = w.set_position(PhysicalPosition::new(x, y));
 }
 
 fn show_bubble(app: &AppHandle) {
-    let Some(w) = app.get_webview_window("bubble") else { return };
-    let (small, place) = {
-        let state = app.state::<App>();
-        let c = lock(&state.config);
-        (c.small, c.place)
-    };
-    let (wide, high) = if small { (212.0, 72.0) } else { (380.0, 96.0) };
-    let _ = w.set_size(tauri::LogicalSize::new(wide, high));
-    // A screen that is no longer connected must not hide it.
-    if let Some((x, y)) = place.filter(|(x, y)| matches!(app.monitor_from_point(*x as f64 + 40.0, *y as f64 + 30.0), Ok(Some(_)))) {
-        let _ = w.set_position(PhysicalPosition::new(x, y));
-        let _ = w.show();
-        return;
+    let state = app.state::<App>();
+    if lock(&state.panel).is_some() {
+        return; // the panel says it in its own place
     }
-    let monitor = app
-        .cursor_position()
-        .ok()
-        .and_then(|p| app.monitor_from_point(p.x, p.y).ok().flatten())
-        .or_else(|| app.primary_monitor().ok().flatten());
-    if let Some(m) = monitor {
-        // Not asked of the window: it may not have its new size yet.
-        let size = tauri::LogicalSize::new(wide, high).to_physical::<u32>(m.scale_factor());
-        let area = m.work_area();
+    let Some(w) = app.get_webview_window("bubble") else { return };
+    let (wide, high) = pill(app);
+    let place = lock(&state.config).place;
+    // A screen that is no longer connected must not hide it.
+    let at = place.filter(|(x, y)| matches!(app.monitor_from_point(*x as f64 + 40.0, *y as f64 + 30.0), Ok(Some(_)))).or_else(|| {
+        let monitor = app
+            .cursor_position()
+            .ok()
+            .and_then(|p| app.monitor_from_point(p.x, p.y).ok().flatten())
+            .or_else(|| app.primary_monitor().ok().flatten())?;
+        let size = tauri::LogicalSize::new(wide, high).to_physical::<u32>(monitor.scale_factor());
+        let area = monitor.work_area();
         let x = area.position.x + (area.size.width as i32 - size.width as i32) / 2;
         // On a Mac it comes down from under the menu bar, where the Dock is not in the way.
         let y = if cfg!(target_os = "macos") {
-            area.position.y + (6.0 * m.scale_factor()) as i32
+            area.position.y + (6.0 * monitor.scale_factor()) as i32
         } else {
-            area.position.y + area.size.height as i32 - size.height as i32 - (24.0 * m.scale_factor()) as i32
+            area.position.y + area.size.height as i32 - size.height as i32 - (24.0 * monitor.scale_factor()) as i32
         };
-        let _ = w.set_position(PhysicalPosition::new(x, y));
+        Some((x, y))
+    });
+    if let Some(at) = at {
+        lock(&state.seat).0 = at;
     }
+    room(app, wide, high);
     let _ = w.show();
 }
 
@@ -184,6 +236,7 @@ fn hide_later(app: &AppHandle, id: u64, after: Duration) {
 }
 
 fn hide(app: &AppHandle) {
+    no_panel(app);
     bubble(app, "gone", "");
     if std::mem::take(&mut *lock(&app.state::<App>().dragging)) {
         save(app);
@@ -194,11 +247,20 @@ fn hide(app: &AppHandle) {
 }
 
 fn fail(app: &AppHandle, id: u64, code: &str) {
+    let account = matches!(code, "unauthorized" | "not_configured" | "unconfirmed");
+    if lock(&app.state::<App>().panel).is_some() {
+        if !account {
+            bubble(app, "error", code); // the typed words stay in the line
+            return come(app);
+        }
+        no_panel(app);
+        show_bubble(app);
+    }
     bubble(app, "error", code);
     // Long enough to press "Дахин".
     let kept = lock(&app.state::<App>().kept).is_some();
     hide_later(app, id, Duration::from_millis(if kept { 12_000 } else { 3500 }));
-    if matches!(code, "unauthorized" | "not_configured" | "unconfirmed") {
+    if account {
         open_main(app);
     }
 }
@@ -208,6 +270,210 @@ fn open_main(app: &AppHandle) {
         let _ = w.unminimize();
         let _ = w.show();
         let _ = w.set_focus();
+    }
+}
+
+// ---------- «Зэвээс асуух»: the panel with a line to type in ----------
+
+/// The panel takes the keyboard. Every other time the little window leaves it where it is.
+fn come(app: &AppHandle) {
+    let Some(w) = app.get_webview_window("bubble") else { return };
+    let _ = w.set_focusable(true);
+    let _ = w.set_focus();
+    let _ = AsRef::<tauri::Webview>::as_ref(&w).set_focus();
+}
+
+/// Gives the keyboard back to the window the panel was opened from. The panel stays on the screen. False: that window is
+/// not there any more, or was never known.
+fn back(app: &AppHandle) -> bool {
+    let Some(window) = lock(&app.state::<App>().panel).as_ref().and_then(|p| p.window) else { return false };
+    // A Mac knows only programs, not windows, and this one is in front already.
+    if cfg!(target_os = "macos") && window == u64::from(std::process::id()) {
+        let Some(main) = app.get_webview_window("main") else { return false };
+        let _ = main.set_focus();
+        std::thread::sleep(Duration::from_millis(150));
+        return main.is_focused().unwrap_or(false);
+    }
+    !insert::wayland() && insert::bring(window)
+}
+
+fn no_panel(app: &AppHandle) {
+    if lock(&app.state::<App>().panel).take().is_some() {
+        if let Some(w) = app.get_webview_window("bubble") {
+            let _ = w.set_focusable(false);
+        }
+    }
+}
+
+/// The field has the keyboard again and the panel closes. The little window stays, to say how it went.
+fn leave(app: &AppHandle) {
+    let state = app.state::<App>();
+    if lock(&state.panel).is_none() {
+        return;
+    }
+    let id = lock(&state.phase).0;
+    back(app);
+    if lock(&state.phase).0 != id {
+        return; // opened again in that moment
+    }
+    no_panel(app);
+    bubble(app, "gone", "");
+    let (wide, high) = pill(app);
+    room(app, wide, high);
+}
+
+/// Where a new text goes in place of `old`. The person was away from the field: if the old text is not selected there any
+/// more, the new one would come next to it, so it goes nowhere by itself.
+fn still(app: &AppHandle, window: Option<u64>, old: &str) -> Option<u64> {
+    if lock(&app.state::<App>().panel).is_none() {
+        return window;
+    }
+    leave(app);
+    window.filter(|_| insert::selected(window).as_deref() == Some(old))
+}
+
+/// "×", Escape, "Хаах", or the shortcut once more.
+fn shut(app: &AppHandle) {
+    let state = app.state::<App>();
+    let id = lock(&state.phase).0;
+    back(app);
+    if lock(&state.phase).0 == id {
+        hide(app); // otherwise it was opened again in that moment
+    }
+}
+
+/// Whether the little window has the keyboard.
+#[cfg(windows)]
+fn has_keys(w: &tauri::WebviewWindow) -> bool {
+    // `is_focused` says no as soon as the page inside it has the keyboard.
+    w.hwnd().is_ok_and(|h| insert::front_window() == Some(h.0 as usize as u64))
+}
+#[cfg(target_os = "macos")]
+fn has_keys(w: &tauri::WebviewWindow) -> bool {
+    w.is_focused().unwrap_or(false)
+}
+#[cfg(target_os = "linux")]
+fn has_keys(w: &tauri::WebviewWindow) -> bool {
+    use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+    // While a shortcut is held down X11 says that the window has lost the keyboard. Which window is in front stays true.
+    let own = || match w.window_handle().ok()?.as_raw() {
+        RawWindowHandle::Xlib(h) => Some(h.window as u64),
+        _ => None,
+    };
+    w.is_focused().unwrap_or(false) || !insert::wayland() && own().is_some_and(|w| insert::front_window() == Some(w))
+}
+
+/// Whether the person is in the panel. One they left for another window closes: what they do now is about that window.
+fn in_panel(app: &AppHandle) -> bool {
+    let state = app.state::<App>();
+    if lock(&state.panel).is_none() {
+        return false;
+    }
+    if !matches!(lock(&state.phase).1, Phase::Idle) || app.get_webview_window("bubble").as_ref().is_some_and(has_keys) {
+        return true;
+    }
+    no_panel(app);
+    false
+}
+
+/// Opens the panel. What was in front and what is selected there is read first: afterwards the panel has the keyboard.
+fn ask(app: &AppHandle) {
+    let state = app.state::<App>();
+    if matches!(lock(&state.phase).1, Phase::Listening { .. }) {
+        return finish(app);
+    }
+    if in_panel(app) {
+        if matches!(lock(&state.phase).1, Phase::Idle) {
+            shut(app);
+        }
+        return;
+    }
+    let window = insert::place();
+    let (configured, ready, known) = {
+        let a = lock(&state.account);
+        (a.configured(), a.ready(), a.email().is_some())
+    };
+    let id = {
+        let mut phase = lock(&state.phase);
+        if !matches!(phase.1, Phase::Idle) {
+            return;
+        }
+        phase.0 += 1;
+        phase.1 = Phase::Writing;
+        phase.0
+    };
+    show_bubble(app);
+    if !configured || !ready {
+        return settle(app, id, |app| fail(app, id, if !configured { "not_configured" } else if known { "unconfirmed" } else { "unauthorized" }));
+    }
+    *lock(&state.kept) = None; // the user went on
+    *lock(&state.panel) = Some(Panel { window, chosen: None });
+    room(app, PANEL, 96.0);
+    bubble(app, "ask", "");
+    let warming = app.clone();
+    std::thread::spawn(move || {
+        let token = lock(&warming.state::<App>().account).token();
+        if let Ok(token) = token {
+            net::warm(&token);
+        }
+    });
+    // From the tray's menu that window is not in front yet.
+    let chosen = window.filter(|w| !insert::wayland() && insert::bring(*w)).and_then(|w| insert::selected_within(Some(w), Duration::from_millis(400)));
+    if let Some(p) = &mut *lock(&state.panel) {
+        p.chosen = chosen;
+    }
+    settle(app, id, come);
+}
+
+/// What was typed goes the same way as what is said: orders first, then `change`.
+fn typed(app: &AppHandle, text: &str) {
+    let state = app.state::<App>();
+    let text: String = text.trim().chars().take(LINE).collect();
+    let told = speech::told(&text).unwrap_or(&text);
+    let Some(panel) = lock(&state.panel).clone().filter(|_| !told.is_empty()) else { return };
+    let id = {
+        let mut phase = lock(&state.phase);
+        if !matches!(phase.1, Phase::Idle) {
+            return;
+        }
+        phase.0 += 1;
+        phase.1 = Phase::Writing;
+        phase.0
+    };
+    *lock(&state.kept) = None;
+    listen_for_escape(app, true);
+    bubble(app, "writing", "");
+    let since = Instant::now();
+    match orders::of(told) {
+        Some(order) => obey(app, id, order, panel.chosen, panel.window, since),
+        None => change(app, id, Kept { pieces: Vec::new(), mode: Mode::Raw, edit: true, since }, told, panel.chosen, panel.window),
+    }
+}
+
+#[tauri::command(async)]
+fn ask_send(app: AppHandle, text: &str) {
+    typed(&app, text);
+}
+
+/// The voice button beside the line: the same request, spoken.
+#[tauri::command]
+fn ask_speak(app: AppHandle) {
+    spawn(&app, toggle_edit);
+}
+
+#[tauri::command(async)]
+fn ask_close(app: AppHandle) {
+    let state = app.state::<App>();
+    if matches!(lock(&state.phase).1, Phase::Idle) && lock(&state.panel).is_some() {
+        shut(&app);
+    }
+}
+
+/// The panel grew or became smaller: another line, an answer.
+#[tauri::command(async)]
+fn ask_room(app: AppHandle, height: f64) {
+    if lock(&app.state::<App>().panel).is_some() {
+        room(&app, PANEL, height.clamp(72.0, 268.0));
     }
 }
 
@@ -239,6 +505,10 @@ fn listen_for_escape(app: &AppHandle, on: bool) {
         });
     } else {
         let _ = keys.unregister("Escape");
+        // On X11 the last key is given back only with the next request (global-hotkey 0.8.0): until then Escape is dead
+        // for every program.
+        #[cfg(target_os = "linux")]
+        let _ = keys.unregister("Escape");
     }
 }
 
@@ -256,10 +526,6 @@ fn asker(app: &AppHandle, mode: Mode) -> Ask {
         let words = lock(&state.config).style.names();
         with_token(&state, |token| net::transcribe(&mic::wav(sound), mode, &words, token))
     })
-}
-
-fn speak(app: &AppHandle) {
-    start(app, false)
 }
 
 fn start(app: &AppHandle, edit: bool) {
@@ -316,7 +582,8 @@ fn start(app: &AppHandle, edit: bool) {
 
 fn finish(app: &AppHandle) {
     let state = app.state::<App>();
-    let window = insert::front_window();
+    let panel = lock(&state.panel).clone();
+    let window = panel.as_ref().map_or_else(insert::front_window, |p| p.window);
     let stopped = Instant::now();
     let (id, sound, speech, edit) = {
         let mut phase = lock(&state.phase);
@@ -334,7 +601,7 @@ fn finish(app: &AppHandle) {
     let recorded = sound.finish();
     speech.end();
     // The selected text is read while the server still listens to how it should change.
-    let chosen = edit.then(|| insert::selected(window));
+    let chosen = panel.map(|p| p.chosen).or_else(|| edit.then(|| insert::selected(window)));
     if let Err(code) = recorded {
         return settle(app, id, |app| fail(app, id, code));
     }
@@ -406,16 +673,21 @@ fn write(app: &AppHandle, id: u64, speech: Kept, window: Option<u64>, chosen: Op
 fn obey(app: &AppHandle, id: u64, order: Order, chosen: Option<String>, window: Option<u64>, since: Instant) {
     settle(app, id, |app| {
         let done = |phase: &str, text: &str| {
+            leave(app);
             bubble(app, phase, text);
             hide_later(app, id, Duration::from_millis(3000));
         };
+        if !matches!(order, Order::Remember(..)) {
+            back(app); // the keys are for the field
+        }
         match order {
             Order::Undo => match window.filter(|w| insert::undo(*w)) {
                 Some(_) => done("undone", ""),
                 None => fail(app, id, "undo"),
             },
-            Order::Clear => match chosen.or_else(|| insert::field(window)) {
-                Some(_) if insert::erase(window) => {
+            Order::Clear => match chosen.map(|old| still(app, window, &old).is_some()).unwrap_or_else(|| insert::field(window).is_some()) {
+                true if insert::erase(window) => {
+                    leave(app);
                     *lock(&app.state::<App>().pasted) = window;
                     bubble(app, "erased", "");
                     hide_later(app, id, Duration::from_millis(5000));
@@ -424,6 +696,7 @@ fn obey(app: &AppHandle, id: u64, order: Order, chosen: Option<String>, window: 
             },
             Order::Latin | Order::Cyrillic => {
                 let want = order == Order::Cyrillic;
+                let window = chosen.as_ref().map_or(window, |old| still(app, window, old));
                 match chosen.or_else(|| insert::field(window)).map(|old| letters::turned(&old)) {
                     Some(Some((new, cyrillic))) if cyrillic == want => put(app, id, &new, window, true, since, if want { "cyrillic" } else { "latin" }),
                     Some(_) => {
@@ -473,8 +746,11 @@ fn change(app: &AppHandle, id: u64, speech: Kept, how: &str, chosen: Option<Stri
     };
     // "Make it gentler" with nothing selected: "it" is what stands in the field.
     let whole = old.is_empty() && copied.is_none() && matches!(&result, Err(code) if code == "no_selection");
-    if whole {
-        if let Some(all) = insert::field(window) {
+    let panel = lock(&state.panel).is_some();
+    if whole && (!panel || back(app)) {
+        // The panel did not wait long for a selection. Now there is time to look again, before the whole field is taken.
+        let late = if panel { insert::selected(window) } else { None };
+        if let Some(all) = late.or_else(|| insert::field(window)) {
             result = ask(&all, None);
             old = all;
             if !matches!(&result, Ok(new) if !new.new) && old.trim().chars().count() <= insert::LONGEST {
@@ -498,11 +774,13 @@ fn change(app: &AppHandle, id: u64, speech: Kept, how: &str, chosen: Option<Stri
             }
             // A reply to a selected chat: the cursor may be in the chat, so the user chooses where it goes.
             if new.new && !old.is_empty() {
+                leave(app);
                 *lock(&state.last) = new.text.clone();
                 bubble(app, if insert::copy(&new.text) { "copied" } else { "error" }, &new.text);
                 return hide_later(app, id, Duration::from_millis(6000));
             }
             let text = if insert::terminal(window) { insert::one_line(&new.text) } else { insert::in_place_of(&old, &new.text) };
+            let window = if whole || old.is_empty() { window } else { still(app, window, &old) };
             put(app, id, &text, window, !old.is_empty(), speech.since, if copied.is_some() && new.look { "check" } else if new.new { "done" } else if new.look { "look" } else { "changed" });
         }
     })
@@ -512,6 +790,7 @@ fn change(app: &AppHandle, id: u64, speech: Kept, how: &str, chosen: Option<Stri
 /// into the field only by «Оруулах».
 fn reply(app: &AppHandle) {
     let state = app.state::<App>();
+    in_panel(app);
     let (configured, ready, known) = {
         let a = lock(&state.account);
         (a.configured(), a.ready(), a.email().is_some())
@@ -557,7 +836,11 @@ fn answered(app: &AppHandle, id: u64, mut talk: Vec<(String, String)>, asked: &s
     let old = talk.len().saturating_sub(4);
     talk.drain(..old);
     *lock(&state.talk) = (Some(Instant::now()), talk);
-    room(app, 268.0);
+    if lock(&state.panel).is_some() {
+        bubble(app, "answer", &text);
+        return come(app);
+    }
+    room(app, 380.0, 268.0);
     bubble(app, "answer", &text);
     let app = app.clone();
     std::thread::spawn(move || {
@@ -572,30 +855,29 @@ fn answered(app: &AppHandle, id: u64, mut talk: Vec<(String, String)>, asked: &s
 #[tauri::command(async)]
 fn answer_click(app: AppHandle, put_in: bool) {
     let state = app.state::<App>();
+    let panel = lock(&state.panel).clone();
+    if panel.is_some() && !put_in {
+        return shut(&app);
+    }
     let text = lock(&state.last).clone();
     let id = lock(&state.phase).0;
-    hide(&app);
+    let window = match panel {
+        Some(p) => p.window,
+        None => {
+            hide(&app);
+            insert::front_window()
+        }
+    };
     if put_in {
-        let window = insert::front_window();
         show_bubble(&app);
+        let text = if insert::terminal(window) { insert::one_line(&text) } else { text }; // a new line would run the command
         put(&app, id, &format!("{text} "), window, false, Instant::now(), "done");
     }
 }
 
-/// Makes the little window taller for an answer, and keeps its lower edge where it was (on a Mac the upper one).
-fn room(app: &AppHandle, height: f64) {
-    let Some(w) = app.get_webview_window("bubble") else { return };
-    let Ok(at) = w.outer_position() else { return };
-    let was = if lock(&app.state::<App>().config).small { 72.0 } else { 96.0 };
-    let _ = w.set_size(tauri::LogicalSize::new(380.0, height));
-    let grown = ((height - was) * w.scale_factor().unwrap_or(1.0)) as i32;
-    let y = if cfg!(target_os = "macos") { at.y } else { (at.y - grown).max(0) };
-    *lock(&app.state::<App>().dragging) = false; // this move is ours, not the person's
-    let _ = w.set_position(PhysicalPosition::new(at.x, y));
-}
-
 /// Pastes the text and says how it went.
 fn put(app: &AppHandle, id: u64, text: &str, window: Option<u64>, over: bool, since: Instant, good: &str) {
+    leave(app);
     let state = app.state::<App>();
     let shown = text.trim();
     *lock(&state.last) = shown.to_owned();
@@ -620,6 +902,9 @@ fn put(app: &AppHandle, id: u64, text: &str, window: Option<u64>, over: bool, si
 
 /// In memory only, for ten minutes or until the next dictation.
 fn keep(app: &AppHandle, speech: Kept) {
+    if speech.pieces.is_empty() {
+        return; // typed: it is still in the line
+    }
     let since = speech.since;
     *lock(&app.state::<App>().kept) = Some(speech);
     let app = app.clone();
@@ -632,7 +917,8 @@ fn keep(app: &AppHandle, speech: Kept) {
 /// Another try for speech that did not get through. Only the pieces that failed are sent again.
 fn again(app: &AppHandle) {
     let state = app.state::<App>();
-    let window = insert::front_window();
+    let panel = if in_panel(app) { lock(&state.panel).clone() } else { None };
+    let window = panel.as_ref().map_or_else(insert::front_window, |p| p.window);
     let id = {
         let mut phase = lock(&state.phase);
         if !matches!(phase.1, Phase::Idle) {
@@ -647,7 +933,7 @@ fn again(app: &AppHandle) {
     listen_for_escape(app, true);
     bubble(app, "writing", "");
     speech.since = Instant::now();
-    let chosen = speech.edit.then(|| insert::selected(window));
+    let chosen = panel.map(|p| p.chosen).or_else(|| speech.edit.then(|| insert::selected(window)));
     speech::again(&mut speech.pieces, &asker(app, speech.mode));
     write(app, id, speech, window, chosen);
 }
@@ -680,18 +966,22 @@ fn cancel(app: &AppHandle) {
     }
     listen_for_enter(app, false);
     listen_for_escape(app, false);
+    if lock(&app.state::<App>().panel).is_some() {
+        bubble(app, "ask", ""); // back to the line, with what was typed
+        return come(app);
+    }
     hide(app);
 }
 
 fn toggle(app: &AppHandle) {
     let listening = matches!(lock(&app.state::<App>().phase).1, Phase::Listening { .. });
-    if listening { finish(app) } else { speak(app) }
+    if listening { finish(app) } else { let edit = in_panel(app); start(app, edit) } // in the panel it is a request
 }
 
 /// The same for changing the selected text.
 fn toggle_edit(app: &AppHandle) {
     let listening = matches!(lock(&app.state::<App>().phase).1, Phase::Listening { .. });
-    if listening { finish(app) } else { start(app, true) }
+    if listening { finish(app) } else { in_panel(app); start(app, true) }
 }
 
 fn released(app: &AppHandle) {
@@ -708,6 +998,9 @@ fn released(app: &AppHandle) {
 /// With nothing written there it changes the letters that speech comes in.
 fn turn(app: &AppHandle) {
     let state = app.state::<App>();
+    if in_panel(app) {
+        return;
+    }
     let id = {
         let mut phase = lock(&state.phase);
         if !matches!(phase.1, Phase::Idle) {
@@ -748,6 +1041,7 @@ enum Keys {
     Edit,
     Letters,
     Copied,
+    Ask,
 }
 
 impl Keys {
@@ -757,6 +1051,7 @@ impl Keys {
             Keys::Edit => &mut c.edit,
             Keys::Letters => &mut c.letters,
             Keys::Copied => &mut c.copied,
+            Keys::Ask => &mut c.ask,
         }
     }
 }
@@ -764,12 +1059,13 @@ impl Keys {
 fn bind(app: &AppHandle, shortcut: &str, what: Keys) -> Result<(), String> {
     app.global_shortcut()
         .on_shortcut(shortcut, move |app, _, e| match (what, e.state) {
-            (Keys::Letters | Keys::Copied, ShortcutState::Released) => {}
+            (Keys::Letters | Keys::Copied | Keys::Ask, ShortcutState::Released) => {}
             (_, ShortcutState::Released) => spawn(app, released),
             (Keys::Speak, _) => spawn(app, toggle),
             (Keys::Edit, _) => spawn(app, toggle_edit),
             (Keys::Letters, _) => spawn(app, turn),
             (Keys::Copied, _) => spawn(app, reply),
+            (Keys::Ask, _) => spawn(app, ask),
         })
         .map_err(|_| "shortcut_taken".to_string())
 }
@@ -792,7 +1088,7 @@ fn state(app: AppHandle) -> Value {
     let account = lock(&s.account);
     json!({
         "configured": account.configured(), "email": account.email(), "google": account.google(), "ready": account.ready(),
-        "shortcut": config.shortcut, "edit": config.edit, "letters": config.letters, "copied": config.copied, "mic": config.mic, "script": config.script, "follows": cfg!(windows), "mode": config.mode, "sounds": config.sounds,
+        "shortcut": config.shortcut, "edit": config.edit, "letters": config.letters, "copied": config.copied, "ask": config.ask, "mic": config.mic, "script": config.script, "follows": cfg!(windows), "mode": config.mode, "sounds": config.sounds,
         "autostart": app.autolaunch().is_enabled().unwrap_or(false),
         "wayland": insert::wayland(), "problem": *lock(&s.problem), "words": config.words, "theme": config.theme, "loaded": *lock(&s.loaded), "color": config.color, "small": config.small, "moved": config.place.is_some(), "style": config.style, "sync": config.sync, "took": *lock(&s.took), "version": app.package_info().version.to_string(), "update": update,
     })
@@ -858,11 +1154,15 @@ fn browse(address: &str) -> bool {
     std::process::Command::new(program).args::<Vec<&str>, _>(before).arg(address).spawn().is_ok()
 }
 
-/// A page of our own site, and nothing else.
+/// The pages of our own site that the app may open, and nothing else.
+fn site(page: &str) -> Option<String> {
+    ["privacy", "terms", "refund"].contains(&page).then(|| format!("https://zev-voice.vercel.app/{page}"))
+}
+
 #[tauri::command(async)]
 fn web(page: &str) {
-    if page == "privacy" {
-        browse(&format!("https://zev-voice.vercel.app/{page}"));
+    if let Some(address) = site(page) {
+        browse(&address);
     }
 }
 
@@ -1102,7 +1402,7 @@ fn set_shortcut(app: AppHandle, shortcut: &str, what: Keys) -> Result<(), String
     let s = app.state::<App>();
     let old = {
         let mut c = lock(&s.config);
-        if [Keys::Speak, Keys::Edit, Keys::Letters, Keys::Copied].into_iter().any(|k| k != what && k.of(&mut c) == shortcut) {
+        if [Keys::Speak, Keys::Edit, Keys::Letters, Keys::Copied, Keys::Ask].into_iter().any(|k| k != what && k.of(&mut c) == shortcut) {
             return Err("shortcut_taken".into());
         }
         what.of(&mut c).clone()
@@ -1203,12 +1503,13 @@ fn main() {
     tauri::Builder::default()
         // Must come first: a second start only passes its request to the running app.
         .plugin(tauri_plugin_single_instance::init(|app, args, _| {
-            spawn(app, if args.iter().any(|a| a == "--toggle") { toggle } else { open_main })
+            let asked = |what: &str| args.iter().any(|a| a == what);
+            spawn(app, if asked("--toggle") { toggle } else if asked("--ask") { ask } else { open_main })
         }))
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, Some(vec!["--hidden"])))
-        .invoke_handler(tauri::generate_handler![state, account, restore, connect, web, plans, prices, buy, paid, has_google, google, plan, set_look, set_style, learn, set_sync, pet, set_pet, bubble_drag, set_key, set_shortcut, set_script, mics, set_mic, set_options, update, bubble_again, bubble_click, answer_click, take_back])
+        .invoke_handler(tauri::generate_handler![state, account, restore, connect, web, plans, prices, buy, paid, has_google, google, plan, set_look, set_style, learn, set_sync, pet, set_pet, bubble_drag, set_key, set_shortcut, set_script, mics, set_mic, set_options, update, bubble_again, bubble_click, answer_click, take_back, ask_send, ask_speak, ask_close, ask_room])
         .setup(|app| {
             let handle = app.handle().clone();
             let mut config: Config = app
@@ -1219,7 +1520,7 @@ fn main() {
                 .and_then(|b| serde_json::from_slice(&b).ok())
                 .unwrap_or_default();
             let key = if built_in_key().is_empty() { config.key.clone() } else { built_in_key().into() };
-            let (shortcut, edit, letters, copied) = (config.shortcut.clone(), config.edit.clone(), config.letters.clone(), config.copied.clone());
+            let (shortcut, edit, letters, copied, asking) = (config.shortcut.clone(), config.edit.clone(), config.letters.clone(), config.copied.clone(), config.ask.clone());
             let updated = update::after(config.updated.take(), &app.package_info().version.to_string());
             app.manage(App {
                 config: Mutex::new(config),
@@ -1230,6 +1531,8 @@ fn main() {
                 usage: Mutex::default(),
                 pasted: Mutex::default(),
                 dragging: Mutex::default(),
+                panel: Mutex::default(),
+                seat: Mutex::default(),
                 loaded: Mutex::default(),
                 problem: Mutex::default(),
                 talk: Mutex::default(),
@@ -1240,6 +1543,7 @@ fn main() {
             let _ = bind(&handle, &edit, Keys::Edit);
             let _ = bind(&handle, &letters, Keys::Letters);
             let _ = bind(&handle, &copied, Keys::Copied);
+            let _ = bind(&handle, &asking, Keys::Ask);
             if let Err(e) = bind(&handle, &shortcut, Keys::Speak) {
                 *lock(&app.state::<App>().problem) = Some(e);
             }
@@ -1258,7 +1562,7 @@ fn main() {
                 .visible(false)
                 .build()?;
             // After an update it comes back the way it was.
-            let hidden = updated.map_or_else(|| std::env::args().any(|a| a == "--hidden" || a == "--toggle"), |show| !show);
+            let hidden = updated.map_or_else(|| std::env::args().any(|a| ["--hidden", "--toggle", "--ask"].contains(&a.as_str())), |show| !show);
             let main = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()));
             // The sky reaches the top edge; the three round buttons sit on it.
             #[cfg(target_os = "macos")]
@@ -1273,7 +1577,7 @@ fn main() {
             let item = |id: &str, text: &str| MenuItem::with_id(app, id, text, true, None::<&str>);
             let menu = Menu::with_items(
                 app,
-                &[&item("speak", "Ярих")?, &item("copy", "Сүүлийн бичвэрийг хуулах")?, &item("again", "Бүтэлгүйтсэн яриаг дахин бичих")?, &item("open", "Тохиргоо")?, &item("quit", "Гарах")?],
+                &[&item("speak", "Ярих")?, &item("ask", "Зэвээс асуух")?, &item("copy", "Сүүлийн бичвэрийг хуулах")?, &item("again", "Бүтэлгүйтсэн яриаг дахин бичих")?, &item("open", "Тохиргоо")?, &item("quit", "Гарах")?],
             )?;
             // The menu bar of a Mac colours the mark itself, light or dark.
             #[cfg(target_os = "macos")]
@@ -1285,6 +1589,7 @@ fn main() {
                 .menu(&menu)
                 .on_menu_event(|app, e| match e.id().as_ref() {
                     "speak" => spawn(app, toggle),
+                    "ask" => spawn(app, ask),
                     "copy" => {
                         let last = lock(&app.state::<App>().last).clone();
                         if !last.is_empty() {
@@ -1306,7 +1611,10 @@ fn main() {
             if let (tauri::WindowEvent::Moved(p), "bubble") = (e, w.label()) {
                 let state = w.state::<App>();
                 if *lock(&state.dragging) {
-                    lock(&state.config).place = Some((p.x, p.y));
+                    let small = pill(w.app_handle());
+                    let mut seat = lock(&state.seat);
+                    seat.0 = corner((p.x, p.y), seat.1, small, w.scale_factor().unwrap_or(1.0));
+                    lock(&state.config).place = Some(seat.0);
                 }
             }
             // Closing the window leaves the shortcut working. "Гарах" in the tray quits.
@@ -1328,7 +1636,37 @@ fn main() {
 
 #[cfg(test)]
 mod tests {
-    use super::find_key;
+    use super::{corner, find_key, Config, site};
+
+    #[test]
+    fn the_panel_grows_from_where_the_pill_was() {
+        for scale in [1.0, 1.5, 2.0] {
+            let (pill, panel) = ((212.0, 72.0), (380.0, 268.0));
+            let at = corner((500, 900), pill, panel, scale);
+            assert_eq!(at.0, 500 - (84.0 * scale) as i32);
+            assert_eq!(at.1, if cfg!(target_os = "macos") { 900 } else { 900 - (196.0 * scale) as i32 });
+            assert_eq!(corner(at, panel, pill, scale), (500, 900), "and back, also when the panel was dragged");
+        }
+    }
+
+    #[test]
+    fn older_settings_get_the_new_shortcut_and_no_two_are_the_same() {
+        let c: Config = serde_json::from_str(r#"{"shortcut":"F9"}"#).unwrap();
+        assert_eq!((c.shortcut.as_str(), c.ask.as_str()), ("F9", "Ctrl+Alt+A"));
+        let c = Config::default();
+        let all = std::collections::HashSet::from([c.shortcut, c.edit, c.letters, c.copied, c.ask]);
+        assert_eq!(all.len(), 5);
+    }
+
+    #[test]
+    fn only_three_pages_of_our_site_open() {
+        for page in ["privacy", "terms", "refund"] {
+            assert_eq!(site(page), Some(format!("https://zev-voice.vercel.app/{page}")));
+        }
+        for other in ["", "admin", "privacy/../admin", "Privacy", "https://example.com", "terms?x=1"] {
+            assert_eq!(site(other), None);
+        }
+    }
 
     #[test]
     fn a_pasted_key_is_found() {

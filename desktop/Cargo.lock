@@ -6121,7 +6121,7 @@ dependencies = [
 
 [[package]]
 name = "zev-voice"
-version = "0.11.0"
+version = "0.12.0"
 dependencies = [
  "arboard",
  "base64 0.22.1",
@@ -6130,6 +6130,7 @@ dependencies = [
  "image",
  "keyring",
  "objc2-app-kit",
+ "raw-window-handle",
  "rustls",
  "rustls-platform-verifier",
  "serde",

@@ -136,6 +136,11 @@ pub const LONGEST: usize = 2000;
 /// The text the user has selected in the window in front. It is read through the clipboard, which gets its own content
 /// back at once. None: nothing is selected, or the window changed.
 pub fn selected(window: Option<u64>) -> Option<String> {
+    selected_within(window, Duration::from_millis(700))
+}
+
+/// The same for somebody who waits to type: a program with something selected answers sooner than one with nothing.
+pub fn selected_within(window: Option<u64>, time: Duration) -> Option<String> {
     let waiting = Instant::now();
     while keys_held() && waiting.elapsed() < Duration::from_millis(1500) {
         sleep(Duration::from_millis(15));
@@ -149,7 +154,7 @@ pub fn selected(window: Option<u64>) -> Option<String> {
     let asked = Instant::now();
     let mut text = None;
     if copy_keys().is_some() {
-        while text.is_none() && asked.elapsed() < Duration::from_millis(700) {
+        while text.is_none() && asked.elapsed() < time {
             sleep(Duration::from_millis(20));
             text = clipboard(|c| c.get_text()).filter(|t| !t.trim().is_empty());
         }
@@ -215,8 +220,8 @@ pub fn field(window: Option<u64>) -> Option<String> {
     let (go, start, end) = (Key::Meta, Key::UpArrow, Key::DownArrow);
     #[cfg(not(target_os = "macos"))]
     let (go, start, end) = (Key::Control, Key::Home, Key::End);
-    if terminal(window) {
-        return None;
+    if terminal(window) || wayland() || window.is_none() || front_window() != window {
+        return None; // the keys would go to another window
     }
     let part = |to: Key, back: Key| -> Option<String> {
         chord(&[go, Key::Shift], to)?;
@@ -350,6 +355,90 @@ pub fn front_window() -> Option<u64> {
     (!w.is_null()).then_some(w as usize as u64)
 }
 
+/// The window the person was in. Behind the tray's menu that is not the one in front but the next one, as with Alt+Tab.
+#[cfg(windows)]
+pub fn place() -> Option<u64> {
+    use windows_sys::Win32::Foundation::HWND;
+    use windows_sys::Win32::Graphics::Dwm::{DwmGetWindowAttribute, DWMWA_CLOAKED};
+    use windows_sys::Win32::UI::WindowsAndMessaging::{GetClassNameW, GetShellWindow, GetTopWindow, GetWindow, GetWindowLongW, GetWindowTextLengthW, IsIconic, IsWindowVisible, GWL_EXSTYLE, GW_HWNDNEXT, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW};
+    let taskbar = |w: HWND| {
+        let mut name = [0u16; 64];
+        let n = unsafe { GetClassNameW(w, name.as_mut_ptr(), 64) }.max(0) as usize;
+        ["Shell_TrayWnd", "Shell_SecondaryTrayWnd", "NotifyIconOverflowWindow", "TopLevelWindowForOverflowXamlIsland"].contains(&String::from_utf16_lossy(&name[..n]).as_str())
+    };
+    if let Some(w) = front_window().filter(|w| unsafe { IsWindowVisible(*w as usize as HWND) } != 0 && !taskbar(*w as usize as HWND)) {
+        return Some(w);
+    }
+    let real = |w: HWND| unsafe {
+        let mut hidden = 0u32; // a Store app that is open somewhere, but not on the screen
+        DwmGetWindowAttribute(w, DWMWA_CLOAKED as u32, (&mut hidden as *mut u32).cast(), 4);
+        hidden == 0 && IsWindowVisible(w) != 0 && IsIconic(w) == 0 && GetWindowTextLengthW(w) > 0 && GetWindowLongW(w, GWL_EXSTYLE) as u32 & (WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE) == 0 && !taskbar(w)
+    };
+    let mut w = unsafe { GetTopWindow(std::ptr::null_mut()) };
+    for _ in 0..1000 {
+        if w.is_null() || w == unsafe { GetShellWindow() } {
+            break;
+        }
+        if real(w) {
+            return Some(w as usize as u64);
+        }
+        w = unsafe { GetWindow(w, GW_HWNDNEXT) };
+    }
+    None
+}
+#[cfg(not(windows))]
+pub fn place() -> Option<u64> {
+    front_window()
+}
+
+/// Gives the keyboard back to the window the person was in. False: it is gone or did not come, so nothing may be typed.
+pub fn bring(window: u64) -> bool {
+    if front_window() != Some(window) {
+        raise(window);
+    }
+    let asked = Instant::now();
+    while front_window() != Some(window) {
+        if asked.elapsed() > Duration::from_millis(800) {
+            return false;
+        }
+        sleep(Duration::from_millis(15));
+    }
+    // In front already, but its text field gets the keyboard a moment later.
+    sleep(Duration::from_millis(60));
+    true
+}
+
+#[cfg(windows)]
+fn raise(window: u64) {
+    unsafe { windows_sys::Win32::UI::WindowsAndMessaging::SetForegroundWindow(window as usize as _) };
+}
+
+#[cfg(target_os = "macos")]
+fn raise(window: u64) {
+    use objc2_app_kit::{NSApplicationActivationOptions, NSRunningApplication};
+    if let Some(app) = NSRunningApplication::runningApplicationWithProcessIdentifier(window as i32) {
+        #[allow(deprecated)] // before macOS 14 it does nothing without this
+        app.activateWithOptions(NSApplicationActivationOptions::ActivateIgnoringOtherApps);
+    }
+}
+
+/// As a click on the taskbar does. Without a window manager the keyboard is given directly.
+#[cfg(target_os = "linux")]
+fn raise(window: u64) {
+    use x11rb::protocol::xproto::{AtomEnum, ClientMessageEvent, ConnectionExt, EventMask, InputFocus};
+    x11(|c, root| {
+        let name = c.intern_atom(false, b"_NET_ACTIVE_WINDOW").ok()?.reply().ok()?.atom;
+        let managed = c.get_property(false, root, name, AtomEnum::WINDOW, 0, 1).ok()?.reply().ok()?.value_len > 0;
+        if managed {
+            let ask = ClientMessageEvent::new(32, window as u32, name, [2, 0, 0, 0, 0]);
+            c.send_event(false, root, EventMask::SUBSTRUCTURE_REDIRECT | EventMask::SUBSTRUCTURE_NOTIFY, ask).ok()?;
+        } else {
+            c.set_input_focus(InputFocus::PARENT, window as u32, x11rb::CURRENT_TIME).ok()?;
+        }
+        c.get_input_focus().ok()?.reply().ok().map(|_| ()) // it has arrived
+    });
+}
+
 /// The name of the program that window belongs to. Not its title.
 #[cfg(windows)]
 pub fn front_app(window: Option<u64>) -> Option<String> {
@@ -480,6 +569,7 @@ mod tests {
     fn types_into_the_window_in_front() {
         assert!(copy("old"));
         assert_eq!(selected(front_window()), None, "nothing is selected in an empty box");
+        assert!(place() == front_window() && bring(front_window().unwrap()) && !bring(1), "back to this window, and never to one that is gone");
         assert_eq!(insert("өмнөх бичвэр", front_window(), false), Outcome::Pasted);
         sleep(Duration::from_millis(1500));
         // Everything in the box: Ctrl+Home, Ctrl+Shift+End.

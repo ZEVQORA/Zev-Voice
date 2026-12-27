@@ -56,6 +56,7 @@
     <li class="card"><h2>Тэмдэг, эможи хэлнэ</h2><p>«Шинэ мөр», «асуултын тэмдэг», «зүрхэн эможи» гэхэд тэмдэг нь орно.</p></li>
     <li class="card" id="howletters"><h2>Латинаар бичээд кирилл болгоно</h2><div class="keys small" data-letterkeys></div><p>sain bnuu гэж бичээд товчоо дар: сайн байна уу.</p></li>
   </ol>
+  <p class="hint" data-askline>Бичиж асуух бол <b data-askshort></b> дар.</p>
 </section>
 
 <section class="page" id="keys">
@@ -83,6 +84,7 @@
   <section class="card hot" id="editkeys"><h2>Засах, орчуулах</h2><div class="keys" data-editkeys></div><button class="plain" id="changeedit">Солих</button><p class="hint">Товчоо дараад «Англиар болго», «Илүү эелдэг болго» гэж хэл. Сонгосон хэсгийг, сонгоогүй бол талбарыг бүхэлд нь засна.</p><p class="note" role="status"></p></section>
   <section class="card hot" id="copykeys"><h2>Хуулсанд хариулах</h2><div class="keys" data-copykeys></div><button class="plain" id="changecopy">Солих</button><p class="hint">Асуулт, мессеж, <span id="shothint">screenshot</span> хуулаад товчоо дар. Хариу нь гарч ирнэ.</p><p class="note" role="status"></p></section>
   <section class="card hot" id="letterkeys"><h2>Латин ↔ кирилл</h2><div class="keys" data-letterkeys></div><button class="plain" id="changeletters">Солих</button><p class="hint">sain bnuu → сайн байна уу. Кириллийг латин ч болгоно.</p><p class="note" role="status"></p></section>
+  <section class="card hot" id="askkeys"><h2>Зэвээс асуух</h2><div class="keys" data-askkeys></div><button class="plain" id="changeask">Солих</button><p class="hint">Ярихын оронд бичиж асууна. Enter дарахад хариулна.</p><p class="note" role="status"></p></section>
   <section class="card list">
     <div class="line"><span>Дуусгаад оруулах. Мессеж явуулахгүй</span><kbd>Enter</kbd></div>
     <div class="line"><span>Болих. Юу ч илгээхгүй</span><kbd>Esc</kbd></div>
@@ -180,7 +182,7 @@
 
 <section class="page" id="plans"><button class="back" value="me">Тохиргоо</button><h1>Багц</h1>
   <div class="offers" id="offers"></div>
-  <button type="button" class="link" id="checkpaid" hidden></button><p class="note" role="status"></p><p class="hint" id="buying"></p>
+  <button type="button" class="link" id="checkpaid" hidden></button><p class="note" role="status"></p><p class="hint" id="buying"></p><button type="button" class="link" data-web="refund">Цуцлалт, буцаалт</button>
 </section>
 
 <section class="page" id="access"><button class="back" value="me">Тохиргоо</button><h1>Бүртгэл</h1>
@@ -199,12 +201,12 @@
 </section>
 
 <section class="page" id="privacy"><button class="back" value="me">Тохиргоо</button><h1>Нууцлал</h1>
-  <section class="card list"><p>Дуу, бичвэрийг энэ компьютерт ч, серверт ч хадгалахгүй. Зөвхөн хэдэн үг бичсэнийг тоолно. Профайл зураг энэ компьютерт л үлдэнэ.</p></section>
+  <section class="card list"><p>Дуу зөвхөн товчлол дарсан үед бичигдэж, Zev серверээр дамжин Google Gemini-д бичвэр болгуулахаар очно. Zev хэлсэн, бичсэнийг чинь хадгалахгүй. Google үйлчилгээгээ сайжруулахад ашиглаж болох тул нууц зүйл бүү ярь.</p><p>Серверт имэйл, багц, төхөөрөмжийн төрөл, аппын хувилбар, үйлдэл бүрийг хэдэн удаа ашигласныг хадгална. «Бүх төхөөрөмж дээрээ» гэдгийг асаавал Миний үгс, Товч үгийг ч хадгална.</p><p>Нийт бичсэн үгийн тоо, профайл зураг энэ компьютерт л үлдэнэ.</p></section>
   <section class="card list">
     <div class="line"><span>Нийт бичсэн</span><em id="words"></em></div>
     <div class="line"><span>Сүүлийн хурд<small>Ярьж дууссанаас бичвэр орох хүртэл</small></span><em id="took"></em></div>
   </section>
-  <section class="card list"><button class="line open" id="policy"><span>Нууцлалын бодлого</span><i></i></button></section>
+  <section class="card list"><button class="line open" data-web="privacy"><span>Нууцлалын бодлого</span><i></i></button><button class="line open" data-web="terms"><span>Үйлчилгээний нөхцөл</span><i></i></button><button class="line open" data-web="refund"><span>Цуцлалт, буцаалт</span><i></i></button></section>
 </section>
 </main>
 <script src="words.js"></script><script src="wave.js"></script><script src="main.js"></script>

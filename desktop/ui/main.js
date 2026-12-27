@@ -45,8 +45,11 @@ async function draw() {
   document.querySelector("[data-editkeys]").replaceChildren(...caps(now.edit));
   for (const k of document.querySelectorAll("[data-letterkeys]")) k.replaceChildren(...caps(now.letters));
   for (const k of document.querySelectorAll("[data-copykeys]")) k.replaceChildren(...caps(now.copied));
+  document.querySelector("[data-askkeys]").replaceChildren(...caps(now.ask));
+  document.querySelector("[data-askline]").hidden = now.wayland;
+  document.querySelector("[data-askshort]").textContent = now.ask.split("+").map(sign).join(mac ? "" : " + ");
   $("micname").textContent = now.mic[1] || "Автомат";
-  $("howletters").hidden = $("howcopy").hidden = $("editkeys").hidden = $("copykeys").hidden = $("letterkeys").hidden = now.wayland;
+  $("howletters").hidden = $("howcopy").hidden = $("askkeys").hidden = $("editkeys").hidden = $("copykeys").hidden = $("letterkeys").hidden = now.wayland;
   document.querySelector("[value=how] em").textContent = `${document.querySelectorAll("#how li:not([hidden])").length} алхам`;
   $("scripts").lastElementChild.hidden = !now.follows;
   $("scripthint").textContent = { latin: "Маргааш уулзъя → Margaash uulzya", keyboard: "Гар чинь EN бол латинаар, МН бол кириллээр гарна" }[now.script] || "Маргааш уулзъя";
@@ -66,7 +69,7 @@ async function draw() {
   if ($("stage").dataset.phase === "idle") $("say").textContent = signed ? "Хаана ч дараад ярь" : "Ярь. Бичвэр болно.";
   renew(now.update);
   if (now.problem) for (const card of ["keys", "speakkeys"]) note(card, say(now.problem) + ". Өөр товч сонгоно уу", true);
-  if (now.wayland) for (const card of ["keys", "speakkeys"]) note(card, "Wayland дээр товчоо системийн тохиргоондоо «zev-voice --toggle» командад холбоно. Бичвэр хуулагдана, Ctrl+V дарж оруулна.");
+  if (now.wayland) for (const card of ["keys", "speakkeys"]) note(card, "Wayland дээр товчоо системийн тохиргоондоо «zev-voice --toggle» командад, Зэвээс асуухыг «zev-voice --ask» командад холбоно. Бичвэр хуулагдана, Ctrl+V дарж оруулна.");
 }
 
 /** The running version, and the newer one when there is one. */
@@ -199,7 +202,7 @@ function usage(u) {
   if (m) $("month").querySelector("[data-amount]").textContent = m.amount;
 }
 $("more").onclick = () => go("plans");
-$("policy").onclick = () => invoke("web", { page: "privacy" });
+for (const b of document.querySelectorAll("[data-web]")) b.onclick = () => invoke("web", { page: b.dataset.web });
 const plan = async () => usage(now.ready && (await invoke("plan").catch(() => null)));
 $("reset").onclick = () => $("email").reportValidity() && act("sign", () => account("reset"), "Нууц үг солих холбоосыг имэйлээр явууллаа");
 $("confirm").onclick = () => act("wait", () => account("confirm"));
@@ -343,6 +346,7 @@ listen("level", ({ payload }) => $("stage").dataset.phase === "listening" && wav
 $("change").onclick = () => choose("speakkeys", "speak");
 $("changeedit").onclick = () => choose("editkeys", "edit");
 $("changecopy").onclick = () => choose("copykeys", "copied");
+$("changeask").onclick = () => choose("askkeys", "ask");
 $("changeletters").onclick = () => choose("letterkeys", "letters");
 addEventListener("focus", () => { draw(); if (document.body.dataset.page === "mics") microphones(); });
 // The Mac puts a screenshot on the clipboard only with Control, Windows with Win+Shift+S.
