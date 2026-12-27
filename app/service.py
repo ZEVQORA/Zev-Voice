@@ -98,7 +98,7 @@ class TranscriptionService:
             warnings.append(warning("unexpected_script", "Some letters are not Mongolian or Latin; check the text."))
 
         text: str | None = raw
-        if style == "natural":
+        if style == "natural" and getattr(self.polisher, "wanted", bool)(text):
             text = self._apply(self.polisher, text, "polish", warnings, force_off=scenario == "stage_unavailable")
             text = text and write_digits(text)
         if output_language == "en" and text is not None:

@@ -96,6 +96,17 @@ _HEDGE = re.compile(r"\b(?:байх(?:аа)?|магад(?:гүй)?|бололт�
 _CONDITION = re.compile(r"(?<!ыг )(?<!йг )\bбол\b|\b(?!заавал\b)\w{2,}[вб][аэоө]л\b", re.I)
 _STUTTER = re.compile(r"\b(\w+)(?:[\s,.…-]+\1\b)+", re.I)
 _WORD = re.compile(r"\w+")
+# What tidying is for. Without any of it a dictated text is left alone: on 20 public sentences the model took half a second and
+# made them worse (3.7% of letters wrong before, 4.5% after, words left out), 2026-12-27.
+_SOUND = r"а{2,}н?|э{2,}м?|ө{2,}м?|о{3,}|м{2,}|хм+|u+h+|u+m+|h?m{2,}"
+_UNTIDY = re.compile(rf"\b(?:{_SOUND}|нөгөө|юу гэдэг|юу билээ|яадаг билээ)\b|\b(\w+(?: \w+)?)(?:[\s,.…-]+\1\b)+", re.I)
+_MAY_GO = re.compile(rf"(?:{_SOUND}|а|э|ө|за|нөгөө|юу|юун?ы|гэдэг|билээ|юм|бол|л|ч|нь|тэгээд|ингээд|тэгэхээр|яг|чинь|шүү|дээ|даа|бас|so|like|well)$", re.I)
+
+
+def untidy(text: str) -> bool:
+    """Is there anything to tidy: a filler, a repeat, or a longer text that has no punctuation?"""
+    longest = max((len(_WORD.findall(part)) for part in re.split(r"[.,!?;:…\n]", text)), default=0)
+    return bool(_UNTIDY.search(text)) or longest > 30 or longest > 4 and not re.search(r"[.!?…]\W*$", text)
 
 
 def _numbers(text: str) -> Counter:
@@ -145,6 +156,10 @@ def check(task: str, before: str, after: str) -> str | None:
         for reason, marker in (("certainty", _HEDGE), ("condition", _CONDITION)):
             if len(marker.findall(said)) != len(marker.findall(kept)):
                 return reason
+        # A word may go only when it is a filler. "Зөвхөн эргин аялалд" once came back as "Зөвхөн аялалд".
+        kept_words, all_kept = set(b) | {x + y for x, y in zip(b, b[1:])}, "".join(b)
+        if any(w not in all_kept and not _MAY_GO.match(w) and not any(_near(w, k) for k in kept_words) for w in a):
+            return "lost_words"
     return None
 
 
@@ -192,39 +207,43 @@ class NeedsText(ValueError):
 
 class GeminiTextStage:
     def __init__(self, task: str, api_key: str | None, *, model: str, timeout_seconds: float = 4.0,
-                 hedge_seconds: float = 1.2, base_url: str = BASE_URL) -> None:
+                 hedge_seconds: float = 0.9, base_url: str = BASE_URL) -> None:
         self.name, self.task, self._api_key, self.model = f"{model}:{task}", task, api_key, model
         self._http = httpx.Client(base_url=base_url, timeout=timeout_seconds,
                                   headers={"x-goog-api-key": api_key} if api_key else {})
-        self._hedge, self._pool = hedge_seconds, ThreadPoolExecutor(max_workers=8, thread_name_prefix="text")
+        self._hedge, self._pool = hedge_seconds, ThreadPoolExecutor(max_workers=32, thread_name_prefix="text")
 
     def status(self) -> ComponentStatus:
         if not self._api_key:
             return ComponentStatus(False, "ZEV_GEMINI_API_KEY is not set")
         return ComponentStatus(True, f"{self.model} configured (remote, checked on first request)")
 
+    def wanted(self, text: str) -> bool:
+        """Is it worth asking about a text that was just dictated? A button the user pressed always asks."""
+        return self.task != "natural" or untidy(text)
+
     def _post(self, payload: dict, hedge: float | None = None, limit: float | None = None) -> httpx.Response:
-        """Usually 0.3-0.9 s, but a few answers hang or return 503. A second identical request then
-        starts, and the first good answer wins. It costs about $0.0001 and only on slow calls."""
+        """Usually 0.4-0.9 s, but now and then Google does not begin to answer at all: 6 of 32 calls in 9-12 s (2026-12-27),
+        while the same call sent again came back in 0.5 s. So a second one starts after 0.9 s and a third after 1.8 s, and
+        the first good answer wins. It costs about $0.0001 and only on slow calls."""
         def send() -> httpx.Response:
             return self._http.post(f"/v1beta/models/{self.model}:generateContent", json=payload, **({"timeout": limit} if limit else {}))
 
-        started = time.perf_counter()
-        first = self._pool.submit(send)
-        done, _ = wait([first], timeout=hedge or self._hedge)
-        if done and not first.exception() and first.result().status_code < 500:
-            return first.result()
-        pending = {self._pool.submit(send)} | (set() if done else {first})
-        last = first
-        while pending:
-            left = float(limit or self._http.timeout.read or 4) - (time.perf_counter() - started)
-            done, pending = wait(pending, timeout=max(0.0, left), return_when=FIRST_COMPLETED)
-            if not done:
-                raise httpx.ReadTimeout("no answer in time")
+        step, most, started = hedge or self._hedge, float(limit or self._http.timeout.read or 4), time.perf_counter()
+        pending: set = set()
+        last, sent = None, 0
+        while (spent := time.perf_counter() - started) < most:
+            full = last is not None and not last.exception() and last.result().status_code == 429  # more calls would not help
+            if sent < 3 and not full and (not pending or spent >= sent * step):
+                pending.add(self._pool.submit(send))
+                sent += 1
+            elif not pending:
+                return last.result()
+            done, pending = wait(pending, timeout=max(0.0, min(sent * step if sent < 3 and not full else most, most) - spent), return_when=FIRST_COMPLETED)
             for last in done:
-                if not last.exception() and last.result().status_code < 500:
+                if not last.exception() and last.result().status_code < 500 and (last.result().status_code != 429 or not pending):
                     return last.result()
-        return last.result()
+        raise httpx.ReadTimeout("no answer in time")
 
     def apply(self, text: str) -> str:
         out = self._ask(text)
@@ -290,7 +309,7 @@ class GeminiTextStage:
         }
         started, status, usage = time.perf_counter(), "error", None
         try:
-            response = self._post(payload, 5.0, 12.0) if image or think != "minimal" else self._post(payload)
+            response = self._post(payload, 2.5, 12.0) if image or think != "minimal" else self._post(payload)
             if response.status_code == 429:
                 raise ApiError(503, errors.BUSY, "Text provider limit reached, retry later", {"Retry-After": "30"})
             if response.status_code != 200:

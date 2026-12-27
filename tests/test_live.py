@@ -27,7 +27,7 @@ def tone(seconds: float, loud: float = 0.3) -> bytes:
 
 
 @contextlib.contextmanager
-def google(finals=("гитхаб дээр ", "пуш хийлээ"), broken=False):
+def google(finals=("гитхаб дээр ", "пуш хийлээ"), broken=False, deaf=False, stuck=False):
     seen = {"sound": 0}
 
     def talk(ws):
@@ -37,10 +37,12 @@ def google(finals=("гитхаб дээр ", "пуш хийлээ"), broken=Fals
         ws.send('{"setupComplete":{}}')
         for message in ws:
             m = json.loads(message)["realtimeInput"]
+            if deaf:  # what Google does with one short word or with silence: it never says that it is done
+                continue
             if "audio" in m:
                 seen["sound"] += len(base64.b64decode(m["audio"]["data"]))
                 ws.send(json.dumps({"serverContent": {"interimInputTranscription": {"text": "гитхаб"}}}))
-            if "activityEnd" in m:
+            if "activityEnd" in m and not stuck:
                 for t in finals:
                     ws.send(json.dumps({"serverContent": {"inputTranscription": {"text": t}}}))
                 ws.send('{"serverContent":{"turnComplete":true}}')
@@ -124,6 +126,21 @@ def test_whatever_goes_wrong_the_ordinary_model_hears_the_same_sound_and_it_coun
         api, head, ordinary, counter = app(live)
         _, last = speak(api, head, tone(2), {"words": "Тэнүүн"})
     assert last["status"] == 200 and last["raw_text"] == "энгийн замаар" and ordinary.heard == [(2.0, ("Тэнүүн",))] and counter.spent == [2.0]
+
+
+@pytest.mark.parametrize("how,most", [({"deaf": True}, 1.6), ({"stuck": True}, 3.4), ({"broken": True}, 0.6)])
+def test_nobody_waits_for_a_line_that_will_not_answer(app, how, most):
+    with google(**how) as (live, _):
+        api, head, ordinary, _ = app(live)
+        with api.websocket_connect("/v1/live", headers=head) as ws:
+            ws.send_json({"style": "raw", "output_language": "mn"})
+            ws.send_bytes(tone(1))
+            time.sleep(0.3)
+            ws.send_json({"end": True})
+            started = time.monotonic()
+            while "status" not in (m := ws.receive_json()):
+                pass
+    assert m["raw_text"] == "энгийн замаар" and time.monotonic() - started < most and len(ordinary.heard) == 1
 
 
 def test_a_cancelled_one_counts_what_was_heard(app):

@@ -30,6 +30,13 @@ WORDS = (*SPOKEN, "GitHub", "Google Drive", "ChatGPT", "Claude Code", "Vercel", 
          "feature", "sprint", "backend", "frontend", "API key", "budget", "deadline", "meeting", "error", "app", "link",
          "share", "script", "server", "Docker", "Linux", "Windows", "Python", "refactor")
 MOST_WORDS = 100  # with the user's own
+# After the last word the text is whole within 0.4 s. When Google heard no words at all (one short word, silence) it never says
+# that it is done, so there is nothing to wait for (2026-12-27): the ordinary model hears the same sound at once.
+NOTHING_HEARD, SOMETHING_HEARD = 0.7, 2.5
+
+
+class NothingHeard(RuntimeError):
+    pass
 
 
 class GeminiLive:
@@ -63,23 +70,37 @@ class GeminiLive:
                             "data": base64.b64encode(pcm).decode("ascii"), "mimeType": "audio/pcm;rate=16000"}}}))
                     await ws.send('{"realtimeInput":{"activityEnd":{}}}')
 
-                speaker = asyncio.create_task(speak())
-                said, shown = "", ""
-                try:
+                said = shown = ""
+
+                async def hear() -> str:
+                    nonlocal said, shown
                     while True:
-                        # While somebody speaks the client decides how long; after the last word Google has four seconds.
-                        answer = json.loads(await asyncio.wait_for(ws.recv(), 4 if speaker.done() else 40))
-                        content = answer.get("serverContent") or {}
+                        content = json.loads(await ws.recv()).get("serverContent") or {}
                         said += (content.get("inputTranscription") or {}).get("text") or ""
                         text = (said + ((content.get("interimInputTranscription") or {}).get("text") or "")).strip()
                         if text and text != shown:
                             shown = text
                             await show(text)
                         if speaker.done() and (content.get("turnComplete") or content.get("generationComplete")):
-                            speaker.result()
-                            status = "ok"
                             return said.strip()
+
+                speaker = asyncio.create_task(speak())
+                hearer = asyncio.create_task(hear())
+                try:
+                    # While somebody speaks the client decides how long. If Google hangs up meanwhile, that is known at once.
+                    await asyncio.wait({speaker, hearer}, return_when=asyncio.FIRST_COMPLETED)
+                    if not hearer.done():
+                        speaker.result()
+                        await asyncio.wait({hearer}, timeout=NOTHING_HEARD)
+                        if not hearer.done() and shown:
+                            await asyncio.wait({hearer}, timeout=SOMETHING_HEARD - NOTHING_HEARD)
+                        if not hearer.done():
+                            raise asyncio.TimeoutError if shown else NothingHeard
+                    text = hearer.result()
+                    status = "ok"
+                    return text
                 finally:
                     speaker.cancel()
+                    hearer.cancel()
         finally:
             telemetry.record(MODEL, status, (time.perf_counter() - started) * 1000, None, audio_seconds=seconds)
