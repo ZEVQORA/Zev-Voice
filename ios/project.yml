@@ -7,7 +7,7 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "0.19"
+    MARKETING_VERSION: "0.20"
     CURRENT_PROJECT_VERSION: "1"
     TARGETED_DEVICE_FAMILY: "1"
     GENERATE_INFOPLIST_FILE: YES
@@ -62,6 +62,7 @@ targets:
       - { path: ../shared/lexicon.tsv, buildPhase: resources }
       - { path: ../shared/chat.tsv, buildPhase: resources }
       - { path: ../shared/emoji.tsv, buildPhase: resources }
+      - { path: ../android/app/src/main/res/drawable-nodpi/temuge_wink.webp, buildPhase: resources }
     dependencies: [{ target: ZevCore }]
     settings:
       base:

@@ -13,10 +13,12 @@ import UIKit
     func insertDraft() {}
     func cancelVoice() {}
     func take(_ offer: Offer) {}
+    func closeLine() {}
 }
 
 MainActor.assumeIsolated {
     let folder = CommandLine.arguments[1], nobody = Nobody()
+    let temuge = CommandLine.arguments.count > 2 ? Face.load(URL(fileURLWithPath: CommandLine.arguments[2]).deletingLastPathComponent().appendingPathComponent("temuge_wink.webp").path) : nil
     func word(_ t: String, _ first: Bool = false) -> Typist.Suggestion { .init(text: t, primary: first) }
     let scenes: [(String, CGFloat, (KeyboardView) -> Void)] = [
         ("mn", 393, { $0.suggestions = [word("маргааш"), word("маргаашийн"), word("маргаан")] }),
@@ -27,6 +29,9 @@ MainActor.assumeIsolated {
         ("tools", 393, { $0.offers = [.zev, .clips] }), ("copied", 393, { $0.offers = [.paste, .answerCopied] }), ("picture", 393, { $0.offers = [.pictureInMongolian, .answerPicture] }),
         ("speaking", 393, { $0.voice = .init(sound: true, note: "0:07") }),
         ("saying", 393, { $0.voice = .init(said: true, note: "Маргааш арван цагт GitHub дээр шинэ хувилбараа гаргана") }),
+        ("ask", 393, { $0.line = "" }), ("ask-small", 320, { $0.line = "Энэ мессежийг богино" }), ("ask-wide", 430, { $0.line = "Энэ мессежийг богино" }),
+        ("ask-long", 375, { $0.line = "Энэ мессежийг илүү эелдэг болгоод, уулзах цагийг маргааш өглөөний арван цаг болгож өөрчлөөд, төгсгөлд нь талархал нэмээд өгөөч" }),
+        ("ask-waiting", 393, { $0.line = "Англиар орчуул"; $0.voice = .init(note: "Бодож байна…") }),
         ("need", 393, { $0.opens = true; $0.voice = .init(note: "Аппад нэг удаа нэвтэр") }),
     ]
     func save(_ name: String, _ k: KeyboardView, _ style: UIUserInterfaceStyle, _ back: UIColor, pressed: Keys.Key? = nil, long: Bool = false) {
@@ -42,7 +47,8 @@ MainActor.assumeIsolated {
                 // The voice button is SwiftUI and stands on top of the keyboard.
                 let mic = Mic(); mic.paint = k.paint; mic.open = k.opens; mic.face = k.voice?.sound == true || k.voice?.said == true ? .listening : .ready
                 let button = ImageRenderer(content: MicLink(mic: mic).frame(width: 160, height: 44)); button.scale = 3
-                button.uiImage?.draw(in: CGRect(x: k.bounds.width - 160, y: 0, width: 160, height: 44))
+                button.uiImage?.draw(in: CGRect(x: k.bounds.width - 160, y: k.lift, width: 160, height: 44))
+                if !k.caret.isHidden { k.paint.voice.setFill(); UIBezierPath(rect: k.caret.frame).fill() }
                 if let p = pressed {
                     let above = CGRect(x: 60.0, y: max(0.0, p.y - 50.0), width: 40.0 * Double(p.more.count), height: 50.0)
                     let v = long ? k.pop(p, choices: above) : k.pop(p)
@@ -53,9 +59,9 @@ MainActor.assumeIsolated {
         try! picture.write(to: URL(fileURLWithPath: "\(folder)/keys-\(name).png"))
     }
     func board(_ width: CGFloat, _ style: UIUserInterfaceStyle, _ set: (KeyboardView) -> Void) -> KeyboardView {
-        let k = KeyboardView(delegate: nobody); k.overrideUserInterfaceStyle = style; k.frame = CGRect(x: 0, y: 0, width: width, height: KeyboardView.height(landscape: false)); set(k); k.relayout(); return k
+        let k = KeyboardView(delegate: nobody); k.overrideUserInterfaceStyle = style; k.frame = CGRect(x: 0, y: 0, width: width, height: KeyboardView.height(landscape: false)); k.face = temuge; set(k); k.frame.size.height += k.lift; k.relayout(); return k
     }
-    func key(_ t: String) -> Keys.Key { Keys.layout(.mn, width: 393, top: 44, row: 55).first { $0.text == t }! }
+    func key(_ t: String) -> Keys.Key { Keys.layout(.mn, width: 393, top: 44, row: 52).first { $0.text == t }! }
     for (look, style, back) in [("light", UIUserInterfaceStyle.light, UIColor(red: 0.82, green: 0.83, blue: 0.86, alpha: 1)), ("dark", .dark, UIColor(white: 0.13, alpha: 1))] {
         for (name, width, set) in scenes { save("\(name)-\(look)", board(width, style, set), style, back) }
         save("pressed-\(look)", board(393, style, scenes[0].2), style, back, pressed: key("р"))

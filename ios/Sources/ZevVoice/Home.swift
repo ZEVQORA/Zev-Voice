@@ -129,6 +129,8 @@ private struct Page<Content: View>: View {
 }
 private func head(_ s: String) -> some View { Text(s).font(.zev(14, "Medium")).foregroundStyle(Brand.soft).textCase(nil) }
 private func note(_ s: String) -> some View { Text(s).font(.zev(13)).foregroundStyle(Brand.soft) }
+/// A page of the site, opened in the browser.
+private func site(_ name: String, _ page: String) -> some View { Link(name, destination: URL(string: "https://zev-voice.vercel.app/" + page)!) }
 private struct MadeBy: View {
     @Environment(\.colorScheme) private var scheme
     var body: some View {
@@ -218,7 +220,7 @@ private struct Welcome: View {
             Button("Тохиргоо нээх") { if let u = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(u) } }.buttonStyle(Press())
             Button("Асаасан, үргэлжлүүлэх", action: next).buttonStyle(Press(main: false))
         case 3:
-            title("Микрофоноо асаая", 27); words("Гар дээрх цэнхэр товчийг дарсан үед л сонсоно. Дуу Zev серверээр дамжин Google Gemini-д бичвэр болгуулахаар очно. Zev дууг хадгалахгүй.")
+            title("Микрофоноо асаая", 27); words("Гар дээрх цэнхэр товчийг дарсан үед л сонсоно. Дуу Zev серверээр дамжин Google Gemini-д бичвэр болгуулахаар очно. Zev хадгалахгүй, Google үйлчилгээгээ сайжруулахад ашиглаж болно. Нууц зүйл бүү ярь.")
             Button("Үргэлжлүүлэх") { Task { _ = await AVAudioApplication.requestRecordPermission(); next() } }.buttonStyle(Press())
         default:
             title("Бэлэн боллоо", 27); words("Гарын дээрх цэнхэр микрофон дээр дараад ярь. Чатаасаа гарахгүй.")
@@ -825,6 +827,7 @@ private struct PlansPage: View {
                 if m.email == nil { Button("Нэвтрэх") { m.showPlans = false }.buttonStyle(Press()) }
                 if m.waiting != nil { Button(Plans.check) { m.settle(tell: true) }.font(.zev(16, "Medium")).foregroundStyle(Brand.link).frame(minHeight: 44) }
                 if m.asked { words(m.prices == nil ? Plans.shut : Plans.open, 14).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 20) }
+                site("Цуцлалт, буцаалт", "refund").font(.zev(14)).foregroundStyle(Brand.link).frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).padding(.horizontal, 20)
             }.padding(18)
         }.background(Backdrop()).navigationTitle("Багц").navigationBarTitleDisplayMode(.inline)
             .onAppear { m.askPrices(); m.refreshUsage() }.onDisappear { m.paidFor = nil }
@@ -888,10 +891,15 @@ private struct PrivacyPage: View {
     var body: some View {
         Page("Нууцлал") {
             Section {
-                Text("Дуу зөвхөн гар дээрх цэнхэр товчийг дарсан үед бичигдэж, Zev серверээр дамжин Google Gemini-д бичвэр болгуулахаар очно. «Цэгцлэх», «Англиар» дарах, Зэвээс гуйхад зөвхөн тухайн бичвэр мөн адил очно.")
-                Text("Апп, Zev сервер дуу, бичвэр хадгалахгүй. Чат руу өөрөө илгээхгүй.")
+                Text("Дуу зөвхөн гар дээрх цэнхэр товчийг дарсан үед бичигдэж, Zev серверээр дамжин Google Gemini-д бичвэр болгуулахаар очно. «Цэгцлэх», «Англиар» дарах, Зэвээс асуухад зөвхөн тухайн бичвэр, асуулт мөн адил очно. Google үйлчилгээгээ сайжруулахад ашиглаж болох тул нууц зүйл бүү ярь. Чат руу өөрөө илгээхгүй.")
+                Text("Zev сервер имэйл, багц, төхөөрөмжийн төрөл, аппын хувилбар, функц бүрийг хэдэн удаа ашигласныг хадгална. Хэлсэн, бичсэнийг чинь хадгалахгүй. «Үгсээ бүх төхөөрөмж дээрээ» асаавал зөвхөн тэр үгс хадгалагдана.")
                 Text("Нас, профайл зураг, сурсан хэв маяг чинь зөвхөн энэ утсанд үлдэнэ.")
             } footer: { note("Үгийн жагсаалт: FineWeb, FineWeb-2 (Hugging Face), ODC-BY 1.0. Фонт: Onest, SIL OFL 1.1.") }
+            Section {
+                site("Нууцлалын бодлого", "privacy")
+                site("Үйлчилгээний нөхцөл", "terms")
+                site("Цуцлалт, буцаалт", "refund")
+            }
         }.navigationBarTitleDisplayMode(.inline)
     }
 }

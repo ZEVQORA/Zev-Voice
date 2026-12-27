@@ -37,9 +37,9 @@ public struct KeyForm: Equatable, Sendable {
     public init(make: Int = KeyForm.iphone, shape: Int = 0, place: Int = 0, flat: Bool = false) { self.make = min(2, max(0, make)); self.shape = min(2, max(0, shape)); self.place = min(3, max(0, place)); self.flat = flat }
     public var radius: Double { [8.5, 17, 3][shape] }
     /// Samsung's has a row of digits, so it is a little taller.
-    public var tall: Double { make == KeyForm.samsung ? 1.13 : 1 }
+    public var tall: Double { make == KeyForm.samsung ? 1.06 : 1 }
     /// Room between a key's area and what is drawn.
-    public func inset(mongolian: Bool) -> (x: Double, y: Double) { make == KeyForm.samsung ? (2.2, 3.4) : make == KeyForm.zev ? (2.6, 4.5) : (mongolian ? 2.5 : 3, 5.5) }
+    public func inset(mongolian: Bool) -> (x: Double, y: Double) { make == KeyForm.samsung ? (2.2, 3.2) : make == KeyForm.zev ? (2.6, 4.3) : (mongolian ? 2.5 : 3, 5.2) }
 }
 
 /// The user's own picture behind the keys, with Android's rule: a letter can always be read, whatever is behind it.
