@@ -74,7 +74,7 @@ function Column({ plan, i, on, hand, onPick, onNear }: { plan: Plan; i: number; 
           <p className="pl-time">{before}<b>{time}</b>{after}</p>
         </div>
       </div>
-      <div className="pl-do">
+      <div className="pl-do" data-count={free ? undefined : plan.id}>
         {free ? <Magnetic href="/download"><T>{p.start}</T><Arrow /></Magnetic>
           : plan.checkout ? <Magnetic href={plan.checkout}><T>{p.buy.replace("{plan}", plan.name)}</T><Arrow /></Magnetic>
           : <Buy name={plan.name} onAsk={onPick} />}

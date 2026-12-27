@@ -10,6 +10,7 @@ from __future__ import annotations
 import base64
 import json
 import logging
+import threading
 import time
 
 import httpx
@@ -61,6 +62,16 @@ class FirestoreQuota:
         month, day = (_count(*(found.get(n, {}).get(k) for k in ("requests", "ms"))) for n in names)
         return month | {"zev": _whole(found.get(names[0], {}).get("zev"))}, day
 
+    def _person(self, headers: dict) -> None:
+        one = {"update": {"name": f"{self._root}/voice_people/{_today()}", "fields": {}}, "updateMask": {"fieldPaths": []},
+               "updateTransforms": [{"fieldPath": "n", "increment": {"integerValue": "1"}}]}
+        try:
+            for _ in range(3):
+                if self._http.post(f"/v1/{self._root}:commit", json={"writes": [one]}, headers=headers).status_code != 409:
+                    return
+        except httpx.HTTPError as exc:
+            log.info("person_not_counted type=%s", type(exc).__name__)
+
     def _mine(self, user: str) -> tuple[str, str]:
         at = plans.local()
         return (f"{self._root}/voice_usage/{user}/months/{at.tm_year * 100 + at.tm_mon}",
@@ -84,6 +95,8 @@ class FirestoreQuota:
                 counts = [w.get("transformResults", []) for w in results[:2]]
                 if len(counts) != 2:
                     return None
+                if _whole(*counts[1][:1]) == 1:  # their first today: one more person. Nobody waits for this number.
+                    threading.Thread(target=self._person, args=(headers,), daemon=True).start()
                 return _count(*counts[0][:2]) | ({} if zev is None else {"zev": _whole(*counts[0][2:])}), _count(*counts[1])
             # The rules say only "refused". If they let the user read the counter, they are installed: it is the limit.
             month = self._http.get(f"/v1/{mine[0]}", headers=headers) if status == 403 else None

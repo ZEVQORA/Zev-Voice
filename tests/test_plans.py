@@ -81,6 +81,25 @@ def test_set_plan_changes_only_the_plan():
         set_plan("t", "a@b.mn", "gold", 30, post)
 
 
+def test_set_role_keeps_the_plan():
+    import json
+
+    import pytest
+
+    from scripts.set_role import set_role
+    calls = []
+
+    def post(what, token, body):
+        calls.append(body)
+        return {"users": [{"localId": "u1", "customAttributes": '{"plan":"plus","until":5,"counter":true}'}]}
+
+    for role, claims in (("admin", {"plan": "plus", "until": 5, "admin": True}), ("none", {"plan": "plus", "until": 5})):
+        set_role("t", "a@b.mn", role, post)
+        assert json.loads(calls[-1]["customAttributes"]) == claims
+    with pytest.raises(SystemExit):
+        set_role("t", "a@b.mn", "owner", post)
+
+
 def test_every_answer_says_what_is_left():
     from fastapi.testclient import TestClient
 

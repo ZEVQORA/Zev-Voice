@@ -337,6 +337,42 @@ class TestRules:
             list(pool.map(lambda i: self.quota.consume(bearer(f"u{i % 4}"), 1), range(24)))
         assert self.read(f"voice_totals/{self.day}") == {"requests": 24, "ms": 24000}
 
+    def test_people_are_counted_once_a_day(self):
+        path, me = f"voice_people/{self.day}", bearer()
+        head = {"Authorization": me}
+        assert self.put(path, me, n=1) == 403  # nobody who has not used it
+        for who, people in ((me, 1), (me, 1), (bearer("other"), 2)):
+            self.quota.consume(who, 1)
+            for _ in range(100):  # it is counted in the background
+                if self.read(path) == {"n": people}:
+                    break
+                time.sleep(0.05)
+            assert self.read(path) == {"n": people}
+        assert self.put(path, me, n=3) == 403 and self.put(path, bearer("other"), n=9) == 403
+        assert self.http.get(f"/v1/{DOCS}/{path}", headers=head).status_code == 403
+
+    def test_only_an_admin_sees_the_amounts(self):
+        self.quota.consume(bearer(), 5)
+        self.put(f"site_stats/{self.day}", n=1, page_home=1)
+        self.put(f"voice_people/{self.day}", n=1)
+        boss = bearer("boss", admin=True)
+        for kind in ("voice_totals", "voice_people", "site_stats"):
+            assert self.read(f"{kind}/{self.day}", boss) != 403
+            for who in (bearer(), bearer("boss", admin="true"), bearer("boss", admin=True, email_verified=False), bearer("c", counter=True), None):
+                assert self.read(f"{kind}/{self.day}", who) == 403
+            assert self.put(f"{kind}/{self.day}", boss, n=2) == 403  # reads, never writes
+        assert self.read(f"voice_usage/user123/days/{self.day}", boss) == 403 and self.read("voice_words/user123", boss) == 403
+
+    def test_the_site_counts_with_an_account_that_can_do_nothing_else(self):
+        day, site = f"site_stats/{self.day}", bearer("counter", counter=True, email_verified=False)
+        assert self.put(day, site, n=1, page_home=2, visits=1) == 200 and self.put(day, site, n=2, page_home=3, visits=1) == 200
+        assert self.put(day, site, n=2) == self.put(day, site, n=4) == self.put(f"site_stats/{self.day - 1}", site, n=1) == 403
+        for who in (bearer(), bearer("boss", admin=True)):
+            assert self.put(day, who, n=3) == 403
+        assert self.http.patch(f"/v1/{DOCS}/{day}", json={"fields": {"n": {"integerValue": "3"}}}).status_code == 403
+        assert self.put(day, n=5000) == 200 and self.put(day, site, n=5001) == 403  # speech needs the database too
+        assert self.put(f"voice_totals/{self.day}", site, requests=1, ms=0) == 403 and self.refused(site) == 429
+
     def test_releases(self):
         past, future = {"timestampValue": "2026-01-01T00:00:00Z"}, {"timestampValue": "2099-01-01T00:00:00Z"}
         good, other = "https://play.google.com/store/apps/details?id=x", "https://example.com/zev.apk"

@@ -93,9 +93,29 @@ service cloud.firestore {
       allow create, update: if member() && request.auth.uid == uid && month == thisMonth()
         && monthMore(before(monthDoc()), request.resource.data) && room() && together();
     }
+    // The founders' dashboard (site/app/admin). `admin` and `counter` are claims only the project's owner can set
+    // (scripts/set_role.py). An admin reads three numbers a day and nothing about anybody.
+    function admin() { return member() && request.auth.token.get('admin', false) == true; }
     match /voice_totals/{day} {
+      allow get: if admin();
       allow create, update: if member() && day == today()
         && oneMore(before(totalDoc()), request.resource.data) && within(request.resource.data, totalLimit()) && together();
+    }
+    // How many people used the app today: one more with somebody's first request of the day.
+    match /voice_people/{day} {
+      allow get: if admin();
+      allow create, update: if member() && day == today() && request.resource.data.keys().hasOnly(['n'])
+        && request.resource.data.n == (resource == null ? 0 : resource.data.n) + 1
+        && exists(userDoc()) && get(userDoc()).data.requests == 1;
+    }
+    // How often the site's pages and buttons are used: names from a closed list (site/lib/counts.ts), whole numbers.
+    // Only the site's own small account adds to it. It stops at 5000 messages a day, so that it can never use up the
+    // database's free day and stand in the way of speech.
+    match /site_stats/{day} {
+      allow get: if admin();
+      allow create, update: if request.auth != null && request.auth.token.get('counter', false) == true && day == today()
+        && request.resource.data.size() <= 60 && request.resource.data.n is int
+        && request.resource.data.n == (resource == null ? 0 : resource.data.n) + 1 && request.resource.data.n <= 5000;
     }
   }
 }
