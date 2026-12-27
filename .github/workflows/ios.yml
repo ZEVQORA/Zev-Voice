@@ -5,7 +5,7 @@ on:
 permissions: { contents: read }
 jobs:
   ios:
-    runs-on: macos-15
+    runs-on: macos-15-intel
     timeout-minutes: 25
     defaults: { run: { working-directory: ios } }
     steps:
@@ -30,35 +30,3 @@ jobs:
           zip -qry ZevVoice.ipa Payload && ls -la ZevVoice.ipa
       - uses: actions/upload-artifact@v4
         with: { name: ZevVoice-ipa, path: ios/ZevVoice.ipa, if-no-files-found: error }
-
-  preview:
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v5
-        with: { persist-credentials: false }
-      - uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.11.1'
-          cache-disabled: true
-      - name: Build a separate non-debuggable APK for testing
-        working-directory: android
-        run: |
-          export JAVA_HOME="$JAVA_HOME_17_X64"
-          test -s ../app/web-key.txt
-          gradle --no-daemon --console=plain :app:assembleRelease -PzevPreview -PzevApiBaseUrl=https://zev-voice-api-lovat.vercel.app
-          tools="$ANDROID_HOME/build-tools/35.0.0"
-          "$tools/zipalign" -p -f 4 app/build/outputs/apk/release/app-release-unsigned.apk aligned.apk
-          export STOREPASS="$(openssl rand -hex 32)"
-          key="$RUNNER_TEMP/preview.p12"
-          trap 'rm -f "$key"' EXIT
-          keytool -genkeypair -alias preview -keystore "$key" -storepass:env STOREPASS -keypass:env STOREPASS -keyalg RSA -keysize 3072 -validity 3650 -dname "CN=Zev Voice Preview 0.17"
-          "$tools/apksigner" sign --ks "$key" --ks-pass env:STOREPASS --out preview.apk aligned.apk
-          "$tools/apksigner" verify --verbose --print-certs preview.apk
-          "$tools/aapt" dump badging preview.apk > "$RUNNER_TEMP/meta"
-          grep -F "name='com.zevqora.zevvoice.preview017' versionCode='17' versionName='0.17'" "$RUNNER_TEMP/meta"
-          grep -F "application-label:'Zev Voice Preview'" "$RUNNER_TEMP/meta"
-          if grep -q application-debuggable "$RUNNER_TEMP/meta"; then exit 1; fi
-          sha256sum preview.apk
-      - uses: actions/upload-artifact@v4
-        with: { name: zev-preview-apk, path: android/preview.apk, if-no-files-found: error }
