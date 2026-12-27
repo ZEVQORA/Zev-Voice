@@ -38,6 +38,7 @@ android {
     sourceSets.main.assets.srcDirs += '../../shared'
     // Host-side rendering tests only; nothing from here reaches the APK.
     testOptions.unitTests.includeAndroidResources = true
+    testOptions.unitTests.all { testLogging { events 'failed'; exceptionFormat 'full' } } // the build server keeps no report: its log must say which one
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
 }
 
