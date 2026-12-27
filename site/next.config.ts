@@ -27,10 +27,10 @@ const config: NextConfig = {
     return [
       safe,
       file("Zev-Voice-0.20-Android.apk", "application/vnd.android.package-archive"),
-      file("Zev-Voice-0.9.0-Windows-Setup.exe", "application/vnd.microsoft.portable-executable"),
-      file("Zev-Voice-0.9.0-Mac.dmg", "application/x-apple-diskimage"),
-      file("Zev-Voice-0.9.0-Linux.deb", "application/vnd.debian.binary-package"),
-      file("Zev-Voice-0.9.0-Mac.app.tar.gz", "application/gzip"),
+      file("Zev-Voice-0.10.0-Windows-Setup.exe", "application/vnd.microsoft.portable-executable"),
+      file("Zev-Voice-0.10.0-Mac.dmg", "application/x-apple-diskimage"),
+      file("Zev-Voice-0.10.0-Linux.deb", "application/vnd.debian.binary-package"),
+      file("Zev-Voice-0.10.0-Mac.app.tar.gz", "application/gzip"),
       file("Zev-Voice-0.18-iPhone.ipa", "application/octet-stream"),
     ];
   },
