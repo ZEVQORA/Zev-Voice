@@ -1,0 +1,19 @@
+name: Verify official mobile downloads
+on:
+  push:
+    branches: ["checks/zev-website-account016"]
+permissions: { contents: read }
+jobs:
+  website:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with: { persist-credentials: false, sparse-checkout: site }
+      - uses: actions/setup-node@v4
+        with: { node-version: '24' }
+      - run: npm ci --prefix site --no-audit --no-fund && npm --prefix site run build
+      - run: |
+          npm --prefix site run start >/tmp/next.log 2>&1 &
+          trap 'kill $!' EXIT
+          bash check-release.sh http://localhost:4173

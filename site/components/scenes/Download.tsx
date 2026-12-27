@@ -3,7 +3,6 @@
 import { sfx } from "@/lib/sfx";
 import { useEffect, useRef, useState } from "react";
 import { useLang } from "@/lib/i18n";
-import { androidPreview } from "@/lib/android-preview";
 import { iphoneBeta } from "@/lib/iphone";
 import { androidBeta } from "@/lib/android";
 import { useBackend } from "@/lib/backend";
@@ -26,8 +25,6 @@ export default function Download() {
   const { t } = useLang();
   const { releases } = useBackend();
   const beta = releases.android?.url === androidBeta.url;
-  const preview = beta && androidBeta.version === androidPreview.beside;
-  const apk = preview ? androidPreview : androidBeta;
   const root = useRef<HTMLElement>(null);
   const [asked, setAsked] = useState<string | null>(null);
   const [mine, setMine] = useState<string | null>(null);
@@ -65,8 +62,8 @@ export default function Download() {
         <Head lines={[t.get.a, t.get.b]} className="h-xl" accent={1} />
         <div className="gt-row">
           {([["android", "Android", Android], ["ios", "iPhone", Phone]] as const).map(([id, name, Icon]) => id === "android" && beta ? (
-            <a key={id} className="gt-btn gt-apk" href={apk.url} download aria-describedby="apk-info">
-              {tag(id)}<Icon /><span><b>Android</b><small>APK · v{apk.version}</small></span>
+            <a key={id} className="gt-btn gt-apk" href={androidBeta.url} download aria-describedby="apk-info">
+              {tag(id)}<Icon /><span><b>Android</b><small>APK · v{androidBeta.version}</small></span>
             </a>
           ) : id === "ios" && !releases.ios ? (
             <a key={id} className="gt-btn gt-apk" href="/iphone">
@@ -83,9 +80,8 @@ export default function Download() {
           ))}
         </div>
         {beta && <div className="apk-info" id="apk-info">
-          <strong>Android 8+ · Zev Voice {preview ? "Preview" : "Beta"} v{apk.version}</strong>
+          <strong>Android 8+ · Zev Voice v{androidBeta.version}</strong>
           <p>{t.get.install}</p>
-          {preview && <p>{t.get.speech} <a className="phone-link" href={androidBeta.url} download>{t.get.previous} v{androidBeta.version}</a></p>}
         </div>}
         {!releases.ios && <div className="apk-info">
           <strong>iPhone · iOS 17+ · v{iphoneBeta.version}</strong>
