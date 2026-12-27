@@ -58,6 +58,10 @@ final class KeyboardView extends View {
     boolean convertible = true; // false: automatic correction is off in the settings
     boolean shift, capsLock, english, convert, micOn, stripVisible, haptics = true, password;
 
+    /** Something the keyboard can do when there is no word to suggest: at most two, beside the voice key. */
+    static final class Tool { final String text, hint; final boolean clip; final Runnable run; Tool(String text, String hint, boolean clip, Runnable run) { this.text = text; this.hint = hint; this.clip = clip; this.run = run; } }
+    private List<Tool> tools = Collections.emptyList();
+
     private static final class Touch { Keys.Key key; float x0, x; boolean dragging, repeated; int choice = -1; boolean open; long since = SystemClock.uptimeMillis(); Runnable timer; }
     private final android.util.SparseArray<Touch> touches = new android.util.SparseArray<>();
     private final List<RectF> stripBoxes = new ArrayList<>(); private final List<Runnable> stripActions = new ArrayList<>(); private final List<String> stripNames = new ArrayList<>();
@@ -92,7 +96,7 @@ final class KeyboardView extends View {
         if (layout != 0 && getWidth() > 0) keys = Keys.arrange(keys, layout, getWidth());
         buildStrip(); invalidate();
     }
-    void show(List<Typist.Suggestion> s) { suggestions = s; buildStrip(); invalidate(); }
+    void show(List<Typist.Suggestion> s, List<Tool> t) { suggestions = s; tools = s.isEmpty() ? t : Collections.<Tool>emptyList(); buildStrip(); invalidate(); }
     void stop() { for (int i = 0; i < touches.size(); i++) handler.removeCallbacks(touches.valueAt(i).timer); touches.clear(); gone.clear(); stripDown = -1; invalidate(); }
 
     // ---- top strip ----
@@ -101,7 +105,7 @@ final class KeyboardView extends View {
         stripBoxes.clear(); stripActions.clear(); stripNames.clear();
         if (!stripVisible || getWidth() == 0) return;
         float h = d(STRIP), left = d(7), right = getWidth() - d(6);
-        if (english && convertible) { slot(left, left + d(64), h, () -> listener.toggleConvert(), convert ? "Кирилл болгож байна. Латинаар үлдээх" : "Латинаар үлдээж байна. Кирилл болгох"); left += d(68); }
+        if (toggle()) { slot(left, left + d(64), h, () -> listener.toggleConvert(), convert ? "Кирилл болгож байна. Латинаар үлдээх" : "Латинаар үлдээж байна. Кирилл болгох"); left += d(68); }
         if (micOn) { slot(right - d(48), right, h, () -> listener.mic(), "Ярьж бичих"); right -= d(50); }
         int n = suggestions.size(); String[] fresh = new String[n]; long[] when = new long[n];
         for (int i = 0; i < n; i++) { fresh[i] = suggestions.get(i).text; when[i] = i < words.length && words[i].equals(fresh[i]) ? wordsAt[i] : SystemClock.uptimeMillis(); }
@@ -110,13 +114,15 @@ final class KeyboardView extends View {
             String s = suggestions.get(i).text; float w = (right - left) / n;
             slot(left + i * w, left + (i + 1) * w, h, () -> listener.suggestion(s), s);
         }
+        for (int i = 0; i < tools.size(); i++) { float w = (right - left) / tools.size(); slot(left + i * w, left + (i + 1) * w, h, tools.get(i).run, tools.get(i).hint); }
     }
+    private boolean toggle() { return english && convertible && tools.isEmpty(); }
     private void slot(float a, float b, float h, Runnable run, String name) { stripBoxes.add(new RectF(a, 0, b, h)); stripActions.add(run); stripNames.add(name); }
 
     private void drawStrip(Canvas c) {
         float mid = d(STRIP) / 2;
         box.set(d(4), d(4), getWidth() - d(4), d(STRIP - 3)); if (make == Keys.ZEV) round(c, box, 18, ui.panel); // one white pill, as on the site
-        int toggle = english && convertible ? 1 : 0;
+        int toggle = toggle() ? 1 : 0;
         for (int i = 0; i < stripBoxes.size(); i++) {
             RectF r = stripBoxes.get(i); int s = i - toggle - (micOn ? 1 : 0);
             if (toggle == 1 && i == 0) {
@@ -127,6 +133,10 @@ final class KeyboardView extends View {
                 if (i == stripDown) { paint.setAlpha(56); c.drawCircle(r.right - d(22), mid, d(23), paint); paint.setAlpha(255); }
                 c.drawCircle(r.right - d(22), mid, d(19.5f) * press, paint); paint.setColor(0xffffffff);
                 mark.draw(c, paint, r.right - d(22), mid, d(21) * press, at(opened + 60, 640, ZevUi.VOICE), at(opened + 130, 640, ZevUi.VOICE), at(opened + 200, 640, ZevUi.VOICE));
+            } else if (!tools.isEmpty()) {
+                Tool t = tools.get(s); box.set(r.left + d(2), d(9), r.right - d(2), d(STRIP - 8)); round(c, box, 13, i == stripDown ? ui.control : ui.soft); float x = r.centerX();
+                if (t.clip) { text.setTypeface(medium); text.setTextSize(d(14.5f)); float w = Math.min(text.measureText(t.text), r.width() - d(42)); clipboard(c, x - w / 2 - d(5), mid); x += d(10); }
+                label(c, t.text, x, mid, 14.5f, ui.fg, medium, r.width() - d(t.clip ? 42 : 18));
             } else {
                 Typist.Suggestion g = suggestions.get(s); float in = at(wordsAt[s], 170, ZevUi.OUT);
                 if (g.primary || i == stripDown) { box.set(r.left + d(2), d(9), r.right - d(2), d(STRIP - 8)); round(c, box, 13, i == stripDown ? ui.control : ui.soft); }
@@ -188,6 +198,10 @@ final class KeyboardView extends View {
     private void enter(Canvas c, float x, float y) {
         float w = d(8), h = d(5); stroke(); path.reset(); path.moveTo(x + w, y - h); path.lineTo(x + w, y + d(1)); path.lineTo(x - w, y + d(1));
         path.moveTo(x - w + d(4), y - d(3)); path.lineTo(x - w, y + d(1)); path.lineTo(x - w + d(4), y + d(5)); c.drawPath(path, paint); paint.setStyle(Paint.Style.FILL);
+    }
+    private void clipboard(Canvas c, float x, float y) {
+        stroke(); paint.setStrokeWidth(d(1.5f)); box.set(x - d(5.5f), y - d(6), x + d(5.5f), y + d(7.5f)); c.drawRoundRect(box, d(2.5f), d(2.5f), paint);
+        paint.setStyle(Paint.Style.FILL); box.set(x - d(3), y - d(8), x + d(3), y - d(4.5f)); c.drawRoundRect(box, d(1.5f), d(1.5f), paint);
     }
     private void smile(Canvas c, float x, float y) {
         float fit = Math.min(1, box.width() * .42f / d(9)); c.save(); c.scale(fit, fit, x, y); stroke(); c.drawCircle(x, y, d(9), paint); box.set(x - d(5), y - d(4.5f), x + d(5), y + d(5)); c.drawArc(box, 20, 140, false, paint);

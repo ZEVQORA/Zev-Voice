@@ -24,6 +24,16 @@ final class Orders {
     private static final Set<String> KEEP = set("сана санаарай санаач тогтоо тогтоогоорой тогтоогооч хадгал хадгалаарай хадгалаач");
     private static Set<String> set(String s) { return new HashSet<>(Arrays.asList(s.split(" "))); }
 
+    /** Is it about what the user copied? Only then is the clipboard read. Same as orders.rs and Orders.swift: shared/copied.tsv. */
+    static boolean copied(String told) {
+        List<String> w = new ArrayList<>(); for (String x : told.toLowerCase(Locale.ROOT).split("[^\\p{L}\\p{N}]+")) if (!x.isEmpty()) w.add(x);
+        for (String x : w) if (!x.matches("энэ|миний|үүнийг|энийг")) { if (x.startsWith("хуулс")) return true; break; }
+        for (int i = 0; i < w.size(); i++) {
+            if (w.get(i).matches("(скриншот|скрийншот|screenshot).*")) return true;
+            if (w.get(i).matches("(зураг|зурга|зурги).*") && (i > 0 && w.get(i - 1).equals("энэ") || i + 1 < w.size() && w.get(i + 1).matches("(дээр|дах|доторх|орчуул|унш|тайлбарла).*"))) return true;
+        }
+        return false;
+    }
     static Orders of(String told) {
         List<String> w = new ArrayList<>(); for (String x : told.toLowerCase(Locale.ROOT).split("[^\\p{L}\\p{N}]+")) if (!x.isEmpty()) w.add(x);
         if (w.isEmpty()) return null; if (KEEP.contains(w.get(w.size() - 1))) return remember(told);

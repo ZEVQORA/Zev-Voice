@@ -44,7 +44,10 @@ async function draw() {
   for (const k of document.querySelectorAll("[data-keys]")) { k.hidden = !signed; k.replaceChildren(...caps(now.shortcut)); }
   document.querySelector("[data-editkeys]").replaceChildren(...caps(now.edit));
   for (const k of document.querySelectorAll("[data-letterkeys]")) k.replaceChildren(...caps(now.letters));
-  $("howletters").hidden = $("editkeys").hidden = $("letterkeys").hidden = now.wayland;
+  for (const k of document.querySelectorAll("[data-copykeys]")) k.replaceChildren(...caps(now.copied));
+  $("micname").textContent = now.mic[1] || "Автомат";
+  $("howletters").hidden = $("howcopy").hidden = $("editkeys").hidden = $("copykeys").hidden = $("letterkeys").hidden = now.wayland;
+  document.querySelector("[value=how] em").textContent = `${document.querySelectorAll("#how li:not([hidden])").length} алхам`;
   $("scripts").lastElementChild.hidden = !now.follows;
   $("scripthint").textContent = { latin: "Маргааш уулзъя → Margaash uulzya", keyboard: "Гар чинь EN бол латинаар, МН бол кириллээр гарна" }[now.script] || "Маргааш уулзъя";
   for (const k of document.querySelectorAll("[data-short]")) k.textContent = now.shortcut.split("+").map(sign).join(mac ? "" : " + ");
@@ -95,6 +98,7 @@ function go(page) {
   for (const b of $("nav").querySelectorAll("button[value]")) b.setAttribute("aria-current", b.value === menu ? "page" : "false");
   document.querySelector("main").scrollTop = 0;
   if (page === "me" && now?.ready) plan();
+  if (page === "mics") microphones();
 }
 for (const b of document.querySelectorAll("#nav button[value], .open[value], .back")) b.onclick = () => go(b.value);
 
@@ -258,6 +262,19 @@ for (const b of $("modes").children) b.onclick = () => options({ mode: b.value }
 $("sounds").onchange = (e) => options({ sounds: e.target.checked });
 $("autostart").onchange = (e) => options({ autostart: e.target.checked });
 
+/** What is plugged in now. One that was chosen and is not there keeps its place in the list. */
+async function microphones() {
+  const all = await invoke("mics").catch(() => []), [id, name] = now.mic, gone = id && !all.some(([i]) => i === id);
+  $("miclist").replaceChildren(...[["", "Автомат", "Компьютерын сонгосон микрофон"], ...all, ...(gone ? [[id, name, "Одоо холбогдоогүй. Автоматаар солигдоно"]] : [])].map(([i, n, about]) => {
+    const b = Object.assign(document.createElement("button"), { className: "line pick", onclick: () => invoke("set_mic", { id: i, name: i && n }).then(draw).then(microphones) });
+    const text = Object.assign(document.createElement("span"), { textContent: n });
+    if (about) text.append(Object.assign(document.createElement("small"), { textContent: about }));
+    b.append(text); b.setAttribute("role", "radio"); b.setAttribute("aria-checked", i === id);
+    return b;
+  }));
+  $("michint").textContent = all.length ? "" : "Микрофон олдсонгүй. Залгаад энэ хуудсыг дахин нээнэ үү.";
+}
+
 /** The next key combination becomes the shortcut. Keys are read by position, so a Cyrillic layout does not matter. */
 function choose(card, what) {
   note(card, "Шинэ товчоо дарна уу. Жишээ нь " + (mac ? "⌃⌥Z" : "Ctrl+Alt+Z") + " эсвэл F9");
@@ -280,7 +297,7 @@ function choose(card, what) {
 const STAGE = {
   listening: ["listen", "Сонсож байна", "live"], writing: ["think", "Бичиж байна", "think"],
   cyrillic: ["happy", "Кирилл боллоо", "idle"], latin: ["happy", "Латин боллоо", "idle"],
-  changed: ["happy", "Засчихлаа", "idle"], look: ["happy", "Засчихлаа", "idle"], cut: ["wink", "Хязгаар дууслаа", "idle"],
+  changed: ["happy", "Засчихлаа", "idle"], look: ["happy", "Засчихлаа", "idle"], check: ["happy", "Орууллаа", "idle"], cut: ["wink", "Хязгаар дууслаа", "idle"],
   done: ["happy", "Орууллаа", "idle"], raw: ["happy", "Орууллаа", "idle"], copied: ["happy", "Хууллаа", "idle"],
 };
 listen("bubble", ({ payload: { phase, usage: now } }) => {
@@ -295,8 +312,11 @@ listen("bubble", ({ payload: { phase, usage: now } }) => {
 listen("level", ({ payload }) => $("stage").dataset.phase === "listening" && wave.push(payload));
 $("change").onclick = () => choose("speakkeys", "speak");
 $("changeedit").onclick = () => choose("editkeys", "edit");
+$("changecopy").onclick = () => choose("copykeys", "copied");
 $("changeletters").onclick = () => choose("letterkeys", "letters");
-addEventListener("focus", draw);
+addEventListener("focus", () => { draw(); if (document.body.dataset.page === "mics") microphones(); });
+// The Mac puts a screenshot on the clipboard only with Control, Windows with Win+Shift+S.
+$("shothint").textContent = mac ? "screenshot (⌃⇧⌘4)" : /Windows/.test(navigator.userAgent) ? "screenshot (Win+Shift+S)" : "screenshot";
 turn(side);
 friend();
 portrait();

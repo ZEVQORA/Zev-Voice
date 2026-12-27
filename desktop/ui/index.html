@@ -43,7 +43,7 @@
       <div class="row"><button class="go" id="confirm">Нээсэн</button><button class="plain" id="resend">Дахин явуулах</button></div><p class="note" role="status"></p>
     </section>
     <div id="use" hidden><section class="card"><textarea id="tryout" aria-label="Туршилт"></textarea></section>
-      <section class="card list"><button class="line open" value="how"><span>Яаж ашиглах вэ?</span><em>5 алхам</em><i></i></button></section></div>
+      <section class="card list"><button class="line open" value="how"><span>Яаж ашиглах вэ?</span><em>6 алхам</em><i></i></button></section></div>
   </div>
 </section>
 
@@ -51,7 +51,8 @@
   <ol class="steps">
     <li class="card"><h2>Товчоо дараад ярина</h2><div class="keys small" data-keys></div><p>Бичих газраа дараад товчоо дар. Цонх гарч ирээд сонсоно.</p></li>
     <li class="card"><h2>Дахин дарахад бичвэр орно</h2><p>Илгээхийг чи өөрөө дарна. Таалагдахгүй бол «Устгах» дар.</p></li>
-    <li class="card"><h2>«Зэв ээ» гэж дуудна</h2><p>«Зэв ээ, англиар орчуул» гэхэд Зэв хийж өгнө. Free-д сар бүр 5 удаа.</p></li>
+    <li class="card"><h2>Зэвээс асууна</h2><p>Товчоо дараад «англиар орчуул» гэж хэл. «Зэв ээ, …» гэж эхэлж ярьсан ч болно. Free-д сар бүр 5 удаа.</p></li>
+    <li class="card" id="howcopy"><h2>Хуулаад хариу авна</h2><div class="keys small" data-copykeys></div><p>Асуулт, мессеж, screenshot хуулаад товчоо дар. «Оруулах» дарж байж талбарт орно.</p></li>
     <li class="card"><h2>Тэмдэг, эможи хэлнэ</h2><p>«Шинэ мөр», «асуултын тэмдэг», «зүрхэн эможи» гэхэд тэмдэг нь орно.</p></li>
     <li class="card" id="howletters"><h2>Латинаар бичээд кирилл болгоно</h2><div class="keys small" data-letterkeys></div><p>sain bnuu гэж бичээд товчоо дар: сайн байна уу.</p></li>
   </ol>
@@ -80,6 +81,7 @@
 <section class="page" id="hot"><button class="back" value="keys">Гар</button><h1>Товчлол</h1>
   <section class="card hot" id="speakkeys"><h2>Ярих</h2><div class="keys" data-keys></div><button class="plain" id="change">Солих</button><p class="hint">Нэг удаад 5 минут хүртэл ярина.</p><p class="note" role="status"></p></section>
   <section class="card hot" id="editkeys"><h2>Засах, орчуулах</h2><div class="keys" data-editkeys></div><button class="plain" id="changeedit">Солих</button><p class="hint">Товчоо дараад «Англиар болго», «Илүү эелдэг болго» гэж хэл. Сонгосон хэсгийг, сонгоогүй бол талбарыг бүхэлд нь засна.</p><p class="note" role="status"></p></section>
+  <section class="card hot" id="copykeys"><h2>Хуулсанд хариулах</h2><div class="keys" data-copykeys></div><button class="plain" id="changecopy">Солих</button><p class="hint">Асуулт, мессеж, <span id="shothint">screenshot</span> хуулаад товчоо дар. Хариу нь гарч ирнэ.</p><p class="note" role="status"></p></section>
   <section class="card hot" id="letterkeys"><h2>Латин ↔ кирилл</h2><div class="keys" data-letterkeys></div><button class="plain" id="changeletters">Солих</button><p class="hint">sain bnuu → сайн байна уу. Кириллийг латин ч болгоно.</p><p class="note" role="status"></p></section>
   <section class="card list">
     <div class="line"><span>Дуусгаад оруулах. Мессеж явуулахгүй</span><kbd>Enter</kbd></div>
@@ -88,6 +90,7 @@
 </section>
 
 <section class="page" id="voice"><button class="back" value="keys">Гар</button><h1>Ярих</h1>
+  <section class="card list"><button class="line open" value="mics"><span>Микрофон</span><em id="micname"></em><i></i></button></section>
   <section class="card"><h2>Монгол үгийг ямар үсгээр бичих вэ?</h2>
     <div class="modes" id="scripts" role="group" aria-label="Үсэг"><button value="cyrillic">Кирилл</button><button value="latin">Латин</button><button value="keyboard" hidden>Гарын хэлээр</button></div><p class="hint" id="scripthint"></p></section>
   <section class="card list">
@@ -96,6 +99,11 @@
   </section>
   <section class="card list"><label class="line switch"><span>Аппдаа тохируулах<small>Чатад төгсгөлийн цэггүй, имэйл, баримтад цэгцэлсэн. Зөвхөн программын нэрийг харна</small></span><input type="checkbox" id="fit"></label></section>
   <section class="card list"><button class="line open" value="always"><span>Үргэлж өөрөө засагдах зүйлс</span><i></i></button></section>
+</section>
+
+<section class="page" id="mics"><button class="back" value="voice">Ярих</button><h1>Микрофон</h1><p class="lead">Ярихад аль микрофоныг ашиглах вэ?</p>
+  <section class="card list picks" id="miclist" role="radiogroup" aria-label="Микрофон"></section>
+  <p class="hint" id="michint"></p>
 </section>
 
 <section class="page" id="always"><button class="back" value="voice">Ярих</button><h1>Үргэлж</h1><p class="lead">Аль ч хэлбэрт ингэж бичигдэнэ.</p>

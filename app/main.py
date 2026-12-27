@@ -62,13 +62,15 @@ class Turn(BaseModel):
 
 
 class TextRequest(BaseModel):
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(extra="forbid", hide_input_in_errors=True)
     text: str = Field(max_length=MAX_TEXT_CHARS)
     task: Literal[TEXT_TASKS]
     instruction: str | None = Field(default=None, min_length=1, max_length=500)
     manner: Manner | None = None
     #: The app can show an answer beside the field. What was said before comes from its memory; nothing is kept here.
     talk: list[Turn] | None = Field(default=None, max_length=4)
+    #: A picture the user copied or chose, often a screenshot: JPEG or PNG in base64, up to 1.5 MB. Passed on, never kept.
+    image: str | None = Field(default=None, pattern=r"^(?:/9j/|iVBOR)[A-Za-z0-9+/]+={0,2}$", max_length=2_000_000)
 
 
 Pair = Annotated[list[Annotated[str, Field(min_length=1, max_length=1000)]], Field(min_length=2, max_length=2)]
@@ -494,18 +496,21 @@ def create_app(
         # `admit` is a dependency so that sign-in and the rate limits answer before the fields are checked.
         started = time.perf_counter()
         source = body.text.strip()
-        if not source and body.task != "edit":  # an edit without a text writes a new one
+        zev = body.task in ("edit", "reply")
+        if body.image and not zev:
+            raise ApiError(422, errors.INVALID_REQUEST, "image goes with task=edit or task=reply")
+        if not source and body.task != "edit" and not body.image:  # an edit without a text writes a new one
             raise ApiError(422, errors.INVALID_REQUEST, "text must not be blank")
         told = write_digits((body.instruction or "").strip())
         if (body.task == "edit") != bool(told):
             raise ApiError(422, errors.INVALID_REQUEST, "instruction goes with task=edit, and only with it")
-        if told and request.state.tastes and not hasattr(quota, "used"):  # nobody here can count how often
+        if zev and request.state.tastes and not hasattr(quota, "used"):  # nobody here can count how often
             raise ApiError(402, errors.PLAN_REQUIRED, "Zev is part of Plus and Pro")
         # Free has a few calls of Zev a month, then 402 and not 403: apps take that for a lost sign-in.
-        usage = await spend(request, authorization, 0, zev=bool(told))
+        usage = await spend(request, authorization, 0, zev=zev)
         calls = telemetry.begin()
-        result = await (service.edit(source, told, body.manner.model_dump() if body.manner else None,
-                                      [t.model_dump() for t in body.talk] if body.talk is not None else None) if told else service.rewrite(source, body.task))
+        result = await (service.edit(source, told or None, body.manner.model_dump() if body.manner else None,
+                                      [t.model_dump() for t in body.talk] if body.talk is not None else None, body.image) if zev else service.rewrite(source, body.task))
         return reply(request, {
             "raw_text": source, "final_text": result.final_text, "task": body.task,
             "new_text": result.new_text, "answer": result.answer,

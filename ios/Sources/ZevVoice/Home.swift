@@ -637,6 +637,7 @@ private struct TypingPage: View {
     @State private var correct = true
     @State private var suggest = true
     @State private var capitals = true
+    @State private var copied = true
     var body: some View {
         Page("Бичих") {
             Section {
@@ -644,19 +645,18 @@ private struct TypingPage: View {
                 Toggle("Үг санал болгох", isOn: $suggest).onChange(of: suggest) { _, on in m.shared.suggest = on }
                 Toggle("Том үсгээр эхлүүлэх", isOn: $capitals).onChange(of: capitals) { _, on in m.shared.capitals = on }
             } footer: { note("Автомат засвар: EN гар дээр «Кирилл» сонгосон үед зай дарахад sain → сайн болно.") }
-        }.navigationBarTitleDisplayMode(.inline).onAppear { correct = m.shared.correct; suggest = m.shared.suggest; capitals = m.shared.capitals }
+            Section { Toggle("Хуулсныг санах", isOn: $copied).onChange(of: copied) { _, on in m.shared.copied = on } } footer: { note("Хуулсны дараа гар дээр «Буулгах», «Хариулах» товч гарна. Товч дартал уншихгүй. iPhone асуувал «Allow Paste» дар. Тохиргоо → Zev Voice → Paste from Other Apps → Allow гэвэл дахин асуухгүй.") }
+        }.navigationBarTitleDisplayMode(.inline).onAppear { copied = m.shared.copied; correct = m.shared.correct; suggest = m.shared.suggest; capitals = m.shared.capitals }
     }
 }
 private struct SpeakingPage: View {
     @EnvironmentObject private var m: Model
-    @State private var copied = true
     @State private var direct = true
     var body: some View {
         Page("Ярих") {
             Section { Toggle("Шууд оруулах", isOn: $direct).onChange(of: direct) { _, on in m.shared.direct = on } } footer: { note("Унтраавал бичвэрийг эхлээд үзүүлнэ. «Оруулах» дарахад орно.") }
-            Section { Toggle("Хуулсан мессежид хариу бичих", isOn: $copied).onChange(of: copied) { _, on in m.shared.copied = on } } footer: { note("Хуулсан мессежийг товч дарсны дараа л уншина.") }
             Section { Button("Утасны тохиргоо нээх") { if let u = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(u) } } } footer: { note("Гар асаах, «Allow Full Access», микрофон эндээс.") }
-        }.navigationBarTitleDisplayMode(.inline).onAppear { copied = m.shared.copied; direct = m.shared.direct }
+        }.navigationBarTitleDisplayMode(.inline).onAppear { direct = m.shared.direct }
     }
 }
 private struct FeelPage: View {

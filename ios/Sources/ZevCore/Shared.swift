@@ -84,7 +84,7 @@ public final class Shared {
     public var tone: Int { get { d?.integer(forKey: "tone") ?? 0 } set { d?.set(newValue, forKey: "tone") } }
     /// A small tap under the finger with every key.
     public var haptics: Bool { get { d?.object(forKey: "haptics") as? Bool ?? true } set { d?.set(newValue, forKey: "haptics") } }
-    /// The keyboard may offer to answer a message that was just copied.
+    /// The keyboard may offer to put in or answer what was just copied.
     public var copied: Bool { get { d?.object(forKey: "copied") as? Bool ?? true } set { d?.set(newValue, forKey: "copied") } }
     /// Raised by the app's "forget" button; the keyboard then empties its own store.
     public var wipes: Int { get { d?.integer(forKey: "wipes") ?? 0 } set { d?.set(newValue, forKey: "wipes") } }

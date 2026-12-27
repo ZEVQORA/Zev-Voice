@@ -7,6 +7,8 @@ import ZevCore
 struct AnswerCard: View {
     let text: String
     let paint: Palette
+    /// One thing more that fits this answer.
+    var more: (name: String, go: () -> Void)?
     let put: () -> Void
     let close: () -> Void
     var body: some View {
@@ -17,6 +19,7 @@ struct AnswerCard: View {
             }.frame(maxHeight: .infinity, alignment: .top)
             HStack(spacing: 8) {
                 button("Оруулах", Color(uiColor: paint.accent), Color(uiColor: paint.onAccent), put)
+                if let more { button(more.name, Color(uiColor: paint.text).opacity(0.1), Color(uiColor: paint.text), more.go) }
                 button("Хаах", Color(uiColor: paint.text).opacity(0.1), Color(uiColor: paint.text), close)
             }
         }
@@ -29,7 +32,7 @@ struct AnswerCard: View {
     }
     private func button(_ name: String, _ back: Color, _ ink: Color, _ go: @escaping () -> Void) -> some View {
         Button(action: go) {
-            Text(name).font(.system(size: 16, weight: .medium)).foregroundStyle(ink)
+            Text(name).font(.system(size: 16, weight: .medium)).lineLimit(1).minimumScaleFactor(0.8).foregroundStyle(ink)
                 .frame(maxWidth: .infinity, minHeight: 44)
                 .background(back, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         }.buttonStyle(.plain)

@@ -542,11 +542,11 @@ public final class SetupActivity extends Activity {
         });
     }
     private void typing(LinearLayout page) {
-        LinearLayout c = group(page, null); toggle(c, "Автомат засвар", null, "correct", true); toggle(c, "Үг санал болгох", null, "suggest", true); toggle(c, "Том үсгээр эхлүүлэх", null, "capitals", true);
+        LinearLayout c = group(page, null); toggle(c, "Автомат засвар", null, "correct", true); toggle(c, "Үг санал болгох", null, "suggest", true); toggle(c, "Том үсгээр эхлүүлэх", null, "capitals", true); toggle(c, "Хуулсныг санах", "Сүүлд хуулсан 20 бичвэр гар дээр 1 цаг харагдана. Зөвхөн энэ утсанд.", "copied", true, ZevKeyboard::forgetClips);
         foot(page, "Автомат засвар: EN гар дээр «Кирилл» сонгосон үед зай дарахад sain → сайн болно.");
     }
     private void speaking(LinearLayout page) {
-        LinearLayout c = group(page, null); toggle(c, "Шууд оруулах", "Унтраавал бичвэрийг эхлээд үзүүлнэ.", "direct", true); toggle(c, "Аппдаа тохируулах", "Чатад цэггүй, имэйлд цэгцэлсэн. Зөвхөн аппын нэрийг харна.", "fit", false); toggle(c, "Хуулсан мессежид хариу бичих", "Мессежийг товч дарсны дараа л уншина.", "copied", true);
+        LinearLayout c = group(page, null); toggle(c, "Шууд оруулах", "Унтраавал бичвэрийг эхлээд үзүүлнэ.", "direct", true); toggle(c, "Аппдаа тохируулах", "Чатад цэггүй, имэйлд цэгцэлсэн. Зөвхөн аппын нэрийг харна.", "fit", false);
         row(group(page, null), "Микрофон", microphone() ? "Зөвшөөрсөн  ›" : "›", () -> { if (microphone()) appSettings(); else { step = Step.MIC; single = true; show(); } });
     }
     private void feeling(LinearLayout page) {
@@ -574,7 +574,7 @@ public final class SetupActivity extends Activity {
     private void drawPreview() {
         if (preview == null) return; preview.removeAllViews(); ZevUi look = new ZevUi(this).wear(Skin.of(this));
         KeyboardView k = new KeyboardView(this, look, null); k.stripVisible = k.micOn = true; k.layout = store.number("layout", 0);
-        k.show(java.util.Arrays.asList(new Typist.Suggestion("сайн", false), new Typist.Suggestion("байна", false), new Typist.Suggestion("уу", false)));
+        k.show(java.util.Arrays.asList(new Typist.Suggestion("сайн", false), new Typist.Suggestion("байна", false), new Typist.Suggestion("уу", false)), java.util.Collections.<KeyboardView.Tool>emptyList());
         android.graphics.drawable.Drawable back = look.skin.background(); k.setBackground(back != null ? back : new android.graphics.drawable.ColorDrawable(look.bg));
         k.setEnabled(false); k.setOnTouchListener((v, e) -> true); k.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
         k.setClipToOutline(true); k.setOutlineProvider(new android.view.ViewOutlineProvider() { @Override public void getOutline(View v, android.graphics.Outline o) { o.setRoundRect(0, 0, v.getWidth(), v.getHeight(), ui.dp(18)); } });

@@ -67,7 +67,8 @@ struct Palette {
 enum Offer: Equatable {
     case remove, putBack, tidy, english, done
     case ask, tidySelection, englishSelection
-    case answerCopied, hideCopied
+    case zev, clips
+    case paste, answerCopied, pictureInMongolian, answerPicture
     case again, forget
     var title: String {
         switch self {
@@ -77,13 +78,18 @@ enum Offer: Equatable {
         case .english, .englishSelection: return "Англиар"
         case .done: return "Болсон"
         case .ask: return "Дуугаар засах"
-        case .answerCopied: return "Хуулсан мессежид хариу бичих"
-        case .hideCopied, .forget: return "✕"
+        case .zev: return "Зэвээс асуух"
+        case .clips: return "Хуулсан"
+        case .paste: return "Буулгах"
+        case .answerCopied: return "Хариулах"
+        case .pictureInMongolian: return "Зургийг орчуулах"
+        case .answerPicture: return "Зурагт хариулах"
+        case .forget: return "✕"
         case .again: return "Дахин илгээх"
         }
     }
-    var main: Bool { [.remove, .putBack, .ask, .answerCopied, .again].contains(self) }
-    var weight: CGFloat { switch self { case .ask: return 1.4; case .answerCopied, .again: return 4; default: return 1 } }
+    var main: Bool { [.remove, .putBack, .ask, .again].contains(self) }
+    var weight: CGFloat { switch self { case .ask: return 1.4; case .again: return 4; default: return 1 } }
 }
 
 @MainActor private func fill(_ r: CGRect, _ radius: CGFloat, _ color: UIColor) { color.setFill(); UIBezierPath(roundedRect: r, cornerRadius: radius).fill() }
@@ -244,6 +250,11 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
             let r = s.rect.insetBy(dx: 3, dy: 5), toggle = english && convertible && offers.isEmpty && i == 0
             if toggle || !words {
                 fill(r, r.height / 2, s.primary ? paint.accent : i == pressedSlot ? paint.down : paint.key)
+                if s.title == Offer.clips.title || s.title == Offer.paste.title { // with a clipboard before the word
+                    let wide = NSString(string: s.title).size(withAttributes: [.font: UIFont.systemFont(ofSize: 16, weight: .medium)]).width
+                    symbol("doc.on.clipboard", CGRect(x: r.midX - wide / 2 - 22, y: r.minY, width: 20, height: r.height), 15)
+                    label(s.title, r.insetBy(dx: 8, dy: 0).offsetBy(dx: 9, dy: 0), 16, paint.text, .medium); continue
+                }
                 label(s.title, r.insetBy(dx: 8, dy: 0), toggle ? 14 : offers.count > 2 ? 15 : 16, s.primary ? paint.onAccent : paint.text, .medium); continue
             }
             if photo != nil { fill(r, 9, i == pressedSlot ? paint.down : paint.side); label(s.title, r.insetBy(dx: 5, dy: 0), 17, paint.text); continue }

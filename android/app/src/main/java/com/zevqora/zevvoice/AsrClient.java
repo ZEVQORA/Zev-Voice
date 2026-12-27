@@ -201,8 +201,10 @@ final class AsrClient {
     }
 
     /** Does what the user said with a text they chose: changes, translates or answers it, or writes a new one when it is empty. */
-    Result edit(String text, String instruction) {
-        return post("/v1/text", "application/json", ("{\"task\":\"edit\",\"text\":" + Account.quote(text) + ",\"instruction\":" + Account.quote(instruction) + (manner == null ? "" : ",\"manner\":" + manner) + talk() + "}").getBytes(StandardCharsets.UTF_8), null);
+    Result edit(String text, String instruction) { return edit(text, instruction, null); }
+    /** `picture`: what the user copied or chose, JPEG in base64. Without an instruction: answers it. */
+    Result edit(String text, String instruction, String picture) {
+        return post("/v1/text", "application/json", ("{\"task\":\"" + (instruction == null ? "reply" : "edit") + "\",\"text\":" + Account.quote(text) + (instruction == null ? "" : ",\"instruction\":" + Account.quote(instruction)) + (picture == null ? "" : ",\"image\":\"" + picture + "\"") + (manner == null ? "" : ",\"manner\":" + manner) + talk() + "}").getBytes(StandardCharsets.UTF_8), null);
     }
 
     /** The user's own words with what their other devices changed. Null: it did not work. body null: delete them from the server. */

@@ -29,6 +29,7 @@ const LOOK = {
   speak_latin: ["wink", "Одоо ярихад латинаар гарна", null],
   speak_cyrillic: ["wink", "Одоо ярихад кириллээр гарна", null],
   look: ["happy", "Засчихлаа. Тоо, утгаа шалгаарай", "ready"],
+  check: ["happy", "Орууллаа. Тоог нь шалгаарай", "ready"],
   undone: ["happy", "Буцаалаа", null],
   erased: ["happy", "Устгалаа", null],
   kept: ["happy", "Саналаа", "ready"],
@@ -37,7 +38,7 @@ const LOOK = {
   error: ["wink", "", null],
 };
 
-const PUT = ["done", "raw", "copied", "cut", "changed", "look", "cyrillic", "latin"];
+const PUT = ["done", "raw", "copied", "cut", "changed", "look", "check", "cyrillic", "latin"];
 listen("bubble", ({ payload: { phase, text, sounds, took, usage, again } }) => {
   clearInterval(clock);
   if (phase === "gone") { wave.stop(); return $("pill").classList.remove("on"); }
@@ -46,7 +47,7 @@ listen("bubble", ({ payload: { phase, text, sounds, took, usage, again } }) => {
   $("face").src = pet || `gen/temuge_${face}.webp`;
   // Getting low: say so together with the good news, before it is a surprise.
   const left = PUT.includes(phase) && usage && month(usage).low ? ` · ${month(usage).brief}` : "";
-  $("title").textContent = phase === "error" ? say(text) : phase === "listening" && text === "edit" ? "Юу хийх вэ? Хэл" : title + left;
+  $("title").textContent = phase === "error" ? say(text) : phase === "listening" && text === "edit" ? "Юу хийх вэ? Хэл" : text === "copied" && phase === "writing" ? "Хуулсныг уншиж байна" : title + left;
   $("pill").classList.toggle("ask", phase === "listening" && text === "edit");
   $("pill").classList.toggle("said", phase === "writing" && $("pill").classList.contains("said"));
   $("answer").hidden = phase !== "answer";

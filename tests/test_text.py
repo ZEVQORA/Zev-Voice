@@ -338,3 +338,29 @@ def test_a_missing_text_is_never_made_up(monkeypatch):
     monkeypatch.setattr(stage, "_ask", lambda *a: '{"kind": "EDIT", "result": "Танд хэрхэн туслах вэ?"}')
     with pytest.raises(NeedsText):
         stage.edit("", "Can you make it more gentle?")
+
+
+def test_what_the_user_copied(stub, caplog):
+    """A question gets Zev's answer, a message a reply in the user's name, a foreign text its Mongolian."""
+    editor = GeminiTextStage("edit", KEY, model="m", base_url=f"http://127.0.0.1:{stub.server_port}")
+    c = app_with(stub, editor=editor, settings=Settings(env="development", engine="asr", rate_limit_burst_10s=50))
+    ask = lambda **kw: c.post("/v1/text", json={"text": "What is 15% of 80?", "task": "reply"} | kw)
+    picture = "/9j/" + "A" * 400
+    stub.reply = edited("ANSWER", "12. 80-ыг 0.15-аар үржүүлнэ.")
+    body = ask().json()
+    assert (body["final_text"], body["answer"], body["new_text"]) == ("12. 80-ыг 0.15-аар үржүүлнэ.", True, True)
+    assert ask(text="", image=picture).json()["answer"]
+    parts = stub.seen[-1][2]["contents"][0]["parts"]
+    assert parts[0]["inlineData"] == {"mimeType": "image/jpeg", "data": picture} and len(parts) == 2
+    stub.reply = edited("WRITE", "Хараад хэлье.")
+    assert ask(text="Болд: маргааш уулзах уу?").json()["answer"] is False
+    stub.reply = edited("WRITE", "Маргааш 10 цагт уулзъя.")
+    assert ask(text="Болд: маргааш уулзах уу?").json()["final_text"] is None, "an hour that nobody said"
+    body = ask(text="", task="edit", instruction="зураг дээрх бичвэрийг бич", image=picture, talk=[]).json()
+    assert body["final_text"] and [w["code"] for w in body["warnings"]] == ["check_meaning"]
+    stub.reply = said("12-р сарын 5-нд 3 хүн ирнэ.")
+    assert ask(text="3 people come on Dec 5", task="mongolian").json()["final_text"]
+    assert ask(text="4 people come on Dec 5", task="mongolian").json()["final_text"] is None, "a number was lost"
+    for bad in ({"text": ""}, {"instruction": "a"}, {"task": "natural", "image": picture}, {"image": "GIF89a"}, {"image": "/9j/" + "A" * 2_000_000}):
+        assert ask(**bad).status_code == 422, bad
+    assert "A" * 20 not in caplog.text and "A" * 20 not in ask(task="natural", image=picture).text + ask(image="x" + picture).text

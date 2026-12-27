@@ -118,6 +118,8 @@ final class Typist {
         return false;
     }
 
+    /** Not in the middle of a word: there is room for something else than suggestions. */
+    boolean between() { return assist && editor != null && lastWord(editor.before(LOOK)).isEmpty(); }
     List<Suggestion> suggestions() {
         if (!assist || !suggest || words == null || editor == null || editor.hasSelection()) return Collections.emptyList();
         String b = editor.before(LOOK), w = lastWord(b), prev = previous(b);

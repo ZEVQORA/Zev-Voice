@@ -10,7 +10,8 @@ struct Film: View {
         ("Full Access зөвшөөрнө", "Тэндээ «Allow Full Access»-ыг асаагаад «Allow» дар. Гар дээрээс ярихад хэрэгтэй. Бичсэнийг чинь хадгалахгүй."),
         ("Zev гараа сонгоно", "Бичих үедээ 🌐 товч дээр удаан дараад «Zev Voice»-ыг сонго."),
         ("Товч дараад ярина", "Цэнхэр товч дараад ярь, дахин дарахад бичвэр орно. Илгээхийг чи өөрөө дарна."),
-        ("«Зэв ээ» гэж дуудна", "«Зэв ээ, англиар орчуул» гэхэд Зэв хийж өгнө. Free-д сар бүр 5 удаа."),
+        ("Зэвээс асууна", "«Зэвээс асуух» дараад «англиар орчуул» гэж хэл. «Зэв ээ, …» гэж эхэлж ярьсан ч болно. Free-д сар бүр 5 удаа."),
+        ("Хуулаад хариу авна", "Асуулт, мессеж, screenshot хуулаад «Хариулах» дар. Уншаад «Оруулах» дарж байж талбарт орно."),
         ("Тэмдэг, эможи хэлнэ", "«Шинэ мөр», «асуултын тэмдэг», «зүрхэн эможи» гэхэд тэмдэг нь орно."),
     ]
     let scene: Int
@@ -94,17 +95,24 @@ private struct Stage {
         let a = part(0.4, 1), b = part(1.9, 2.6); finger(40 - 31 * a + 21 * b, 100 + 18 * a - 19 * b, now > 1 && now < 1.9 || now > 2.7 && now < 3.1)
     }
     private func speak(_ scene: Int) {
-        let hearing = now > 1.2 && now < 3.1
-        let before = scene == 4 ? "Маргааш уулзъя" : "", after = ["Маргааш 10 цагт уулзъя.", "See you tomorrow", "Чи ирэх үү? ❤️"][scene - 3]
-        let said = ["«Маргааш арван цагт уулзъя»", "«Зэв ээ, англиар орчуул»", "«…асуултын тэмдэг, зүрхэн эможи»"][scene - 3]
+        let copied = scene == 5, hearing = !copied && now > 1.2 && now < 3.1
+        let before = scene == 4 ? "Маргааш уулзъя" : "", after = ["Маргааш 10 цагт уулзъя.", "See you tomorrow", "Хүйтэн оргил, 4374 м", "Чи ирэх үү? ❤️"][scene - 3]
+        let said = ["«Маргааш арван цагт уулзъя»", "«Англиар орчуул»", "Хамгийн өндөр уул аль вэ?", "«…асуултын тэмдэг, зүрхэн эможи»"][scene - 3]
         let shown = now > 3.4 ? String(after.prefix(Int((Double(after.count) * part(3.4, 4)).rounded()))) : before
         box(6, 10, 88, 26, 6, .white); say(shown.isEmpty ? "Мессеж бичих" : shown, 11, 23, 6.2, shown.isEmpty ? dim : ink)
         if now > 0.9 && now < 3.4 {
             let t = c.resolve(Text(said).font(.custom("Onest-Medium", fixedSize: 5 * u)).foregroundStyle(.white)), w = Double(t.measure(in: size).width / u) + 10, y = 48 - 4 * part(0.9, 1.2)
             box(50 - w / 2, y, w, 13, 6.5, ink); c.draw(t, at: CGPoint(x: left + 50 * u, y: top + CGFloat(y + 6.5) * u))
         }
-        keys(70, hearing: hearing); let go = part(0.3, 1)
-        finger(60 + 28 * go, 100 - 23.5 * go, now > 1 && now < 1.4 || now > 3 && now < 3.4)
+        keys(70, hearing: hearing); let go = part(0.3, 1), pressed = now > 1 && now < 1.4
+        if !hearing, scene == 4 { pill(6, "Зэвээс асуух", pressed); pill(43, "Хуулсан", false) }
+        if copied { pill(6, "Буулгах", false); pill(43, "Хариулах", pressed) }
+        let to: Double = scene == 4 ? 23 + 65 * part(2, 2.9) : copied ? 60 : 88
+        finger(60 + (to - 60) * go, 100 - 23.5 * go, pressed || !copied && now > 3 && now < 3.4)
+    }
+    private func pill(_ x: Double, _ s: String, _ down: Bool) {
+        box(x, 72.8, 35, 7.4, 3.7, down ? Color(red: 0.71, green: 0.73, blue: 0.76) : .white)
+        let t = c.resolve(Text(s).font(.custom("Onest-Medium", fixedSize: 4.2 * u)).foregroundStyle(ink)); c.draw(t, at: CGPoint(x: left + CGFloat(x + 17.5) * u, y: top + 76.5 * u))
     }
     /// Our keyboard, simplified. While it hears, the letters give way to a wave.
     private func keys(_ y: Double, hearing: Bool) {
