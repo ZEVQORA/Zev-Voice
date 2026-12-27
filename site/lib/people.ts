@@ -1,0 +1,22 @@
+/** What the dashboard knows about who uses Zev Voice, and its plain words for devices and functions (app/devices.py has the same names). */
+export type Grant = { plan: "free" | "plus" | "pro"; until: number; blocked: boolean; by: string; at: string };
+export type Person = { uid: string; email: string; plan: "free" | "plus" | "pro"; until: number; paid: number; since: number; last: number; apps: Record<string, string>; grant: Grant | null };
+export type Month = { requests: number; ms: number; zev?: number; use?: Record<string, number> };
+export type People = { people: Person[]; next: string | null; all: number | null; week: number | null };
+export type System = {
+  api: { up: boolean; ready: boolean; ms: number; version: string; selling: boolean } | null;
+  today: { requests: number; ms: number; people: number }; limit: { requests: number; ms: number; by: string | null };
+};
+export const PLATFORMS: Record<string, string> = { android: "Android", iphone: "iPhone", windows: "Windows", mac: "Mac", linux: "Linux", computer: "Компьютер", other: "Бусад" };
+export const FEATURES: Record<string, string> = { speech: "Ярьж бичих", tidy: "Цэгцлэх", translate: "Орчуулах", letters: "Латин, кирилл", zev: "Зэвээс асуух" };
+export const PLAN: Record<string, string> = { free: "Free", plus: "Plus", pro: "Pro" };
+/** The plan that counts now: what was bought or what an admin gave, whichever is more (app/plans.py, better). */
+export const planOf = (p: Person, now = Date.now() / 1000) => {
+  const rank = { free: 0, plus: 1, pro: 2 }, bought = p.until > now ? p.plan : "free", given = p.grant && p.grant.until > now ? p.grant.plan : "free";
+  const mine = rank[given] > rank[bought] || (given === bought && (p.grant?.until ?? 0) > p.until);
+  return { plan: mine ? given : bought, until: mine ? p.grant!.until : bought === "free" ? 0 : p.until, given: mine && given !== "free" };
+};
+/** What everybody may use in a day until an admin says otherwise, and the most an admin can set (firebase/firestore.rules). */
+export const CEILING = { requests: 20000, ms: 36e6 }, MOST = { requests: 200000, ms: 36e7 };
+/** Dollars for a minute of speech with the words shown live (docs/gemini-provider.md). */
+export const MINUTE = 0.0064;

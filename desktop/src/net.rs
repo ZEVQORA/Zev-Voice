@@ -10,6 +10,14 @@ use std::{sync::LazyLock, time::Duration};
 use ureq::tls::{RootCerts, TlsConfig};
 
 const API: &str = "https://zev-voice-api-lovat.vercel.app";
+/// Which app this is, for our own server only: the system and the version, nothing else about the computer.
+pub const APP: &str = if cfg!(windows) {
+    concat!("windows/", env!("CARGO_PKG_VERSION"))
+} else if cfg!(target_os = "macos") {
+    concat!("mac/", env!("CARGO_PKG_VERSION"))
+} else {
+    concat!("linux/", env!("CARGO_PKG_VERSION"))
+};
 const BOUNDARY: &str = "zev-voice-7f3a91c25be84d06";
 
 static AGENT: LazyLock<ureq::Agent> = LazyLock::new(|| {
@@ -32,8 +40,16 @@ pub fn test_address(name: &str) -> Option<String> {
     std::env::var(name).ok().filter(|u| u.starts_with("http://127.0.0.1:"))
 }
 
+/// A request to our own server says which app it comes from.
+fn ours<T>(request: ureq::RequestBuilder<T>) -> ureq::RequestBuilder<T> {
+    request.header("X-Zev-App", APP)
+}
+
 fn send(url: &str, headers: &[(&str, &str)], body: &[u8]) -> Result<(u16, Value), &'static str> {
     let mut request = AGENT.post(url);
+    if url.starts_with(&format!("{}/", api())) {
+        request = ours(request);
+    }
     for (name, value) in headers {
         request = request.header(*name, *value);
     }
@@ -46,13 +62,18 @@ fn api() -> String {
 
 /// The public Firebase web key, from our own server, so that nobody has to type it.
 pub fn web_key() -> Option<String> {
-    let (status, body) = read(AGENT.get(format!("{}/v1/config", api())).call()).ok()?;
+    let (status, body) = read(ours(AGENT.get(format!("{}/v1/config", api()))).call()).ok()?;
     body["firebase_web_key"].as_str().filter(|_| status == 200).map(str::to_owned)
+}
+
+/// Wakes the server up while the user still types, so that the first answer is quick.
+pub fn warm(token: &str) {
+    let _ = read(ours(AGENT.get(format!("{}/v1/warm", api()))).header("Authorization", format!("Bearer {token}")).call());
 }
 
 /// What the server offers now: sign-in with Google, the prices. Asked without an account.
 pub fn offer() -> Option<Value> {
-    read(AGENT.get(format!("{}/v1/config", api())).call()).ok().filter(|(status, _)| *status == 200).map(|(_, body)| body)
+    read(ours(AGENT.get(format!("{}/v1/config", api()))).call()).ok().filter(|(status, _)| *status == 200).map(|(_, body)| body)
 }
 
 /// A payment page for a plan: its number and address. Only Byl's own address is ever opened.
@@ -82,7 +103,7 @@ fn pay(path: &str, body: &Value, token: &str) -> Result<Value, &'static str> {
 /// The plan and this month's use, for the screen only: the server and the database hold the limits.
 pub fn plan(token: &str) -> Option<Value> {
     let bearer = format!("Bearer {token}");
-    let (status, body) = read(AGENT.get(format!("{}/v1/account", api())).header("Authorization", bearer).call()).ok()?;
+    let (status, body) = read(ours(AGENT.get(format!("{}/v1/account", api()))).header("Authorization", bearer).call()).ok()?;
     (status == 200).then_some(body)
 }
 
@@ -205,7 +226,7 @@ pub fn lists(body: Option<&Value>, token: &str) -> Result<Value, String> {
     let (url, bearer) = (format!("{}/v1/words", api()), format!("Bearer {token}"));
     let (status, answer) = match body {
         Some(b) => post_json(&url, &[("Authorization", &bearer)], b)?,
-        None => read(AGENT.delete(&url).header("Authorization", &bearer).call())?,
+        None => read(ours(AGENT.delete(&url)).header("Authorization", &bearer).call())?,
     };
     match status {
         200 => Ok(answer),
@@ -320,7 +341,7 @@ fn live(
 ) -> Option<Result<Heard, String>> {
     let base = api();
     let bearer = format!("Bearer {}", token().ok()?);
-    let (status, ready) = read(AGENT.get(format!("{base}/v1/warm")).header("Authorization", &bearer).call()).ok()?;
+    let (status, ready) = read(ours(AGENT.get(format!("{base}/v1/warm"))).header("Authorization", &bearer).call()).ok()?;
     if status != 200 || ready["stream"] != true {
         return None; // an older server: the connection is open now, which already helps
     }
@@ -341,8 +362,7 @@ fn live(
     }
     let now = Cursor::new([form_start(mode, words), mic::wav_header(u32::MAX), before].concat());
     let mut sound = Live { now, pieces, end: Some(form_end()), go };
-    let request = AGENT
-        .post(format!("{base}/v1/transcribe"))
+    let request = ours(AGENT.post(format!("{base}/v1/transcribe")))
         .config()
         .timeout_global(Some(Duration::from_secs(70)))
         .timeout_recv_response(Some(Duration::from_secs(25)))
@@ -416,12 +436,16 @@ mod tests {
                 all
             };
             let mut say = |body: &str| write!(w, "HTTP/1.1 200 OK\r\nContent-Length: {}\r\n\r\n{body}", body.len()).unwrap();
-            assert!(headers(&mut r).starts_with("GET /v1/warm"));
+            let app = format!("x-zev-app: {APP}\r\n");
+            let asked = headers(&mut r).to_lowercase();
+            assert!(asked.starts_with("get /v1/warm") && asked.contains(&app), "{asked}");
             say(&json!({"stream": stream, "words": true}).to_string());
             let mut got = Vec::new();
-            if !stream || !headers(&mut r).to_lowercase().contains("transfer-encoding: chunked") {
+            if !stream {
                 return got;
             }
+            let asked = headers(&mut r).to_lowercase();
+            assert!(asked.contains("transfer-encoding: chunked") && asked.contains(&app), "{asked}");
             loop {
                 let mut line = String::new();
                 if r.read_line(&mut line).unwrap_or(0) == 0 {
@@ -439,6 +463,24 @@ mod tests {
             got
         });
         (address, work)
+    }
+
+    #[test]
+    fn only_our_own_server_is_told_which_app_asks() {
+        use std::io::Read;
+        // A server that is not ours, such as Google's sign-in.
+        let other = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let to = format!("http://{}/v1/accounts:signUp", other.local_addr().unwrap());
+        let asking = std::thread::spawn(move || post_json(&to, &[], &json!({})));
+        let (mut socket, _) = other.accept().unwrap();
+        let mut asked = [0; 4096];
+        let n = socket.read(&mut asked).unwrap();
+        drop(socket);
+        let _ = asking.join();
+        let asked = String::from_utf8_lossy(&asked[..n]).to_lowercase();
+        assert!(asked.starts_with("post /v1/accounts:signup") && !asked.contains("x-zev-app"), "{asked}");
+        let (system, version) = APP.split_once('/').unwrap();
+        assert!(["windows", "mac", "linux"].contains(&system) && version == env!("CARGO_PKG_VERSION"));
     }
 
     #[test]

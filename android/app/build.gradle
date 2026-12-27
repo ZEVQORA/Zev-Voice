@@ -24,8 +24,8 @@ android {
         applicationId (preview ? 'com.zevqora.zevvoice.preview017' : 'com.zevqora.zevvoice')
         minSdk 26
         targetSdk 35
-        versionCode 21
-        versionName '0.21'
+        versionCode 22
+        versionName '0.22'
         manifestPlaceholders = [zevFirebaseKey: firebaseKey, zevApiBaseUrl: releaseApi, appLabel: (preview ? 'Zev Voice Preview' : 'Zev Voice')]
     }
     buildTypes {
@@ -38,10 +38,22 @@ android {
     sourceSets.main.assets.srcDirs += '../../shared'
     // Host-side rendering tests only; nothing from here reaches the APK.
     testOptions.unitTests.includeAndroidResources = true
+    testOptions.unitTests.all {
+        testLogging { quiet { events 'failed'; exceptionFormat 'full' }; events 'failed'; exceptionFormat 'full' } // the build server keeps no report: its log must say which one
+        // Robolectric fetches Android itself, once and without a second try, when the tests start: then all of them fail. Gradle tries again and keeps it.
+        dependsOn 'androidForTests'
+        systemProperty 'robolectric.offline', 'true'
+        systemProperty 'robolectric.dependency.dir', layout.buildDirectory.dir('android-for-tests').get().asFile.path
+    }
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
 }
 
+configurations { android14ForTests { transitive = false }; android15ForTests { transitive = false } }
+tasks.register('androidForTests', Sync) { from configurations.android14ForTests, configurations.android15ForTests; into layout.buildDirectory.dir('android-for-tests') }
 dependencies {
+    // Android 14, which the tests run on, and 15, the newest this Robolectric knows: it reads both. They go with its version.
+    android14ForTests 'org.robolectric:android-all-instrumented:14-robolectric-10818077-i7'
+    android15ForTests 'org.robolectric:android-all-instrumented:15-robolectric-12650502-i7'
     testImplementation 'junit:junit:4.13.2'
     testImplementation 'org.robolectric:robolectric:4.14.1'
 }

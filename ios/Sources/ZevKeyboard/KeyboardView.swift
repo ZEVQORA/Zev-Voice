@@ -61,6 +61,7 @@ struct Palette {
     func insertDraft()
     func cancelVoice()
     func take(_ offer: Offer)
+    func closeLine()
 }
 
 /// One button in the strip. Three at most at a time, and each says what it does.
@@ -105,13 +106,23 @@ enum Offer: Equatable {
 /// Draws the keys and turns fingers into key presses. Knows nothing about the text field.
 final class KeyboardView: UIView, UIInputViewAudioFeedback {
     private static let strip: CGFloat = 44
-    static func height(landscape: Bool, form: KeyForm = KeyForm()) -> CGFloat { strip + 4 * ((landscape ? 38 : 55) * CGFloat(form.tall)).rounded() + 4 }
+    static func height(landscape: Bool, form: KeyForm = KeyForm()) -> CGFloat { strip + 4 * ((landscape ? 38 : 52) * CGFloat(form.tall)).rounded() + 4 }
     var enableInputClicksWhenVisible: Bool { true }
 
     var page = Keys.Page.mn, emojiSet = 0, shift = false, capsLock = false, english = false, convert = false, globe = false
     /// False: automatic correction is off in the app.
     var convertible = true
     var suggestions: [Typist.Suggestion] = [], draft: String?
+    /// Temuge, for the button that opens the line to Zev.
+    var face: UIImage?
+    /// What the user types to Zev, in place of the strip. Nil: closed.
+    var line: String? { didSet { if line != oldValue { relayout() } } }
+    /// How much higher the keyboard is when that needs a second or third row.
+    private(set) var lift: CGFloat = 0
+    var grew: (() -> Void)?
+    private var rows: [String] = []
+    /// The cursor in the line. A view of its own, so that nothing is drawn when it blinks.
+    let caret = UIView()
     /// While somebody speaks the strip shows the sound instead of words; without `sound` only the note.
     struct Voice: Equatable {
         var sound = false
@@ -147,30 +158,58 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
     init(delegate: KeyboardViewDelegate) {
         self.delegate = delegate; super.init(frame: .zero)
         isMultipleTouchEnabled = true; backgroundColor = .clear; isOpaque = false; contentMode = .redraw; clipsToBounds = false
-        addSubview(wave); wave.isHidden = true
+        addSubview(wave); wave.isHidden = true; addSubview(caret); caret.isHidden = true
         registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (v: KeyboardView, _: UITraitCollection) in v.setNeedsDisplay() }
     }
     required init?(coder: NSCoder) { nil }
     override func layoutSubviews() { super.layoutSubviews(); relayout() }
 
-    private var top: CGRect { CGRect(x: 0, y: 0, width: bounds.width, height: Self.strip) }
+    private var top: CGRect { CGRect(x: 0, y: 0, width: bounds.width, height: Self.strip + lift) }
+    private static let ink = UIFont.systemFont(ofSize: 17), rowHeight: CGFloat = 21
+    private func wide(_ s: String) -> CGFloat { NSString(string: s).size(withAttributes: [.font: Self.ink]).width }
+    /// Cuts the line into rows, three at most and one when the phone lies on its side, and puts the cursor at the end.
+    private func measure() {
+        let was = lift; rows = []; lift = 0; caret.isHidden = true
+        if let line, voice == nil {
+            let room = Double(bounds.width - 134)
+            rows = AskLine.rows(line, width: room, most: bounds.width > 500 ? 1 : 3) { (part: String) -> Double in Double(self.wide(part)) }
+            lift = CGFloat(rows.count - 1) * Self.rowHeight
+            caret.frame = CGRect(x: 68 + min(CGFloat(room), wide(rows.last ?? "")), y: lift + 11, width: 2, height: Self.rowHeight + 1); caret.backgroundColor = paint.voice; caret.isHidden = false
+            caret.layer.removeAllAnimations()
+            if !UIAccessibility.isReduceMotionEnabled {
+                let blink = CAKeyframeAnimation(keyPath: "opacity"); blink.values = [1, 0]; blink.keyTimes = [0, 0.5, 1]; blink.calculationMode = .discrete; blink.duration = 1.06; blink.repeatCount = .infinity
+                caret.layer.add(blink, forKey: "blink")
+            }
+        }
+        if lift != was { grew?() }
+    }
+    private func drawLine() {
+        drawClose(); fill(CGRect(x: 56, y: 5, width: bounds.width - 114, height: lift + Self.strip - 10), 17, paint.key)
+        for (i, row) in (line == "" ? ["Зэвээс асуу"] : rows).enumerated() {
+            let at = CGPoint(x: line == "" ? 73 : 68, y: 22 + CGFloat(i) * Self.rowHeight - Self.ink.lineHeight / 2)
+            NSString(string: row).draw(at: at, withAttributes: [.font: Self.ink, .foregroundColor: line == "" ? paint.quiet : paint.text])
+        }
+    }
     /// What the keys looked like when they were last drawn. Most changes are only in the strip, and then only it is drawn.
     private var drawn = ""
     func relayout() {
         guard bounds.width > 0 else { return }
-        let now = "\(bounds.size) \(page) \(emojiSet) \(shift) \(capsLock) \(english) \(globe)", same = now == drawn; drawn = now
-        if !same { keys = Keys.layout(page, emoji: emojiSet, width: bounds.width, top: Self.strip, row: (bounds.height - Self.strip - 4) / 4, globe: globe, form: form) }
+        measure()
+        let now = "\(bounds.size) \(lift) \(page) \(emojiSet) \(shift) \(capsLock) \(english) \(globe)", same = now == drawn; drawn = now
+        if !same { keys = Keys.layout(page, emoji: emojiSet, width: bounds.width, top: Self.strip + lift, row: (bounds.height - Self.strip - lift - 4) / 4, globe: globe, form: form) }
         slots = []
         var left: CGFloat = 4; let right = bounds.width - (opens ? 166 : 54)
-        mic?.frame = CGRect(x: right, y: 0, width: bounds.width - right, height: Self.strip)
+        mic?.frame = CGRect(x: right, y: lift, width: bounds.width - right, height: Self.strip)
         wave.frame = CGRect(x: 58, y: 0, width: max(0, right - 58 - 44), height: Self.strip); wave.color = paint.voice; wave.isHidden = voice?.sound != true
         if voice != nil {
             slots.append((CGRect(x: left, y: 0, width: 50, height: Self.strip), "Болих", false, { [weak self] in self?.delegate?.cancelVoice() }))
+        } else if let line {
+            slots = [(CGRect(x: 0, y: lift, width: 54, height: Self.strip), "Хаах", false, { [weak self] in self?.delegate?.closeLine() }), (CGRect(x: 54, y: 0, width: right - 54, height: lift + Self.strip), line.isEmpty ? "Зэвээс асуу" : line, false, {})]
         } else if english && convertible && offers.isEmpty { slots.append((CGRect(x: left, y: 0, width: 66, height: Self.strip), convert ? "Кирилл" : "Латин", convert, { [weak self] in self?.delegate?.toggleConvert() })); left += 70 }
-        if voice != nil {
+        if voice != nil || line != nil {
         } else if !offers.isEmpty {
             let one = (right - left) / offers.reduce(0) { $0 + $1.weight }
-            for o in offers { let w = one * o.weight; slots.append((CGRect(x: left, y: 0, width: w, height: Self.strip), o.title, o.main, { [weak self] in self?.delegate?.take(o) })); left += w }
+            for o in offers { let w = o == .zev ? 44 : one * o.weight; slots.append((CGRect(x: left, y: 0, width: w, height: Self.strip), o.title, o.main, { [weak self] in self?.delegate?.take(o) })); left += w }
         } else if let draft {
             slots.append((CGRect(x: left, y: 0, width: right - left, height: Self.strip), "Оруулах: " + draft, true, { [weak self] in self?.delegate?.insertDraft() }))
         } else {
@@ -201,9 +240,12 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
         guard let i = UIImage(systemName: name, withConfiguration: UIImage.SymbolConfiguration(pointSize: size, weight: .regular))?.withTintColor(paint.text, renderingMode: .alwaysOriginal) else { return }
         i.draw(at: CGPoint(x: r.midX - i.size.width / 2, y: r.midY - i.size.height / 2))
     }
-    private func drawVoice(_ v: Voice) {
-        let close = CGRect(x: 7, y: 6, width: 44, height: Self.strip - 12)
+    private func drawClose() {
+        let close = CGRect(x: 7, y: lift + 6, width: 44, height: Self.strip - 12)
         fill(close, 16, pressedSlot == 0 ? paint.down : paint.key); symbol("xmark", close, 15)
+    }
+    private func drawVoice(_ v: Voice) {
+        drawClose()
         let right = bounds.width - (opens ? 166 : 54)
         if photo != nil { fill(CGRect(x: 56, y: 5, width: right - 60, height: Self.strip - 10), 12, paint.side) }
         if v.said { words(v.note, CGRect(x: 60, y: 0, width: right - 66, height: Self.strip)) }
@@ -240,14 +282,18 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
     }
     override func draw(_ dirty: CGRect) {
         drawBack()
-        if dirty.minY < Self.strip { drawStrip() }
+        if dirty.minY < top.height { drawStrip() }
         drawKeys(dirty)
     }
     private func drawStrip() {
-        if let voice { drawVoice(voice) }
+        if let voice { drawVoice(voice) } else if line != nil { drawLine(); return }
         let words = voice == nil && offers.isEmpty && draft == nil
         for (i, s) in slots.enumerated() where voice == nil {
             let r = s.rect.insetBy(dx: 3, dy: 5), toggle = english && convertible && offers.isEmpty && i == 0
+            if !offers.isEmpty, offers[i] == .zev, let face, let c = UIGraphicsGetCurrentContext() {
+                let round = CGRect(x: r.midX - 15, y: r.midY - 15, width: 30, height: 30)
+                c.saveGState(); UIBezierPath(ovalIn: round).addClip(); face.draw(in: round, blendMode: .normal, alpha: i == pressedSlot ? 0.6 : 1); c.restoreGState(); continue
+            }
             if toggle || !words {
                 fill(r, r.height / 2, s.primary ? paint.accent : i == pressedSlot ? paint.down : paint.key)
                 if s.title == Offer.clips.title || s.title == Offer.paste.title { // with a clipboard before the word
@@ -271,11 +317,11 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
             if !(form.flat && k.kind == .text && !down) { fill(r, min(corner, r.height / 2), down ? paint.down : plain || k.kind == .shift && upper ? paint.key : paint.side) } // flat: only letters, no boxes
             if blank && k.kind != .space { continue }
             switch k.kind {
-            case .text: label(shown(k), r.insetBy(dx: -2, dy: 0), page == .emoji ? 27 : like ? 21 : upper ? 22 : 24, paint.text)
+            case .text: label(shown(k), r.insetBy(dx: -2, dy: 0), page == .emoji ? 27 : like ? 21 : (upper ? 22 : 24) - (bounds.width > 500 ? 0 : 1), paint.text)
             case .space: label(blank ? "" : page == .mn ? "Монгол" : page == .en ? "English" : "зай", r, 15, paint.quiet)
             case .shift: symbol(capsLock ? "capslock.fill" : shift ? "shift.fill" : "shift", r, 18)
             case .delete: symbol(down ? "delete.left.fill" : "delete.left", r, 18)
-            case .enter: symbol("return", r, 18)
+            case .enter: line == nil ? symbol("return", r, 18) : label("Асуух", r.insetBy(dx: 2, dy: 0), 16, paint.text)
             case .globe: symbol("globe", r, 19)
             case .emoji: k.text == "😊" ? symbol("face.smiling", r, 21) : symbol(k.text == "‹" ? "chevron.left" : "chevron.right", r, 17)
             case .language: label(page == .en || page != .mn && english ? "МН" : "EN", r, 16, paint.text)
@@ -304,7 +350,7 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
         for t in touches {
             let p = t.location(in: self)
-            if p.y < Self.strip { pressedSlot = slots.firstIndex { $0.rect.contains(p) }; continue }
+            if p.y < top.height { pressedSlot = slots.firstIndex { $0.rect.contains(p) }; continue }
             // Fast typing: the second finger lands before the first lifts. Finish the first key now, in order.
             for (id, f) in fingers where f.key.kind != .shift && !f.dragging { finish(id) }
             guard let k = Keys.at(keys, p.x, p.y) else { continue }
@@ -370,7 +416,7 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
         case .shift: return capsLock ? "Том үсэг түгжээтэй" : shift ? "Том үсэг идэвхтэй" : "Том үсэг"
         case .delete: return "Арилгах"
         case .space: return "Зай"
-        case .enter: return "Шинэ мөр"
+        case .enter: return line == nil ? "Шинэ мөр" : "Асуух"
         case .page: return k.text == "АБВ" ? "Үсэг" : "Тоо, тэмдэг"
         case .language: return "Хэл солих"
         case .globe: return "Дараагийн гар"

@@ -50,40 +50,92 @@ class FirestoreQuota:
     def __init__(self, project_id: str, *, base_url: str = "https://firestore.googleapis.com",
                  transport: httpx.BaseTransport | None = None) -> None:
         self._root = f"projects/{project_id}/databases/(default)/documents"
-        self._http = httpx.Client(base_url=base_url, timeout=4.0, transport=transport)
+        # A connection that does not open is tried again; a request that was sent never is, or it would count twice.
+        self._http = httpx.Client(base_url=base_url, timeout=httpx.Timeout(4.0, connect=1.5), transport=transport or httpx.HTTPTransport(retries=2))
+        self._grants: dict[str, tuple[float, dict]] = {}
+        self._seen: set[tuple] = set()
+
+    def grant(self, authorization: str) -> dict:
+        """What an admin gave this account in the dashboard ({"plan", "until", "blocked"}), or {}. Remembered for two minutes."""
+        user = _subject(authorization)
+        at, grant = self._grants.get(user, (0.0, {}))
+        if time.monotonic() - at < 120 and at:
+            return grant
+        try:
+            r = self._http.get(f"/v1/{self._root}/voice_grants/{user}", headers={"Authorization": authorization})
+        except httpx.HTTPError as exc:
+            log.info("grant_unreadable type=%s", type(exc).__name__)
+            return {}
+        return self._granted(user, r.json().get("fields")) if r.status_code in (200, 404) else {}
+
+    def _granted(self, user: str, fields: dict | None) -> dict:
+        f = fields or {}
+        grant = {"plan": f.get("plan", {}).get("stringValue", "free"), "until": _whole(f.get("until")),
+                 "blocked": f.get("blocked", {}).get("booleanValue", False)} if f else {}
+        if len(self._grants) > 5_000:
+            self._grants.clear()
+        self._grants[user] = (time.monotonic(), grant)
+        return grant
 
     def used(self, authorization: str) -> tuple[dict, dict] | None:
         """What this user has used this month and today, or None when it cannot be read."""
-        names = self._mine(_subject(authorization))
+        user = _subject(authorization)
+        names = [*self._mine(user), f"{self._root}/voice_grants/{user}"]
         response = self._http.post(f"/v1/{self._root}:batchGet", json={"documents": names}, headers={"Authorization": authorization})
         if response.status_code != 200:
             return None
         found = {d["found"]["name"]: d["found"].get("fields", {}) for d in response.json() if "found" in d}
-        month, day = (_count(*(found.get(n, {}).get(k) for k in ("requests", "ms"))) for n in names)
+        self._granted(user, found.get(names[2]))
+        month, day = (_count(*(found.get(n, {}).get(k) for k in ("requests", "ms"))) for n in names[:2])
         return month | {"zev": _whole(found.get(names[0], {}).get("zev"))}, day
 
-    def _person(self, headers: dict) -> None:
-        one = {"update": {"name": f"{self._root}/voice_people/{_today()}", "fields": {}}, "updateMask": {"fieldPaths": []},
-               "updateTransforms": [{"fieldPath": "n", "increment": {"integerValue": "1"}}]}
-        try:
-            for _ in range(3):
-                if self._http.post(f"/v1/{self._root}:commit", json={"writes": [one]}, headers=headers).status_code != 409:
-                    return
-        except httpx.HTTPError as exc:
-            log.info("person_not_counted type=%s", type(exc).__name__)
+    def _note(self, headers: dict, app: tuple[str, str], first: bool) -> None:
+        """For the dashboard, after the answer is on its way: one more person today, and who it is with which app."""
+        claims, today = _claims(headers["Authorization"]), _today()
+        writes = [{"update": {"name": f"{self._root}/voice_people/{today}", "fields": {}}, "updateMask": {"fieldPaths": []},
+                   "updateTransforms": [{"fieldPath": "n", "increment": {"integerValue": "1"}}]}] if first else []
+        paid = claims.get("paid")
+        writes.append({"update": {"name": f"{self._root}/voice_users/{claims['sub']}", "fields": {
+                           "email": {"stringValue": claims.get("email", "")}, "plan": {"stringValue": plans.of(claims)},
+                           "until": {"integerValue": str(claims.get("until") or 0)}, "last": {"integerValue": str(today)},
+                           "paid": {"integerValue": str(len(paid) if isinstance(paid, list) else 0)},
+                           "apps": {"mapValue": {"fields": {app[0]: {"stringValue": app[1]}}}}}},
+                       "updateMask": {"fieldPaths": ["email", "plan", "until", "last", "paid", f"apps.{app[0]}"]},
+                       "updateTransforms": [{"fieldPath": "since", "minimum": {"integerValue": str(today)}}]})
+        for write in writes:  # apart, so that one that is refused does not take the other with it
+            try:
+                for _ in range(3):
+                    status = self._http.post(f"/v1/{self._root}:commit", json={"writes": [write]}, headers=headers).status_code
+                    if status != 409:
+                        break
+                if status != 200:
+                    log.info("note_refused status=%d", status)
+            except httpx.HTTPError as exc:
+                log.info("note_lost type=%s", type(exc).__name__)
+
+    def forget(self, authorization: str) -> None:
+        """Before an account is deleted: the address and the devices go."""
+        user = _subject(authorization)
+        self._seen = {s for s in self._seen if s[0] != user}
+        answer = self._http.delete(f"/v1/{self._root}/voice_users/{user}", headers={"Authorization": authorization})
+        if answer.status_code not in (200, 404):
+            log.error("person_undeleted status=%d", answer.status_code)
+            raise ApiError(503, errors.BUSY, "The account's entry could not be deleted", {"Retry-After": "5"})
 
     def _mine(self, user: str) -> tuple[str, str]:
         at = plans.local()
         return (f"{self._root}/voice_usage/{user}/months/{at.tm_year * 100 + at.tm_mon}",
                 f"{self._root}/voice_usage/{user}/days/{_today()}")
 
-    def consume(self, authorization: str, seconds: float, zev: int | None = None) -> tuple[dict, dict] | None:
+    def consume(self, authorization: str, seconds: float, zev: int | None = None,
+                app: tuple[str, str] = ("other", ""), feature: str = "speech") -> tuple[dict, dict] | None:
         """Counts one request before the paid call. seconds=0 is a text request. zev, for Free only: 1 when Zev is called,
         otherwise 0, which counts nothing but tells how often it was. Returns the month and the day as they
         are now: the database says so in the same answer, so nobody waits for a second question."""
         headers = {"Authorization": authorization}
-        mine = self._mine(_subject(authorization))
-        body = {"writes": [_add(mine[0], seconds, zev), _add(mine[1], seconds), _add(f"{self._root}/voice_totals/{_today()}", seconds)]}
+        user = _subject(authorization)
+        mine, use = self._mine(user), f"{app[0]}_{feature}"
+        body = {"writes": [_add(mine[0], seconds, zev, use), _add(mine[1], seconds), _add(f"{self._root}/voice_totals/{_today()}", seconds, None, use)]}
         try:
             for _ in range(3):  # 409: another request held the shared counter
                 response = self._http.post(f"/v1/{self._root}:commit", json=body, headers=headers)
@@ -95,9 +147,13 @@ class FirestoreQuota:
                 counts = [w.get("transformResults", []) for w in results[:2]]
                 if len(counts) != 2:
                     return None
-                if _whole(*counts[1][:1]) == 1:  # their first today: one more person. Nobody waits for this number.
-                    threading.Thread(target=self._person, args=(headers,), daemon=True).start()
-                return _count(*counts[0][:2]) | ({} if zev is None else {"zev": _whole(*counts[0][2:])}), _count(*counts[1])
+                first, seen = _whole(*counts[1][:1]) == 1, (user, *app, _today())
+                if first or seen not in self._seen:  # nobody waits for this
+                    if len(self._seen) > 5_000:
+                        self._seen.clear()
+                    self._seen.add(seen)
+                    threading.Thread(target=self._note, args=(headers, app, first), daemon=True).start()
+                return _count(*counts[0][:2]) | ({} if zev is None else {"zev": _whole(*counts[0][2:3])}), _count(*counts[1])
             # The rules say only "refused". If they let the user read the counter, they are installed: it is the limit.
             month = self._http.get(f"/v1/{mine[0]}", headers=headers) if status == 403 else None
             if month is not None and month.status_code in (200, 404):
@@ -122,16 +178,21 @@ def _today() -> int:
     return int((time.time() + 8 * 3600) // 86400)  # the day in Ulaanbaatar, as the rules count it
 
 
-def _add(name: str, seconds: float, zev: int | None = None) -> dict:
-    count = {"requests": 1, "ms": round(seconds * 1000)} | ({} if zev is None else {"zev": zev})
+def _add(name: str, seconds: float, zev: int | None = None, use: str | None = None) -> dict:
+    count = {"requests": 1, "ms": round(seconds * 1000)} | ({} if zev is None else {"zev": zev}) | ({f"use.{use}": 1} if use else {})
     return {"update": {"name": name, "fields": {}}, "updateMask": {"fieldPaths": []},
             "updateTransforms": [{"fieldPath": k, "increment": {"integerValue": str(v)}} for k, v in count.items()]}
 
 
-def _subject(authorization: str) -> str:
-    """User id for the path. auth.py has already verified this token, and the rules check it again."""
+def _claims(authorization: str) -> dict:
+    """auth.py has already verified this token, and the rules check it again."""
     part = authorization.split(".")[1]
-    sub = json.loads(base64.urlsafe_b64decode(part + "=" * (-len(part) % 4)))["sub"]
+    return json.loads(base64.urlsafe_b64decode(part + "=" * (-len(part) % 4)))
+
+
+def _subject(authorization: str) -> str:
+    """User id for the path."""
+    sub = _claims(authorization)["sub"]
     if not sub.isalnum():  # Firebase ids are letters and digits; anything else could change the path
         raise ApiError(401, errors.UNAUTHORIZED, "Invalid bearer token")
     return sub

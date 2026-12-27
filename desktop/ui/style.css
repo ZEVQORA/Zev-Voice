@@ -197,6 +197,15 @@ button:disabled { opacity: .5; cursor: default; }
 .small .round { width: 30px; height: 30px; }
 .small .pill b { font-size: 13px; line-height: 1.2; }
 .round svg { width: 14px; height: 14px; }
+
+/* «Зэвээс асуух»: the same bubble with a line to type in. */
+.pill textarea, .round.speak { display: none; }
+.pill[data-phase=ask] { width: 364px; height: auto; min-height: 72px; gap: 8px; }
+.pill[data-phase=ask] :is(.words, .clock, #stop) { display: none; } .pill[data-phase=ask] :is(#speak, #cancel) { display: grid; }
+.pill[data-phase=ask] img { width: 48px; height: 48px; }
+.pill[data-phase=ask] textarea { display: block; flex: 1; min-width: 0; height: 22px; max-height: 66px; margin: 14px 0; padding: 0 0 0 4px; border: 0; border-radius: 0; outline: 0; background: none; color: #fff; caret-color: #fff; font-size: 15px; line-height: 22px; font-weight: 400; } .pill textarea::placeholder { color: #cfe0f8; opacity: 1; }
+.pill .speak { background: var(--blue); } .speak svg { width: 20px; height: 20px; fill: none; stroke: #fff; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.bubble :focus-visible { outline-color: var(--sky); }
 @media (prefers-reduced-motion: reduce) { *, *::after { animation: none !important; transition: none !important; } }
 
 /* ---------- a Mac: no title bar, the sky goes to the edge ---------- */
@@ -240,6 +249,7 @@ button:disabled { opacity: .5; cursor: default; }
 .side .month .amount { height: 26px; margin: 2px 0; } .side .month .amount i { max-width: 3px; }
 @media (max-width: 779px) { .side .month .amount { display: none; } }
 
+
 /* who is signed in */
 .person { display: flex; align-items: center; gap: 14px; width: 100%; text-align: left; font-size: 17px; letter-spacing: -.02em; }
 .person > b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -256,6 +266,8 @@ button:disabled { opacity: .5; cursor: default; }
 .steps li::before { content: counter(step); grid-row: 1 / 3; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--main); color: var(--on); font-weight: 700; }
 .steps h2 { margin: 0; } .steps p { grid-column: 2; } .steps .keys { grid-column: 3; grid-row: 1 / 3; margin: 0; }
 .steps[class] li[hidden] { display: none; }
+.steps + .hint { margin-top: 14px; }
+@media (max-width: 779px) { .steps .keys { grid-column: 2; grid-row: 3; justify-content: flex-start; margin-top: 10px; } }
 .keys.small kbd { font-size: 13px; min-width: 0; padding: 9px 12px; border-radius: 10px; box-shadow: 0 3px 0 var(--lift); }
 #use .list { margin-top: 12px; } #use .list .line { padding: 0 12px; }
 .person { padding: 0; } .page > h1:has(+ .card) { margin-bottom: 20px; }
@@ -263,5 +275,5 @@ button:disabled { opacity: .5; cursor: default; }
 .offers { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 14px; margin-bottom: 14px; }
 .offers .card { position: relative; display: flex; flex-direction: column; gap: 6px; margin: 0; } .offers h2 { font-size: 22px; margin: 0; } .offers .card > .plan { position: absolute; top: 18px; right: 18px; font-size: 12px; padding: 4px 11px; }
 .offers .cost { font-size: 20px; margin-bottom: 6px; } .offers .cost small { font-weight: 400; font-size: 13px; } .offers p { margin: 0; } .offers button { flex: none; margin-top: auto; } .offers p:last-of-type { margin-bottom: 12px; }
-#buying { padding: 0 6px; }
+#buying { padding: 0 6px; } #plans [data-web] { margin-left: 6px; color: var(--soft); }
 .offers .cost small { display: inline; } #plans .note { padding: 0 6px; margin: 0 0 8px; font-size: 15px; font-weight: 500; } #plans .note:not(.bad) { color: var(--ink); } #plans .note:empty { display: none; }

@@ -2,7 +2,7 @@ const { invoke } = window.__TAURI__.core, { listen } = window.__TAURI__.event;
 const $ = (id) => document.getElementById(id), wave = voiceWave($("wave"), "#76c8fc", 23);
 const sound = Object.fromEntries(["start", "stop", "ready"].map((n) => [n, new Audio(`gen/voice_${n}.wav`)]));
 for (const face of ["listen", "think", "happy", "wink"]) new Image().src = `gen/temuge_${face}.webp`;
-let clock, pet = null;
+let clock, forget, back, open = false, pet = null;
 
 async function look() {
   const now = await invoke("state");
@@ -15,7 +15,7 @@ listen("look", look);
 document.documentElement.classList.toggle("mac", /Mac/.test(navigator.userAgent));
 look();
 // Anywhere but the buttons: take the bubble and put it where you like.
-$("pill").onmousedown = (e) => { if (e.button === 0 && !e.target.closest("button, .answer p")) invoke("bubble_drag"); };
+$("pill").onmousedown = (e) => { if (e.button === 0 && !e.target.closest("button, textarea, .answer p")) invoke("bubble_drag"); };
 
 const LOOK = {
   listening: ["listen", "Сонсож байна", "start"],
@@ -36,19 +36,45 @@ const LOOK = {
   answer: ["happy", "Зэв", "ready"],
   copied: ["wink", `Хууллаа. ${/Mac/.test(navigator.userAgent) ? "⌘V" : "Ctrl+V"} дарж оруулна уу`, "ready"],
   error: ["wink", "", null],
+  ask: ["wink", "", null],
 };
 
+/* ---------- «Зэвээс асуух»: the same bubble with a line to type in ---------- */
+const line = $("line"), typing = () => $("pill").dataset.phase === "ask";
+/** The line shows three rows at most, and the window is as high as the bubble. */
+function fit() {
+  line.style.height = "auto"; line.style.height = `${Math.min(line.scrollHeight, 66)}px`;
+  invoke("ask_room", { height: $("pill").offsetHeight + 24 });
+}
+line.value = "";
+line.oninput = fit;
+line.onkeydown = (e) => {
+  if (e.key !== "Enter" || e.shiftKey || e.isComposing) return;
+  e.preventDefault();
+  if (line.value.trim()) invoke("ask_send", { text: line.value.trim() });
+};
+addEventListener("keydown", (e) => {
+  if (!open || e.isComposing) return;
+  if (e.key === "Escape") invoke("ask_close");
+  else if ($("pill").dataset.phase === "error" && e.key.length === 1 && e.target.tagName !== "BUTTON") show({ phase: "ask", panel: true }); // the user types on
+});
+addEventListener("focus", () => typing() && line.focus());
+
 const PUT = ["done", "raw", "copied", "cut", "changed", "look", "check", "cyrillic", "latin"];
-listen("bubble", ({ payload: { phase, text, sounds, took, usage, again } }) => {
-  clearInterval(clock);
+function show({ phase, text, sounds, took, usage, again, panel }) {
+  clearInterval(clock); clearTimeout(forget); clearTimeout(back);
+  open = !!panel;
+  // Done or answered: the line is free again. Closed by the user: what they typed waits five minutes, in memory only.
+  if (!["ask", "gone", "error", "listening", "writing"].includes(phase)) line.value = "";
+  else if (!open && line.value) forget = setTimeout(() => (line.value = ""), 300_000);
   if (phase === "gone") { wave.stop(); return $("pill").classList.remove("on"); }
   const [face, title, note] = LOOK[phase];
   $("pill").dataset.phase = phase;
   $("face").src = pet || `gen/temuge_${face}.webp`;
   // Getting low: say so together with the good news, before it is a surprise.
   const left = PUT.includes(phase) && usage && month(usage).low ? ` · ${month(usage).brief}` : "";
-  $("title").textContent = phase === "error" ? say(text) : phase === "listening" && text === "edit" ? "Юу хийх вэ? Хэл" : text === "copied" && phase === "writing" ? "Хуулсныг уншиж байна" : title + left;
-  $("pill").classList.toggle("ask", phase === "listening" && text === "edit");
+  $("title").textContent = phase === "error" ? say(text) : phase === "listening" && text === "edit" ? "Юу хийх вэ? Хэл" : text === "copied" && phase === "writing" ? "Хуулсныг уншиж байна" : open && phase === "writing" ? "Бодож байна…" : title + left;
+  $("pill").classList.toggle("ask", phase === "listening" && text === "edit" && !open);
   $("pill").classList.toggle("said", phase === "writing" && $("pill").classList.contains("said"));
   $("answer").hidden = phase !== "answer";
   if (phase === "answer") { $("answertext").textContent = text; $("answertext").scrollTop = 0; }
@@ -60,7 +86,15 @@ listen("bubble", ({ payload: { phase, text, sounds, took, usage, again } }) => {
   $("clock").textContent = ["done", "changed"].includes(phase) && took ? seconds(took) : "";
   wave.mode({ listening: "live", writing: "think" }[phase] || "idle");
   if (!["listening", "writing"].includes(phase)) wave.stop();
+  $("cancel").ariaLabel = phase === "ask" ? "Хаах" : "Болих";
   requestAnimationFrame(() => $("pill").classList.add("on"));
+  if (open) {
+    fit();
+    if (phase === "ask") line.focus();
+    if (phase === "answer") $("answertext").focus();
+    // An error is said for a while, then the typed words are back.
+    if (phase === "error") back = setTimeout(() => show({ phase: "ask", panel: true }), again || more ? 12_000 : 3500);
+  }
   if (sounds && note) { sound[note].currentTime = 0; sound[note].play().catch(() => {}); }
   if (phase === "listening") {
     const since = Date.now();
@@ -73,18 +107,20 @@ listen("bubble", ({ payload: { phase, text, sounds, took, usage, again } }) => {
     tick();
     clock = setInterval(tick, 250);
   }
-});
+}
+listen("bubble", ({ payload }) => show(payload));
 /** The words so far: the end of them, because that is what was just said. */
 listen("said", ({ payload }) => {
-  if ($("pill").dataset.phase !== "listening" || $("pill").classList.contains("ask")) return;
+  if ($("pill").dataset.phase !== "listening" || $("pill").classList.contains("ask") || open) return;
   $("pill").classList.add("said");
   $("title").textContent = payload.length > 56 ? "…" + payload.slice(-55).replace(/^\S*\s/, "") : payload;
 });
 listen("level", ({ payload }) => $("pill").dataset.phase === "listening" && wave.push(payload));
 $("stop").onclick = () => invoke("bubble_click", { stop: true });
-$("more").onclick = () => { invoke("plans"); invoke("bubble_click", { stop: false }); };
+$("more").onclick = () => { invoke("plans"); open ? invoke("ask_close") : invoke("bubble_click", { stop: false }); };
 $("again").onclick = () => invoke("bubble_again");
 $("putin").onclick = () => invoke("answer_click", { putIn: true });
 $("close").onclick = () => invoke("answer_click", { putIn: false });
 $("undo").onclick = () => invoke("take_back");
-$("cancel").onclick = () => invoke("bubble_click", { stop: false });
+$("cancel").onclick = () => (typing() ? invoke("ask_close") : invoke("bubble_click", { stop: false }));
+$("speak").onclick = () => invoke("ask_speak");

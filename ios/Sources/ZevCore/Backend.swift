@@ -69,10 +69,13 @@ public protocol Vault: Sendable { func load() -> Data?; func save(_ d: Data?) }
 public actor Backend {
     public struct Config: Sendable {
         let api, key, users, tokens: String
-        /// `users` and `tokens` change only in tests.
-        public init(api: String, key: String, users: String = "https://identitytoolkit.googleapis.com", tokens: String = "https://securetoken.googleapis.com") {
+        /// The kind of device and this app's version. All that our own server is told about the phone.
+        let app: String
+        /// `users`, `tokens` and `app` change only in tests.
+        public init(api: String, key: String, users: String = "https://identitytoolkit.googleapis.com", tokens: String = "https://securetoken.googleapis.com", app: String? = nil) {
             func clean(_ s: String) -> String { var s = s.trimmingCharacters(in: .whitespaces); while s.hasSuffix("/") { s.removeLast() }; return s }
             self.api = clean(api); self.key = clean(key); self.users = users; self.tokens = tokens
+            self.app = app ?? "iphone/" + (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0")
         }
         public var ready: Bool { (api.hasPrefix("https://") || api.hasPrefix("http://127.0.0.1:")) && key.hasPrefix("AIza") }
     }
@@ -115,7 +118,7 @@ public actor Backend {
     /// Our own email if the server can send it, otherwise Firebase's plain one.
     public func sendLink() async throws {
         let token = try await token()
-        if let (s, _) = try? await post(config.api + "/v1/confirm-email", Data(), ["Authorization": "Bearer " + token]), s == 200 { return }
+        if let (s, _) = try? await post(config.api + "/v1/confirm-email", Data(), ["Authorization": "Bearer " + token, "X-Zev-App": config.app]), s == 200 { return }
         let (s, d) = try await auth(config.users + "/v1/accounts:sendOobCode", ["requestType": "VERIFY_EMAIL", "idToken": token])
         if s != 200 { throw Self.refusal(s, d) }
     }
@@ -160,7 +163,7 @@ public actor Backend {
     /// What the server offers now. Asked without an account.
     private struct Offer: Decodable { struct P: Decodable { let plus, pro: Int }; let google: Bool?, prices: P? }
     private func offer() async -> Offer? {
-        guard config.ready, let u = URL(string: config.api + "/v1/config"), let (d, a) = try? await URLSession.shared.data(from: u), (a as? HTTPURLResponse)?.statusCode == 200 else { return nil }
+        guard config.ready, let r = request("config", nil), let (d, a) = try? await URLSession.shared.data(for: r), (a as? HTTPURLResponse)?.statusCode == 200 else { return nil }
         return try? JSONDecoder().decode(Offer.self, from: d)
     }
     /// Whether the server says that signing in with Google works.
@@ -240,10 +243,24 @@ public actor Backend {
     public nonisolated func line(words: String, english: Bool = false, tidy: Bool = false, show: @escaping @Sendable (String) -> Void) -> LivePiece {
         LiveLine(words: words, english: english, tidy: tidy, request: { [weak self] in await self?.liveRequest() }, answered: { [weak self] in await self?.liveAnswer($0) }, show: show)
     }
-    private func liveRequest() async -> URLRequest? {
-        guard config.ready, let access = try? await token(), let u = URL(string: config.api.replacingOccurrences(of: "http", with: "ws", options: .anchored) + "/v1/live") else { return nil }
-        var r = URLRequest(url: u, timeoutInterval: 30); r.setValue("Bearer " + access, forHTTPHeaderField: "Authorization"); return r
+    func liveRequest() async -> URLRequest? {
+        guard config.ready, let access = try? await token(), var r = request("live", access, 30), let u = r.url.flatMap({ URL(string: $0.absoluteString.replacingOccurrences(of: "http", with: "ws", options: .anchored)) }) else { return nil }
+        r.url = u; return r
     }
+    /// A request to our own server. It says which app and which version asks, and nothing else about the phone.
+    func request(_ path: String, _ access: String?, _ timeout: Double = 15) -> URLRequest? {
+        guard let u = URL(string: config.api + "/v1/" + path) else { return nil }
+        var r = URLRequest(url: u, timeoutInterval: timeout); r.setValue(config.app, forHTTPHeaderField: "X-Zev-App")
+        if let access { r.setValue("Bearer " + access, forHTTPHeaderField: "Authorization") }
+        return r
+    }
+    /// The server gets ready while the user is still typing, so that the first answer is quick. Once a minute is enough.
+    public func warm() async {
+        guard config.ready, session != nil, Date().timeIntervalSince(warmed) > 60 else { return }
+        warmed = Date(); guard let access = try? await token(), let r = request("warm", access) else { return }
+        _ = try? await URLSession.shared.data(for: r)
+    }
+    private var warmed = Date.distantPast
     private func liveAnswer(_ d: Data) -> String? {
         struct Good: Decodable { let mode: String?, raw_text: String?, final_text: String?; let usage: Usage? }
         guard let r = try? JSONDecoder().decode(Good.self, from: d), r.mode == "asr" else { return nil }
@@ -280,7 +297,7 @@ public actor Backend {
     private func api(_ path: String, _ body: Data, _ type: String) async throws -> Text {
         guard config.ready else { throw BackendError("not_configured") }
         let access = try await token()
-        let (s, d) = try await post(config.api + "/v1/" + path, body, ["Content-Type": type, "Authorization": "Bearer " + access])
+        let (s, d) = try await post(config.api + "/v1/" + path, body, ["Content-Type": type, "Authorization": "Bearer " + access, "X-Zev-App": config.app])
         struct Good: Decodable { let raw_text: String?; let final_text: String?; let usage: Usage?; struct W: Decodable { let code: String }; let warnings: [W]?; let new_text: Bool?; let answer: Bool? }
         struct Bad: Decodable { struct E: Decodable { let code: String }; let error: E }
         if s == 200, let r = try? JSONDecoder().decode(Good.self, from: d) { usage = r.usage ?? usage; return Text(raw: r.raw_text ?? "", final: r.final_text, warnings: r.warnings?.map(\.code) ?? [], new: r.new_text ?? false, answer: r.answer ?? false) }
@@ -296,10 +313,10 @@ public actor Backend {
     /// Deletes them from the server. They stay on this phone.
     public func forgetLists() async throws { _ = try await send("DELETE", "words", nil) }
     private func send(_ method: String, _ path: String, _ body: Data?) async throws -> Data {
-        guard config.ready, let u = URL(string: config.api + "/v1/" + path) else { throw BackendError("not_configured") }
+        guard config.ready else { throw BackendError("not_configured") }
         let access = try await token()
-        var r = URLRequest(url: u, timeoutInterval: 15); r.httpMethod = method; r.httpBody = body
-        r.setValue("Bearer " + access, forHTTPHeaderField: "Authorization"); r.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        guard var r = request(path, access) else { throw BackendError("not_configured") }
+        r.httpMethod = method; r.httpBody = body; r.setValue("application/json", forHTTPHeaderField: "Content-Type")
         guard let (d, a) = try? await URLSession.shared.data(for: r) else { throw BackendError("no_network") }
         guard (a as? HTTPURLResponse)?.statusCode == 200 else { throw BackendError("engine_error") }
         return d
@@ -318,8 +335,7 @@ public actor Backend {
     }
     /// Asks how full the month is. Nil when it cannot be known now.
     public func month() async -> Usage? {
-        guard config.ready, session != nil, let access = try? await token(), let u = URL(string: config.api + "/v1/account") else { return nil }
-        var r = URLRequest(url: u, timeoutInterval: 15); r.setValue("Bearer " + access, forHTTPHeaderField: "Authorization")
+        guard config.ready, session != nil, let access = try? await token(), let r = request("account", access) else { return nil }
         struct R: Decodable { let usage: Usage?, until: Int? }
         guard let (d, a) = try? await URLSession.shared.data(for: r), (a as? HTTPURLResponse)?.statusCode == 200, let r = try? JSONDecoder().decode(R.self, from: d) else { return nil }
         usage = r.usage ?? usage; until = r.until

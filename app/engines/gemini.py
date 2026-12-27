@@ -28,6 +28,7 @@ from .base import FOREIGN_LETTER, ComponentStatus
 log = logging.getLogger("zev.asr")
 
 BASE_URL = "https://generativelanguage.googleapis.com"
+SPARE = "gemini-3.5-transcribe"
 
 
 def _wav(clip: AudioClip) -> bytes:
@@ -53,7 +54,7 @@ def parse_transcript(body: dict) -> str:
         text = (part.get("audioTranscription") or {}).get("text") or part.get("text") or ""
         if text.strip():
             texts.append(text.strip())
-    return " ".join(texts)
+    return loanwords.own_letters(" ".join(texts))
 
 
 class GeminiRecognizer:
@@ -68,7 +69,6 @@ class GeminiRecognizer:
         self._config: dict = {"mode": "VERBATIM", "languageCodes": list(languages)}
         if vocabulary:
             self._config["customVocabulary"] = list(vocabulary)[:loanwords.MAX_WORDS]
-        self._path = f"/v1beta/models/{model}:generateContent"
         # One client per process: keeps the TLS connection warm between requests.
         self._http = httpx.Client(base_url=base_url, timeout=timeout_seconds,
                                   headers={"x-goog-api-key": api_key} if api_key else {})
@@ -102,6 +102,17 @@ class GeminiRecognizer:
         return text
 
     def _request(self, clip: AudioClip, config: dict) -> str:
+        """Every model has a limit of its own. When this one is full or down, the spare one hears the sound: a little worse
+        (10.5% of letters wrong against 6.8%, 2026-12-27), but nobody has to say it again."""
+        try:
+            return self._hear(self.name, clip, config)
+        except ApiError as exc:
+            if exc.code == errors.TIMEOUT or self.name == SPARE:
+                raise
+            log.warning("gemini_spare model=%s", SPARE)
+            return self._hear(SPARE, clip, config)
+
+    def _hear(self, model: str, clip: AudioClip, config: dict) -> str:
         if not self._api_key:
             raise RuntimeError("Gemini API key is not configured")
         payload = {
@@ -111,7 +122,7 @@ class GeminiRecognizer:
         }
         started, status, usage = time.perf_counter(), "error", None
         try:
-            response = self._http.post(self._path, json=payload)
+            response = self._http.post(f"/v1beta/models/{model}:generateContent", json=payload)
             if response.status_code == 200:
                 status, usage = "ok", response.json().get("usageMetadata")
         except httpx.TimeoutException:
@@ -121,7 +132,7 @@ class GeminiRecognizer:
             log.error("gemini_unreachable type=%s", type(exc).__name__)
             raise ApiError(503, errors.ENGINE_NOT_READY, "Speech provider is unreachable") from None
         finally:
-            telemetry.record(self.name, status, (time.perf_counter() - started) * 1000, usage,
+            telemetry.record(model, status, (time.perf_counter() - started) * 1000, usage,
                              audio_seconds=clip.duration_seconds)
 
         if response.status_code == 429:

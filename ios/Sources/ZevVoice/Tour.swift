@@ -9,10 +9,9 @@ struct Film: View {
         ("Гараа асаана", "Тохиргоо → Zev Voice → Keyboards хэсэгт «Zev Voice»-ыг асаа. Нэг л удаа хийнэ."),
         ("Full Access зөвшөөрнө", "Тэндээ «Allow Full Access»-ыг асаагаад «Allow» дар. Гар дээрээс ярихад хэрэгтэй. Бичсэнийг чинь хадгалахгүй."),
         ("Zev гараа сонгоно", "Бичих үедээ 🌐 товч дээр удаан дараад «Zev Voice»-ыг сонго."),
-        ("Товч дараад ярина", "Цэнхэр товч дараад ярь, дахин дарахад бичвэр орно. Илгээхийг чи өөрөө дарна."),
-        ("Зэвээс асууна", "«Зэвээс асуух» дараад «англиар орчуул» гэж хэл. «Зэв ээ, …» гэж эхэлж ярьсан ч болно. Free-д сар бүр 5 удаа."),
+        ("Товч дараад ярина", "Цэнхэр товч дараад ярь: үг чинь талбарт орно. Дуусаад дахин дар. Илгээхийг чи өөрөө дарна."),
         ("Хуулаад хариу авна", "Асуулт, мессеж, screenshot хуулаад «Хариулах» дар. Уншаад «Оруулах» дарж байж талбарт орно."),
-        ("Тэмдэг, эможи хэлнэ", "«Шинэ мөр», «асуултын тэмдэг», «зүрхэн эможи» гэхэд тэмдэг нь орно."),
+        ("Тэмдэг, эможи хэлнэ", "«Шинэ мөр», «асуултын тэмдэг», «зүрхэн эможи» гэхэд тэмдэг нь орно. Зэвээс юм асуух бол гарын зүүн дээд буланд Temuge-г дар."),
     ]
     let scene: Int
     /// A fixed moment, for pictures and for people who want no motion.
@@ -95,19 +94,18 @@ private struct Stage {
         let a = part(0.4, 1), b = part(1.9, 2.6); finger(40 - 31 * a + 21 * b, 100 + 18 * a - 19 * b, now > 1 && now < 1.9 || now > 2.7 && now < 3.1)
     }
     private func speak(_ scene: Int) {
-        let copied = scene == 5, hearing = !copied && now > 1.2 && now < 3.1
-        let before = scene == 4 ? "Маргааш уулзъя" : "", after = ["Маргааш 10 цагт уулзъя.", "See you tomorrow", "Хүйтэн оргил, 4374 м", "Чи ирэх үү? ❤️"][scene - 3]
-        let said = ["«Маргааш арван цагт уулзъя»", "«Англиар орчуул»", "Хамгийн өндөр уул аль вэ?", "«…асуултын тэмдэг, зүрхэн эможи»"][scene - 3]
-        let shown = now > 3.4 ? String(after.prefix(Int((Double(after.count) * part(3.4, 4)).rounded()))) : before
+        let copied = scene == 4, hearing = !copied && now > 1.2 && now < 3.1
+        let after = ["Маргааш 10 цагт уулзъя.", "Хүйтэн оргил, 4374 м", "Чи ирэх үү? ❤️"][scene - 3]
+        let said = ["«Маргааш арван цагт уулзъя»", "Хамгийн өндөр уул аль вэ?", "«…асуултын тэмдэг, зүрхэн эможи»"][scene - 3]
+        let shown = now > 3.4 ? String(after.prefix(Int((Double(after.count) * part(3.4, 4)).rounded()))) : ""
         box(6, 10, 88, 26, 6, .white); say(shown.isEmpty ? "Мессеж бичих" : shown, 11, 23, 6.2, shown.isEmpty ? dim : ink)
         if now > 0.9 && now < 3.4 {
             let t = c.resolve(Text(said).font(.custom("Onest-Medium", fixedSize: 5 * u)).foregroundStyle(.white)), w = Double(t.measure(in: size).width / u) + 10, y = 48 - 4 * part(0.9, 1.2)
             box(50 - w / 2, y, w, 13, 6.5, ink); c.draw(t, at: CGPoint(x: left + 50 * u, y: top + CGFloat(y + 6.5) * u))
         }
         keys(70, hearing: hearing); let go = part(0.3, 1), pressed = now > 1 && now < 1.4
-        if !hearing, scene == 4 { pill(6, "Зэвээс асуух", pressed); pill(43, "Хуулсан", false) }
         if copied { pill(6, "Буулгах", false); pill(43, "Хариулах", pressed) }
-        let to: Double = scene == 4 ? 23 + 65 * part(2, 2.9) : copied ? 60 : 88
+        let to: Double = copied ? 60 : 88
         finger(60 + (to - 60) * go, 100 - 23.5 * go, pressed || !copied && now > 3 && now < 3.4)
     }
     private func pill(_ x: Double, _ s: String, _ down: Bool) {

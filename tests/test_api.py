@@ -7,6 +7,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.auth import NoAuth
+from app.config import Settings
 from app.engines.buzz import BuzzAsrRecognizer
 from app.engines.mock import MOCK_NATURAL_TEXT_MN, MOCK_RAW_TEXT_MN, MOCK_TEXT_EN
 from app.main import create_app as _create_app
@@ -323,3 +324,33 @@ def test_no_temp_files_used(monkeypatch, wav_bytes):
     with TestClient(create_app(dev_mock_settings())) as c:
         assert post_audio(c, big).status_code == 200
         assert post_audio(c, make_wav(31.0, rate=16_000)).status_code == 422
+
+
+def test_many_people_behind_one_address_do_not_stop_each_other():
+    """A school or a phone company is one address. Only sign-ins that fail count for it."""
+    from app.auth import Principal
+    from app.errors import ApiError
+
+    class Auth:
+        enabled = True
+
+        def verify(self, authorization):
+            if authorization == "Bearer bad":
+                raise ApiError(401, "unauthorized", "no")
+            return Principal(authorization)
+
+    api = TestClient(create_app(Settings(env="development"), auth=Auth()))
+    get = lambda who: api.get("/v1/account", headers={"Authorization": "Bearer " + who}).status_code  # noqa: E731
+    assert {get(f"u{i}") for i in range(80)} == {200}
+    assert [get("one") for _ in range(6)][-1] == 429  # one person is still one person
+    assert [get("bad") for _ in range(16)][-1] == 429 and get("u1") == 429
+
+
+@pytest.mark.parametrize("headers,app", [
+    ({"x-zev-app": "android/0.22"}, ("android", "0.22")), ({"x-zev-app": "windows/0.12.0"}, ("windows", "0.12.0")),
+    ({"x-zev-app": "android/0.22; Samsung"}, ("other", "")), ({"user-agent": "Dalvik/2.1.0 (Linux; U; Android 14; SM-S918B)"}, ("android", "")),
+    ({"user-agent": "ZevKeyboard/19 CFNetwork/1568 Darwin/24"}, ("iphone", "")),
+    ({"user-agent": "zev-voice-desktop/0.11.0"}, ("computer", "")), ({}, ("other", ""))])
+def test_only_the_kind_of_device_is_known(headers, app):
+    from app.devices import app_of
+    assert app_of(headers) == app

@@ -48,10 +48,20 @@ if (-not (Test-Path $exe)) { throw 'Not installed' }
 # Open it again and again: a window that sometimes never comes is worse than one that never does.
 foreach ($n in 1..8) {
   $app = Start-Process $exe -PassThru
-  $until = (Get-Date).AddSeconds(15)
+  $from = Get-Date; $until = $from.AddSeconds(15)
   do { Start-Sleep -Milliseconds 300; $app.Refresh() } while (-not $app.HasExited -and -not [Seen]::Count() -and (Get-Date) -lt $until)
   if ($app.HasExited) { throw "The app closed by itself (start $n)" }
-  if (-not [Seen]::Count()) { Shot 'app'; throw "The window did not open (start $n)" }
+  if (-not [Seen]::Count()) {
+    # Slow or stuck? They need different repairs, so the log has to say which.
+    Shot 'app'
+    $web = @(Get-Process msedgewebview2 -ErrorAction SilentlyContinue).Count
+    "Start ${n}: no window after 15 s, answers: $($app.Responding), processor $($app.CPU) s, web processes: $web, all: $([Seen]::All($app.Id))"
+    $more = (Get-Date).AddSeconds(60)
+    do { Start-Sleep -Milliseconds 500; $app.Refresh() } while (-not $app.HasExited -and -not [Seen]::Count() -and (Get-Date) -lt $more)
+    Shot 'app-late'
+    throw "The window did not open in 15 s (start $n). After $([int]((Get-Date) - $until).TotalSeconds + 15) s: $([Seen]::Count()) window(s), $([Seen]::All($app.Id))"
+  }
+  "Start ${n}: $([int]((Get-Date) - $from).TotalMilliseconds) ms"
   if ($n -lt 8) { Stop-Process $app.Id; $app.WaitForExit(); Start-Sleep -Milliseconds 500 }
 }
 Start-Sleep 6

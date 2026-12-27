@@ -3287,6 +3287,7 @@
     },
     "/v1/words": {
       "delete": {
+        "description": "Apps also call this right before an account is deleted, so the address in the founders' list goes with it.",
         "operationId": "forget_words_v1_words_delete",
         "responses": {
           "200": {

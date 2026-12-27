@@ -52,6 +52,8 @@ public final class ZevKeyboard extends InputMethodService implements KeyboardVie
     private Speech speech; // the dictation on its way. RAM only, kept for "Дахин илгээх"; dropped on cancel, insert and field change
     /** A text the user gave to Zev by a tap: the selected one or the one they copied. */
     private static final class Ask { final String text; Ask(String text) { this.text = text; } } // null: Zev was asked by its button, about whatever is there
+    /** The words in the app's own field while they are being said. Null: they are shown on the keyboard. */
+    private LiveField live; private boolean liveOff, liveLatin; private String latest = ""; private long liveNext; private int turn; private final Runnable writing = this::say;
     private Ask ask; private String chosen = ""; private DraftFlow.Said earlier; // what "Зэв ээ, ..." may be about
     private boolean selecting, listing; private long clipSeen;
     /** Kept by the process, so that a new field does not lose them. */
@@ -76,6 +78,8 @@ public final class ZevKeyboard extends InputMethodService implements KeyboardVie
     private LinearLayout root, panel;
     private KeyboardView board;
     private TextView label;
+    /** Zev's line, opened by Temuge's face: while `asking` the keys write into it and not into the field. In memory until the keyboard is hidden. */
+    private AskLine line; private boolean asking; private long warmed = -60_000;
     private LevelView levels; private Orb orb;
     private boolean voiceAllowed;
     private ZevUi ui; private String look = "";
@@ -87,7 +91,7 @@ public final class ZevKeyboard extends InputMethodService implements KeyboardVie
     // ---- life cycle ----
 
     @Override public void onCreate() {
-        super.onCreate();
+        super.onCreate(); version(this);
         debuggable = (getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0;
         store = new Store(this); typist.style = Style.decode(store.secret("style")); typist.words = lexicon;
         typist.english = store.flag("english", false); typist.convert = store.flag("convert", false);
@@ -106,14 +110,17 @@ public final class ZevKeyboard extends InputMethodService implements KeyboardVie
         look = Skin.signature(store); ui = new ZevUi(this).wear(Skin.of(this));
         root = new LinearLayout(this); root.setOrientation(LinearLayout.VERTICAL); root.setBackgroundColor(ui.bg);
         if (ui.skin.background() != null) root.setBackground(ui.skin.background());
-        panel = new LinearLayout(this); panel.setOrientation(LinearLayout.VERTICAL); panel.setPadding(dp(4),dp(4),dp(4),0);
+        panel = new LinearLayout(this); panel.setOrientation(LinearLayout.VERTICAL); panel.setPadding(dp(4),dp(4),dp(4),0); panel.setClipToPadding(false);
         board = new KeyboardView(this, ui, this); board.layout = store.number("layout", 0);
         root.addView(panel); root.addView(board, new LinearLayout.LayoutParams(-1,-2));
         if (Build.VERSION.SDK_INT >= 30) root.setOnApplyWindowInsetsListener((v, insets) -> {
             v.setPadding(0,0,0,insets.getInsets(WindowInsets.Type.navigationBars()).bottom); return insets;
         });
+        String kept = line == null ? "" : line.text(); line = new AskLine(ui); line.put(kept); line.moved = () -> { typist.forget(); refresh(); }; if (asking) aim();
         draw(); return root;
     }
+    /** Our own version, said to our own server with every request. */
+    static void version(Context c) { try { AsrClient.app(c.getPackageManager().getPackageInfo(c.getPackageName(), 0).versionName); } catch (PackageManager.NameNotFoundException e) { /* not said */ } }
     private static int faces = -1; // the age the emoji pages are for
     /** The full-screen landscape editor would hide the chat. */
     @Override public boolean onEvaluateFullscreenMode() { return false; }
@@ -129,7 +136,7 @@ public final class ZevKeyboard extends InputMethodService implements KeyboardVie
         board.haptics = store.flag("haptics", true); sfx.on = store.flag("sounds", true);
         reset(info);
     }
-    @Override public void onFinishInputView(boolean finishingInput) { save(); reset(null); super.onFinishInputView(finishingInput); }
+    @Override public void onFinishInputView(boolean finishingInput) { if (asking) { asking = false; aim(); } save(); reset(null); super.onFinishInputView(finishingInput); }
     @Override public void onFinishInput() { reset(null); super.onFinishInput(); }
     @Override public void onWindowHidden() { reset(null); super.onWindowHidden(); }
     @Override public void onUnbindInput() { reset(null); super.onUnbindInput(); }
@@ -139,7 +146,8 @@ public final class ZevKeyboard extends InputMethodService implements KeyboardVie
     }
     @Override public void onUpdateSelection(int a, int b, int start, int end, int c, int d) {
         super.onUpdateSelection(a,b,start,end,c,d);
-        if (start == 0 && end == 0) typist.fieldChanged();
+        if (start == 0 && end == 0 && !asking) typist.fieldChanged();
+        if (live != null && !(start == end && c >= 0 && d == end) && !live.stands()) handOver(); // the user is in the field
         if (said != null && !rewriting && !standing(getCurrentInputConnection())) { said = null; draw(); } // sent, or the cursor went elsewhere
         boolean now = start != end; if (now != selecting || copied != null) { selecting = now; if (flow.state == DraftFlow.State.IDLE) draw(); }
         refresh();
@@ -164,20 +172,26 @@ public final class ZevKeyboard extends InputMethodService implements KeyboardVie
         return getSystemService(PowerManager.class).isInteractive()
                 && !getSystemService(KeyguardManager.class).isKeyguardLocked();
     }
+    private boolean same(EditorInfo info) { return info != null && editor != null && info.fieldId == editor.fieldId && info.inputType == editor.inputType && String.valueOf(info.packageName).equals(String.valueOf(editor.packageName)); }
+    /** Some apps start their field again when text comes in. With the words still standing there the dictation goes on. */
+    private boolean carried(EditorInfo info) {
+        InputConnection ic = live == null || !same(info) || !safe(info) || !unlocked() ? null : getCurrentInputConnection(); if (ic == null || !live.carry(ic)) return false;
+        editor = info; flow.carry(ic); aim(); return true;
+    }
     /** Any field change, hide, lock or screen-off drops recording, request and preview. */
     private void reset(EditorInfo info) {
+        if (carried(info)) return;
         stopWork(); if (said != null && (info == null || !standing(getCurrentInputConnection()))) said = null;
         if (board != null) board.stop();
-        boolean sameField = info != null && editor != null && info.fieldId == editor.fieldId && info.inputType == editor.inputType && String.valueOf(info.packageName).equals(String.valueOf(editor.packageName));
+        boolean sameField = same(info);
         editor = info; if (!sameField) { selecting = false; listing = false; }
-        InputConnection ic = info == null ? null : getCurrentInputConnection();
+        InputConnection ic = info == null ? null : getCurrentInputConnection(); if (info == null && line != null) line.put(""); // hidden: what was written to Zev is gone
         boolean safe = ic != null && safe(info);
         voiceAllowed = safe && unlocked();
-        flow.bind(voiceAllowed ? ic : null);
+        flow.bind(voiceAllowed ? ic : null); if (!voiceAllowed || !sameField) asking = false;
         if (ic == null) { typist.bind(null); typist.assist = false; }
         else {
-            typist.assist = safe && !literal(info); typist.bind(field(ic));
-            typist.autoCapital = (info.inputType & (InputType.TYPE_TEXT_FLAG_CAP_SENTENCES | InputType.TYPE_TEXT_FLAG_MULTI_LINE)) != 0;
+            aim();
             if (board != null && !sameField) {
                 int kind = info.inputType & InputType.TYPE_MASK_CLASS;
                 boolean digits = kind == InputType.TYPE_CLASS_NUMBER || kind == InputType.TYPE_CLASS_PHONE || kind == InputType.TYPE_CLASS_DATETIME;
@@ -187,8 +201,15 @@ public final class ZevKeyboard extends InputMethodService implements KeyboardVie
         }
         draw();
     }
+    /** Where the keys write: into Zev's line while it is open, otherwise into the field. Nothing is learned from the line. */
+    private void aim() {
+        InputConnection ic = typing(); lastSpace = lastShift = 0; typist.learning = !asking && store.flag("learn", false); typist.assist = asking || safe(editor) && !literal(editor); typist.bind(ic == null ? null : field(ic));
+        typist.autoCapital = asking || editor != null && (editor.inputType & (InputType.TYPE_TEXT_FLAG_CAP_SENTENCES | InputType.TYPE_TEXT_FLAG_MULTI_LINE)) != 0;
+    }
+    private InputConnection typing() { return asking ? line.in : getCurrentInputConnection(); }
     private Keys.Page letters() { return typist.english || !safe(editor) || literal(editor) ? Keys.Page.EN : Keys.Page.MN; }
     private void stopWork() {
+        if (live != null) { live.leave(); live = null; }
         if (systemVoice != null) { systemVoice.cancel(); systemVoice = null; }
         provider.cancel();
         if (opening != null) { handler.removeCallbacks(opening); opening = null; }
@@ -245,13 +266,15 @@ public final class ZevKeyboard extends InputMethodService implements KeyboardVie
         if (board == null) return;
         boolean idle = flow.state == DraftFlow.State.IDLE;
         if (!board.capsLock && lastShift == 0) board.shift = idle && typist.capital();
-        board.english = typist.english; board.convert = typist.convert; board.convertible = typist.correct; board.micOn = voiceAllowed;
-        board.stripVisible = typist.assist && idle && said == null; board.password = editor != null && !safe(editor);
-        board.show(idle ? typist.suggestions() : java.util.Collections.<Typist.Suggestion>emptyList(), idle && voiceAllowed && panel != null && panel.getVisibility() == View.GONE && typist.between() && server() ? tools() : java.util.Collections.<KeyboardView.Tool>emptyList());
+        board.english = typist.english; board.convert = typist.convert; board.convertible = typist.correct; board.micOn = voiceAllowed; board.asks = asking;
+        board.stripVisible = !asking && typist.assist && idle && said == null; board.password = editor != null && !safe(editor);
+        List<Typist.Suggestion> next = idle && !asking ? typist.suggestions() : java.util.Collections.<Typist.Suggestion>emptyList();
+        boolean quiet = idle && !asking && voiceAllowed && panel != null && panel.getVisibility() == View.GONE && typist.between() && server();
+        board.askOn = quiet && next.isEmpty() && copied == null; board.show(next, quiet ? tools() : java.util.Collections.<KeyboardView.Tool>emptyList());
     }
     @Override public void key(Keys.Key key, String text) {
         long now = SystemClock.uptimeMillis();
-        if (key.kind == Keys.Kind.TEXT || key.kind == Keys.Kind.SPACE || key.kind == Keys.Kind.RETURN || key.kind == Keys.Kind.DELETE) keep(); // typing on means the text is fine
+        if (key.kind == Keys.Kind.TEXT || key.kind == Keys.Kind.SPACE || key.kind == Keys.Kind.RETURN || key.kind == Keys.Kind.DELETE) if (asking) again(); else keep(); // typing on means the text is fine
         switch (key.kind) {
             case SHIFT:
                 if (board.capsLock) { board.capsLock = board.shift = false; lastShift = now; }
@@ -276,7 +299,7 @@ public final class ZevKeyboard extends InputMethodService implements KeyboardVie
                 typist.space(now - lastSpace < 600); lastSpace = now;
                 if (board.page == Keys.Page.NUMBERS || board.page == Keys.Page.MORE) if (safe(editor)) { board.page = letters(); board.relayout(); }
                 break;
-            case RETURN: if (!ready("\n")) typist.type("\n"); break; // a line break only; the app's own button sends
+            case RETURN: if (asking) ask(); else if (!ready("\n")) typist.type("\n"); break; // a line break only; the app's own button sends
             default: if (!ready(text)) { if (board.page == Keys.Page.EMOJI) typist.sign(text); else typist.type(text); }
         }
         if (key.kind != Keys.Kind.SPACE) lastSpace = 0;
@@ -291,7 +314,7 @@ public final class ZevKeyboard extends InputMethodService implements KeyboardVie
     }
     private void erase() {
         if (flow.state == DraftFlow.State.READY) { flow.erase(); updateLabel(0); return; }
-        InputConnection ic = getCurrentInputConnection();
+        InputConnection ic = typing();
         if (flow.state != DraftFlow.State.IDLE || ic == null) return;
         CharSequence selection = ic.getSelectedText(0);
         if (selection != null && selection.length() > 0) { typist.forget(); ic.commitText("",1); }
@@ -302,8 +325,8 @@ public final class ZevKeyboard extends InputMethodService implements KeyboardVie
         typist.cleared(); // deleting is not sending
     }
     @Override public void deleteWord() {
-        keep();
-        InputConnection ic = getCurrentInputConnection();
+        if (asking) again(); else keep();
+        InputConnection ic = typing();
         if (flow.state != DraftFlow.State.IDLE || ic == null) { erase(); return; }
         CharSequence s = ic.getTextBeforeCursor(64,0); int n = s == null ? 0 : s.length(), i = n;
         while (i > 0 && Character.isWhitespace(s.charAt(i-1))) i--;
@@ -311,6 +334,7 @@ public final class ZevKeyboard extends InputMethodService implements KeyboardVie
         typist.forget(); typist.cleared(); ic.deleteSurroundingText(Math.max(1,n-i),0); refresh();
     }
     @Override public void moveCursor(int steps) {
+        if (asking) { typist.forget(); line.move(steps); return; }
         InputConnection ic = getCurrentInputConnection();
         ExtractedText t = flow.state != DraftFlow.State.IDLE || ic == null ? null : ic.getExtractedText(new ExtractedTextRequest(),0);
         if (t == null || t.text == null) return;
@@ -318,10 +342,11 @@ public final class ZevKeyboard extends InputMethodService implements KeyboardVie
         if (at > 0 && at < t.text.length() && Character.isLowSurrogate(t.text.charAt(at))) at += steps > 0 ? 1 : -1;
         typist.forget(); ic.setSelection(t.startOffset + at, t.startOffset + at);
     }
-    @Override public void suggestion(String text) { typist.pick(text); lastShift = 0; lastSpace = 0; refresh(); }
+    @Override public void suggestion(String text) { if (asking) again(); typist.pick(text); lastShift = 0; lastSpace = 0; refresh(); }
     @Override public void toggleConvert() { typist.convert = !typist.convert; store.set("convert", typist.convert); refresh(); }
     @Override public void pickKeyboard() { cancel(); getSystemService(InputMethodManager.class).showInputMethodPicker(); }
     @Override public void mic() { startVoice(null); }
+    @Override public void temuge() { openLine(); }
     @Override public void tapped(boolean low) { sfx.play(low ? sfx.low : sfx.key); }
 
     // ---- voice panel ----
@@ -346,28 +371,20 @@ public final class ZevKeyboard extends InputMethodService implements KeyboardVie
     private void draw() {
         if (root == null) return;
         generation++;
-        label = null; levels = null; orb = null;
-        panel.removeAllViews();
+        label = null; levels = null; orb = null; if (!voiceAllowed && asking) { asking = false; aim(); }
+        panel.removeAllViews(); panel.animate().cancel(); panel.setAlpha(1);
         boolean qa = debuggable && store.flag("qa", false), idle = flow.state == DraftFlow.State.IDLE;
-        String selection = voiceAllowed && idle && said == null && selecting && server() ? selection() : "";
-        copied = voiceAllowed && idle && !qa && said == null && selection.isEmpty() && server() ? fresh() : null; if (!voiceAllowed || !idle) listing = false;
-        panel.setVisibility(voiceAllowed && (!idle || qa || said != null || answer != null || reading != null || listing || !selection.isEmpty()) ? View.VISIBLE : View.GONE);
-        if (voiceAllowed && idle && listing) clipList();
+        String selection = voiceAllowed && idle && !asking && said == null && selecting && server() ? selection() : "";
+        copied = voiceAllowed && idle && !asking && !qa && said == null && selection.isEmpty() && server() ? fresh() : null; if (!voiceAllowed || !idle) listing = false;
+        panel.setVisibility(voiceAllowed && (asking || !idle || qa || said != null || answer != null || reading != null || listing || !selection.isEmpty()) ? View.VISIBLE : View.GONE);
+        if (asking) askPanel();
+        else if (voiceAllowed && idle && listing) clipList();
         else if (voiceAllowed && idle && qa) {
             LinearLayout demo = row();
             action(demo,"Жишээ","QA жишээ бичвэр, микрофонгүй",1,false,this::startDemo);
             action(demo,scenario.title,"Жишээний төлөв солих · "+scenario.title,1,false,() -> { scenario = scenario.next(); draw(); });
-        } else if (voiceAllowed && idle && (answer != null || reading != null)) {
-            TextView says = ui.text(reading != null ? reading : answer, 16, ui.fg, false); says.setPadding(dp(16),dp(12),dp(16),dp(12)); says.setLineSpacing(0, 1.15f); says.setMaxLines(7); says.setMovementMethod(new android.text.method.ScrollingMovementMethod());
-            says.setBackground(ui.shape(ui.panel,18,false)); says.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE); LinearLayout.LayoutParams room = new LinearLayout.LayoutParams(-1,-2); room.setMargins(0,0,0,dp(4)); panel.addView(says, room);
-            LinearLayout under = row();
-            if (reading != null) action(under,"Цуцлах","Цуцлах",1,false,() -> { stopWork(); draw(); });
-            else {
-                action(under,"Оруулах","Хариултыг талбарт оруулах",1,true,this::putAnswer); String about = answering;
-                if (about != null) action(under,"Өөрөөр хэлэх","Яаж хариулахыг дуугаар хэлэх",1.15f,false,() -> startVoice(new Ask(about)));
-                action(under,"Хаах","Хариултыг хаах",1,false,() -> { answer = null; draw(); });
-            }
-        } else if (voiceAllowed && idle && said != null) {
+        } else if (voiceAllowed && idle && (answer != null || reading != null)) answerCard();
+        else if (voiceAllowed && idle && said != null) {
             LinearLayout after = row();
             if (said.instead.isEmpty()) action(after,"Устгах","Сая ярьсан бичвэрийг талбараас устгах",1.2f,true,this::takeBack);
             else action(after,"Буцаах","Өмнөх бичвэрийг буцаах",1.2f,true,this::takeBack);
@@ -413,16 +430,7 @@ public final class ZevKeyboard extends InputMethodService implements KeyboardVie
                     }
                     break;
                 case ERROR:
-                    if ("permission_denied".equals(flow.errorCode))
-                        action(actions,"Зөвшөөрөл өгөх","Микрофоны зөвшөөрлийн тохиргоо нээх",1.6f,true,() -> openSetup(SetupActivity.EXTRA_FOCUS_MIC));
-                    else if ("unauthorized".equals(flow.errorCode))
-                        action(actions,"Нэвтрэх","Zev Voice апп нээж нэвтрэх",1.6f,true,() -> openSetup(SetupActivity.EXTRA_FOCUS_ACCOUNT));
-                    else if (more() != null)
-                        action(actions,more()+" үзэх","Багц, үнийг апп дотор нээх",1.6f,true,() -> openSetup(SetupActivity.EXTRA_FOCUS_PLANS));
-                    else if (speech != null && DraftFlow.retryable(flow.errorCode))
-                        action(actions,"Дахин илгээх","Ижил бичлэгийг дахин илгээх",1.6f,true,this::retry);
-                    else if (!"not_configured".equals(flow.errorCode) && !"insecure_url".equals(flow.errorCode) && !"quota_exceeded".equals(flow.errorCode) && !"plan_required".equals(flow.errorCode))
-                        action(actions,"Дахин бичих","Шинээр бичиж эхлэх",1.6f,true,demoRun ? this::startDemo : () -> startVoice(null));
+                    fix(actions);
                     break;
                 default:
             }
@@ -435,6 +443,76 @@ public final class ZevKeyboard extends InputMethodService implements KeyboardVie
         if (board != null) board.setVisibility(stage ? View.GONE : View.VISIBLE);
         refresh();
         if (board != null) { board.requestLayout(); board.relayout(); }
+    }
+    private void answerCard() {
+        TextView says = ui.text(reading != null ? reading : answer, 16, ui.fg, false); says.setPadding(dp(16),dp(12),dp(16),dp(12)); says.setLineSpacing(0, 1.15f); says.setMaxLines(Math.max(2, Math.min(7, (getResources().getConfiguration().screenHeightDp - 480) / 22))); // never the whole screen of a small phone
+        says.setMovementMethod(new android.text.method.ScrollingMovementMethod());
+        says.setBackground(ui.shape(ui.panel,18,false)); says.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE); LinearLayout.LayoutParams room = new LinearLayout.LayoutParams(-1,-2); room.setMargins(0,0,0,dp(4)); panel.addView(says, room);
+        LinearLayout under = row();
+        if (reading != null) action(under,"Цуцлах","Цуцлах",1,false,() -> { stopWork(); draw(); });
+        else {
+            action(under,"Оруулах","Хариултыг талбарт оруулах",1,true,this::putAnswer); String about = answering;
+            if (about != null) action(under,"Өөрөөр хэлэх","Яаж хариулахыг дуугаар хэлэх",1.15f,false,() -> startVoice(new Ask(about)));
+            action(under,"Хаах","Хариултыг хаах",1,false,() -> { answer = null; draw(); });
+        }
+    }
+    /** The one thing that helps after an error. */
+    private void fix(LinearLayout row) {
+        if ("permission_denied".equals(flow.errorCode))
+            action(row,"Зөвшөөрөл өгөх","Микрофоны зөвшөөрлийн тохиргоо нээх",1.6f,true,() -> openSetup(SetupActivity.EXTRA_FOCUS_MIC));
+        else if ("unauthorized".equals(flow.errorCode))
+            action(row,"Нэвтрэх","Zev Voice апп нээж нэвтрэх",1.6f,true,() -> openSetup(SetupActivity.EXTRA_FOCUS_ACCOUNT));
+        else if (more() != null)
+            action(row,more()+" үзэх","Багц, үнийг апп дотор нээх",1.6f,true,() -> openSetup(SetupActivity.EXTRA_FOCUS_PLANS));
+        else if (speech != null && DraftFlow.retryable(flow.errorCode))
+            action(row,"Дахин илгээх","Ижил бичлэгийг дахин илгээх",1.6f,true,this::retry);
+        else if (!asking && !"not_configured".equals(flow.errorCode) && !"insecure_url".equals(flow.errorCode) && !"quota_exceeded".equals(flow.errorCode) && !"plan_required".equals(flow.errorCode))
+            action(row,"Дахин бичих","Шинээр бичиж эхлэх",1.6f,true,demoRun ? this::startDemo : () -> startVoice(null));
+    }
+    // ---- Zev's line ----
+
+    private View round(boolean voice, String name, Runnable click) {
+        AskLine.Round b = new AskLine.Round(ui, voice, name); int drawn = generation; b.setOnClickListener(v -> { if (drawn != generation || !isInputViewShown()) return; if (valid()) click.run(); else reset(null); }); return b;
+    }
+    /** One row in the strip's place: close, the line, the voice key. What happens is said where the line is; then the words are back. */
+    private void askPanel() {
+        boolean idle = flow.state == DraftFlow.State.IDLE, wrong = flow.state == DraftFlow.State.ERROR, hears = flow.state == DraftFlow.State.RECORDING; if (idle && answer != null) answerCard(); int high = board.stripRoom();
+        LinearLayout whole = new LinearLayout(this); whole.setBaselineAligned(false); whole.setGravity(Gravity.BOTTOM); whole.setMinimumHeight(high); LinearLayout.LayoutParams place = new LinearLayout.LayoutParams(-1,-2); place.setMargins(-dp(4), idle && answer != null ? 0 : -dp(4), -dp(4), 0);
+        if (ui.skin == null || ui.skin.make == Keys.ZEV) whole.setBackground(new android.graphics.drawable.InsetDrawable(ui.shape(ui.panel,18,false), dp(4), dp(4), dp(4), dp(3))); whole.setPadding(dp(4),0,dp(4),0); panel.addView(whole, place);
+        whole.addView(round(false, idle || wrong ? "Хаах" : "Цуцлах", idle || wrong ? this::closeLine : this::cancel), new LinearLayout.LayoutParams(dp(48),high));
+        if (idle) { if (line.getParent() != null) ((ViewGroup) line.getParent()).removeView(line); line.setMinHeight(high); line.setMinimumHeight(high); whole.addView(line, new LinearLayout.LayoutParams(0,-2,1)); }
+        else {
+            if (hears) { levels = new LevelView(ui, false); LinearLayout.LayoutParams wave = new LinearLayout.LayoutParams(0,dp(30),1); wave.setMargins(0,0,dp(8),dp(11)); whole.addView(levels, wave); }
+            label = ui.text("", wrong ? 14 : 16, wrong ? ui.fg : ui.muted, false); label.setGravity(Gravity.CENTER_VERTICAL); label.setMaxLines(2); if (wrong) label.setAutoSizeTextTypeUniformWithConfiguration(11, 14, 1, android.util.TypedValue.COMPLEX_UNIT_SP); label.setPadding(dp(4),0,dp(6),0); if (!hears) label.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+            whole.addView(label, hears ? new LinearLayout.LayoutParams(-2,high) : new LinearLayout.LayoutParams(0,high,1)); updateLabel(0);
+        }
+        if (idle) whole.addView(round(true, "Дуугаар хэлэх", () -> startVoice(new Ask(null))), new LinearLayout.LayoutParams(dp(48),high));
+        else if (hears) whole.addView(round(true, "Дуусгах", this::process), new LinearLayout.LayoutParams(dp(48),high));
+        else if (wrong) {
+            int n = whole.getChildCount(); fix(whole);
+            if (whole.getChildCount() > n) { Button help = (Button) whole.getChildAt(n); help.setAutoSizeTextTypeWithDefaults(TextView.AUTO_SIZE_TEXT_TYPE_NONE); help.setTextSize(14); LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(Math.round(help.getPaint().measureText(help.getText().toString())) + dp(30), dp(37)); p.setMargins(0,0,dp(4),dp(7.5f)); help.setLayoutParams(p); }
+            else { int drawn = generation; handler.postDelayed(() -> { if (drawn == generation) again(); }, 4000); }
+        }
+    }
+    /** Temuge was touched. The server wakes up while the user is still writing. */
+    private void openLine() {
+        if (!beginAllowed()) return; String no = refusal(); if (no != null) { flow.refuse(getCurrentInputConnection(), no); draw(); return; }
+        if (reading != null || rewriting) stopWork(); asking = true; listing = false; if (board.page != Keys.Page.MN && board.page != Keys.Page.EN) board.page = letters(); board.capsLock = false; aim();
+        if (SystemClock.elapsedRealtime() - warmed > 60_000) { warmed = SystemClock.elapsedRealtime(); new Thread(client()::warm, "zev-warm").start(); }
+        draw(); if (ZevUi.motion()) { panel.setAlpha(0); panel.animate().alpha(1).setDuration(160).setInterpolator(ZevUi.OUT); }
+    }
+    /** The keys write into the field again. What was written to Zev waits until the keyboard is hidden. */
+    private void closeLine() { stopWork(); flow.cancel(); asking = false; aim(); draw(); }
+    /** Zev did it: the line is empty and closed. */
+    private void done() { if (!asking) return; line.put(""); asking = false; aim(); }
+    /** The user writes on after an error: it is read, the words stay. */
+    private void again() { if (flow.state == DraftFlow.State.ERROR) { stopWork(); flow.cancel(); draw(); } }
+    /** The same road as after "Зэв ээ, …", only without the microphone. Never sends anything in the app. */
+    private void ask() {
+        if (line.blank() || flow.state != DraftFlow.State.IDLE && flow.state != DraftFlow.State.ERROR || !beginAllowed()) return;
+        InputConnection ic = getCurrentInputConnection(); String told = line.text().trim(), no = refusal(); DraftFlow.Said before = standing(ic) ? said : null; String selection = selection();
+        if (no != null) { flow.refuse(ic, no); draw(); return; }
+        if (!flow.start(ic)) return; dropSpeech(); ask = new Ask(null); chosen = selection; earlier = before; long id = flow.process(); draw(); send(id, null, told);
     }
     /** While listening and waiting, the wave takes the place of the keys, as in the site's phone. */
     private void voiceStage() {
@@ -458,12 +536,31 @@ public final class ZevKeyboard extends InputMethodService implements KeyboardVie
 
     /** The answer is here. It goes in at the cursor, unless the user wants to look first or it looks wrong. Never sends.
      *  Everyone who calls this has just checked valid(). */
-    /** The words as they are spoken, on the keyboard. They go into the field only when the speech is over. */
+    /** The words as they are spoken: in the field itself where that can be done, otherwise on the keyboard. Never in both. */
     private String saying = "";
     private void saying(String text) {
-        if (label == null || flow.state != DraftFlow.State.RECORDING || stopping || ask != null || text.isEmpty()) return;
-        String all = words.apply(text); saying = all.length() > 90 ? "…" + all.substring(all.length() - 88).replaceFirst("^\\S*\\s", "") : all; label.setText(saying);
+        latest = text; handler.removeCallbacks(writing); long wait = liveNext - SystemClock.uptimeMillis(); if (live != null && wait > 0) handler.postDelayed(writing, wait); else say();
     }
+    private void say() {
+        if (label == null || flow.state != DraftFlow.State.RECORDING || stopping || ask != null || latest.isEmpty()) return;
+        String all = words.apply(latest); if (written(all)) { saying = ""; return; } saying = all.length() > 90 ? "…" + all.substring(all.length() - 88).replaceFirst("^\\S*\\s", "") : all; label.setText(saying);
+    }
+    /** Puts the words into the field for now. False: today they are shown on the keyboard and go in at the end. */
+    private boolean written(String all) {
+        if (liveOff || !chosen.isEmpty() || literal(editor) || !store.flag("direct", true)) return false;
+        if (Speech.called(all)) { liveOut(); return false; } // said to Zev, not to the field
+        if (live == null && Speech.calling(all)) return true; // a moment more, then it is clear
+        if (!valid()) { reset(null); return true; }
+        if (live == null) { liveLatin = typist.dictateInLatin(); live = LiveField.begin(getCurrentInputConnection()); if (live == null) { liveOff = true; return false; } }
+        else if (!live.stands()) { handOver(); return true; }
+        long from = SystemClock.uptimeMillis(); boolean took = live.write(liveLatin ? typist.dictated(all) : all); long now = SystemClock.uptimeMillis(); liveNext = now + Math.max(100, 3 * (now - from)); // a slow app is asked less often
+        if (took) return true;
+        liveOff = true; if (live.stands()) { live = null; return false; } handOver(); return true;
+    }
+    /** Nothing of what was said stays. */
+    private void liveOut() { if (live != null) { live.out(); live = null; } }
+    /** The user moved the cursor, wrote or sent while speaking. What stands there is theirs, and the dictation is over. */
+    private void handOver() { stopWork(); flow.cancel(); typist.forget(); draw(); }
     private Apps.Kind place(EditorInfo info) {
         Apps.Kind always = store.number("appTone", 0) == 1 ? Apps.Kind.WORK : store.number("appTone", 0) == 2 ? Apps.Kind.CHAT : Apps.Kind.OTHER, here = Apps.Kind.OTHER; // what the user chose for everywhere
         if (info != null && store.flag("fit", false)) try { here = Apps.kind(getAssets().open("apps.tsv"), info.packageName); } catch (java.io.IOException e) { /* as everywhere */ }
@@ -475,10 +572,11 @@ public final class ZevKeyboard extends InputMethodService implements KeyboardVie
         flow.fill(snippets);
         if (flow.state == DraftFlow.State.READY && !flow.doubtful && !demoRun && store.flag("direct", true)) {
             InputConnection ic = getCurrentInputConnection(); CharSequence b = ic.getTextBeforeCursor(1,0);
-            DraftFlow.Said now = new DraftFlow.Said(b != null && b.length() == 1 && !Character.isWhitespace(b.charAt(0)) ? " " : "", flow.draft, flow.original, flow.styled);
-            if (flow.insert(ic, value -> ic.commitText(now.whole(),1))) { said = now; dropSpeech(); typist.forget(); }
+            LiveField there = live;
+            DraftFlow.Said now = new DraftFlow.Said(there != null ? there.gap : b != null && b.length() == 1 && !Character.isWhitespace(b.charAt(0)) ? " " : "", flow.draft, flow.original, flow.styled);
+            if (flow.insert(ic, value -> there != null ? there.finish(now.whole()) : ic.commitText(now.whole(),1))) { live = null; said = now; dropSpeech(); typist.forget(); }
         }
-        draw();
+        liveOut(); draw(); // an error, or a text to look at first
     }
     private boolean standing(InputConnection ic) {
         if (said != null && ic != null && said.whole().isEmpty()) { CharSequence b = ic.getTextBeforeCursor(20,0); return said.original.equals(b == null ? "" : b.toString()); } // everything was deleted: it can come back while the cursor stays
@@ -544,10 +642,10 @@ public final class ZevKeyboard extends InputMethodService implements KeyboardVie
     }
     private void seen() { android.content.ClipDescription d = clip(); if (d != null) clipSeen = d.getTimestamp(); }
     private KeyboardView.Tool tool(String text, String hint, boolean clip, Runnable run) { return new KeyboardView.Tool(text, hint, clip, () -> { if (valid()) run.run(); else reset(null); }); }
-    /** Beside the voice key when no word is suggested. After a copy: what can be done with it. */
+    /** Between Temuge and the voice key when no word is suggested. After a copy: what can be done with it. */
     private List<KeyboardView.Tool> tools() {
         Fresh f = copied; List<KeyboardView.Tool> t = new ArrayList<>();
-        if (f == null) { t.add(tool("Зэвээс асуух","Зэвд юу хийхийг дуугаар хэлэх",false,() -> startVoice(new Ask(null)))); t.add(tool("Хуулсан","Хуулсан бичвэрүүд, зураг сонгох",true,() -> { listing = true; opened = null; remember(); draw(); })); return t; }
+        if (f == null) { t.add(tool("Хуулсан","Хуулсан бичвэрүүд, зураг сонгох",true,() -> { listing = true; opened = null; remember(); draw(); })); return t; }
         if (f.picture) t.add(tool("Зургийг орчуулах","Зурган дээрх бичвэрийг монгол болгох",false,() -> about(null, f.chosen, true)));
         else if (Clips.foreign(f.text) && (typist.words == null || typist.words.mongolian(f.text.trim()) == null)) t.add(tool("Монголоор","Хуулсан бичвэрийг монгол болгох",false,() -> about(f.text, false, true)));
         else t.add(tool(Clips.brief(f.text, 14),"Буулгах: " + Clips.brief(f.text, 80),true,() -> paste(f.text)));
@@ -634,7 +732,7 @@ public final class ZevKeyboard extends InputMethodService implements KeyboardVie
     }
     private void toast(String s) { android.widget.Toast.makeText(this, s, android.widget.Toast.LENGTH_SHORT).show(); }
 
-    private void cancel() { stopWork(); flow.cancel(); draw(); }
+    private void cancel() { liveOut(); stopWork(); flow.cancel(); draw(); }
     private boolean beginAllowed() {
         if (SystemClock.uptimeMillis() < ignoreStartUntil) return false;
         if (flow.state == DraftFlow.State.ERROR) { stopWork(); flow.cancel(); }
@@ -656,10 +754,10 @@ public final class ZevKeyboard extends InputMethodService implements KeyboardVie
             flow.refuse(ic, "permission_denied"); draw(); return;
         }
         if (!flow.start(ic)) return;
-        dropSpeech(); saying = ""; answer = null; demoRun = false; stopping = false; ask = about; chosen = selection; earlier = before;
+        dropSpeech(); saying = latest = ""; liveOff = false; liveNext = 0; int mine = ++turn; answer = null; demoRun = false; stopping = false; ask = about; chosen = selection; earlier = before;
         draw();
         Account a = account; String base = baseUrl(), names = words.names(); boolean tidy = place == Apps.Kind.WORK && about == null; listing = false;
-        speech = new Speech(() -> { AsrClient c = new AsrClient(base, 10_000, 30_000, debuggable, a); c.words = names; c.tidy = tidy; return c; }, t -> handler.post(() -> saying(t))); // connects while the start sound plays
+        speech = new Speech(() -> { AsrClient c = new AsrClient(base, 10_000, 30_000, debuggable, a); c.words = names; c.tidy = tidy; return c; }, t -> handler.post(() -> { if (mine == turn) saying(t); })); // connects while the start sound plays
         sfx.play(sfx.start);
         opening = () -> { opening = null; record(); };
         if (sfx.on) handler.postDelayed(opening, Sfx.START_MS); else opening.run();
@@ -708,7 +806,7 @@ public final class ZevKeyboard extends InputMethodService implements KeyboardVie
             public void finished() {
                 if (flow.state != DraftFlow.State.RECORDING || demoRun) return;
                 if (!valid()) { reset(null); return; }
-                if (speaking == null || !speaking.end()) { dropSpeech(); stopping = false; if (flow.refuse(getCurrentInputConnection(), "empty_result")) draw(); return; }
+                if (speaking == null || !speaking.end()) { liveOut(); dropSpeech(); stopping = false; if (flow.refuse(getCurrentInputConnection(), "empty_result")) draw(); return; }
                 long id = flow.process();
                 if (id < 0) return;
                 stopping = false;
@@ -717,7 +815,7 @@ public final class ZevKeyboard extends InputMethodService implements KeyboardVie
             }
             public void failed(String code) {
                 if (flow.state != DraftFlow.State.RECORDING || demoRun) return;
-                dropSpeech(); stopping = false;
+                liveOut(); dropSpeech(); stopping = false;
                 if (flow.refuse(getCurrentInputConnection(), code)) draw();
             }
         });
@@ -733,7 +831,8 @@ public final class ZevKeyboard extends InputMethodService implements KeyboardVie
     /** All that is written in the field. It goes nowhere unless the user asks to change it. */
     private String field() {
         InputConnection ic = getCurrentInputConnection(); if (ic == null || !selection().isEmpty()) return "";
-        CharSequence b = ic.getTextBeforeCursor(2100, 0), a = ic.getTextAfterCursor(2100, 0); String all = (b == null ? "" : b.toString()) + (a == null ? "" : a);
+        int now = live == null ? 0 : live.length(); // what is being said is not part of it
+        CharSequence b = ic.getTextBeforeCursor(2100 + now, 0), a = ic.getTextAfterCursor(2100, 0); String all = (b == null || b.length() < now ? "" : b.toString().substring(0, b.length() - now)) + (a == null ? "" : a);
         return all.trim().isEmpty() ? "" : all;
     }
     /** The changed text in place of everything in the field, if it still says the same. */
@@ -752,10 +851,12 @@ public final class ZevKeyboard extends InputMethodService implements KeyboardVie
         return latin == null || r.cleaned == null || r.fresh || cyrillic ? r : new AsrClient.Result(r.status, r.raw, Translit.toLatin(r.cleaned, typist.style), r.code);
     }
     /** Waits for the text off the main thread. When it is meant for Zev, asks the server to do it. */
-    private void send(long id, Speech speaking) {
-        Ask about = ask; DraftFlow.Said before = earlier; String selection = chosen; AsrClient client = client(); client.manner = typist.style.manner(); client.talk = SystemClock.elapsedRealtime() - talked < 300_000 ? new ArrayList<>(talk) : new ArrayList<>(); String field = field();
+    private void send(long id, Speech speaking) { send(id, speaking, null); }
+    /** `typed`: what was written to Zev in place of speech. */
+    private void send(long id, Speech speaking, String typed) {
+        Ask about = ask; DraftFlow.Said before = earlier; String selection = chosen; AsrClient client = client(); client.manner = typist.style.manner(); client.talk = SystemClock.elapsedRealtime() - talked < 300_000 ? new ArrayList<>(talk) : new ArrayList<>(); String field = field(); request = client;
         network.execute(() -> {
-            AsrClient.Result heard = speaking.answer(); String called = heard.raw == null ? null : Speech.told(heard.raw), told = about != null && called == null ? heard.raw : called;
+            AsrClient.Result heard = typed != null ? new AsrClient.Result(200, typed, typed, null) : speaking.answer(); String called = heard.raw == null ? null : Speech.told(heard.raw), told = about != null && called == null ? heard.raw : called;
             // "Хуулсныг орчуул": only then what was copied is read.
             boolean paper = told != null && (about == null || about.text == null) && selection.isEmpty() && Orders.copied(told); String picked = paper ? clips.picture : null, taken = !paper || picked != null ? null : clipText(); android.net.Uri uri = paper && picked == null && taken == null ? clipPicture() : null;
             String text = paper ? taken == null ? "" : taken : about != null && about.text != null ? about.text : !selection.isEmpty() ? selection : before != null ? before.text : "";
@@ -765,18 +866,20 @@ public final class ZevKeyboard extends InputMethodService implements KeyboardVie
             // "Make it gentler" with nothing chosen: "it" is what stands in the field.
             boolean whole = first != null && text.isEmpty() && !field.isEmpty() && "no_selection".equals(first.code);
             AsrClient.Result made = whole ? edit(client, field, told) : first; String over = whole && !made.fresh ? field : paper ? "" : text;
-            disk.execute(this::news); store.usage(speaking.usage()); store.usage(client.usage); if (Lists.due(store)) disk.execute(() -> Lists.sync(store, client()::lists));
+            disk.execute(this::news); if (speaking != null) store.usage(speaking.usage()); store.usage(client.usage); if (Lists.due(store)) disk.execute(() -> Lists.sync(store, client()::lists));
             handler.post(() -> {
-                if (speech != speaking || !flow.current(id)) return;
+                if (request == client) request = null; if (speech != speaking || !flow.current(id)) return;
                 if (!valid()) { reset(null); return; }
                 InputConnection ic = getCurrentInputConnection();
-                if (order != null) { flow.cancel(); dropSpeech(); obey(order, ic, selection, before); draw(); return; }
+                if (live != null) { if (!live.stands()) { handOver(); return; } if (told != null) liveOut(); }
+                if (order != null) { flow.cancel(); dropSpeech(); if (obey(order, ic, selection, before)) done(); draw(); return; }
                 if (paper && made != null && made.cleaned != null) clips.picture = null;
                 if (made != null && made.answer && made.cleaned != null) { flow.cancel(); dropSpeech(); answered(told, made.cleaned); return; }
                 if (made == null) {
                     if (flow.receive(id, ic, words.apply(snippets.mark(heard.raw)), words.apply(snippets.mark(heard.cleaned)), heard.code)) { boolean good = flow.state == DraftFlow.State.READY; arrived(); if (good) { sfx.play(sfx.ready); if (label != null && flow.warning.isEmpty()) Reveal.show(label, flow.draft); } }
                 } else if (made.cleaned == null) { if (flow.fail(id, made.code == null ? "edit_failed" : made.code)) draw(); }
                 else if (flow.told(id, ic, made.cleaned)) {
+                    done();
                     if (!store.flag("direct", true)) { if ("check_meaning".equals(made.code)) flow.warning = "Тоо, утгаа шалгаарай"; }
                     else if (flow.insert(ic, value -> whole && !over.isEmpty() ? replaceField(ic, value, over) : place(ic, value, over, before))) { dropSpeech(); if ("check_meaning".equals(made.code)) toast("Тоо, утгаа шалгаарай"); }
                     draw(); sfx.play(sfx.ready);
@@ -789,38 +892,39 @@ public final class ZevKeyboard extends InputMethodService implements KeyboardVie
     private String answer; private long talked; private final List<String[]> talk = new ArrayList<>();
     private void answered(String asked, String text) {
         if (SystemClock.elapsedRealtime() - talked > 300_000) talk.clear(); talk.add(new String[]{asked.length() > 500 ? asked.substring(0, 500) : asked, text}); while (talk.size() > 4) talk.remove(0);
-        talked = SystemClock.elapsedRealtime(); answer = text; answering = null; draw(); sfx.play(sfx.ready);
+        talked = SystemClock.elapsedRealtime(); answer = text; answering = null; if (asking) { line.put(""); typist.forget(); } draw(); sfx.play(sfx.ready);
     }
     private void putAnswer() {
-        InputConnection ic = getCurrentInputConnection(); String text = answer; answer = null; if (ic == null || text == null || !valid()) { draw(); return; }
+        InputConnection ic = getCurrentInputConnection(); String text = answer; if (flow.state == DraftFlow.State.PROCESSING) { stopWork(); flow.cancel(); } answer = null; done(); if (ic == null || text == null || !valid()) { draw(); return; }
         place(ic, text, "", null); draw();
     }
     /** What needs no server: "Зэв ээ, буцаа". About the selected text, what was said last, or everything in the field. */
-    private void obey(Orders order, InputConnection ic, String selection, DraftFlow.Said before) {
+    private boolean obey(Orders order, InputConnection ic, String selection, DraftFlow.Said before) {
         said = before; boolean stands = standing(ic), chosen = !selection.isEmpty() && selection.equals(selection()); said = null;
         switch (order.kind) {
-            case UNDO: if (stands) { said = before; takeBack(); toast("Буцаалаа"); } else toast("Буцаах зүйл алга"); break;
+            case UNDO: if (stands) { said = before; takeBack(); toast("Буцаалаа"); return true; } toast("Буцаах зүйл алга"); return false;
             case CLEAR: {
-                String all = chosen ? selection : field(); if (all.isEmpty()) { toast("Устгах бичвэр алга"); break; }
+                String all = chosen ? selection : field(); if (all.isEmpty()) { toast("Устгах бичвэр алга"); return false; }
                 CharSequence b = ic.getTextBeforeCursor(2100,0); ic.beginBatchEdit(); if (chosen) ic.commitText("",1); else { int n = b == null ? 0 : b.length(); ic.deleteSurroundingText(n, all.length() - n); } ic.endBatchEdit();
-                CharSequence left = ic.getTextBeforeCursor(20,0); said = new DraftFlow.Said("", "", left == null ? "" : left.toString(), "", all); typist.forget(); break;
+                CharSequence left = ic.getTextBeforeCursor(20,0); said = new DraftFlow.Said("", "", left == null ? "" : left.toString(), "", all); typist.forget(); return true;
             }
             case LATIN: case CYRILLIC: {
                 boolean latin = order.kind == Orders.Kind.LATIN; String old = chosen ? selection : stands ? before.text : field();
                 String now = old.isEmpty() ? null : latin ? Translit.toLatin(old, typist.style) : typist.words == null ? null : typist.words.mongolian(old);
-                if (now == null || now.equals(old)) { toast("Солих үг олдсонгүй"); said = stands ? before : null; break; }
-                if (chosen || stands) place(ic, now, old, stands ? before : null); else replaceField(ic, now, old); break;
+                if (now == null || now.equals(old)) { toast("Солих үг олдсонгүй"); said = stands ? before : null; return false; }
+                if (chosen || stands) place(ic, now, old, stands ? before : null); else replaceField(ic, now, old); return true;
             }
             case REMEMBER: {
-                Snippets all = Snippets.decode(store.secret("snippets")); if (!all.add(order.say, order.write) || !store.secret("snippets", all.encode())) { toast("Санаж чадсангүй"); break; }
-                snippets = all; store.number("synced", 0, false); toast("Санлаа: " + order.say); if (Lists.due(store)) disk.execute(() -> Lists.sync(store, client()::lists)); break;
+                Snippets all = Snippets.decode(store.secret("snippets")); if (!all.add(order.say, order.write) || !store.secret("snippets", all.encode())) { toast("Санаж чадсангүй"); return false; }
+                snippets = all; store.number("synced", 0, false); toast("Санлаа: " + order.say); if (Lists.due(store)) disk.execute(() -> Lists.sync(store, client()::lists)); return true;
             }
+            default: return false;
         }
     }
     /** Mongolian speech while writing in Latin letters comes out the way this user spells. */
     private void inMyStyle() {
         if (flow.state != DraftFlow.State.READY) return;
-        if (typist.dictateInLatin()) flow.style(typist.dictated(flow.draft));
+        if (live != null ? liveLatin : typist.dictateInLatin()) flow.style(typist.dictated(flow.draft));
         else flow.draft = typist.style.finish(flow.draft);
     }
     /** One tap on one draft. The answer is dropped if the draft changed or closed meanwhile. */
@@ -881,12 +985,13 @@ public final class ZevKeyboard extends InputMethodService implements KeyboardVie
         String tag = demoRun ? "Mock · " : "";
         switch (flow.state) {
             case RECORDING:
-                if (demoRun) label.setText("Mock · Бичлэгийн туршилт, микрофон идэвхгүй");
+                if (asking) { long s = elapsedMs / 1000; if (!stopping) label.setText(String.format(Locale.ROOT, "%d:%02d", s / 60, s % 60)); }
+                else if (demoRun) label.setText("Mock · Бичлэгийн туршилт, микрофон идэвхгүй");
                 else if (stopping) label.setText("Бичлэгийг дуусгаж байна…");
                 else if (!saying.isEmpty()) label.setText(saying);
                 else { long s = elapsedMs / 1000; label.setText(String.format(Locale.ROOT, "%s · %d:%02d / 5:00", ask != null ? "Юу хийх вэ?" : "Сонсож байна", s / 60, s % 60)); }
                 break;
-            case PROCESSING: label.setText(tag + "Бичвэр болгож байна…"); break;
+            case PROCESSING: label.setText(asking ? "Бодож байна…" : tag + "Бичвэр болгож байна…"); break;
             case READY:
                 label.setText(tag + (rewriting ? "Засаж байна…\n" : flow.warning.isEmpty() ? "" : flow.warning + "\n") + flow.draft);
                 label.post(() -> {

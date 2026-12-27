@@ -28,6 +28,8 @@ final class KeyboardView extends View {
         void key(Keys.Key key, String text);
         void suggestion(String text);
         void mic();
+        /** Temuge's face: ask Zev. */
+        void temuge();
         void toggleConvert();
         void pickKeyboard();
         void moveCursor(int steps);
@@ -57,6 +59,8 @@ final class KeyboardView extends View {
     int layout; // Keys.SPLIT, LEFT, RIGHT or 0
     boolean convertible = true; // false: automatic correction is off in the settings
     boolean shift, capsLock, english, convert, micOn, stripVisible, haptics = true, password;
+    /** askOn: Temuge stands at the left of the idle tools. asks: the keys write into Zev's line, which has the strip's place, and Return asks. */
+    boolean askOn, asks;
 
     /** Something the keyboard can do when there is no word to suggest: at most two, beside the voice key. */
     static final class Tool { final String text, hint; final boolean clip; final Runnable run; Tool(String text, String hint, boolean clip, Runnable run) { this.text = text; this.hint = hint; this.clip = clip; this.run = run; } }
@@ -77,11 +81,13 @@ final class KeyboardView extends View {
     private float d(float v) { return v * getResources().getDisplayMetrics().density; }
     private boolean landscape() { return getResources().getConfiguration().screenWidthDp > getResources().getConfiguration().screenHeightDp; }
     /** Of four rows. Samsung's has a row of numbers more, in a little more room. */
-    private float rowHeight() { return d(landscape() ? 42 : 54) * (make == Keys.SAMSUNG ? 1.13f : 1); }
-    private float stripHeight() { return stripVisible ? d(STRIP) : d(6); }
+    private float rowHeight() { return d(landscape() ? 42 : 50) * (make != Keys.SAMSUNG ? 1 : landscape() ? 1.13f : 1.06f); }
+    private float stripHeight() { return stripVisible ? d(STRIP) : asks ? 0 : d(6); }
 
     /** The full height with the top strip; the voice stage takes the same room, so nothing jumps. */
     int fullHeight() { return Math.round(d(STRIP) + 4 * rowHeight() + d(4)); }
+    /** The strip's place to the pixel, for the row in which the user writes to Zev. */
+    int stripRoom() { return fullHeight() - Math.round(4 * rowHeight() + d(4)); }
     /** The keyboard came up: the voice mark speaks itself in. */
     void appear() { opened = SystemClock.uptimeMillis(); invalidate(); }
     private float at(long since, long ms, android.view.animation.Interpolator curve) {
@@ -105,6 +111,7 @@ final class KeyboardView extends View {
         stripBoxes.clear(); stripActions.clear(); stripNames.clear();
         if (!stripVisible || getWidth() == 0) return;
         float h = d(STRIP), left = d(7), right = getWidth() - d(6);
+        if (askOn) { slot(d(4), d(46), h, () -> listener.temuge(), "Зэвээс асуух"); left = d(47); }
         if (toggle()) { slot(left, left + d(64), h, () -> listener.toggleConvert(), convert ? "Кирилл болгож байна. Латинаар үлдээх" : "Латинаар үлдээж байна. Кирилл болгох"); left += d(68); }
         if (micOn) { slot(right - d(48), right, h, () -> listener.mic(), "Ярьж бичих"); right -= d(50); }
         int n = suggestions.size(); String[] fresh = new String[n]; long[] when = new long[n];
@@ -122,10 +129,11 @@ final class KeyboardView extends View {
     private void drawStrip(Canvas c) {
         float mid = d(STRIP) / 2;
         box.set(d(4), d(4), getWidth() - d(4), d(STRIP - 3)); if (make == Keys.ZEV) round(c, box, 18, ui.panel); // one white pill, as on the site
-        int toggle = toggle() ? 1 : 0;
+        int toggle = toggle() || askOn ? 1 : 0; // the first of the strip is one of the two, or neither
         for (int i = 0; i < stripBoxes.size(); i++) {
             RectF r = stripBoxes.get(i); int s = i - toggle - (micOn ? 1 : 0);
-            if (toggle == 1 && i == 0) {
+            if (askOn && i == 0) Temuge.face(ui, c, d(26), mid, d(15.5f) * (i == stripDown ? .9f : 1));
+            else if (toggle == 1 && i == 0) {
                 box.set(r.left + d(1), d(10), r.right - d(3), d(STRIP - 9)); round(c, box, 12, i == stripDown ? ui.control : convert ? ui.accent : ui.soft);
                 label(c, convert ? "Кирилл" : "Латин", r.centerX() - d(1), mid, 13, i != stripDown && convert ? ui.onAccent : ui.fg, medium, r.width() - d(12));
             } else if (micOn && i == toggle) {
@@ -156,7 +164,7 @@ final class KeyboardView extends View {
         c.drawText(s, x, y + lift - (text.ascent() + text.descent()) / 2, text);
     }
     private void body(Keys.Key k) {
-        float x = d(make == Keys.IPHONE && page != Keys.Page.MN ? 3 : make == Keys.SAMSUNG ? 2.2f : 2.6f), y = d(make == Keys.IPHONE ? 5.5f : make == Keys.SAMSUNG ? 3.4f : 4.5f);
+        float x = d(make == Keys.IPHONE && page != Keys.Page.MN ? 3 : make == Keys.SAMSUNG ? 2.2f : 2.6f), y = d(make == Keys.IPHONE ? 5.5f : make == Keys.SAMSUNG ? 3.4f : 4.5f) * (landscape() ? 1 : .93f);
         box.set(k.left + k.before + x, k.top + y, k.right - k.after - x, k.bottom - y);
     }
     @Override protected void onDraw(Canvas c) {
@@ -178,9 +186,9 @@ final class KeyboardView extends View {
             fade = at(turned + Math.round(70 * k.left / getWidth()), 240, ZevUi.OUT); lift = (1 - fade) * d(7); fade = .2f + .8f * fade; // letters roll in when the page or language turns
             float x = box.centerX(), y = box.centerY(), max = box.width() - d(2);
             switch (k.kind) {
-                case TEXT: label(c, k.shown(shift || capsLock), x, y - d(shift || capsLock ? 0 : 1), page == Keys.Page.MN ? 21 : make == Keys.SAMSUNG ? 21 : 23, ui.fg, regular, max + d(3)); break;
+                case TEXT: label(c, k.shown(shift || capsLock), x, y - d(shift || capsLock ? 0 : 1), (page == Keys.Page.MN || make == Keys.SAMSUNG ? 21 : 23) - (landscape() ? 0 : 1), ui.fg, regular, max + d(3)); break;
                 case SPACE: label(c, page == Keys.Page.MN ? "Монгол" : page == Keys.Page.EN ? "English" : "зай", x, y, 15, ui.fg, regular, max); break;
-                case RETURN: enter(c, x, y); break;
+                case RETURN: if (asks) label(c, "Асуух", x, y, 15, ui.fg, medium, max - d(4)); else enter(c, x, y); break;
                 case EMOJI: if (k.text.equals("😊")) smile(c, x, y); else label(c, k.text, x, y, 24, ui.fg, regular, max); break;
                 case PAGE: label(c, k.text.equals("АБВ") ? english ? "ABC" : k.text : make != Keys.SAMSUNG ? k.text : k.text.equals("#+=") ? "1/2" : page == Keys.Page.MORE ? "2/2" : "!#1", x, y, 15, ui.fg, regular, max); break;
                 case LANGUAGE: label(c, latin() ? "МН" : "EN", x, y, 15, ui.fg, medium, max); break;
@@ -319,7 +327,7 @@ final class KeyboardView extends View {
         Keys.Key k = keys.get(i - stripNames.size());
         switch (k.kind) {
             case SHIFT: return capsLock ? "Том үсэг түгжээтэй" : shift ? "Том үсэг идэвхтэй" : "Том үсэг";
-            case DELETE: return "Арилгах"; case SPACE: return "Зай"; case RETURN: return "Шинэ мөр"; case PAGE: return k.text.equals("АБВ") ? "Үсэг" : "Тоо, тэмдэг";
+            case DELETE: return "Арилгах"; case SPACE: return "Зай"; case RETURN: return asks ? "Асуух" : "Шинэ мөр"; case PAGE: return k.text.equals("АБВ") ? "Үсэг" : "Тоо, тэмдэг";
             case EMOJI: return k.text.equals("‹") ? "Өмнөх эможи" : k.text.equals("›") ? "Дараагийн эможи" : "Эможи"; case LANGUAGE: return "Хэл солих, " + (latin() ? "англи" : "монгол"); default: return k.shown(shift || capsLock);
         }
     }

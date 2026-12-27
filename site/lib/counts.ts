@@ -2,7 +2,7 @@
  * What the site counts: how often, never who. No cookie, no address, no identity. The lists are closed, so a day is one
  * small document (firebase/firestore.rules, site_stats) and nothing a visitor sends can add a name of its own.
  */
-export const PAGES = { "/": "home", "/download": "download", "/pricing": "pricing", "/faq": "faq", "/team": "team", "/iphone": "iphone", "/terms": "terms", "/privacy": "privacy" } as const;
+export const PAGES = { "/": "home", "/download": "download", "/pricing": "pricing", "/faq": "faq", "/team": "team", "/iphone": "iphone", "/terms": "terms", "/privacy": "privacy", "/refund": "refund" } as const;
 export const CLICKS = ["android", "ios", "windows", "mac", "linux", "plus", "pro", "chat"] as const;
 export const DOWNLOADS = CLICKS.slice(0, 5);
 export const SOURCES = ["direct", "google", "facebook", "instagram", "tiktok", "youtube", "other"] as const;
@@ -38,6 +38,6 @@ export function source(referrer: string, own: string): string {
 }
 
 /** One day as the dashboard gets it. */
-export type Day = { day: number; site: Record<string, number>; app: { requests: number; ms: number; people: number } };
+export type Day = { day: number; site: Record<string, number>; app: { requests: number; ms: number; people: number; use: Record<string, number> } };
 /** Days since 1970 in Ulaanbaatar, as the database rules count them. */
 export const dayOf = (now: number) => Math.floor((now + 8 * 36e5) / 864e5);

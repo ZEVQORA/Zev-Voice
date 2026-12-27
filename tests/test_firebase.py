@@ -199,6 +199,7 @@ def create_app_with_words():
 
 HOST = os.environ.get("FIRESTORE_EMULATOR_HOST")
 DOCS = f"projects/{PROJECT}/databases/(default)/documents"
+ADMIN = bearer("chief", admin=True, email="chief@b.mn")
 
 
 @pytest.mark.skipif(not HOST, reason="run firebase/test.sh")
@@ -219,7 +220,7 @@ class TestRules:
 
     def read(self, path, who="Bearer owner"):
         r = self.http.get(f"/v1/{DOCS}/{path}", headers={"Authorization": who} if who else {})
-        return {k: int(v["integerValue"]) for k, v in r.json()["fields"].items()} if r.status_code == 200 else r.status_code
+        return {k: int(v["integerValue"]) for k, v in r.json()["fields"].items() if "integerValue" in v} if r.status_code == 200 else r.status_code
 
     def refused(self, who, seconds=1.0, zev=None):
         with pytest.raises(ApiError) as e:
@@ -241,6 +242,90 @@ class TestRules:
         assert self.read(f"voice_totals/{self.day}") == {"requests": 3, "ms": 32345}
         assert self.quota.used(bearer()) == ({"requests": 2, "seconds": 2, "zev": 0}, {"requests": 2, "seconds": 2})
         assert self.quota.used(bearer("new")) == ({"requests": 0, "seconds": 0, "zev": 0}, {"requests": 0, "seconds": 0})
+
+    def ask(self, method, path, who, **fields):
+        body = {"json": {"fields": fields}} if fields else {}
+        return self.http.request(method, f"/v1/{DOCS}/{path}", headers={"Authorization": who} if who else {}, **body)
+
+    def test_the_dashboard_learns_who_and_on_what_but_only_from_the_person(self):
+        me = bearer(email="a@b.mn")
+        self.quota.consume(me, 3, 0, ("android", "0.22"), "speech")
+        self.quota.consume(me, 0, 1, ("windows", "0.12.0"), "zev")
+        wait = time.time() + 10
+        while time.time() < wait:
+            r = self.ask("GET", "voice_users/user123", ADMIN)
+            if r.status_code == 200 and len(r.json()["fields"]["apps"]["mapValue"]["fields"]) == 2:
+                break
+            time.sleep(0.1)
+        f = r.json()["fields"]
+        assert f["email"] == {"stringValue": "a@b.mn"} and f["plan"] == {"stringValue": "free"} and f["since"] == f["last"] == {"integerValue": str(self.day)}
+        assert f["apps"]["mapValue"]["fields"] == {"android": {"stringValue": "0.22"}, "windows": {"stringValue": "0.12.0"}}
+        month = self.ask("GET", f"voice_usage/user123/months/{self.month}", ADMIN).json()["fields"]
+        used = {"mapValue": {"fields": {"android_speech": {"integerValue": "1"}, "windows_zev": {"integerValue": "1"}}}}
+        assert month["use"] == used == self.ask("GET", f"voice_totals/{self.day}", ADMIN).json()["fields"]["use"]
+        for who in (me, bearer("other"), bearer("chief", admin="true"), bearer("chief", admin=True, email_verified=False), None):
+            assert self.ask("GET", "voice_users/user123", who).status_code == 403 and self.ask("GET", "voice_users", who).status_code == 403
+        assert self.ask("GET", f"voice_usage/user123/months/{self.month}", bearer("other")).status_code == 403
+        assert self.ask("GET", "voice_users", ADMIN).status_code == 200
+        lies = {"email": {"stringValue": "boss@b.mn"}, "plan": {"stringValue": "pro"}, "last": {"integerValue": "1"}, "since": {"integerValue": "1"},
+                "paid": {"integerValue": "3"}, "until": {"integerValue": "9999999999"}, "more": {"stringValue": "x"},
+                "apps": {"mapValue": {"fields": {"android": {"stringValue": "a long text that has no place here"}}}}}
+        assert self.ask("PATCH", "voice_users/user123", me, **f).status_code == 200
+        for k, v in lies.items():
+            assert self.ask("PATCH", "voice_users/user123", me, **(f | {k: v})).status_code == 403, k
+        assert self.ask("PATCH", "voice_users/other", me, **f).status_code == 403
+        assert self.ask("DELETE", "voice_users/user123", bearer("other")).status_code == 403
+        self.quota.forget(me)
+        assert self.ask("GET", "voice_users/user123", ADMIN).status_code == 404
+
+    def test_only_known_uses_one_at_a_time(self):
+        self.quota.consume(bearer(), 1, None, ("iphone", ""), "speech")
+        with pytest.raises(ApiError):
+            self.quota.consume(bearer(), 1, None, ("fridge", ""), "speech")
+        self.quota.consume(bearer(), 1)
+        assert self.ask("GET", f"voice_totals/{self.day}", ADMIN).json()["fields"]["requests"] == {"integerValue": "2"}
+
+    def give(self, uid="user123", who=None, **over):
+        """What the dashboard sends: a grant with the hour of the database."""
+        fields = {"plan": {"stringValue": "plus"}, "until": {"integerValue": str(int(time.time()) + 86400)}, "blocked": {"booleanValue": False},
+                  "by": {"stringValue": "chief@b.mn"}} | over
+        return self.commit(f"voice_grants/{uid}", fields, who or ADMIN)
+
+    def commit(self, path, fields, who):
+        write = {"update": {"name": f"{DOCS}/{path}", "fields": fields}, "updateTransforms": [{"fieldPath": "at", "setToServerValue": "REQUEST_TIME"}]}
+        return self.http.post(f"/v1/{DOCS}:commit", json={"writes": [write]}, headers={"Authorization": who}).status_code
+
+    def test_an_admin_gives_a_plan_and_stops_an_account(self):
+        free, busy = plans.LIMITS["free"], (plans.DAILY["requests"], plans.DAILY["seconds"] * 1000)
+        self.spent((free["requests"], free["seconds"] * 1000), busy)
+        assert self.refused(bearer()) == 429 and self.quota.grant(bearer()) == {}
+        assert self.give() == 200
+        self.quota.consume(bearer(), 1)
+        assert self.quota.used(bearer()) and self.quota.grant(bearer())["plan"] == "plus"  # remembered with it
+        assert self.give(until={"integerValue": "5"}) == 200 and self.refused(bearer()) == 429  # it ended
+        self.spent()
+        self.quota.consume(bearer(), 1)
+        assert self.give(blocked={"booleanValue": True}) == 200 and self.refused(bearer()) == 429
+        assert self.refused(bearer(plan="pro", until=int(time.time()) + 600)) == 429
+        self.quota.consume(bearer("other"), 1)
+        for who in (bearer(email="chief@b.mn"), bearer("chief", email="chief@b.mn", admin="yes")):
+            assert self.give(who=who) == 403
+        for over in ({"plan": {"stringValue": "gold"}}, {"by": {"stringValue": "someone@b.mn"}}, {"until": {"integerValue": str(int(time.time()) + 10**9)}}, {"more": {"stringValue": "x"}}):
+            assert self.give(**over) == 403
+        assert self.ask("GET", "voice_grants/user123", bearer()).status_code == 200 and self.ask("GET", "voice_grants/user123", bearer("other")).status_code == 403
+        assert self.ask("GET", "voice_grants", bearer()).status_code == 403 and self.ask("DELETE", "voice_grants/user123", bearer()).status_code == 403
+        assert self.ask("DELETE", "voice_grants/user123", ADMIN).status_code == 200
+
+    def test_an_admin_moves_the_ceiling_for_everybody(self):
+        def set(requests, ms, who=ADMIN):
+            return self.commit("voice_settings/limits", {"requests": {"integerValue": str(requests)}, "ms": {"integerValue": str(ms)}, "by": {"stringValue": "chief@b.mn"}}, who)
+        self.spent(total=(20000, 36_000_000))
+        assert self.refused(bearer()) == 429
+        assert set(40000, 72_000_000, bearer(email="chief@b.mn")) == 403 and set(200001, 0) == set(1, 360_000_001) == set(-1, 0) == 403
+        assert set(40000, 72_000_000) == 200
+        self.quota.consume(bearer(), 1)
+        assert set(0, 0) == 200 and self.refused(bearer()) == 429  # stops at once
+        assert self.ask("GET", "voice_settings/limits", bearer()).status_code == 403
 
     def test_own_words_are_the_owners_only(self):
         phone = laptop = FirestoreWords(PROJECT, base_url=f"http://{HOST}")

@@ -144,7 +144,7 @@ sign up
 password
 account
 admin
-user
+user = юзер
 interface
 UI
 UX
@@ -184,11 +184,11 @@ folder
 PDF
 screenshot = скриншот
 shortcut
-keyboard
+keyboard = кейборд, кийборд, киборд
 desktop
 laptop
 app
-feature = фийчер, фичер, фийче, фьючер, фьючэр
+feature = фийчер, фичер, фийче, фьючер, фьючэр, фийчр, фичр
 cyber security = кибер секюрити, кибер секьюрити, кибэр секюрити, сайбер секюрити, сайбер секьюрити, кибер сэкюрити
 sprint = спринт
 roadmap = роадмап, роудмап
@@ -279,7 +279,7 @@ group chat
 channel
 thread
 notification
-schedule
+schedule = шэдүүл, шедүүл, скэжүүл
 reminder
 online
 offline
@@ -332,3 +332,15 @@ fitness
 gym
 coffee
 menu
+button = бэттон, баттон
+users = юзерс
+edit = эдит
+application = аппликейшн, апликейшн, аппликэйшн, апликэйшн
+unlimited = анлимитэд, анлимитед
+skill = скилл
+invite = инвайт
+layout = лэяут, лейаут, лэйаут
+analytics = аналистик, аналистикс
+access = аксесс, аксэсс
+device = девайс, дивайс
+accelerator = акселератор

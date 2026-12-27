@@ -4,7 +4,7 @@ import { KEY } from "./auth";
 export const DOCS = "projects/zev-voice/databases/(default)/documents";
 const local = process.env.FIRESTORE_EMULATOR_HOST, people = process.env.FIREBASE_AUTH_EMULATOR_HOST; // Google's own names for tests
 const ROOT = local ? `http://${local}` : "https://firestore.googleapis.com";
-export const ask = (what: "commit" | "batchGet", bearer: string, body: object) =>
+export const ask = (what: "commit" | "batchGet" | "runQuery" | "runAggregationQuery", bearer: string, body: object) =>
   fetch(`${ROOT}/v1/${DOCS}:${what}`, { method: "POST", headers: { Authorization: bearer, "Content-Type": "application/json" }, body: JSON.stringify(body), cache: "no-store", signal: AbortSignal.timeout(5000) });
 
 let token = "", until = 0;
@@ -21,3 +21,10 @@ export async function counter(): Promise<string | null> {
   }
   return "Bearer " + token;
 }
+
+export type Value = { integerValue?: string; stringValue?: string; booleanValue?: boolean; timestampValue?: string; mapValue?: { fields?: Record<string, Value> } };
+export type Doc = { name: string; fields?: Record<string, Value> };
+const one = (v: Value): unknown => (v.integerValue !== undefined ? Number(v.integerValue) : v.mapValue ? all(v.mapValue.fields) : v.stringValue ?? v.booleanValue ?? v.timestampValue ?? null);
+const all = (f: Record<string, Value> = {}): Record<string, unknown> => Object.fromEntries(Object.entries(f).map(([k, v]) => [k, one(v)]));
+/** A document as an ordinary object. */
+export const plain = (d: Doc) => all(d.fields);

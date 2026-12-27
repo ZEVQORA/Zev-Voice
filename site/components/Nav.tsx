@@ -1,7 +1,7 @@
 "use client";
 import { usePathname } from "next/navigation";
 import { AnimatePresence, motion } from "motion/react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ComponentProps } from "react";
 import type { Lang } from "@/lib/dict";
 import { useLang } from "@/lib/i18n";
 import { EASE, live, TIME } from "@/lib/motion";
@@ -10,7 +10,9 @@ import { Mark, Wordmark } from "./Logo";
 import { T } from "./Type";
 
 const slide = { duration: TIME.tab, ease: EASE.out };
-const LINKS = [["features", "/#features"], ["price", "/pricing"], ["faq", "/faq"]] as const;
+const LINKS = [["features", "/#features"], ["price", "/pricing"], ["faq", "/faq"], ["account", "/account"]] as const;
+/** The account page stands outside the shell with the sky, so it is an ordinary page load. */
+const To = ({ href, ...rest }: ComponentProps<typeof Go>) => (href === "/account" ? <a href={href} {...rest} /> : <Go href={href} {...rest} />);
 
 /** `names`: the languages by their whole names, where there is room for them. */
 export function LangSwitch({ id = "nav", names = false }: { id?: string; names?: boolean }) {
@@ -84,10 +86,10 @@ export default function Nav() {
         </Go>
         <nav className="nav-links" onPointerLeave={() => setHover(null)} aria-label={t.nav.menu}>
           {LINKS.map(([k, href]) => (
-            <Go key={k} href={href} onPointerEnter={() => setHover(k)} aria-current={active === k ? (path === href ? "page" : "true") : undefined}>
+            <To key={k} href={href} onPointerEnter={() => setHover(k)} aria-current={active === k ? (path === href ? "page" : "true") : undefined}>
               {mark === k && <motion.span layoutId="nav-under" className="nav-under" transition={slide} />}
               <T>{t.nav[k]}</T>
-            </Go>
+            </To>
           ))}
         </nav>
         <div className="nav-end">
@@ -105,7 +107,7 @@ export default function Nav() {
             {[...LINKS, ["download", "/download"] as const].map(([k, href], i) => (
               <span key={k} className="menu-row">
                 <motion.span initial={{ y: "105%" }} animate={{ y: 0 }} transition={{ delay: 0.12 + i * 0.05, duration: 0.5, ease: EASE.out }}>
-                  <Go href={href} onClick={() => setOpen(false)} aria-current={path === href ? "page" : undefined}><T>{t.nav[k]}</T></Go>
+                  <To href={href} onClick={() => setOpen(false)} aria-current={path === href ? "page" : undefined}><T>{t.nav[k]}</T></To>
                 </motion.span>
               </span>
             ))}

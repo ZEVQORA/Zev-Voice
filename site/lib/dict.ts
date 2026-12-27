@@ -8,7 +8,7 @@ const mn = {
     faq: ["Асуулт, хариулт · Zev Voice", "Zev Voice яаж ажилладаг, дуу тань хаашаа явдаг, үнэ нь ямар байдаг вэ? Товч хариултууд."],
     team: ["Манай баг · ZEVQORA", "Zev Voice-ийг бүтээсэн ZEVQORA бол Монголын гурван залуугийн үүсгэсэн стартап."],
   },
-  nav: { features: "Боломжууд", price: "Үнэ", faq: "Асуулт", download: "Татах", menu: "Цэс", close: "Хаах", skip: "Үндсэн хэсэг рүү", lang: "Хэл сонгох" },
+  nav: { features: "Боломжууд", price: "Үнэ", faq: "Асуулт", account: "Бүртгэл", download: "Татах", menu: "Цэс", close: "Хаах", skip: "Үндсэн хэсэг рүү", lang: "Хэл сонгох" },
   hero: {
     by: ["", "бүтээв"],
     a: "Чөлөөтэй ярь.",
@@ -94,7 +94,7 @@ const mn = {
   price: {
     h: "Ярих цагаа сонгоорой",
     min: "минут", hour: "цаг",
-    month: "30 хоног", soon: "Удахгүй", start: "Үнэгүй эхлэх", buy: "{plan} авах", inApp: "{plan}-г аппаас авах",
+    month: "30 хоног", soon: "Удахгүй", start: "Үнэгүй эхлэх", buy: "{plan} авах", 
     shut: "Төлбөр хараахан нээгдээгүй",
     time: "{n} ярина",
     pass: { free: "Төмөр гэрэгэ", plus: "Мөнгөн гэрэгэ", pro: "Алтан гэрэгэ" }, pick: "Багц сонгох", later: "Одоогоор үнэгүй эхлээрэй",
@@ -122,7 +122,7 @@ const mn = {
       used: ["Хугацаа маань дуусвал яах вэ?", "Өдөр бүр 1 минут үнэгүй ярьсаар байна. Plus, Pro авсан өдрөөс тань 30 хоног үргэлжилнэ. Хэд үлдсэнийг апп харуулна."],
       pause: ["Чимээгүй байсан нь тоологдох уу?", "Удаан чимээгүй байсан хэсэг тоологдохгүй. Гараар шивэх нь хэзээ ч хязгааргүй."],
       split: ["Хугацаагаа хэсэглэж болох уу?", "Болно. 30 хоногийн дотор хүссэн өдрөө, хэдэн ч удаа хувааж ярьж болно."],
-      buy: ["Plus, Pro-г хэзээ авч болох вэ?", "Төлбөр хараахан нээгдээгүй, нээх өдрийг хэлэхэд эрт байна. Одоохондоо Free-ээр ашиглаарай."],
+      buy: ["Plus, Pro-г хэзээ авч болох вэ?", "Төлбөр хараахан нээгдээгүй. Нээгдмэгц энэ сайтын «Миний бүртгэл» эсвэл аппаас авна. Одоохондоо Free-ээр ашиглаарай."],
     },
   },
   team: {
@@ -167,10 +167,25 @@ const mn = {
     full: "Бүх алхам нэг дор", ask: "Бидэнд бичих", again: "Эхнээс нь үзэх",
   },
   end: { a: "Одоо", b: "таны ээлж.", get: "Үнэгүй татах", price: "Үнэ харах" },
+  account: {
+    title: "Миний бүртгэл", lead: "Утас, компьютер дээрээ ашигладаг имэйлээрээ нэвтэрнэ.", newLead: "Нэг бүртгэл утас, компьютер дээр бүгдэд нь ажиллана.", forgotLead: "Нууц үгээ солих холбоосыг имэйлээр явуулна.",
+    email: "Имэйл", password: "Нууц үг", in: "Нэвтрэх", up: "Бүртгүүлэх", forgot: "Нууц үгээ мартсан", send: "Холбоос авах", back: "Буцах", out: "Гарах",
+    sent: "Энэ хаяг бүртгэлтэй бол холбоос очсон. Спам хавтсаа бас шалгаарай.",
+    agree: "Бүртгүүлснээр Үйлчилгээний нөхцөл, Нууцлалын бодлогыг зөвшөөрнө.",
+    confirm: ["Имэйлээ баталгаажуулъя", "{email} руу холбоос явууллаа. Дээр нь дарсны дараа энд буцаж ирээрэй. Спам хавтсаа бас шалгаарай.", "Баталгаажуулсан", "Дахин явуулах", "Дахин явууллаа.", "Хараахан баталгаажаагүй байна."],
+    till: "{date} хүртэл", free: "Хугацаагүй, үнэгүй",
+    month: "Энэ сарын яриа", left: "{left} үлдсэн", all: "/ {all}", gone: "Энэ сарын хугацаа дууслаа. Өнөөдөр {n} үлдсэн.", fresh: "{date}-нд дахин дүүрнэ.", hour: "цаг", min: "мин",
+    plans: "Багц", time: "сард {time} ярина", pay: "{plan} авах", more: "30 хоног сунгах", once: "Нэг удаа төлнө. Дараа сард өөрөө мөнгө татахгүй.", rules: "Цуцлалт, буцаалт",
+    shut: "Төлбөр хараахан нээгдээгүй. Нээгдмэгц эндээс QPay зэргээр төлж, апп дотор тань шууд нээгдэнэ.",
+    check: "Төлбөрөө шалгах", unpaid: "Төлбөр хараахан ороогүй байна. Төлсөн бол нэг минутын дараа дахин шалгаарай.", paid: "Баярлалаа! {plan} нээгдлээ.", noPage: "Төлбөрийн хуудас нээгдсэнгүй. Дахин оролдоорой.",
+    get: "Апп татах", remove: "Бүртгэлээ устгах", sure: ["Бүртгэлээ устгах уу?", "Бүртгэл, үлдсэн багц, хадгалсан үгс бүрмөсөн устна. Буцаах боломжгүй.", "Бүрмөсөн устгах", "Болих"], removed: "Бүртгэл устлаа.",
+    busy: "Түр хүлээнэ үү…", again: "Дахин оролдох", down: "Мэдээллийг уншиж чадсангүй. Дахин оролдоорой.",
+    error: { wrong: "Имэйл эсвэл нууц үг буруу байна.", exists: "Энэ имэйл бүртгэлтэй байна. Нэвтрэхийг дарна уу.", weak: "Нууц үг дор хаяж 8 тэмдэгт байна.", wait: "Олон удаа оролдлоо. Түр хүлээгээд дахин оролдоорой.", again: "Дахин нэвтэрнэ үү.", network: "Интернэт холболтоо шалгаад дахин оролдоно уу.", failed: "Болсонгүй. Түр хүлээгээд дахин оролдоно уу." },
+  },
   paid: {
     yes: ["Баярлалаа!", "Одоо Zev Voice апп руугаа буцаарай. Төлбөр орсныг апп өөрөө шалгаад багцыг тань нээнэ."],
     no: ["Төлбөр хийгдээгүй", "Мөнгө хасагдаагүй. Zev Voice апп руугаа буцаад хүссэн үедээ дахин оролдоорой."],
-    back: "Апп руу буцах",
+    back: "Апп руу буцах", site: ["Төлбөр орсныг шалгаад багцыг тань нээнэ.", "Мөнгө хасагдаагүй. Хүссэн үедээ дахин оролдоорой.", "Миний бүртгэл"],
   },
   auth: {
     verifyEmail: { title: "Имэйлээ баталгаажуулъя", text: "Доорх товчийг дарахад бүртгэл тань бэлэн болно.", go: "Баталгаажуулах", done: "Баталгаажлаа!", next: "Одоо Zev Voice апп руугаа буцаад яриарай." },
@@ -181,7 +196,7 @@ const mn = {
     whose: "{email} бүртгэлийн шинэ нууц үгээ оруулна уу.", password: "Шинэ нууц үг", show: "Харах", hide: "Нуух", busy: "Түр хүлээнэ үү…",
     error: { weak: "Дор хаяж 8 тэмдэгт. Урт байх тусмаа сайн.", network: "Интернэт холболтоо шалгаад дахин оролдоно уу.", failed: "Болсонгүй. Түр хүлээгээд дахин оролдоно уу.", used: "" },
   },
-  foot: { top: "Дээш буцах", terms: "Үйлчилгээний нөхцөл", privacy: "Нууцлал", contact: "Холбоо барих", team: "Манай баг", help: "Тусламж", design: "Дизайн: Хүслэн" },
+  foot: { top: "Дээш буцах", terms: "Үйлчилгээний нөхцөл", privacy: "Нууцлал", refund: "Буцаалт", contact: "Холбоо барих", team: "Манай баг", help: "Тусламж", design: "Дизайн: Хүслэн" },
 };
 
 export type Dict = typeof mn;
@@ -194,7 +209,7 @@ const en: Dict = {
     faq: ["Questions · Zev Voice", "How Zev Voice works, where your voice goes and what it costs. Short answers."],
     team: ["Team · ZEVQORA", "ZEVQORA, the startup behind Zev Voice, was founded by three friends from Mongolia."],
   },
-  nav: { features: "Features", price: "Pricing", faq: "Questions", download: "Download", menu: "Menu", close: "Close", skip: "Skip to content", lang: "Choose language" },
+  nav: { features: "Features", price: "Pricing", faq: "Questions", account: "Account", download: "Download", menu: "Menu", close: "Close", skip: "Skip to content", lang: "Choose language" },
   hero: {
     by: ["Made by", ""],
     a: "Speak freely.",
@@ -280,7 +295,7 @@ const en: Dict = {
   price: {
     h: "Choose your time",
     min: "minutes", hour: "hours",
-    month: "30 days", soon: "Coming soon", start: "Start for free", buy: "Get {plan}", inApp: "Get {plan} in the app",
+    month: "30 days", soon: "Coming soon", start: "Start for free", buy: "Get {plan}",
     shut: "Payment is not open yet",
     time: "{n} to talk",
     pass: { free: "Iron gerege", plus: "Silver gerege", pro: "Golden gerege" }, pick: "Choose a plan", later: "Start for free meanwhile",
@@ -308,7 +323,7 @@ const en: Dict = {
       used: ["What happens when my time runs out?", "You still speak for one minute every day, free. Plus and Pro last 30 days from the day you buy them. The app shows how much is left."],
       pause: ["Does silence count?", "Long pauses are not counted. Typing by hand never has a limit."],
       split: ["Can I use my time in pieces?", "Yes. Use it on any day within the 30 days, in as many pieces as you like."],
-      buy: ["When can I get Plus or Pro?", "Payment is not open yet, and it is too early to name a day. For now, use Free."],
+      buy: ["When can I get Plus or Pro?", "Payment is not open yet. When it opens, you buy in “My account” on this site or in the app. For now, use Free."],
     },
   },
   team: {
@@ -353,10 +368,25 @@ const en: Dict = {
     full: "All steps on one page", ask: "Write to us", again: "Start over",
   },
   end: { a: "Now it’s", b: "your turn.", get: "Download free", price: "See the price" },
+  account: {
+    title: "My account", lead: "Sign in with the email you use on your phone and computer.", newLead: "One account works on all of your phones and computers.", forgotLead: "We send you a link to choose a new password.",
+    email: "Email", password: "Password", in: "Sign in", up: "Create an account", forgot: "Forgot password", send: "Send the link", back: "Back", out: "Sign out",
+    sent: "If this address has an account, the link is on its way. Look in the spam folder too.",
+    agree: "By signing up you agree to the Terms of service and the Privacy policy.",
+    confirm: ["Confirm your email", "We sent a link to {email}. Open it, then come back here. Look in the spam folder too.", "I have confirmed it", "Send it again", "Sent again.", "It is not confirmed yet."],
+    till: "Until {date}", free: "Free, with no end date",
+    month: "Speech this month", left: "{left} left", all: "of {all}", gone: "This month’s time is used up. {n} left today.", fresh: "Filled up again on {date}.", hour: "h", min: "min",
+    plans: "Plans", time: "{time} of speech a month", pay: "Get {plan}", more: "Add 30 days", once: "You pay once. Nothing is charged by itself next month.", rules: "Cancelling and refunds",
+    shut: "Payment is not open yet. When it opens you pay here, with QPay for example, and the plan opens in your app at once.",
+    check: "Check my payment", unpaid: "The payment has not arrived yet. If you have paid, check again in a minute.", paid: "Thank you! {plan} is open.", noPage: "The payment page did not open. Please try again.",
+    get: "Get the app", remove: "Delete my account", sure: ["Delete your account?", "Your account, the rest of your plan and your saved words are deleted for good. This cannot be undone.", "Delete for good", "Keep it"], removed: "Your account is deleted.",
+    busy: "One moment…", again: "Try again", down: "We could not read your account. Please try again.",
+    error: { wrong: "The email or the password is wrong.", exists: "This email already has an account. Choose Sign in.", weak: "The password needs at least 8 characters.", wait: "Too many tries. Wait a moment and try again.", again: "Please sign in again.", network: "Check your internet connection and try again.", failed: "That did not work. Wait a moment and try again." },
+  },
   paid: {
     yes: ["Thank you!", "Now go back to the Zev Voice app. It checks the payment by itself and opens your plan."],
     no: ["Nothing was paid", "No money was taken. Go back to the Zev Voice app and try again whenever you like."],
-    back: "Back to the app",
+    back: "Back to the app", site: ["We check the payment and open your plan.", "No money was taken. Try again whenever you like.", "My account"],
   },
   auth: {
     verifyEmail: { title: "Confirm your email", text: "Tap the button below and your account is ready.", go: "Confirm", done: "Confirmed!", next: "Go back to the Zev Voice app and speak." },
@@ -367,7 +397,7 @@ const en: Dict = {
     whose: "Choose a new password for {email}.", password: "New password", show: "Show", hide: "Hide", busy: "One moment…",
     error: { weak: "At least 8 characters. Longer is better.", network: "Check your internet connection and try again.", failed: "That did not work. Wait a moment and try again.", used: "" },
   },
-  foot: { top: "Back to the top", terms: "Terms", privacy: "Privacy", contact: "Contact", team: "Team", help: "Help", design: "Design: Khuslen" },
+  foot: { top: "Back to the top", terms: "Terms", privacy: "Privacy", refund: "Refunds", contact: "Contact", team: "Team", help: "Help", design: "Design: Khuslen" },
 };
 
 export const DICT: Record<Lang, Dict> = { mn, en };

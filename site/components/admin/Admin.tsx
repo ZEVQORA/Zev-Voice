@@ -4,25 +4,27 @@ import { signIn } from "@/lib/auth";
 import { DOWNLOADS, type Day } from "@/lib/counts";
 import { Mark, Wordmark } from "../Logo";
 import Zevqora from "../Zevqora";
+import { Devices, People, Plans, System } from "./Manage";
 import "./admin.css";
 
-/** The founders' numbers: how the site and the app are used. Amounts only, nobody by name. In Mongolian only. */
+/** The founders' dashboard: how the site and the app are used, who uses them, what they bought, and the few things to steer. In Mongolian only. */
 const KEEP = "zev-admin"; // this tab only, gone when it is closed
+const PAGES = [["all", "Тойм"], ["people", "Хэрэглэгчид"], ["plans", "Багц"], ["devices", "Төхөөрөмж"], ["system", "Систем"]] as const;
 const PERIODS = [[1, "Өнөөдөр"], [7, "7 хоног"], [30, "30 хоног"]] as const;
 const NAMES: Record<string, string> = {
-  page_home: "Нүүр", page_download: "Татах", page_pricing: "Үнэ", page_faq: "Асуулт", page_team: "Баг", page_iphone: "iPhone заавар", page_terms: "Нөхцөл", page_privacy: "Нууцлал",
+  page_home: "Нүүр", page_download: "Татах", page_pricing: "Үнэ", page_faq: "Асуулт", page_team: "Баг", page_iphone: "iPhone заавар", page_terms: "Нөхцөл", page_privacy: "Нууцлал", page_refund: "Буцаалт",
   click_android: "Android татах", click_ios: "iPhone татах", click_windows: "Windows татах", click_mac: "Mac татах", click_linux: "Linux татах", click_plus: "Plus авах", click_pro: "Pro авах", click_chat: "Тэмүгэтэй ярих",
   from_direct: "Шууд, холбоосоор", from_google: "Google", from_facebook: "Facebook", from_instagram: "Instagram", from_tiktok: "TikTok", from_youtube: "YouTube", from_other: "Бусад сайт",
   on_phone: "Утас", on_computer: "Компьютер",
 };
-const n = (x: number) => Math.round(x).toLocaleString("en-US");
+export const n = (x: number) => Math.round(x).toLocaleString("en-US");
 const date = (day: number) => { const d = new Date(day * 864e5); return `${d.getUTCMonth() + 1}/${d.getUTCDate()}`; };
 const sum = (days: Day[], of: (d: Day) => number) => days.reduce((a, d) => a + of(d), 0);
 const minutes = (d: Day) => d.app.ms / 6e4, visits = (d: Day) => d.site.visits ?? 0;
 
 export default function Admin() {
   const [token, setToken] = useState<string | null>(), [days, setDays] = useState<Day[] | null>(null);
-  const [trouble, setTrouble] = useState(""), [busy, setBusy] = useState(false), [period, setPeriod] = useState<number>(7);
+  const [trouble, setTrouble] = useState(""), [busy, setBusy] = useState(false), [period, setPeriod] = useState<number>(7), [page, setPage] = useState<(typeof PAGES)[number][0]>("all");
   const leave = useCallback((why = "") => { sessionStorage.removeItem(KEEP); setToken(null); setDays(null); setTrouble(why); }, []);
   const load = useCallback(async (t: string) => {
     setBusy(true);
@@ -49,7 +51,11 @@ export default function Admin() {
         <a href="/" className="brand" aria-label="Zev Voice"><span className="brand-mark"><Mark /></span><Wordmark className="brand-word" /></a>
         {days && <button type="button" className="tl" onClick={() => leave()}>Гарах</button>}
       </header>
-      {token === undefined ? <main className="ea-main" /> : days ? <Board days={days} period={period} onPeriod={setPeriod} busy={busy} trouble={trouble} onAgain={() => token && void load(token)} /> : (
+      {days && <nav className="ad-tabs" aria-label="Самбар">{PAGES.map(([id, name]) => <button key={id} type="button" aria-current={id === page ? "page" : undefined} onClick={() => setPage(id)}>{name}</button>)}</nav>}
+      {token === undefined ? <main className="ea-main" /> : days && token ? (
+        page === "people" ? <People token={token} onLeave={leave} /> : page === "plans" ? <Plans token={token} onLeave={leave} /> : page === "system" ? <System token={token} onLeave={leave} />
+          : page === "devices" ? <Devices days={days} /> : <Board days={days} period={period} onPeriod={setPeriod} busy={busy} trouble={trouble} onAgain={() => void load(token)} />
+      ) : (
         <main className="ea-main">
           <h1 className="h-m">Самбар</h1>
           <p className="lead">Zev Voice-ийн админ бүртгэлээр нэвтэрнэ.</p>
@@ -78,7 +84,7 @@ function Board({ days, period, onPeriod, busy, trouble, onAgain }: { days: Day[]
   return (
     <main className="ad-main" aria-busy={busy}>
       <div className="ad-head">
-        <h1>Самбар</h1>
+        <h1>Тойм</h1>
         <div className="ad-pick" role="group" aria-label="Хугацаа">{PERIODS.map(([p, name]) => <button key={p} type="button" aria-pressed={p === period} onClick={() => onPeriod(p)}>{name}</button>)}</div>
         <button type="button" className="tl" onClick={onAgain} disabled={busy}>{busy ? "Уншиж байна…" : "Шинэчлэх"}</button>
       </div>
@@ -106,7 +112,7 @@ function Board({ days, period, onPeriod, busy, trouble, onAgain }: { days: Day[]
         {tile("Ярьсан минут", minutes)}
       </div>
       <Columns title="Өдөр бүрийн ярьсан минут" unit="мин" days={shown} of={minutes} />
-      <p className="ad-note">Зөвхөн тоо: хэн орсон, юу бичсэнийг хадгалдаггүй. Өдөр Улаанбаатарын цагаар солигдоно.</p>
+      <p className="ad-note">Сайтад хэн орсныг хадгалдаггүй, зөвхөн тоо. Өдөр Улаанбаатарын цагаар солигдоно.</p>
     </main>
   );
 }

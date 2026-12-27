@@ -4,7 +4,7 @@ People speak in short pieces, some days a lot and some days not at all, so there
 daily share of it. When it is gone there is still a little every day (DAILY): nobody is left with nothing at the moment
 they need it.
 
-The plan is a custom claim in the Firebase ID token ({"plan": "plus", "until": <unix seconds>}). Only the project's
+An admin can also give a plan in the dashboard (voice_grants, site/app/admin); whichever is more counts. Otherwise the plan is a custom claim in the Firebase ID token ({"plan": "plus", "until": <unix seconds>}). Only the project's
 owner can set it (scripts/set_plan.py), Google signs it, and firebase/firestore.rules enforces the same numbers.
 tests/test_plans.py keeps the two in step. When `until` has passed the account is Free again by itself.
 """
@@ -31,6 +31,12 @@ def of(claims: dict) -> str:
     plan, until = claims.get("plan"), claims.get("until")
     paid = plan in ("plus", "pro") and isinstance(until, int) and not isinstance(until, bool) and until > time.time()
     return plan if paid else "free"
+
+
+def better(bought: tuple, given: tuple) -> tuple[str, int | None]:
+    """The plan of the token or the one an admin gave: the higher one, and of two equal ones the longer."""
+    all_ = [(p, u) for p, u in (bought, given) if p in ("plus", "pro") and u and u > time.time()]
+    return max(all_, key=lambda x: (x[0] == "pro", x[1]), default=("free", None))
 
 
 def local(now: float | None = None) -> time.struct_time:

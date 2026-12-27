@@ -27,7 +27,8 @@ class Server(BaseHTTPRequestHandler):
 
     def say(self, body):
         data = json.dumps(body).encode()
-        self.send_response(200)
+        # Every request to our own server says which app and version asks; the one for a new sign-in goes to Google.
+        self.send_response(200 if self.path == "/v1/token" or (self.headers.get("X-Zev-App") or "").startswith("iphone/") else 400)
         self.send_header("Content-Length", str(len(data)))
         self.end_headers()
         self.wfile.write(data)

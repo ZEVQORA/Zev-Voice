@@ -50,7 +50,7 @@ public final class SetupActivity extends Activity {
     private final java.util.concurrent.ExecutorService network = java.util.concurrent.Executors.newSingleThreadExecutor();
 
     @Override public void onCreate(Bundle saved) {
-        super.onCreate(saved); ui = new ZevUi(this); store = new Store(this); account = account();
+        super.onCreate(saved); ZevKeyboard.version(this); ui = new ZevUi(this); store = new Store(this); account = account();
         FrameLayout root = new FrameLayout(this); sky = new Scene.Sky(ui); root.addView(sky, new FrameLayout.LayoutParams(-1, -1));
         stage = new FrameLayout(this); stage.setFocusableInTouchMode(true); root.addView(stage, new FrameLayout.LayoutParams(-1, -1));
         root.setOnApplyWindowInsetsListener((v, insets) -> {
@@ -285,7 +285,7 @@ public final class SetupActivity extends Activity {
                 boolean refused = askedMic && !shouldShowRequestPermissionRationale(Manifest.permission.RECORD_AUDIO);
                 explain(sheet, "Микрофоноо асаая", refused ? "Зөвшөөрөл хаалттай байна. Тохиргооны Permissions хэсгээс Microphone-ыг зөвшөөрнө үү."
                         : systemVoice() ? "Zev товчийг дарахад утасны яриа таних үйлчилгээ ажиллана. Үйлчилгээ үзүүлэгч дууг өөрийн серверт илгээж болно. Хэлний дэмжлэг нь утаснаас хамаарна. Зөвшөөрөхгүй бол шивж болно."
-                        : "Цэнхэр Zev товчийг дарсан үед л сонсоно. Дууг Zev серверээр дамжуулан Google Gemini боловсруулна. Багийн туршилтад зөвхөн хувийн мэдээлэлгүй жишээ ашиглаарай.");
+                        : "Цэнхэр Zev товчийг дарсан үед л сонсоно. Дуу Zev серверээр дамжин Google Gemini-д бичвэр болгуулахаар очно. Zev хадгалахгүй, Google үйлчилгээгээ сайжруулахад ашиглаж болно. Нууц зүйл бүү ярь.");
                 add(sheet, button(refused ? "Тохиргоо нээх" : "Зөвшөөрөх", true, this::askMicrophone), 18); add(sheet, quiet("Одоо биш", this::next), 4); break;
             case ACCOUNT:
                 signIn(sheet); add(sheet, quiet("Нэвтрэхгүйгээр гар ашиглах", this::next), 4); break;
@@ -388,7 +388,7 @@ public final class SetupActivity extends Activity {
         LinearLayout row = new LinearLayout(this); row.setGravity(Gravity.CENTER_VERTICAL); String email = account.signedIn() ? account.email() : ""; int side = ui.dp(large ? 72 : 52);
         row.addView(new Face(ui, email), new LinearLayout.LayoutParams(side, side)); LinearLayout text = stack(); LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, -2, 1); p.leftMargin = ui.dp(14); row.addView(text, p);
         TextView name = title(email.isEmpty() ? "Нэвтрээгүй байна" : email.substring(0, Math.max(1, email.indexOf('@'))), 19); name.setSingleLine(true); name.setEllipsize(android.text.TextUtils.TruncateAt.END); text.addView(name);
-        TextView more = body(email.isEmpty() ? "Дуугаар бичихэд бүртгэл хэрэгтэй" : email, 14); more.setSingleLine(true); more.setEllipsize(android.text.TextUtils.TruncateAt.END); text.addView(more); if (!large && !email.isEmpty()) { TextView to = ui.text("›", 20, ui.muted, false); to.setPadding(ui.dp(8), 0, 0, 0); row.addView(to); }
+        TextView more = body(email.isEmpty() ? "Дуугаар бичихэд бүртгэл хэрэгтэй" : email, 14); if (!email.isEmpty()) { more.setSingleLine(true); more.setEllipsize(android.text.TextUtils.TruncateAt.END); } text.addView(more); if (!large && !email.isEmpty()) { TextView to = ui.text("›", 20, ui.muted, false); to.setPadding(ui.dp(8), 0, 0, 0); row.addView(to); }
         if (!large && !email.isEmpty()) { row.setOnClickListener(v -> { tab = SETTINGS; sub = Sub.ACCOUNT; show(); }); row.setContentDescription(email + ". Бүртгэл нээх"); ui.springy(row); }
         return row;
     }
@@ -544,7 +544,7 @@ public final class SetupActivity extends Activity {
             }
             if (!in) add(all, button("Нэвтрэх", true, () -> setup(Step.ACCOUNT)), 14);
             if (Plans.waiting(store.text("paying"), System.currentTimeMillis()) > 0) add(all, quiet("Төлбөрөө шалгах", () -> settle(true)), 8);
-            foot(all, prices[0] != null ? Plans.OPEN : asked[0] ? Plans.SHUT : "");
+            foot(all, prices[0] != null ? Plans.OPEN : asked[0] ? Plans.SHUT : ""); add(all, quiet("Цуцлалт, буцаалт", () -> site("refund")), 2);
         };
         draw.run(); AsrClient client = new AsrClient(meta("ZEV_API_BASE_URL"), 10_000, 15_000, false, account);
         network.execute(() -> { int[] p = Plans.prices(client.config()); Usage u = account.signedIn() ? client.ask() : null; store.usage(u); runOnUiThread(() -> { if (isDestroyed() || all.getRootView() != stage.getRootView()) return; prices[0] = p; asked[0] = true; draw.run(); }); });
@@ -572,9 +572,12 @@ public final class SetupActivity extends Activity {
             runOnUiThread(() -> { if (isDestroyed()) return; if (paid) { toast(Plans.NAMES[Plans.at(got)] + " нээгдлээ. Баярлалаа!"); if (step == null) show(); } else if (tell) toast(got == null ? says("no_network") : "Төлбөр хараахан ороогүй байна"); });
         });
     }
+    /** A page of our own site, in the browser. */
+    private void site(String page) { try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(Updater.SITE + "/" + page))); } catch (android.content.ActivityNotFoundException e) { toast("Хөтөч олдсонгүй"); } }
     private void privacy(LinearLayout page) {
         LinearLayout p = card(24); add(page, p, 18);
-        p.addView(body(systemVoice() ? "Zev Voice Beta нь утасны яриа таних үйлчилгээг ашиглана. Таны дууг уг үйлчилгээ сервертээ боловсруулж болно. Zev-д бичлэг илгээхгүй. Бичвэрийг зөвхөн «Оруулах» дарахад оруулна." : "Дуу зөвхөн Zev товч дарсан үед бичигдэж, Zev серверээр дамжин Google Gemini-д бичвэр болгуулахаар очно. «Цэгцлэх», «Англиар» дарах, Зэвээс гуйхад зөвхөн тухайн бичвэр мөн адил очно.\n\nАпп, Zev сервер дуу, бичвэр хадгалахгүй. Чат руу өөрөө илгээхгүй.\n\nНас, профайл зураг, сурсан хэв маяг чинь зөвхөн энэ утсанд үлдэнэ.", 16));
+        p.addView(body(systemVoice() ? "Zev Voice Beta нь утасны яриа таних үйлчилгээг ашиглана. Таны дууг уг үйлчилгээ сервертээ боловсруулж болно. Zev-д бичлэг илгээхгүй. Бичвэрийг зөвхөн «Оруулах» дарахад оруулна." : "Дуу зөвхөн Zev товч дарсан үед бичигдэж, Zev серверээр дамжин Google Gemini-д бичвэр болгуулахаар очно. «Цэгцлэх», «Англиар» дарах, Зэвээс асуухад зөвхөн тухайн бичвэр, асуулт мөн адил очно. Google үйлчилгээгээ сайжруулахад ашиглаж болох тул нууц зүйл бүү ярь. Чат руу өөрөө илгээхгүй.\n\nZev сервер имэйл, багц, төхөөрөмжийн төрөл, аппын хувилбар, функц бүрийг хэдэн удаа ашигласныг хадгална. Хэлсэн, бичсэнийг чинь хадгалахгүй. «Үгсээ бүх төхөөрөмж дээрээ» асаавал зөвхөн тэр үгс хадгалагдана.\n\nНас, профайл зураг, сурсан хэв маяг чинь зөвхөн энэ утсанд үлдэнэ.", 16));
+        LinearLayout c = group(page, null); row(c, "Нууцлалын бодлого", "↗", () -> site("privacy")); row(c, "Үйлчилгээний нөхцөл", "↗", () -> site("terms")); row(c, "Цуцлалт, буцаалт", "↗", () -> site("refund"));
         foot(page, "Үгийн жагсаалт: FineWeb, FineWeb-2 (Hugging Face), ODC-BY 1.0. Фонт: Onest, SIL OFL 1.1.");
     }
     private void leave() { account.signOut(); trial = ""; store.remove("usage"); store.remove("paying"); store.set("sync", false); store.remove("common"); Face.forget(this); entry = EntryPage.WELCOME; sub = null; show(); }

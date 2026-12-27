@@ -28,6 +28,13 @@ final class Temuge extends View {
         setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
         setOnClickListener(v -> cheer());
     }
+    private static Bitmap face; private static android.graphics.BitmapShader skin; private static final Paint round = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+    /** Only the face, in a circle: the button that calls Zev. It never moves. */
+    static void face(ZevUi ui, Canvas c, float x, float y, float r) {
+        if (face == null) { BitmapFactory.Options o = new BitmapFactory.Options(); o.inSampleSize = 2; o.inScaled = false; Bitmap all = BitmapFactory.decodeResource(ui.c.getResources(), R.drawable.temuge_listen, o); float k = all.getWidth() / 720f; face = Bitmap.createBitmap(all, Math.round(230 * k), Math.round(60 * k), Math.round(286 * k), Math.round(286 * k)); skin = new android.graphics.BitmapShader(face, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP); }
+        round.setShader(null); round.setColor(ui.dark ? 0xff2b62ad : 0xffb4dcfd); c.drawCircle(x, y, r, round);
+        android.graphics.Matrix m = new android.graphics.Matrix(); float k = 2 * r / face.getWidth(); m.setScale(k, k); m.postTranslate(x - r, y - r); skin.setLocalMatrix(m); round.setShader(skin); c.drawCircle(x, y, r, round);
+    }
     void pose(Pose p) { if (p == pose) return; old = pose; pose = p; changed = SystemClock.uptimeMillis(); smileUntil = 0; invalidate(); }
     void cheer() { burst = changed = SystemClock.uptimeMillis(); smileUntil = burst + 1700; invalidate(); }
     private Bitmap art(Pose p) { int i = p.ordinal(); return art[i] == null ? art[i] = BitmapFactory.decodeResource(getResources(), p.art) : art[i]; }

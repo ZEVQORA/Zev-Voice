@@ -109,12 +109,14 @@ public final class Typist {
     }
 
     /// Dictation follows the script already in the field, otherwise the open keyboard.
-    public var dictateInLatin: Bool {
+    public var dictateInLatin: Bool { inLatin(editor?.before ?? "") }
+    private func inLatin(_ before: String) -> Bool {
         var latin = 0, cyr = 0
-        for c in editor?.before ?? "" { if Translit.hasCyrillic(String(c)) { cyr += 1 } else if c.isLetter { latin += 1 } }
+        for c in before { if Translit.hasCyrillic(String(c)) { cyr += 1 } else if c.isLetter { latin += 1 } }
         return english && (latin + cyr < 3 ? !convert : cyr < 2) // English words in a Cyrillic sentence are not Latin Mongolian
     }
-    public func dictated(_ text: String) -> String { style.finish(dictateInLatin ? Translit.toLatin(text, style) : text) }
+    /// `after`: what stood before the cursor when the speech began, if the field shows its words already.
+    public func dictated(_ text: String, after: String? = nil) -> String { style.finish(inLatin(after ?? editor?.before ?? "") ? Translit.toLatin(text, style) : text) }
 
     /// A field that empties itself after typing means the message was sent: count its habits, keep none of it.
     public func fieldChanged() {

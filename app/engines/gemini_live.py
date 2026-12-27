@@ -14,7 +14,7 @@ import logging
 import time
 from typing import Awaitable, Callable
 
-from .. import telemetry
+from .. import loanwords, telemetry
 
 log = logging.getLogger("zev.engine.gemini_live")
 
@@ -96,7 +96,7 @@ class GeminiLive:
                             await asyncio.wait({hearer}, timeout=SOMETHING_HEARD - NOTHING_HEARD)
                         if not hearer.done():
                             raise asyncio.TimeoutError if shown else NothingHeard
-                    text = hearer.result()
+                    text = loanwords.own_letters(hearer.result())
                     status = "ok"
                     return text
                 finally:
