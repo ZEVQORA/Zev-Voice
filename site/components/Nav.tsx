@@ -3,6 +3,7 @@ import { usePathname } from "next/navigation";
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useRef, useState, type ComponentProps } from "react";
 import type { Lang } from "@/lib/dict";
+import { ACCOUNT, isAccount, markMember, SIGNUP } from "@/lib/entry";
 import { useLang } from "@/lib/i18n";
 import { EASE, live, TIME } from "@/lib/motion";
 import Go from "./Go";
@@ -10,9 +11,15 @@ import { Mark, Wordmark } from "./Logo";
 import { T } from "./Type";
 
 const slide = { duration: TIME.tab, ease: EASE.out };
-const LINKS = [["features", "/#features"], ["price", "/pricing"], ["faq", "/faq"], ["account", "/account"]] as const;
+const LINKS = [["features", "/#features"], ["price", "/pricing"], ["faq", "/faq"]] as const;
 /** The account page stands outside the shell with the sky, so it is an ordinary page load. */
-const To = ({ href, ...rest }: ComponentProps<typeof Go>) => (href === "/account" ? <a href={href} {...rest} /> : <Go href={href} {...rest} />);
+const To = ({ href, ...rest }: ComponentProps<typeof Go>) => (isAccount(href) ? <a href={href} {...rest} /> : <Go href={href} {...rest} />);
+
+/** Both ways in, or the account itself: globals.css shows the one that fits this tab, so the first paint is already right. */
+function Ways() {
+  const { t } = useLang();
+  return <><To href={ACCOUNT} className="way-me"><T>{t.nav.account}</T></To><To href={ACCOUNT} className="way-in"><T>{t.nav.in}</T></To><To href={SIGNUP} className="way-up"><T>{t.nav.up}</T></To></>;
+}
 
 /** `names`: the languages by their whole names, where there is room for them. */
 export function LangSwitch({ id = "nav", names = false }: { id?: string; names?: boolean }) {
@@ -57,6 +64,9 @@ export default function Nav() {
     return () => removeEventListener("scroll", on);
   }, [path]);
 
+  // The browser may bring this page back as it was left, from before signing in or out.
+  useEffect(() => { addEventListener("pageshow", markMember); return () => removeEventListener("pageshow", markMember); }, []);
+
   useEffect(() => {
     if (!open) return;
     live.lenis?.stop();
@@ -70,7 +80,7 @@ export default function Nav() {
       if (e.shiftKey && i <= 0) { e.preventDefault(); f[f.length - 1].focus(); }
       else if (!e.shiftKey && i === f.length - 1) { e.preventDefault(); f[0].focus(); }
     };
-    const wide = matchMedia("(min-width: 900px)"), grow = () => { if (wide.matches) setOpen(false); };
+    const wide = matchMedia("(min-width: 1024px)"), grow = () => { if (wide.matches) setOpen(false); };
     addEventListener("keydown", key); wide.addEventListener("change", grow);
     return () => { live.lenis?.start(); removeEventListener("keydown", key); wide.removeEventListener("change", grow); };
   }, [open]);
@@ -94,6 +104,7 @@ export default function Nav() {
         </nav>
         <div className="nav-end">
           <LangSwitch />
+          <span className="nav-acc"><Ways /></span>
           <Go href="/download" className="nav-get" onClick={() => setOpen(false)} aria-current={path === "/download" ? "page" : undefined}><T>{t.nav.download}</T></Go>
           <button ref={btn} type="button" className="burger" aria-expanded={open} aria-controls="menu" aria-label={open ? t.nav.close : t.nav.menu} onClick={() => setOpen((o) => !o)}>
             <i /><i /><i />
@@ -111,6 +122,7 @@ export default function Nav() {
                 </motion.span>
               </span>
             ))}
+            <motion.div className="menu-acc" initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.32, duration: 0.4, ease: EASE.out }}><Ways /></motion.div>
             <motion.div className="menu-lang" initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.36, duration: 0.4, ease: EASE.out }}><LangSwitch id="menu" names /></motion.div>
             <Mark className="menu-mark" />
           </motion.div>

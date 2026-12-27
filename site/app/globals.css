@@ -108,6 +108,9 @@ html[data-tone="night"] .nav-get:not([aria-current]) { background: #fff; color: 
 html .nav.open .nav-get:not([aria-current]) { background: #022259; color: #fff; }
 .menu a:focus-visible { outline-offset: -3px; }
 html[data-tone="night"] .nav-get:hover { background: #cfe8ff; }
+.nav-acc { display: flex; align-items: center; gap: 2px; margin-right: 2px; } .nav-acc a { display: inline-flex; align-items: center; height: 42px; padding: 0 14px; border-radius: 15px; font-size: 15.500px; font-weight: 550; letter-spacing: -0.01em; white-space: nowrap; transition: background 0.3s; } .nav-acc a:hover { background: color-mix(in srgb, currentColor 10%, transparent); }
+.nav-acc .way-up { padding: 0 17px; font-weight: 600; box-shadow: inset 0 0 0 1.5px color-mix(in srgb, currentColor 62%, transparent); }
+html:not([data-member]) .nav .way-me, html[data-member] .nav :is(.way-in, .way-up) { display: none; } /* set before the first paint, in app/layout.tsx */
 .lang { display: flex; padding: 3px; border-radius: 15px; background: color-mix(in srgb, currentColor 9%, transparent); }
 .lang button { position: relative; min-width: 42px; height: 36px; font-size: 13.500px; font-weight: 650; letter-spacing: 0.02em; }
 .lang button > span:last-child { position: relative; transition: opacity 0.3s, color 0.3s; opacity: 0.72; }
@@ -122,25 +125,28 @@ html[data-tone="night"] .nav-get:hover { background: #cfe8ff; }
 .menu { position: fixed; inset: 0; z-index: -2; background: #e8f1fe; color: #022259; display: flex; flex-direction: column; justify-content: center; padding: 90px 28px 40px; pointer-events: auto; overflow: hidden; }
 .menu-row { display: block; overflow: clip; padding: 2px 0 6px; } .menu-row > span { display: block; }
 .menu a { display: inline-block; font-size: clamp(2.3rem, 12vw, 4rem); font-weight: 700; letter-spacing: -0.042em; line-height: 1.24; } .menu a[aria-current] { color: #0759c4; }
+.menu-acc { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; max-width: 26rem; margin-top: 22px; }
+.menu .menu-acc a { display: grid; place-items: center; min-height: 54px; padding: 0 12px; border-radius: 18px; font-size: 17px; font-weight: 640; letter-spacing: -0.01em; line-height: 1.2; text-align: center; box-shadow: inset 0 0 0 1.5px rgb(2 34 89 / 0.45); } .menu .menu-acc .way-up { background: #022259; color: #fff; box-shadow: none; } .menu .menu-acc .way-me { grid-column: 1 / -1; }
 .menu-lang { display: none; }
 .menu-mark { position: absolute; right: -14%; bottom: -8%; height: 58%; color: #cfe4fd; z-index: -1; }
 .nav.open { color: #022259; }
 .nav.open .nav-bar::before { opacity: 0; }
-@media (max-width: 899px) {
+@media (max-width: 1023px) { /* the longest names, in Mongolian, fit from here up */
   .nav-links { display: none; }
   .nav-get { height: 40px; font-size: 14px; padding: 0 13px; border-radius: 14px; }
   .nav-bar { gap: 6px; }
   .burger { display: flex; }
   .nav { padding: 8px 10px; }
   .nav-bar { padding: 0 4px 0 14px; height: 58px; }
-  .nav-end { gap: 4px; }
+  .nav-end { gap: 4px; } .nav.open .nav-acc { visibility: hidden; }
   .lang button { min-width: 44px; height: 38px; } .lang button::after { content: ""; position: absolute; inset: -4px 0; } .nav .brand { position: relative; } .nav .brand::after { content: ""; position: absolute; inset: -8px -6px; } /* a thumb needs more than what is seen */
   .menu { justify-content: flex-end; padding: 90px 24px calc(30px + env(safe-area-inset-bottom)); }
   .menu-row { padding: 4px 0 8px; } .menu a { transition: opacity 0.2s; }
-  .menu-lang { display: block; margin-top: 26px; } .menu-lang .lang { display: inline-flex; padding: 4px; border-radius: 18px; } .menu-lang .lang button { min-width: 104px; height: 46px; font-size: 16px; letter-spacing: -0.01em; } .menu-lang .lang-dot { border-radius: 14px; }
+  .menu-lang { display: block; margin-top: 18px; } .menu-lang .lang { display: inline-flex; padding: 4px; border-radius: 18px; } .menu-lang .lang button { min-width: 104px; height: 46px; font-size: 16px; letter-spacing: -0.01em; } .menu-lang .lang-dot { border-radius: 14px; }
   .nav.open .nav-end .lang { visibility: hidden; } /* it stands below the links now */
   .tl:active, .menu a:active, .ft a:active, .dv-steps button:active, .lang button:active { opacity: 0.55; }
 }
+@media (max-width: 679px) { .nav-acc { display: none; } }
 @media (max-width: 359px) {
   .nav-bar { gap: 4px; padding-left: 10px; }
   .nav .brand-word.brand-word { display: none; }
@@ -441,7 +447,7 @@ section[data-off] *, section[data-off] *::before, section[data-off] *::after { a
 /* very large screens: everything steps up together */
 @media (min-width: 2000px) {
   html { font-size: 20px; }
-  .nav-links a, .nav-get, .ft { font-size: 19px; } .nav-get { height: 50px; border-radius: 18px; } .nav-bar { height: 70px; } .brand { zoom: 1.2; }
+  .nav-links a, .nav-get, .nav-acc a, .ft { font-size: 19px; } .nav-get, .nav-acc a { height: 50px; border-radius: 18px; } .nav-bar { height: 70px; } .brand { zoom: 1.2; }
   .btn { height: 74px; padding: 0 36px; font-size: 21px; border-radius: 25px; }
   .bubble { zoom: 1.25; }
   .mt-stage { width: min(100%, 78svh, 44vw); }

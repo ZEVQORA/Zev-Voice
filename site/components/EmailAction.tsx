@@ -1,10 +1,10 @@
 "use client";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { applyCode, checkReset, saveReset, type AuthError } from "@/lib/auth";
+import { ACCOUNT, entryHref, LEAST } from "@/lib/entry";
 import { useLang } from "@/lib/i18n";
-import { Mark, Wordmark } from "./Logo";
-import { LangSwitch } from "./Nav";
-import Zevqora from "./Zevqora";
+import Field from "./account/Field";
+import Scene, { Onward, Quiet, Title } from "./account/Scene";
 
 type Mode = "verifyEmail" | "resetPassword" | "recoverEmail";
 type State = "wait" | "ready" | "busy" | "done" | "used";
@@ -17,7 +17,7 @@ export default function EmailAction() {
   const [state, setState] = useState<State>("wait");
   const [email, setEmail] = useState("");
   const [error, setError] = useState<AuthError | null>(null);
-  const [show, setShow] = useState(false);
+  const flying = useRef(false), first = useRef<State>("wait");
 
   useEffect(() => {
     if (!link.current) {
@@ -32,35 +32,37 @@ export default function EmailAction() {
     checkReset(code).then((r) => { setEmail(r.email ?? ""); setState("ready"); }, fail);
   }, []);
   const fail = (e: AuthError) => { if (e === "used") setState("used"); else { setError(e); setState("ready"); } };
-  const run = (work: Promise<unknown>) => { setError(null); setState("busy"); work.then(() => setState("done"), fail); };
+  const run = (work: Promise<unknown>) => { flying.current = true; setError(null); setState("busy"); work.then(() => setState("done"), fail).finally(() => { flying.current = false; }); };
   const submit = (e: FormEvent<HTMLFormElement>) => {
-    e.preventDefault(); if (!link.current || state === "busy") return;
-    if (mode === "resetPassword") run(saveReset(link.current.code, String(new FormData(e.currentTarget).get("password")))); else run(applyCode(link.current.code));
+    e.preventDefault(); if (!link.current || flying.current) return;
+    if (mode !== "resetPassword") return run(applyCode(link.current.code));
+    const password = String(new FormData(e.currentTarget).get("password"));
+    if (password.length < LEAST) { setError("weak"); return; }
+    run(saveReset(link.current.code, password));
   };
-  const words = state === "used" ? a.used : a[mode], done = state === "done";
+  const words = state === "used" ? a.used : a[mode], done = state === "done", reset = mode === "resetPassword", weak = error === "weak";
+  if (first.current === "wait" && state !== "wait") first.current = state; // the first thing said here takes nobody's place
+  useEffect(() => { if (weak) document.getElementById("password")?.focus(); }, [weak]);
   return (
-    <div className="ea">
-      <header className="lg-top"><a href="/" className="brand" aria-label="Zev Voice"><span className="brand-mark"><Mark /></span><Wordmark className="brand-word" /></a><LangSwitch id="auth" /></header>
-      <main className="ea-main">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={`/art/temuge-${done ? "happy" : state === "used" ? "think" : "listen"}-1040.webp`} alt="" width={260} height={260} key={done ? "happy" : state} data-done={done ? "" : undefined} />
-        <div aria-live="polite">
-          <h1 className="h-m">{done ? a[mode].done : words.title}</h1>
-          <p className="lead">{done ? a[mode].next : state === "ready" && email ? a.whose.replace("{email}", email) : words.text}</p>
+    <Scene pose={done ? "happy" : state === "used" ? "think" : "listen"} sign={done && mode === "verifyEmail" ? "check" : state === "used" || reset ? "mark" : "voice"} next="happy" short>
+      {state === "wait" && !reset ? <Quiet /> : <>
+        <div className="ae-head" key={done || state === "used" ? state : "ask"}>
+          <Title view={done || state === "used" ? state : "ask"} jump={(done || state === "used") && first.current !== state}>{done ? a[mode].done : words.title}</Title>
+          {state === "ready" && reset && email ? <p>{a.whose.split("{email}")[0]}<b className="ae-who">{email}</b>{a.whose.split("{email}")[1]}</p> : <p role="status">{done ? a[mode].next : words.text}</p>}
         </div>
         {(state === "ready" || state === "busy") && (
-          <form onSubmit={submit}>
-            {mode === "resetPassword" && <>
+          <form method="post" noValidate onSubmit={submit} aria-busy={state === "busy"}>
+            {reset && <>
               <input type="email" name="username" autoComplete="username" value={email} readOnly hidden />
-              <label htmlFor="password">{a.password}</label>
-              <div className="ea-field"><input id="password" name="password" type={show ? "text" : "password"} autoComplete="new-password" minLength={8} required aria-describedby="ea-note" /><button type="button" onClick={() => setShow(!show)} aria-pressed={show}>{show ? a.hide : a.show}</button></div>
+              <Field name="password" label={a.password} type="password" autoComplete="new-password" minLength={LEAST} enterKeyHint="go" bad={weak} loud note={a.error.weak} />
             </>}
-            <button className="ea-go" disabled={state === "busy"}>{state === "busy" ? a.busy : words.go}</button>
-            <p id="ea-note" role={error ? "alert" : undefined} className="ea-note">{error ? a.error[error as "weak"] : mode === "resetPassword" ? a.error.weak : ""}</p>
+            <p className="ae-trouble" role="alert">{error && !weak ? a.error[error] : ""}</p>
+            <button className="ae-go" aria-disabled={state === "busy"}>{state === "busy" ? a.busy : words.go}<Onward busy={state === "busy"} /></button>
           </form>
         )}
-      </main>
-      <footer className="lg-end"><Zevqora size={26} /><a href="/terms">{t.foot.terms}</a><a href="/privacy">{t.foot.privacy}</a></footer>
-    </div>
+        {done && <a href={ACCOUNT} className="ae-go">{reset ? t.account.in.go : t.account.title}</a>}
+        {state === "used" && <><a href={ACCOUNT} className="ae-go">{t.account.in.go}</a>{reset && <a href={entryHref("forgot")} className="ae-go is-quiet">{a.renew}</a>}</>}
+      </>}
+    </Scene>
   );
 }

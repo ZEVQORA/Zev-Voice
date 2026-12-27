@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useLayoutEffect, useRef, type ComponentProps } from "react";
+import { isAccount } from "@/lib/entry";
 import { isReduced, jumpToId, live, scrollToId, scrollToY, ScrollTrigger } from "@/lib/motion";
 import { travel } from "@/lib/sky";
 
@@ -18,6 +19,7 @@ export const ADDRESS = "zev:address";
 export function useGo() {
   const router = useRouter();
   return useCallback((href: string) => {
+    if (isAccount(href)) return location.assign(href); // outside the shell: nothing here could bring the page back in
     const to = new URL(href, location.href), id = to.hash.slice(1), root = document.documentElement;
     if (to.pathname === location.pathname) {
       if (id && document.getElementById(id)) { history.replaceState(null, "", to.hash); scrollToId(id); return; }

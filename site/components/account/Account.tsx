@@ -1,38 +1,97 @@
 "use client";
-import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
-import { API, enter, removeAccount, renew, sendLink, sendReset, type Session, type Trouble } from "@/lib/auth";
+import { Suspense, useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { API, removeAccount, renew, sendLink, type Session, type Trouble } from "@/lib/auth";
 import type { Dict } from "@/lib/dict";
+import { entryHref, KEEP, letterAfter, markMember, type Entry, type Letter } from "@/lib/entry";
 import { useLang } from "@/lib/i18n";
 import { PLANS } from "@/lib/plans";
 import { money, span } from "@/lib/price";
 import { Mark, Wordmark } from "../Logo";
 import { LangSwitch } from "../Nav";
 import Zevqora from "../Zevqora";
+import Door from "./Door";
+import Scene, { Quiet } from "./Scene";
+import Wait, { Proved } from "./Wait";
 import "./account.css";
 
 /**
  * The same account as in the apps: what plan it has, how much is left, and paying for more. The plan stands in the
  * account itself, so what is bought here is open on the phone and the computer too. Kept in this tab only.
  */
-const KEEP = "zev-account", PAYING = "zev-paying";
+const PAYING = "zev-paying";
 type Usage = { share: number; left_seconds: number; today_seconds: number; resets: string };
 type Mine = { plan: "free" | "plus" | "pro"; until: number | null; limit: { seconds: number }; usage: Usage | null; prices: Record<"plus" | "pro", number> | null };
 const kept = <V,>(k: string): V | null => { try { return JSON.parse(sessionStorage.getItem(k) ?? "null"); } catch { return null; } };
 const keep = (k: string, v: unknown) => { try { if (v === null) sessionStorage.removeItem(k); else sessionStorage.setItem(k, JSON.stringify(v)); } catch {} };
 
+/** Whoever this tab is signed in as. A session is what can be renewed; anything else is nobody. */
+const here = () => { const s = kept<Session>(KEEP); return s?.refresh ? s : null; };
+const PAUSE = 30_000, REST = 60_000, NONE: Letter = { is: "none" }; // between two letters: a pause for the hand, not a limit (the servers keep their own)
+
 export default function Account() {
   const { t } = useLang(), a = t.account;
-  const [who, setWho] = useState<Session | null>(), [said, setSaid] = useState("");
-  useEffect(() => setWho(kept<Session>(KEEP)), []);
-  const be = useCallback((s: Session | null, why = "") => { keep(KEEP, s); if (!s) keep(PAYING, null); setSaid(why); setWho(s); }, []);
-  return (
-    <div className="ea">
-      <header className="lg-top"><a href="/" className="brand" aria-label="Zev Voice"><span className="brand-mark"><Mark /></span><Wordmark className="brand-word" /></a><LangSwitch id="account" /></header>
-      {who === undefined ? <main className="ea-main" /> : !who ? <Door said={said} onIn={be} /> : !who.confirmed ? <Wait who={who} onChange={be} /> : <Mine who={who} onChange={be} />}
-      <footer className="lg-end"><Zevqora size={26} /><a href="/refund">{t.foot.refund}</a><a href="/terms">{t.foot.terms}</a><a href="/privacy">{t.foot.privacy}</a></footer>
-      <span className="sr-only" role="status">{who ? a.title : ""}</span>
-    </div>
-  );
+  const [who, setWho] = useState<Session | null>(), [said, setSaid] = useState(""), [first, setFirst] = useState("");
+  const [letter, setLetter] = useState<Letter>(NONE), [proved, setProved] = useState(false), [mail, setMail] = useState(false);
+  const now = useRef<Session | null>(null), turn = useRef(0), sending = useRef(-1), moved = useRef(false);
+
+  /** The same person with a newer token, or somebody else: kept in this tab, and told to the navigation of the other pages. */
+  const hold = useCallback((s: Session | null) => { now.current = s; keep(KEEP, s); markMember(); setWho(s); }, []);
+  const be = useCallback((s: Session | null, why = "", to: Entry = "in", email = "") => {
+    turn.current++; moved.current = true; // answers still on their way to the last person are not for this one
+    if (!s) keep(PAYING, null);
+    setSaid(why); setFirst(email); setLetter(NONE); setProved(false); hold(s);
+    if (location.pathname + location.search !== entryHref(to)) history.replaceState(null, "", entryHref(to));
+    scrollTo(0, 0);
+  }, [hold]);
+  useEffect(() => { hold(here()); }, [hold]);
+  // The browser may bring this page back as it was left, from before signing in or out.
+  useEffect(() => { const back = (e: PageTransitionEvent) => { if (e.persisted && here()?.email !== now.current?.email) be(here()); }; addEventListener("pageshow", back); return () => removeEventListener("pageshow", back); }, [be]);
+
+  /** Asks whether the address is confirmed. The newer token is kept either way. */
+  const look = useCallback(async (): Promise<Trouble | "not" | null> => {
+    const mine = turn.current; if (!now.current) return null;
+    try { const s = await renew(now.current); if (mine !== turn.current) return null; hold(s); if (s.confirmed) setProved(true); return s.confirmed ? null : "not"; }
+    catch (x) { return mine === turn.current ? (x as Trouble) : null; }
+  }, [hold]);
+  /** One letter for one press: never by itself, not on a reload and not when the language changes. The account is already made. */
+  const send = useCallback(async (made: boolean) => {
+    const mine = turn.current; if (sending.current === mine || !now.current) return; sending.current = mine;
+    let left = false; setLetter({ is: "pending", made });
+    try {
+      if (now.current.until < Date.now() + 60_000) { const x = await look(); if (!x) return; if (x !== "not") throw x; }
+      left = true; await sendLink(now.current);
+      if (mine === turn.current) setLetter({ is: "accepted", made, until: Date.now() + PAUSE });
+    } catch (x) { if (mine === turn.current) setLetter({ is: letterAfter(x, left && navigator.onLine), made, why: x as Trouble, until: x === "wait" ? Date.now() + REST : undefined }); }
+    finally { if (sending.current === mine) sending.current = -1; }
+  }, [look]);
+  const waiting = !!who && !who.confirmed;
+  // Back from the inbox in another tab: looked at once, quietly. Nothing is asked again and again.
+  useEffect(() => {
+    if (!waiting) return; let last = 0;
+    const on = () => { if (document.visibilityState === "visible" && Date.now() - last > 5000) { last = Date.now(); void look(); } };
+    document.addEventListener("visibilitychange", on); return () => document.removeEventListener("visibilitychange", on);
+  }, [waiting, look]);
+
+  const jump = moved.current, open = !!who?.confirmed && !proved;
+  useEffect(() => { if (open) document.title = `${a.title} · Zev Voice`; }, [open, a.title]);
+  return <>
+    {open ? (
+      <div className="ea">
+        <header className="lg-top"><a href="/" className="brand" aria-label="Zev Voice"><span className="brand-mark"><Mark /></span><Wordmark className="brand-word" /></a><LangSwitch id="account" /></header>
+        <Mine who={who} onChange={be} />
+        <footer className="lg-end"><Zevqora size={26} /><a href="/refund">{t.foot.refund}</a><a href="/terms">{t.foot.terms}</a><a href="/privacy">{t.foot.privacy}</a></footer>
+      </div>
+    ) : (
+      <Scene quiet={who === undefined} pose={proved ? "happy" : waiting || mail ? "listen" : "wink"} sign={proved ? "check" : waiting || mail ? "voice" : "mark"} next={waiting ? "happy" : "listen"}>
+        <Suspense fallback={<Quiet />}>
+          {who === undefined ? <Quiet /> : proved && who ? <Proved email={who.email} onGo={() => { setProved(false); scrollTo(0, 0); }} />
+            : who ? <Wait who={who} letter={letter} jump={jump} onCheck={look} onSend={() => void send(!!letter.made)} onOut={(to) => be(null, "", to, who.email)} />
+            : <Door first={first} said={said} jump={jump} onMail={setMail} onIn={(s, made) => { be(s); if (made && !s.confirmed) void send(true); }} />}
+        </Suspense>
+      </Scene>
+    )}
+    <span className="sr-only" role="status">{open ? a.title : ""}</span>
+  </>;
 }
 
 function Field({ name, label, ...rest }: { name: string; label: string } & React.InputHTMLAttributes<HTMLInputElement>) {
@@ -41,67 +100,6 @@ function Field({ name, label, ...rest }: { name: string; label: string } & React
     <label htmlFor={name}>{label}</label>
     <div className="ea-field"><input id={name} name={name} required {...rest} type={secret && show ? "text" : rest.type} />{secret && <button type="button" onClick={() => setShow(!show)} aria-pressed={show}>{show ? t.auth.hide : t.auth.show}</button>}</div>
   </>;
-}
-
-/** Sign in, make an account, or ask for a new password: one small form. */
-function Door({ said, onIn }: { said: string; onIn: (s: Session) => void }) {
-  const { t } = useLang(), a = t.account;
-  const [mode, setMode] = useState<"in" | "up" | "forgot">("in"), [busy, setBusy] = useState(false), [bad, setBad] = useState<Trouble | null>(null), [sent, setSent] = useState(false);
-  const turn = (m: typeof mode) => { setMode(m); setBad(null); setSent(false); };
-  const submit = async (e: FormEvent<HTMLFormElement>) => {
-    e.preventDefault(); if (busy) return;
-    const f = new FormData(e.currentTarget), email = String(f.get("email")).trim(), password = String(f.get("password") ?? "");
-    setBusy(true); setBad(null); setSent(false);
-    try {
-      if (mode === "forgot") { await sendReset(email); setSent(true); }
-      else {
-        const s = await enter(mode === "up" ? "signUp" : "signInWithPassword", email, password);
-        if (mode === "up") await sendLink(s).catch(() => {}); // the next screen can send it again
-        return onIn(s);
-      }
-    } catch (x) { setBad(x as Trouble); }
-    setBusy(false);
-  };
-  return (
-    <main className="ea-main">
-      <h1 className="h-m">{mode === "in" ? a.title : mode === "up" ? a.up : a.forgot}</h1>
-      <p className="lead">{mode === "in" ? a.lead : mode === "up" ? a.newLead : a.forgotLead}</p>
-      <form onSubmit={submit}>
-        <Field name="email" label={a.email} type="email" autoComplete="username" />
-        {mode !== "forgot" && <Field key={mode} name="password" label={a.password} type="password" autoComplete={mode === "up" ? "new-password" : "current-password"} minLength={mode === "up" ? 8 : undefined} />}
-        <button className="ea-go" disabled={busy}>{busy ? a.busy : mode === "in" ? a.in : mode === "up" ? a.up : a.send}</button>
-        <p className="ea-note" role={bad ? "alert" : "status"} data-bad={bad ? "" : undefined}>{bad ? a.error[bad] : sent ? a.sent : mode === "up" ? a.agree : said}</p>
-      </form>
-      <div className="ac-ways">
-        {mode === "in" ? <><button type="button" className="tl" onClick={() => turn("up")}>{a.up}</button><button type="button" className="tl" onClick={() => turn("forgot")}>{a.forgot}</button></>
-          : <button type="button" className="tl" onClick={() => turn("in")}>{a.back}</button>}
-      </div>
-    </main>
-  );
-}
-
-/** The address is not confirmed yet: the server lets nobody in before that. */
-function Wait({ who, onChange }: { who: Session; onChange: (s: Session | null) => void }) {
-  const { t } = useLang(), a = t.account, [title, text, done, again, sent, not] = a.confirm;
-  const [busy, setBusy] = useState(false), [note, setNote] = useState(""), [bad, setBad] = useState(false);
-  const run = async (work: () => Promise<string>) => {
-    if (busy) return; setBusy(true); setNote("");
-    try { setNote(await work()); setBad(false); } catch (x) { setNote(a.error[x as Trouble]); setBad(true); }
-    setBusy(false);
-  };
-  return (
-    <main className="ea-main">
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src="/art/temuge-listen-1040.webp" alt="" width={260} height={260} />
-      <h1 className="h-m">{title}</h1>
-      <p className="lead">{text.replace("{email}", who.email)}</p>
-      <form onSubmit={(e) => { e.preventDefault(); void run(async () => { const s = await renew(who); if (s.confirmed) { onChange(s); return ""; } return not; }); }}>
-        <button className="ea-go" disabled={busy}>{busy ? a.busy : done}</button>
-        <p className="ea-note" role={bad ? "alert" : "status"}>{note}</p>
-      </form>
-      <div className="ac-ways"><button type="button" className="tl" onClick={() => void run(async () => { await sendLink(who); return sent; })}>{again}</button><button type="button" className="tl" onClick={() => onChange(null)}>{a.out}</button></div>
-    </main>
-  );
 }
 
 const time = (seconds: number, t: Dict) => {
