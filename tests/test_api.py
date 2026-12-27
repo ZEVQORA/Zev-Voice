@@ -349,7 +349,8 @@ def test_many_people_behind_one_address_do_not_stop_each_other():
 @pytest.mark.parametrize("headers,app", [
     ({"x-zev-app": "android/0.22"}, ("android", "0.22")), ({"x-zev-app": "windows/0.12.0"}, ("windows", "0.12.0")),
     ({"x-zev-app": "android/0.22; Samsung"}, ("other", "")), ({"user-agent": "Dalvik/2.1.0 (Linux; U; Android 14; SM-S918B)"}, ("android", "")),
-    ({"user-agent": "ZevKeyboard/19 CFNetwork/1568 Darwin/24"}, ("iphone", "")), ({}, ("other", ""))])
+    ({"user-agent": "ZevKeyboard/19 CFNetwork/1568 Darwin/24"}, ("iphone", "")),
+    ({"user-agent": "zev-voice-desktop/0.11.0"}, ("computer", "")), ({}, ("other", ""))])
 def test_only_the_kind_of_device_is_known(headers, app):
     from app.devices import app_of
     assert app_of(headers) == app

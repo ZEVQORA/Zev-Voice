@@ -21,6 +21,7 @@ export default function Footer({ on = "land" }: { on?: "land" | "sky" }) {
         <Go href="/team" className="tl"><T>{t.foot.team}</T></Go>
         <Go href="/terms" className="tl"><T>{t.foot.terms}</T></Go>
         <Go href="/privacy" className="tl"><T>{t.foot.privacy}</T></Go>
+        <Go href="/refund" className="tl"><T>{t.foot.refund}</T></Go>
         <a href={`mailto:${CONTACT}`} className="tl"><T>{t.foot.contact}</T></a>
       </nav>
       <span className="ft-end">

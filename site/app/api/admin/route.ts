@@ -1,0 +1,99 @@
+import { API } from "@/lib/auth";
+import { dayOf } from "@/lib/counts";
+import { ask, DOCS, plain, type Doc, type Value } from "@/lib/firestore";
+import { CEILING, MOST, type Grant, type Person, type System } from "@/lib/people";
+
+/**
+ * The founders' controls. Everything is asked with the visitor's own sign-in, so firebase/firestore.rules decide who may see
+ * or change what; this route has no rights of its own. It never sees anything that was said or written: that is not kept.
+ */
+export const runtime = "nodejs";
+export const maxDuration = 15;
+const PAGE = 50, UID = /^[A-Za-z0-9]{1,128}$/;
+const quiet = { "Cache-Control": "no-store" };
+const no = (status: number) => new Response(null, { status, headers: quiet });
+const yes = (body: unknown) => Response.json(body, { headers: quiet });
+const refused = (r: Response) => no(r.status === 401 || r.status === 403 ? 403 : 503);
+const int = (n: number): Value => ({ integerValue: String(Math.round(n)) }), str = (stringValue: string): Value => ({ stringValue });
+
+function bearerOf(request: Request): { bearer: string; email: string } | null {
+  const bearer = request.headers.get("authorization") ?? "";
+  if (!/^Bearer [\w-]+\.[\w-]+\.[\w-]*$/.test(bearer) || bearer.length > 4096) return null;
+  try { return { bearer, email: String(JSON.parse(Buffer.from(bearer.split(".")[1], "base64url").toString()).email ?? "") }; } catch { return null; }
+}
+const idOf = (d: Doc) => d.name.split("/").pop()!;
+const field = (fieldPath: string) => ({ fieldPath });
+const where = (name: string, op: string, value: Value) => ({ fieldFilter: { field: field(name), op, value } });
+
+async function query(bearer: string, structuredQuery: object): Promise<Doc[]> {
+  const r = await ask("runQuery", bearer, { structuredQuery }); if (!r.ok) throw r;
+  return ((await r.json()) as { document?: Doc }[]).flatMap((x) => x.document ?? []);
+}
+async function count(bearer: string, filter?: object): Promise<number | null> {
+  const r = await ask("runAggregationQuery", bearer, { structuredAggregationQuery: { structuredQuery: { from: [{ collectionId: "voice_users" }], ...(filter ? { where: filter } : {}) }, aggregations: [{ alias: "n", count: {} }] } });
+  return r.ok ? Number((await r.json())[0]?.result?.aggregateFields?.n?.integerValue ?? 0) : null;
+}
+async function read(bearer: string, paths: string[]): Promise<Map<string, Record<string, unknown>>> {
+  if (!paths.length) return new Map();
+  const r = await ask("batchGet", bearer, { documents: paths.map((p) => `${DOCS}/${p}`) }); if (!r.ok) throw r;
+  return new Map(((await r.json()) as { found?: Doc }[]).flatMap(({ found: d }) => (d ? [[d.name.slice(DOCS.length + 1), plain(d)] as const] : [])));
+}
+async function withGrants(bearer: string, docs: Doc[]): Promise<Person[]> {
+  const given = await read(bearer, docs.map((d) => `voice_grants/${idOf(d)}`));
+  return docs.map((d) => ({ email: "", plan: "free", until: 0, paid: 0, since: 0, last: 0, apps: {}, ...plain(d), uid: idOf(d), grant: (given.get(`voice_grants/${idOf(d)}`) as Grant | undefined) ?? null }) as Person);
+}
+
+export async function GET(request: Request) {
+  const who = bearerOf(request); if (!who) return no(401);
+  const { bearer } = who, q = new URL(request.url).searchParams, what = q.get("what"), users = { from: [{ collectionId: "voice_users" }] }, today = dayOf(Date.now());
+  try {
+    if (what === "people") {
+      const email = (q.get("email") ?? "").trim().toLowerCase().slice(0, 200), after = /^(\d{1,6})\.([A-Za-z0-9]{1,128})$/.exec(q.get("after") ?? "");
+      const docs = await query(bearer, email
+        ? { ...users, where: { compositeFilter: { op: "AND", filters: [where("email", "GREATER_THAN_OR_EQUAL", str(email)), where("email", "LESS_THAN", str(email + "\uf8ff"))] } }, orderBy: [{ field: field("email") }], limit: PAGE }
+        : { ...users, orderBy: [{ field: field("last"), direction: "DESCENDING" }, { field: field("__name__"), direction: "DESCENDING" }], limit: PAGE + 1,
+            ...(after ? { startAt: { before: false, values: [int(Number(after[1])), { referenceValue: `${DOCS}/voice_users/${after[2]}` }] } } : {}) });
+      const [people, all, week] = await Promise.all([withGrants(bearer, docs.slice(0, PAGE)), after || email ? null : count(bearer), after || email ? null : count(bearer, where("last", "GREATER_THAN", int(today - 7)))]), end = people.at(-1);
+      return yes({ people, all, week, next: docs.length > PAGE && end ? `${end.last}.${end.uid}` : null });
+    }
+    if (what === "person") {
+      const uid = q.get("uid") ?? "", month = new Date(Date.now() + 8 * 36e5).toISOString().slice(0, 7).replace("-", ""); if (!UID.test(uid)) return no(400);
+      return yes((await read(bearer, [`voice_usage/${uid}/months/${month}`])).get(`voice_usage/${uid}/months/${month}`) ?? { requests: 0, ms: 0 });
+    }
+    if (what === "plans") {
+      const now = int(Date.now() / 1000), [bought, given] = await Promise.all([
+        query(bearer, { ...users, where: where("until", "GREATER_THAN", now), orderBy: [{ field: field("until") }], limit: 300 }),
+        query(bearer, { from: [{ collectionId: "voice_grants" }], limit: 300 }),
+      ]);
+      const seen = new Set(bought.map(idOf)), rest = given.map(idOf).filter((id) => !seen.has(id)), more = await read(bearer, rest.map((id) => `voice_users/${id}`));
+      return yes({ people: [...await withGrants(bearer, bought), ...given.filter((g) => !seen.has(idOf(g))).map((g) => ({ email: "", plan: "free", until: 0, paid: 0, since: 0, last: 0, apps: {}, ...more.get(`voice_users/${idOf(g)}`), uid: idOf(g), grant: plain(g) as Grant }))] });
+    }
+    if (what === "system") {
+      const got = await read(bearer, [`voice_totals/${today}`, `voice_people/${today}`, "voice_settings/limits"]), t = got.get(`voice_totals/${today}`), limit = got.get("voice_settings/limits") as { requests: number; ms: number; by: string } | undefined;
+      const start = Date.now(), get = (path: string) => fetch(API + path, { cache: "no-store", signal: AbortSignal.timeout(6000) });
+      const api: System["api"] = await get("/healthz").then(async (h) => {
+        const ms = Date.now() - start, [ready, config] = await Promise.all([get("/readyz").then((r) => r.ok, () => false), get("/v1/config").then((r) => r.json(), () => null)]);
+        return { up: h.ok, ready, ms, version: String((await h.json()).version ?? ""), selling: !!config?.prices };
+      }).catch(() => null);
+      return yes({ api, today: { requests: t?.requests ?? 0, ms: t?.ms ?? 0, people: got.get(`voice_people/${today}`)?.n ?? 0 }, limit: { ...CEILING, by: null, ...limit } } as System);
+    }
+    return no(400);
+  } catch (e) { return e instanceof Response ? refused(e) : no(503); }
+}
+
+/** One change: a plan until a day, stopping an account, or the ceiling for everybody. It is signed with the admin's address. */
+export async function POST(request: Request) {
+  const who = bearerOf(request); if (!who) return no(401);
+  if (request.headers.get("sec-fetch-site") && request.headers.get("sec-fetch-site") !== "same-origin") return no(403);
+  const b = (await request.json().catch(() => null)) as { uid?: string; plan?: string; until?: number; blocked?: boolean; requests?: number; ms?: number } | null;
+  let path = "", fields: Record<string, Value> = {};
+  if (b && typeof b.uid === "string" && UID.test(b.uid) && ["free", "plus", "pro"].includes(b.plan ?? "") && Number.isSafeInteger(b.until) && b.until! >= 0 && typeof b.blocked === "boolean") {
+    path = `voice_grants/${b.uid}`; fields = { plan: str(b.plan!), until: int(b.until!), blocked: { booleanValue: b.blocked } };
+  } else if (b && !b.uid && Number.isSafeInteger(b.requests) && Number.isSafeInteger(b.ms) && b.requests! >= 0 && b.requests! <= MOST.requests && b.ms! >= 0 && b.ms! <= MOST.ms) {
+    path = "voice_settings/limits"; fields = { requests: int(b.requests!), ms: int(b.ms!) };
+  } else return no(400);
+  try {
+    const r = await ask("commit", who.bearer, { writes: [{ update: { name: `${DOCS}/${path}`, fields: { ...fields, by: str(who.email) } }, updateTransforms: [{ fieldPath: "at", setToServerValue: "REQUEST_TIME" }] }] });
+    return r.ok ? no(204) : refused(r);
+  } catch { return no(503); }
+}

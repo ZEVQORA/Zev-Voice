@@ -17,7 +17,7 @@ def app_of(headers: Mapping[str, str]) -> tuple[str, str]:
     if m := _APP.match(headers.get("x-zev-app", "")):
         return m[1], m[2]
     agent = headers.get("user-agent", "")
-    for word, platform in (("Android", "android"), ("CFNetwork", "iphone"), ("ureq", "computer"), ("tungstenite", "computer")):
+    for word, platform in (("Android", "android"), ("CFNetwork", "iphone"), ("zev-voice-desktop", "computer"), ("ureq", "computer"), ("tungstenite", "computer")):
         if word in agent:
             return platform, ""
     return "other", ""

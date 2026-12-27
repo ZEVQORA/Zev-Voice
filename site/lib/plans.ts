@@ -1,8 +1,8 @@
 /**
  * What each plan gives. The minutes are the API's own monthly limits (app/plans.py, checked by tests/test_plans.py).
- * `price` is whole tögrög a month, the same as PRICES there. Plans are bought inside the app, where people are signed in.
+ * `price` is whole tögrög a month, the same as PRICES there. Plans are bought in the app or in /account, where people are signed in.
  */
-/** Turn on together with the server's Byl settings (docs/payments.md): the buttons then lead to the app, and the FAQ says so. */
+/** Turn on together with the server's Byl settings (docs/payments.md): the buttons then lead to /account. Change the sentences in lib/dict.ts and lib/legal.ts that say it is not open. */
 export const SELLING = false;
 /** How often Free may call Zev a month (app/plans.py, TASTE). */
 export const TASTE = 5;
