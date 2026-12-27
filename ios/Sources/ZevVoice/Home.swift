@@ -114,6 +114,9 @@ private struct Welcome: View {
     let done: () -> Void
     @State private var step = 0
     var body: some View {
+        if step == 3 {
+            AccountPage(skip: next).onChange(of: m.email) { _, now in if now != nil { next() } }
+        } else {
         VStack(spacing: 12) {
             TopBar(step: step)
             if step == 0 {
@@ -123,6 +126,7 @@ private struct Welcome: View {
             Temuge(pose: ["wink", "think", "listen", "wink", "happy"][step]).frame(maxWidth: .infinity, maxHeight: .infinity)
             if step == 0 { Button("Эхлэх", action: next).buttonStyle(Press()) } else { Card { content }.id(step).transition(.move(edge: .bottom).combined(with: .opacity)) }
         }.padding(.horizontal, 16).padding(.bottom, 10)
+        }
     }
     private func next() {
         var n = step + 1
@@ -139,9 +143,6 @@ private struct Welcome: View {
         case 2:
             title("Микрофоноо асаая", 27); words("Энэ апп дээр «Ярих» дарсан үед л сонсоно. Дуу Zev серверээр дамжин Google Gemini-д бичвэр болгуулахаар очно. Zev дууг хадгалахгүй.")
             Button("Үргэлжлүүлэх") { Task { _ = await AVAudioApplication.requestRecordPermission(); next() } }.buttonStyle(Press())
-        case 3:
-            title("Имэйлээр нэвтэрье", 27); words("Дуугаар бичихэд л хэрэгтэй. Гар нэвтрэхгүйгээр ажиллана."); SignIn()
-            Button("Одоо биш", action: next).buttonStyle(Press(main: false)).onChange(of: m.email) { _, now in if now != nil { next() } }
         default:
             title("Бэлэн боллоо", 27); words("Гарын дээрх цэнхэр микрофон дээр дараад ярь. Чатаасаа гарахгүй.")
             Button("Нээх", action: next).buttonStyle(Press())
@@ -149,31 +150,127 @@ private struct Welcome: View {
     }
 }
 
+/// The account screen is shared by onboarding and the voice sheet. It never opens keyboard settings.
+private struct AccountPage: View {
+    @Environment(\.colorScheme) private var scheme
+    var skip: (() -> Void)? = nil
+    var body: some View {
+        GeometryReader { size in
+            let hero = max(160, min(size.size.height * 0.48, size.size.height - 360))
+            ScrollView {
+                VStack(spacing: 0) {
+                    VStack(spacing: 8) {
+                        TopBar(step: skip == nil ? 0 : 3).padding(.horizontal, 16).padding(.top, 12)
+                        Temuge().frame(maxWidth: 310, maxHeight: .infinity).padding(.bottom, 18)
+                    }.frame(height: hero)
+                    VStack(spacing: 12) {
+                        SignIn()
+                        if let skip {
+                            Button(action: skip) {
+                                Label("Нэвтрэхгүйгээр гар ашиглах", systemImage: "keyboard")
+                                    .font(.zev(15, "Medium")).foregroundStyle(Brand.soft).frame(minHeight: 44)
+                            }
+                        }
+                    }
+                    .padding(24).frame(maxWidth: .infinity, minHeight: max(0, size.size.height - hero), alignment: .top)
+                    .background(Brand.card, in: UnevenRoundedRectangle(topLeadingRadius: 34, topTrailingRadius: 34))
+                }.background(alignment: .top) {
+                    Art(name: scheme == .dark ? "sky_night" : "steppe").scaledToFill()
+                        .frame(width: size.size.width, height: hero + 45).clipped().accessibilityHidden(true)
+                }
+            }.scrollDismissesKeyboard(.interactively).background(Brand.card)
+        }
+    }
+}
+
+private struct AccountButton: ButtonStyle {
+    @Environment(\.isEnabled) private var enabled
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.font(.zev(17, "Bold")).foregroundStyle(.white)
+            .padding(.horizontal, 8).frame(maxWidth: .infinity, minHeight: 56)
+            .background(LinearGradient(colors: [Color(red: 0.04, green: 0.45, blue: 0.9), Color(red: 0.02, green: 0.34, blue: 0.8)], startPoint: .topLeading, endPoint: .bottomTrailing), in: RoundedRectangle(cornerRadius: 18))
+            .shadow(color: Brand.link.opacity(0.16), radius: 7, y: 4)
+            .opacity(enabled ? 1 : 0.55).scaleEffect(configuration.isPressed ? 0.97 : 1)
+    }
+}
+
 private struct SignIn: View {
+    enum Page { case welcome, register, login, reset }
     @EnvironmentObject private var m: Model
     @Environment(\.scenePhase) private var scene
+    @State private var page = Page.welcome
     @State private var address = ""
     @State private var password = ""
-    private func go(_ how: Model.Entry) { m.enter(how, address, password); password = "" }
+    @State private var visible = false
+    private func change(_ to: Page) {
+        password = ""; visible = false; m.problem = ""; page = to
+    }
+    private func go(_ how: Model.Entry) { m.enter(how, address, password); password = ""; visible = false }
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(spacing: 14) {
             if let p = m.pending {
-                words(p + " хаяг руу холбоос илгээлээ. Түүнийг нээгээд энд буцаж ирээрэй.", 15); note
-                Button("Баталгаажуулсан") { m.confirm() }.buttonStyle(Press())
+                Image(systemName: "envelope.badge").font(.system(size: 32)).foregroundStyle(Brand.link)
+                title("Имэйлээ баталгаажуулъя", 24)
+                Text(verbatim: p).font(.zev(16, "Bold")).foregroundStyle(Brand.ink)
+                words("Имэйл дэх холбоосыг нээгээд энд буцаж ирээрэй. Захидал ирээгүй бол спам хавтсаа шалгаарай.", 15)
+                note
+                Button("Баталгаажуулсан") { m.confirm() }.buttonStyle(AccountButton())
                 Button("Дахин илгээх", action: m.sendLink).buttonStyle(Press(main: false))
-                Button("Өөр имэйл", action: m.signOut).buttonStyle(Press(main: false))
-            } else {
-                box(TextField("Имэйл хаяг", text: $address).keyboardType(.emailAddress).textContentType(.username).textInputAutocapitalization(.never).autocorrectionDisabled())
-                box(SecureField("Нууц үг", text: $password).textContentType(.password)); note
-                Button("Нэвтрэх") { go(.signIn) }.buttonStyle(Press()).disabled(password.isEmpty)
-                Button("Шинэ бүртгэл үүсгэх") { go(.create) }.buttonStyle(Press(main: false))
-                Button("Нууц үгээ мартсан") { go(.reset) }.buttonStyle(Press(main: false))
-            }
-        }
+                link("Өөр имэйл ашиглах") { change(.register); m.signOut() }
+            } else if page == .welcome {
+                title("Тавтай морил!", 30)
+                words("Дуугаар бичихийн тулд нэвтэрнэ үү.", 15).padding(.bottom, 8)
+                Button { change(.register) } label: { Label("Имэйлээр бүртгүүлэх", systemImage: "envelope") }.buttonStyle(AccountButton())
+                HStack { line; words("эсвэл", 13); line }
+                Button("Нэвтрэх") { change(.login) }.buttonStyle(Press(main: false))
+            } else { form }
+        }.multilineTextAlignment(.center).frame(maxWidth: .infinity)
         .onChange(of: scene) { _, now in if now == .active { m.confirm(quietly: true) } }
     }
+    private var line: some View { Rectangle().fill(Brand.soft.opacity(0.2)).frame(height: 1) }
+    private var form: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            link("‹   Буцах") { change(page == .reset ? .login : .welcome) }
+            title(page == .register ? "Бүртгэл үүсгэх" : page == .login ? "Имэйлээр нэвтрэх" : "Нууц үг сэргээх", 24)
+            if page == .reset { words("Нууц үг солих холбоос авах имэйл хаягаа оруулна уу.", 15) }
+            words("Имэйл хаяг", 14)
+            box(HStack {
+                Image(systemName: "envelope").foregroundStyle(Brand.soft)
+                TextField("ner@example.com", text: $address).keyboardType(.emailAddress).textContentType(.username).textInputAutocapitalization(.never).autocorrectionDisabled().accessibilityLabel("Имэйл хаяг")
+            })
+            if page != .reset {
+                words("Нууц үг", 14)
+                box(HStack {
+                    Image(systemName: "lock").foregroundStyle(Brand.soft)
+                    Group {
+                        if visible { TextField("Нууц үг", text: $password) }
+                        else { SecureField("Нууц үг", text: $password) }
+                    }.textContentType(page == .register ? .newPassword : .password).textInputAutocapitalization(.never).autocorrectionDisabled()
+                    Button { visible.toggle() } label: { Image(systemName: visible ? "eye.slash" : "eye").frame(width: 44, height: 44) }
+                        .accessibilityLabel(visible ? "Нууц үг нуух" : "Нууц үг харах").foregroundStyle(Brand.link)
+                })
+                if page == .register { words("Нууц үг 8-аас доошгүй тэмдэгттэй байна.", 14) }
+                else { link("Нууц үгээ мартсан уу?") { change(.reset) } }
+            }
+            note
+            if page == .reset {
+                Button("Холбоос авах") { go(.reset) }.buttonStyle(AccountButton())
+            } else if page == .register {
+                Button("Бүртгүүлэх") { go(.create) }.buttonStyle(AccountButton())
+                link("Бүртгэлтэй юу?  Нэвтрэх") { change(.login) }
+            } else {
+                Button("Нэвтрэх") { go(.signIn) }.buttonStyle(AccountButton()).disabled(password.isEmpty)
+                link("Шинээр бүртгүүлэх") { change(.register) }
+            }
+        }.multilineTextAlignment(.leading)
+    }
+    private func link(_ label: String, _ action: @escaping () -> Void) -> some View {
+        Button(label, action: action).font(.zev(15, "Medium")).foregroundStyle(Brand.link).frame(minHeight: 44)
+    }
     @ViewBuilder private var note: some View { if !m.problem.isEmpty { Text(m.problem).font(.zev(14, "Medium")).foregroundStyle(Brand.link) } }
-    private func box(_ field: some View) -> some View { field.font(.zev(17)).padding(16).background(Brand.field, in: RoundedRectangle(cornerRadius: 18, style: .continuous)) }
+    private func box(_ field: some View) -> some View {
+        field.font(.zev(16)).padding(.horizontal, 14).frame(minHeight: 54).background(Brand.field, in: RoundedRectangle(cornerRadius: 16))
+    }
 }
 
 private enum SectionPage: Int, CaseIterable {
@@ -317,13 +414,8 @@ private struct Speak: View {
         }
         .background(alignment: .top) { Brand.pair(0x84c6fc, 0x09254b).frame(height: 60).ignoresSafeArea(edges: .top) }
         .sheet(isPresented: $login) {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 18) {
-                    title("Дуугаар бичих", 26)
-                    if m.configured { words("Эхлээд бүртгэлээрээ нэвтэрнэ үү."); SignIn() }
-                    else { words("Энэ хувилбарт сервер тохируулаагүй. Гар дээр бичих боломжтой.") }
-                }.padding(24)
-            }.presentationDragIndicator(.visible)
+            if m.configured { AccountPage().presentationDragIndicator(.visible) }
+            else { words("Энэ хувилбарт сервер тохируулаагүй. Гар дээр бичих боломжтой.").padding(24) }
         }
         .onChange(of: m.email) { _, email in if email != nil { login = false } }
     }
