@@ -436,7 +436,7 @@ private struct Person: View {
             FaceView(side: large ? 72 : 54)
             VStack(alignment: .leading, spacing: 2) {
                 title(m.email.map { String($0.prefix { $0 != "@" }) } ?? "Нэвтрээгүй байна", 20).lineLimit(1)
-                words(m.email ?? "Дуугаар бичихэд бүртгэл хэрэгтэй", 14).lineLimit(1).truncationMode(.middle)
+                words(m.email ?? "Дуугаар бичихэд бүртгэл хэрэгтэй", 14).lineLimit(m.email == nil ? 2 : 1).truncationMode(.middle)
             }
             Spacer(minLength: 0)
         }.accessibilityElement(children: .combine)

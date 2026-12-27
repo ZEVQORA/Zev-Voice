@@ -388,7 +388,7 @@ public final class SetupActivity extends Activity {
         LinearLayout row = new LinearLayout(this); row.setGravity(Gravity.CENTER_VERTICAL); String email = account.signedIn() ? account.email() : ""; int side = ui.dp(large ? 72 : 52);
         row.addView(new Face(ui, email), new LinearLayout.LayoutParams(side, side)); LinearLayout text = stack(); LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, -2, 1); p.leftMargin = ui.dp(14); row.addView(text, p);
         TextView name = title(email.isEmpty() ? "Нэвтрээгүй байна" : email.substring(0, Math.max(1, email.indexOf('@'))), 19); name.setSingleLine(true); name.setEllipsize(android.text.TextUtils.TruncateAt.END); text.addView(name);
-        TextView more = body(email.isEmpty() ? "Дуугаар бичихэд бүртгэл хэрэгтэй" : email, 14); more.setSingleLine(true); more.setEllipsize(android.text.TextUtils.TruncateAt.END); text.addView(more); if (!large && !email.isEmpty()) { TextView to = ui.text("›", 20, ui.muted, false); to.setPadding(ui.dp(8), 0, 0, 0); row.addView(to); }
+        TextView more = body(email.isEmpty() ? "Дуугаар бичихэд бүртгэл хэрэгтэй" : email, 14); if (!email.isEmpty()) { more.setSingleLine(true); more.setEllipsize(android.text.TextUtils.TruncateAt.END); } text.addView(more); if (!large && !email.isEmpty()) { TextView to = ui.text("›", 20, ui.muted, false); to.setPadding(ui.dp(8), 0, 0, 0); row.addView(to); }
         if (!large && !email.isEmpty()) { row.setOnClickListener(v -> { tab = SETTINGS; sub = Sub.ACCOUNT; show(); }); row.setContentDescription(email + ". Бүртгэл нээх"); ui.springy(row); }
         return row;
     }
