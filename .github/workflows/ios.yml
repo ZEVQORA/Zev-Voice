@@ -15,9 +15,17 @@ jobs:
           sparse-checkout: site
       - uses: actions/setup-node@v4
         with: { node-version: '24' }
-      - run: npm ci --no-audit --no-fund
-      - name: Check Next.js public directory and header guidance
+      - name: Collect tracked website files for the deployment
         run: |
-          cd node_modules/next/dist/docs
-          find . | grep -E 'public|headers' | head -30
-          find . -type f \( -name '*public*.md*' -o -path '*/next-config-js/*headers.md*' \) | sort | head -4 | xargs -r -n1 head -65
+          cd ..
+          git archive --format=zip --output=site-source.zip HEAD:site -- . ':(exclude).env*'
+      - uses: actions/upload-artifact@v4
+        with: { name: site-source, path: site-source.zip, if-no-files-found: error, retention-days: 1 }
+      - run: npm ci --no-audit --no-fund
+      - run: npm run build
+      - name: Check both downloads
+        run: |
+          npm run start >/tmp/next.log 2>&1 &
+          trap 'kill $!' EXIT
+          curl --retry 10 --retry-connrefused --retry-delay 1 -fsS http://localhost:4173/iphone | grep -F 'Zev-Voice-0.15-iPhone.ipa' >/dev/null
+          bash "$GITHUB_WORKSPACE/check-files.sh" http://localhost:4173
