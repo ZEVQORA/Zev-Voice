@@ -488,7 +488,11 @@ def create_app(
             if len(words) > MAX_WORDS or any(len(w) > MAX_WORD_CHARS for w in words):
                 raise ApiError(422, errors.INVALID_REQUEST, f"words: at most {MAX_WORDS} lines of {MAX_WORD_CHARS} characters")
 
+            begun, first = time.perf_counter(), None
+
             async def show(text: str) -> None:
+                nonlocal first
+                first = first or time.perf_counter()
                 await ws.send_json({"partial": signs(write_digits(restore(text)))})
 
             calls = telemetry.begin()
@@ -506,17 +510,20 @@ def create_app(
                     raise ApiError(413, errors.AUDIO_TOO_LONG, "Speech is too long for one piece")
                 sound.put_nowait(bytes(piece))
             sound.put_nowait(None)
+            ended = time.perf_counter()
             clip = tighten(AudioClip(bytes(pcm[:len(pcm) // 2 * 2]), 16_000, 1, len(pcm) / 32_000))
             if clip.duration_seconds < 0.1:
                 raise ApiError(400, errors.AUDIO_EMPTY, "No audio")
             counted = True
             usage = await spend(ws, authorization, clip.duration_seconds)
             try:
-                heard = await asyncio.wait_for(hearing, 6)
+                heard = await asyncio.wait_for(hearing, 4)  # it gives up by itself sooner, unless Google was never reached
             except Exception as exc:  # whatever it was, the ordinary way still works with the same sound
-                log.warning("live_failed type=%s", type(exc).__name__)
+                log.warning("live_failed type=%s after_ms=%d", type(exc).__name__, int((time.perf_counter() - ended) * 1000))
                 heard = None
             result = await service.transcribe(clip, output_language=language, style=style, words=words, heard=heard)
+            log.info("live request_id=%s spoken_ms=%d first_words_ms=%d wait_ms=%d ordinary=%s style=%s", rid, int((ended - begun) * 1000),
+                     int((first - begun) * 1000) if first else -1, int((time.perf_counter() - ended) * 1000), not heard, style)
             await answer(200, {"raw_text": result.raw_text, "final_text": result.final_text, "output_language": language,
                                "style": style, "mode": service.mode, "warnings": result.warnings, "usage": usage})
             if zevqora and calls:

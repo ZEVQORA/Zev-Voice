@@ -36,7 +36,9 @@ def build_live(settings: Settings) -> GeminiLive | None:
 
 
 def _text_stage(settings: Settings, task: str) -> TextStage:
-    return GeminiTextStage(task, settings.gemini_api_key, model=settings.gemini_text_model)
+    # Tidying is waited for after every sentence, and without it the text is still good: median 0.5 s, 90% within 0.8 s.
+    patience = {"timeout_seconds": 3.0} if task == "natural" else {}
+    return GeminiTextStage(task, settings.gemini_api_key, model=settings.gemini_text_model, **patience)
 
 
 def build_latin_stage(settings: Settings) -> TextStage:
