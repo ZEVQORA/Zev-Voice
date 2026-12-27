@@ -1,19 +1,28 @@
 "use client";
+import { usePathname } from "next/navigation";
 import { useEffect, useRef } from "react";
 import { gsap, live, scrollToY } from "@/lib/motion";
 
 const N = 34;
-/** Scroll progress as a quiet waveform on the edge of the page. */
+/** Scroll progress as a quiet waveform on the edge of the story. The short pages do not need it. */
 export default function ProgressWave() {
+  return usePathname() === "/" ? <Wave /> : null;
+}
+function Wave() {
   const ref = useRef<HTMLButtonElement>(null), line = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    const bars = [...ref.current!.querySelectorAll<HTMLElement>("i")];
-    let last = -1;
+    const el = ref.current!, bars = [...el.querySelectorAll<HTMLElement>("i")];
+    let last = -1, max = 0, wide = false;
+    // Measured only when something changes size: asking on every frame makes the browser lay the page out again.
+    const size = () => { max = document.documentElement.scrollHeight - innerHeight; wide = getComputedStyle(el).display !== "none"; last = -1; };
+    const ro = new ResizeObserver(size);
+    ro.observe(document.body); ro.observe(document.documentElement);
     const tick = (t: number) => {
-      const max = document.documentElement.scrollHeight - innerHeight;
       const p = max > 0 ? scrollY / max : 0, v = Math.min(1, Math.abs(live.vel) / 40);
       if (Math.abs(p - last) < 0.00005 && v < 0.004) return;
       last = p;
+      if (line.current) line.current.style.transform = `scaleX(${p.toFixed(4)})`;
+      if (!wide) return; // a phone shows only the line
       const at = p * (N - 1);
       bars.forEach((b, i) => {
         const near = Math.exp(-((i - at) ** 2) / 5);
@@ -21,10 +30,9 @@ export default function ProgressWave() {
         b.style.transform = `scaleX(${w.toFixed(3)})`;
         b.style.opacity = i <= at + 0.5 ? "1" : ".28";
       });
-      line.current!.style.transform = `scaleX(${p.toFixed(4)})`;
     };
     gsap.ticker.add(tick);
-    return () => gsap.ticker.remove(tick);
+    return () => { ro.disconnect(); gsap.ticker.remove(tick); };
   }, []);
   return (
     <>

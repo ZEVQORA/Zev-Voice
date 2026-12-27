@@ -4,6 +4,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 import { useLang } from "@/lib/i18n";
 import { useBackend } from "@/lib/backend";
 import { isReduced, live } from "@/lib/motion";
+import { fill } from "@/lib/price";
 import { Mark, Wordmark } from "./Logo";
 import Temuge, { type Pose } from "./Temuge";
 import "./temuge-chat.css";
@@ -126,11 +127,11 @@ export default function TemugeChat() {
   const { lang, t } = useLang();
   const { releases } = useBackend();
   const c = copy[lang];
-  const faq = t.faq.items;
+  const q = t.faq.q;
   const answers: Record<Topic, string | string[]> = {
-    wave: faq[0][1], download: releases.android || releases.ios ? t.faq.getNow : faq[5][1],
-    phone: c.devices, globe: faq[1][1], confirm: faq[2][1], mic: faq[3][1],
-    greet: c.greet, unknown: c.unknown, price: faq[6][1], privacy: faq[7][1], iphone: faq[4][1],
+    wave: q.what[1], download: releases.android || releases.ios ? t.faq.getNow : q.when[1],
+    phone: c.devices, globe: q.mix[1], confirm: q.send[1], mic: q.mic[1],
+    greet: c.greet, unknown: c.unknown, price: fill(q.cost[1], t), privacy: q.voice[1], iphone: q.iphone[1],
     computer: c.computer, account: c.account, offline: c.offline, undo: c.undo, team: c.team,
   };
   const dialog = useRef<HTMLDialogElement>(null);
@@ -228,6 +229,7 @@ export default function TemugeChat() {
   }, [open, turns, more, thinking]);
 
   useEffect(() => () => { clearTimeout(beat.current); asking.current?.abort(); }, []);
+  useEffect(() => { const on = () => setOpen(true); addEventListener("temuge:open", on); return () => removeEventListener("temuge:open", on); }, []); // asked for from the page
   useEffect(() => { const id = window.setTimeout(warm, 4000); return () => clearTimeout(id); }, []); // after the page's own artwork
 
   function ask(question: string, topic: Topic, typed = false) {

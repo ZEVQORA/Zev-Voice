@@ -1,5 +1,4 @@
 "use client";
-import { sfx } from "@/lib/sfx";
 import Zevqora from "./Zevqora";
 import { useEffect, useRef, useState } from "react";
 import { gsap, live } from "@/lib/motion";
@@ -50,7 +49,6 @@ export default function Intro() {
       .to(s, { sheen: 1.25, duration: 0.42, ease: "power1.inOut" }, 0.92)
       .fromTo(by.current, { opacity: 0, y: 14 }, { opacity: 1, y: 0, duration: 0.4, ease: "power3.out" }, 0.62)
       .to(by.current, { opacity: 0, duration: 0.25, ease: "power2.in" }, 1.72)
-      .add(() => sfx.play("rise"), 0.12).add(() => { sfx.play("boom"); sfx.play("bim", 5, 0.1); }, 0.66).add(() => sfx.play("whoosh"), 1.7)
       .add(() => {
         const a = box.current!.getBoundingClientRect(), b = document.getElementById("nav-mark")!.getBoundingClientRect();
         gsap.to(box.current, { x: b.left + b.width / 2 - (a.left + a.width / 2), duration: 0.62, ease: "power2.inOut" });

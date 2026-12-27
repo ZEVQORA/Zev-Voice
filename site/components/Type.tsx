@@ -1,5 +1,4 @@
 "use client";
-import { sfx } from "@/lib/sfx";
 import { Fragment, useEffect, useRef, type ElementType } from "react";
 import { useLang } from "@/lib/i18n";
 
@@ -37,7 +36,7 @@ export function Head({ lines, as: Tag = "h2", className = "", accent, manual = f
   useEffect(() => {
     const el = ref.current;
     if (!el || manual) return;
-    const io = new IntersectionObserver((es) => { const e = es[es.length - 1];  if (e.isIntersecting) { el.dataset.in = ""; sfx.play("whoosh"); io.disconnect(); } }, { rootMargin: "0px 0px -18% 0px" });
+    const io = new IntersectionObserver((es) => { const e = es[es.length - 1];  if (e.isIntersecting) { el.dataset.in = ""; io.disconnect(); } }, { rootMargin: "0px 0px -18% 0px" });
     io.observe(el);
     return () => io.disconnect();
   }, [manual]);

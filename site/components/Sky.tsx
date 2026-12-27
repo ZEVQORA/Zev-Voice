@@ -8,7 +8,7 @@ const FS = `
 precision highp float;
 varying vec2 v;
 uniform vec2 uRes; uniform float uT; uniform sampler2D uN;
-uniform float uWhite,uNight,uClear,uCloud,uCover,uRise; uniform vec2 uP;
+uniform float uWhite,uNight,uClear,uCloud,uCover,uRise,uGold; uniform vec2 uP;
 float n(vec2 x){vec2 i=floor(x),f=fract(x);f=f*f*(3.-2.*f);return texture2D(uN,(i+f+.5)/256.).r;}
 float fbm(vec2 p){float a=.5,s=0.;for(int i=0;i<5;i++){s+=a*n(p);p=mat2(1.62,1.18,-1.18,1.62)*p+3.1;a*=.5;}return s;}
 float fbm3(vec2 p){float a=.5,s=0.;for(int i=0;i<3;i++){s+=a*n(p);p=mat2(1.62,1.18,-1.18,1.62)*p+3.1;a*=.55;}return s;}
@@ -56,12 +56,20 @@ void main(){
     vec2 cq=vec2(q.x*.9-q.y*.55,q.y*4.2+q.x*1.5-uRise*.8); cq+=.35*vec2(fbm3(cq*.8+uT*.004),0.); float ci=fbm(cq+vec2(uT*.006,0.)); ci=smoothstep(.5,.9,ci)*smoothstep(.5,.95,uv.y)*smoothstep(.3,.85,uv.x);
     col=mix(col,vec3(1.),ci*.6*uCloud*(1.-uCover)*(1.-uWhite));
   }
+  if(uGold>.001){ /* the last hour of light: peach below, lilac and pale blue above, clouds lit from the side */
+    vec3 g=mix(vec3(1.,.80,.60),vec3(1.,.86,.80),smoothstep(.1,.72,uv.y)); g=mix(g,vec3(.70,.80,.99),smoothstep(.70,1.08,uv.y+(uv.x-.35)*.26));
+    g+=(dot(col,vec3(.4,.45,.15))-.66)*vec3(.34,.28,.22); col=mix(col,g,uGold*.94);
+  }
   if(uNight>.001){
     vec2 g=gl_FragCoord.xy*(1080./uRes.y)/5.5; vec2 id=floor(g); vec4 r=texture2D(uN,(id+.5)/256.);
     float st=step(.982,r.g)*smoothstep(.42,.0,length(fract(g)-.5-(r.ba-.5)*.5));
     night+=vec3(.75,.88,1.)*st*(.35+.45*sin(uT*(.5+r.b)+r.a*40.))*smoothstep(.12,.75,uv.y)*.75;
     float h=fbm3(vec2(q.x*1.2+uT*.01,q.y*2.4-uRise*.4)); night+=vec3(.02,.09,.18)*smoothstep(.42,.9,h)*uCloud*2.;
-    col=mix(col,night,uNight); col=mix(col,vec3(.07,.36,.80),uNight*(1.-uNight)*1.9);   /* dusk travels through brand blue */
+    col=mix(col,night,uNight);
+    /* between day and night: a warm line on the horizon under brand blue, never grey */
+    float k=smoothstep(0.,1.,uNight*(1.-uNight)*4.);
+    vec3 dusk=mix(vec3(1.,.83,.66),vec3(.42,.68,.97),smoothstep(-.04,.42,uv.y+(uv.x-.5)*.16)); dusk=mix(dusk,vec3(.05,.29,.70),smoothstep(.34,1.,uv.y));
+    col=mix(col,dusk,k*.86);
   }
   col+=(texture2D(uN,gl_FragCoord.xy/256.).a-.5)/170.;   /* dither, no banding */
   gl_FragColor=vec4(col,1.);
@@ -75,7 +83,7 @@ export default function Sky() {
     const root = document.documentElement;
     const gl = cv.getContext("webgl", { antialias: false, alpha: false, powerPreference: "low-power" });
     const prog = gl && makeProgram(gl, VS, FS);
-    let W = 0, H = 0, acc = 0, dirty = true;
+    let W = 0, H = 0, acc = 0, dirty = true, wind = 0;
 
     if (gl && prog) {
       const N = 256, px = new Uint8Array(N * N * 4);
@@ -97,24 +105,25 @@ export default function Sky() {
     let tone = "";
     const tick = (t: number, dt: number) => {
       const s = computeSky();
-      const moving = Math.abs(s.white - sky.now.white) + Math.abs(s.night - sky.now.night) + Math.abs(s.clear - sky.now.clear) + Math.abs(s.cover - sky.now.cover) + Math.abs(s.cloud - sky.now.cloud) > 0.0004;
+      const moving = Math.abs(s.white - sky.now.white) + Math.abs(s.night - sky.now.night) + Math.abs(s.clear - sky.now.clear) + Math.abs(s.cover - sky.now.cover) + Math.abs(s.cloud - sky.now.cloud) + Math.abs(s.gold - sky.now.gold) > 0.0004 || Math.abs(sky.wind - wind) > 0.01;
       sky.now = s;
       const nt = s.night > 0.52 ? "night" : "day";
       if (nt !== tone) { tone = nt; root.dataset.tone = nt; }
       acc += dt;
       if (!gl || !prog || document.hidden) return;
-      const rise = (scrollY / innerHeight) * 0.42;
-      const idle = isReduced() ? !dirty && !moving : acc < 32 && !moving && !dirty; // drift at ~30fps, scroll at full rate
+      const rise = (scrollY / innerHeight) * 0.42 + sky.drift;
+      const idle = isReduced() ? !dirty && !moving : acc < 32 && !moving && !dirty && !sky.blend; // drift at ~30fps, scroll at full rate
       if (idle && Math.abs(rise - sky.rise) < 0.0005) return;
-      acc = 0; dirty = false; sky.rise = rise;
+      acc = 0; dirty = false; wind = sky.wind; sky.rise = rise;
       const u = prog.u;
       gl.uniform2f(u("uRes"), W, H);
-      gl.uniform1f(u("uT"), isReduced() ? 40 : t + 40);
+      gl.uniform1f(u("uT"), isReduced() ? 40 : t + 40 + sky.wind);
       gl.uniform1f(u("uWhite"), s.white);
       gl.uniform1f(u("uNight"), s.night);
       gl.uniform1f(u("uClear"), s.clear);
       gl.uniform1f(u("uCloud"), s.cloud);
-      gl.uniform1f(u("uCover"), Math.max(s.cover, sky.intro));
+      gl.uniform1f(u("uGold"), s.gold);
+      gl.uniform1f(u("uCover"), Math.max(s.cover, sky.intro, sky.veil));
       gl.uniform1f(u("uRise"), rise);
       gl.uniform2f(u("uP"), live.px, live.py);
       gl.drawArrays(gl.TRIANGLES, 0, 3);

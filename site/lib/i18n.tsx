@@ -1,16 +1,18 @@
 "use client";
+import { usePathname } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { DICT, type Dict, type Lang } from "./dict";
-import { LEGAL, type LegalPage } from "./legal";
+import { pageMeta } from "./meta";
 
 type Ctx = { lang: Lang; t: Dict; setLang: (l: Lang) => void };
 const C = createContext<Ctx>({ lang: "mn", t: DICT.mn, setLang: () => {} });
 export const LANG_KEY = "zev-lang";
 const useIso = typeof window === "undefined" ? useEffect : useLayoutEffect;
 
-export function LangProvider({ children, page }: { children: ReactNode; page?: LegalPage }) {
+export function LangProvider({ children }: { children: ReactNode }) {
   const [lang, set] = useState<Lang>("mn");
   const timer = useRef(0);
+  const path = usePathname();
 
   useIso(() => {
     let saved: string | null = null;
@@ -20,13 +22,22 @@ export function LangProvider({ children, page }: { children: ReactNode; page?: L
   }, []);
 
   useIso(() => {
-    const m = page ? { title: `${LEGAL[lang][page].title} · Zev Voice`, desc: LEGAL[lang][page].lead } : DICT[lang].meta;
     document.documentElement.lang = lang;
-    document.title = m.title;
-    document.querySelectorAll<HTMLMetaElement>('meta[name="description"],meta[property="og:description"]').forEach((e) => (e.content = m.desc));
-    document.querySelectorAll<HTMLMetaElement>('meta[property="og:title"]').forEach((e) => (e.content = m.title));
-    document.querySelectorAll<HTMLMetaElement>('meta[property="og:locale"]').forEach((m) => (m.content = lang === "mn" ? "mn_MN" : "en_US"));
-  }, [lang, page]);
+    const m = pageMeta(lang, path);
+    if (!m) return;
+    const put = () => {
+      if (document.title !== m.title) document.title = m.title;
+      const each = (q: string, v: string) => document.querySelectorAll<HTMLMetaElement>(q).forEach((e) => { if (e.content !== v) e.content = v; });
+      each('meta[name="description"],meta[property="og:description"]', m.description);
+      each('meta[property="og:title"]', m.title);
+      each('meta[property="og:locale"]', lang === "mn" ? "mn_MN" : "en_US");
+    };
+    put();
+    // The pages are written in Mongolian first: when Next puts a new page's head in, say it again in this language.
+    const mo = new MutationObserver(put);
+    mo.observe(document.head, { childList: true, subtree: true, characterData: true });
+    return () => mo.disconnect();
+  }, [lang, path]);
 
   const setLang = useCallback((l: Lang) => {
     const root = document.documentElement;

@@ -1,5 +1,4 @@
 "use client";
-import { sfx } from "@/lib/sfx";
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
 import { useLang } from "@/lib/i18n";
@@ -37,9 +36,7 @@ export default function Control() {
       });
     });
   }, []);
-  const before = useRef(s);
   useEffect(() => {
-    if (before.current !== s) { before.current = s; if (s === "on") { sfx.play("bim", 2); sfx.play("whoosh"); } else if (s === "done") { sfx.play("boom"); sfx.play("bim", 7, 0.12); } else if (s === "gone") sfx.play("down"); else sfx.play("pop", 1); }
     gsap.to(amp.current, { v: s === "on" ? (isReduced() ? 0.4 : 1) : 0, duration: s === "on" ? 0.9 : 0.55, ease: s === "on" ? "power3.out" : "power3.inOut", overwrite: true });
     if (s !== "on") return;
     const id = setTimeout(() => setS("ask"), 7000); // never keeps listening on its own

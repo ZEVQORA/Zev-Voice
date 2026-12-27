@@ -1,12 +1,13 @@
 "use client";
-import Zevqora from "../Zevqora";
-import { sfx } from "@/lib/sfx";
 import { useRef } from "react";
 import { useLang } from "@/lib/i18n";
 import { SENTENCE } from "@/lib/dict";
-import { clamp, crossed, easeInOut, gsap, isReduced, lerp, live, ScrollTrigger, scrollToId, smooth, useGSAP, whileVisible } from "@/lib/motion";
+import { clamp, easeInOut, gsap, isReduced, lerp, live, ScrollTrigger, scrollToY, smooth, useGSAP, whileVisible } from "@/lib/motion";
 import { barPath, MARK_H, MARK_PATH, MARK_W, STROKES } from "@/lib/logo";
 import { SKIES, storySky } from "@/lib/sky";
+import Go from "../Go";
+import Land from "../Land";
+import MadeBy from "../MadeBy";
 import Temuge from "../Temuge";
 import Magnetic, { Arrow } from "../Magnetic";
 import { Head, T } from "../Type";
@@ -42,14 +43,15 @@ export default function Story() {
       rects = chars.map((c) => ({ x: s.left - st.left + c.offsetLeft + c.offsetWidth / 2, y: s.top - st.top + c.offsetTop + c.offsetHeight / 2, w: c.offsetWidth, h: fs * 0.72 }));
     };
 
-    const wide = innerWidth >= 900;
     const tl = gsap.timeline({ defaults: { ease: "none" }, scrollTrigger: { trigger: sec, start: "top top", end: "bottom bottom", scrub: true, invalidateOnRefresh: true, onRefresh: measure } });
     // the hero lets go
     tl.to(q(".hero-copy .head").querySelectorAll(".line"), { yPercent: -60, stagger: 0.8, duration: 12, ease: "power1.in" }, 0)
       .to(q(".hero-copy"), { opacity: 0, duration: 7, ease: "power1.in" }, 2)
       .to(q(".hero-copy .hero-sub"), { y: -24, duration: 10, ease: "power1.in" }, 0)
-      .to(q(".tem-rig"), { y: () => -innerHeight * (wide ? 1.05 : 1.15), x: () => innerWidth * 0.05, rotation: 5, scale: 0.86, duration: 21, ease: "power1.in" }, 0)
-      .to(q(".bubble-rig"), { y: () => -innerHeight * 0.3, opacity: 0, duration: 7, ease: "power1.in" }, 0)
+      // CSS places .tem-rig and .bubble-rig; only what is inside them flies. On one element GSAP would freeze the CSS place, and a turned tablet would keep the old one.
+      .to(q(".tem-fly"), { y: () => -innerHeight * (innerWidth >= 900 ? 1.05 : 1.15), x: () => innerWidth * 0.05, rotation: 5, scale: 0.86, duration: 21, ease: "power1.in" }, 0)
+      .to(q(".bub-fly"), { y: () => -innerHeight * 0.3, opacity: 0, duration: 7, ease: "power1.in" }, 0)
+      .to(q(".hero-by-in"), { opacity: 0, y: -18, duration: 6, ease: "power1.in" }, 0)
       .to(q(".l-near"), { yPercent: 95, scale: 1.16, duration: 17, ease: "power1.in" }, 0)
       .to(q(".l-mid"), { yPercent: 62, scale: 0.97, duration: 19, ease: "power1.in" }, 0)
       .to(q(".l-far"), { yPercent: 40, scale: 0.9, duration: 21, ease: "power1.in" }, 0)
@@ -57,19 +59,8 @@ export default function Story() {
       .to({}, { duration: 0.01 }, 55.99);
 
     const inTo = (el: HTMLElement, on: boolean) => { if (on !== el.hasAttribute("data-in")) el.toggleAttribute("data-in", on); };
-    let was = -1;
     const frame = (time: number) => {
       const p = tl.scrollTrigger!.progress, T = p * 56;
-      if (was >= 0 && was !== T) {
-        if (crossed(was, T, 3.5)) sfx.play("whoosh");            // the mark leaves the hand
-        if (crossed(was, T, 17.5)) { sfx.play("boom"); }          // it bursts into a wave
-        if (crossed(was, T, 25)) sfx.play("bim", 2);
-        if (crossed(was, T, 34.2) && T > was) sfx.play("rise");   // and becomes words
-        const letter = Math.floor((T - 37.4) / 0.16);
-        if (letter !== Math.floor((was - 37.4) / 0.16) && letter >= 0 && letter < N) sfx.play("tick", letter);
-        if (crossed(was, T, 44)) sfx.play("bim", 5);
-      }
-      was = T;
       const vw = innerWidth, vh = stage.clientHeight;
       // sky for this moment
       const s = storySky.state;
@@ -137,37 +128,28 @@ export default function Story() {
   return (
     <section ref={root} id="top" className="story" data-sky="story" data-act="hero">
       <div className="stage">
-        <div className="land" aria-hidden>
-          {(["far", "mid", "near"] as const).map((l) => (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img key={l} className={`l-${l}`} src={`/art/steppe-${l}-1800.webp`} srcSet={`/art/steppe-${l}-1800.webp 1800w, /art/steppe-${l}-3600.webp 3600w`} sizes="(max-width:767px) 1500px, 160vw" alt="" draggable={false} fetchPriority="high" />
-          ))}
-        </div>
+        <Land />
 
         <div className="hero">
           <div className="hero-copy">
-            <button type="button" className="hero-by" onClick={() => scrollToId("team")} aria-label={t.hero.by.join("ZEVQORA").trim()}>
-              {t.hero.by[0] && <T>{t.hero.by[0]}</T>}<Zevqora size={46} />{t.hero.by[1] && <T>{t.hero.by[1]}</T>}
-            </button>
             <Head as="h1" lines={[t.hero.a, t.hero.b]} accent={1} className="h-xl" manual />
             <div className="hero-sub">
               <T as="p" className="lead">{t.hero.p}</T>
               <div className="ctas">
-                <Magnetic onClick={() => scrollToId("get")}><T>{available ? t.hero.get : t.get.soon}</T><Arrow down /></Magnetic>
+                <Magnetic href="/download"><T>{available ? t.hero.get : t.get.soon}</T><Arrow /></Magnetic>
+                <button type="button" className="tl" onClick={() => scrollToY(innerHeight * 2.05)}><T>{t.hero.how}</T></button>
               </div>
             </div>
           </div>
           <div className="tem-rig">
-            <div className="tem-float">
+            <div className="tem-fly"><div className="tem-float">
               <Temuge pose="wink" alt={t.hero.alt} eager />
               <div className="palm-glow" aria-hidden />
               <div className="palm" aria-hidden><svg viewBox={`0 0 ${MARK_W} ${MARK_H}`}><path d={MARK_PATH} /></svg></div>
-              {[[12, 14, 1], [20, 5, 0.6], [73, 4, 0.75], [97, 24, 0.55], [80, 74, 0.7]].map(([x, y, s], i) => (
-                <svg key={i} className="spark" viewBox="0 0 24 24" aria-hidden style={{ left: `${x}%`, top: `${y}%`, "--s": s, "--d": `${i * -1.3}s` } as React.CSSProperties}><path d="M12 0c1 7.500 3.500 11 12 12-8.500 1-11 4.500-12 12-1-7.500-3.500-11-12-12C8.500 11 11 7.500 12 0z" /></svg>
-              ))}
-            </div>
+            </div></div>
           </div>
-          <div className="bubble-rig"><Bubble /></div>
+          <Go href="/team" className="hero-by" aria-label={t.hero.by.join("ZEVQORA").trim()}><MadeBy size={34} className="hero-by-in" /></Go>
+          <div className="bubble-rig"><div className="bub-fly"><Bubble /></div></div>
         </div>
 
         <Head as="p" lines={[t.story.speak]} className="cap cap-1" manual />

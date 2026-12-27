@@ -1,5 +1,4 @@
 "use client";
-import { sfx } from "@/lib/sfx";
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
 import { useLang } from "@/lib/i18n";
@@ -11,7 +10,7 @@ import { Head, T } from "../Type";
 type OS = "android" | "computer" | "ios";
 const spring = { type: "spring", stiffness: 260, damping: 30 } as const;
 const morph = { type: "spring", stiffness: 170, damping: 24, mass: 0.9 } as const;
-const MN = ["фцужэнгшүзкъ", "йыбөахролдпе", "ячёсмитьвющ"], MN_IOS = ["фцужэнгшүзк", "йыбөахролдп", "ячесмитьвю"], EN = ["qwertyuiop", "asdfghjkl", "zxcvbnm"];
+const MN = ["фцужэнгшүзкъ", "йыбөахролдпе", "ячёсмитьвющ"], MN_IOS = ["фцужэнгшүзк", "йыбөахролдп", "ячесмитьвю"];
 
 const Keys = ({ rows, tag, space }: { rows: string[]; tag: string; space: string }) => (
   <div className="mk" aria-hidden>
@@ -80,14 +79,14 @@ export default function Devices() {
   }, []);
   useEffect(() => {
     if (!auto || !seen || isReduced()) return;
-    const id = setTimeout(() => { sfx.play("pop", (s + 1) % n); setS((v) => (v + 1) % n); }, 2600);
+    const id = setTimeout(() => setS((v) => (v + 1) % n), 2600);
     return () => clearTimeout(id);
   }, [s, auto, seen, n]);
   const pick = (o: OS) => {
     if (o === os) return;
     const el = root.current!, zoom = parseFloat(getComputedStyle(el.querySelector(".dv-phone")!).zoom) || 1;
     setDesk(Math.round(Math.min(620, el.querySelector(".dv-copy")!.clientWidth / zoom)));
-    setOs(o); setS(0); setAuto(true); sfx.play("swipe"); sfx.play("pop", 4, 0.12);
+    setOs(o); setS(0); setAuto(true);
   };
   const A = os === "android", C = os === "computer";
   const body = C ? { borderRadius: 24, padding: 10, width: desk, height: Math.round(desk * 0.64) } : A ? { borderRadius: 40, padding: 8, width: 330, height: 690 } : { borderRadius: 56, padding: 11, width: 336, height: 690 };

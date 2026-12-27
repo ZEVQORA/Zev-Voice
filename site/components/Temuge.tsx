@@ -9,11 +9,11 @@ import { makeProgram, VS } from "@/lib/gl";
  * and a sway map lets hair and sash drift while the face stays steady.
  */
 export type Pose = "wink" | "listen" | "think" | "happy";
-const ART: Record<Pose, { src: string; small?: string; w: number; h: number }> = {
-  wink: { src: "/art/temuge-wink-1968.webp", small: "/art/temuge-wink-1100.webp", w: 1968, h: 1408 },
-  listen: { src: "/art/temuge-listen-1040.webp", w: 1040, h: 776 },
-  think: { src: "/art/temuge-think-1040.webp", w: 1040, h: 776 },
-  happy: { src: "/art/temuge-happy-1040.webp", w: 1040, h: 776 },
+const ART: Record<Pose, { src: string; small: [string, number]; w: number; h: number }> = {
+  wink: { src: "/art/temuge-wink-1968.webp", small: ["/art/temuge-wink-1100.webp", 1100], w: 1968, h: 1408 },
+  listen: { src: "/art/temuge-listen-1560.webp", small: ["/art/temuge-listen-1040.webp", 1040], w: 1560, h: 1164 },
+  think: { src: "/art/temuge-think-1560.webp", small: ["/art/temuge-think-1040.webp", 1040], w: 1560, h: 1164 },
+  happy: { src: "/art/temuge-happy-1560.webp", small: ["/art/temuge-happy-1040.webp", 1040], w: 1560, h: 1164 },
 };
 const BLINK = [0.3506, 0.3693, 0.1372, 0.14205]; // where the closed eyelid sits in the wink art
 
@@ -44,7 +44,11 @@ void main(){
   gl_FragColor=a;
 }`;
 
-const img = (src: string) => new Promise<HTMLImageElement>((ok, no) => { const i = new Image(); i.decoding = "async"; i.onload = () => ok(i); i.onerror = no; i.src = src; });
+type Art = HTMLImageElement | ImageBitmap;
+const plain = (src: string) => new Promise<Art>((ok, no) => { const i = new Image(); i.decoding = "async"; i.onload = () => ok(i); i.onerror = no; i.src = src; });
+/** Unpacked away from the main thread, so that the page keeps moving while the next Temuge gets ready. */
+const img = (src: string): Promise<Art> => typeof createImageBitmap !== "function" ? plain(src)
+  : fetch(src).then((r) => (r.ok ? r.blob() : Promise.reject(r.status))).then((b) => createImageBitmap(b, { premultiplyAlpha: "premultiply" })).catch(() => plain(src));
 
 export default function Temuge({ pose = "wink", alt, className = "", style, eager = false, dense = false, preload = [] }: {
   pose?: Pose; alt: string; className?: string; style?: CSSProperties; eager?: boolean; dense?: boolean; preload?: Pose[];
@@ -65,18 +69,19 @@ export default function Temuge({ pose = "wink", alt, className = "", style, eage
     let dead = false, stop = () => {};
     const small = innerWidth < 768;
     const tex: Partial<Record<Pose, [WebGLTexture, WebGLTexture]>> = {};
-    const up = (i: HTMLImageElement) => {
+    const up = (i: Art) => {
       const t = gl.createTexture()!;
       gl.activeTexture(gl.TEXTURE7);
       gl.bindTexture(gl.TEXTURE_2D, t);
       gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, i);
       for (const [k, val] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, val);
+      if ("close" in i) i.close();
       return t;
     };
     const load = async (p: Pose) => {
       if (tex[p]) return;
-      const [i, m] = await Promise.all([img((small && ART[p].small) || ART[p].src), img(`/art/temuge-${p}-map.png`)]);
+      const [i, m] = await Promise.all([img(small ? ART[p].small[0] : ART[p].src), img(`/art/temuge-${p}-map.png`)]);
       if (!dead) tex[p] = [up(i), up(m)];
     };
     const s = { mix: 0, blink: 0, sq: 0, vel: 0 };
@@ -135,7 +140,11 @@ export default function Temuge({ pose = "wink", alt, className = "", style, eage
       io.observe(el);
       const s0 = stop; stop = () => { io.disconnect(); s0(); };
     }
-    return () => { dead = true; stop(); ro.disconnect(); };
+    return () => {
+      dead = true; stop(); ro.disconnect();
+      // Browsers allow only a few drawing contexts: give this one back once the page it stood on is gone.
+      window.setTimeout(() => { if (!c.isConnected) gl.getExtension("WEBGL_lose_context")?.loseContext(); }, 0);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -144,7 +153,7 @@ export default function Temuge({ pose = "wink", alt, className = "", style, eage
   return (
     <div ref={wrap} className={`temuge ${className}`} style={{ aspectRatio: `${art.w}/${art.h}`, ...style }}>
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={art.src} srcSet={art.small ? `${art.small} 1100w, ${art.src} ${art.w}w` : undefined} sizes="(max-width:767px) 100vw, 55vw" width={art.w} height={art.h} alt={alt} draggable={false} loading={eager ? "eager" : "lazy"} fetchPriority={eager ? "high" : "auto"} />
+      <img src={art.src} srcSet={`${art.small[0]} ${art.small[1]}w, ${art.src} ${art.w}w`} sizes="(max-width:767px) 100vw, 55vw" width={art.w} height={art.h} alt={alt} draggable={false} loading={eager ? "eager" : "lazy"} fetchPriority={eager ? "high" : "auto"} />
       <canvas ref={cv} aria-hidden />
     </div>
   );
