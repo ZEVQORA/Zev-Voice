@@ -19,5 +19,5 @@ jobs:
       - name: Check Next.js public directory and header guidance
         run: |
           cd node_modules/next/dist/docs
-          find 01-app -name 'public*.md' -o -name 'headers.md'
-          find 01-app \( -name 'public*.md' -o -path '*/next-config-js/headers.md' \) -exec head -65 {} \;
+          find . | grep -E 'public|headers' | head -30
+          find . -type f \( -name '*public*.md*' -o -path '*/next-config-js/*headers.md*' \) | sort | head -4 | xargs -r -n1 head -65
