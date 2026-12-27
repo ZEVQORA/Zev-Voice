@@ -1,0 +1,61 @@
+name: Checks
+# What Desktop, Mac and iOS do not cover. Every Monday too: a library can turn out to be unsafe without a change here.
+on:
+  push:
+    branches-ignore: [gh-pages]
+  schedule: [{ cron: "17 3 * * 1" }]
+  workflow_dispatch:
+permissions: { contents: read }
+concurrency: { group: "checks-${{ github.ref }}", cancel-in-progress: true }
+jobs:
+  api:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: { python-version: "3.12", cache: pip, cache-dependency-path: "requirements*.txt" }
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: "21" }
+      - run: pip install -r requirements-dev.txt pip-audit
+      - run: python -m pytest -q tests
+      - run: sh firebase/test.sh
+      - run: pip-audit -r requirements.txt
+  site:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: "22", cache: npm, cache-dependency-path: site/package-lock.json }
+      - run: npm --prefix site ci
+      - run: npm --prefix site run build
+      - run: npm --prefix site audit --audit-level=high
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: "17" }
+      - uses: gradle/actions/setup-gradle@v5
+        with: { gradle-version: "8.11.1" }
+      - run: sh android/tests/run.sh
+      - run: gradle -p android --console=plain -q :app:testDebugUnitTest
+  secrets:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      # The restricted Firebase web key is public by design (app/web-key.txt). Nothing else that looks like a key may be here.
+      - run: |
+          ! git grep -nIlE 'AQ\.[A-Za-z0-9_-]{30}|-----BEGIN [A-Z ]*PRIVATE KEY-----[^"]|gh[pousr]_[A-Za-z0-9]{36}|sk-(ant|proj)-[A-Za-z0-9_-]{20}|xox[bap]-[0-9]{8}' -- . ':!.github/workflows/checks.yml'
+          test "$(git grep -hoIE 'AIza[A-Za-z0-9_-]{35}' | sort -u | grep -vxF "$(cat app/web-key.txt 2>/dev/null || echo none)" | grep -vE '^AIza(Test|x+|A+|0+)' | wc -l)" = 0
+          ! git ls-files | grep -E '\.(keystore|jks|p12|p8|mobileprovision)$|service.?account.*\.json$'
+  desktop-libraries:
+    if: github.event_name != 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - run: cargo install cargo-audit --locked && cargo audit -f desktop/Cargo.lock

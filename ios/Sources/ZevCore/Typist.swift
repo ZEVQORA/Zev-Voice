@@ -52,6 +52,8 @@ public final class Typist {
         if Typist.enders.contains(text) { finishWord(text) } else { undo = nil; editor.replace(0, text) }
         picked = false; note()
     }
+    /// An emoji or a sign goes in as it is: nothing before it is corrected and it is no word.
+    public func sign(_ text: String) { undo = nil; picked = false; editor?.replace(0, text); note() }
     public func space(quick: Bool) {
         guard let editor else { return }
         picked = false

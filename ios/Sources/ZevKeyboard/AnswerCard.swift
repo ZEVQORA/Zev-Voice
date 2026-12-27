@@ -17,7 +17,7 @@ struct AnswerCard: View {
             }.frame(maxHeight: .infinity, alignment: .top)
             HStack(spacing: 8) {
                 button("Оруулах", Color(uiColor: paint.accent), Color(uiColor: paint.onAccent), put)
-                button("Хаах", Color(uiColor: paint.side), Color(uiColor: paint.text), close)
+                button("Хаах", Color(uiColor: paint.text).opacity(0.1), Color(uiColor: paint.text), close)
             }
         }
         .padding(14)

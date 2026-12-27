@@ -20,6 +20,10 @@ LIMITS = {
     "pro": {"requests": 4_500, "seconds": 32_400},
 }
 DAILY = {"requests": 20, "seconds": 60}
+# Who may call Zev ("Зэв ээ, ...": change, reply, ask) as often as they like. Free gets a taste of it every month.
+# What the phone does by itself, such as "Зэв ээ, буцаа", is everybody's.
+ZEV = {"plus", "pro"}
+TASTE = 5
 
 
 def of(claims: dict) -> str:
@@ -39,5 +43,6 @@ def usage(plan: str, month: dict, day: dict, now: float | None = None) -> dict:
     share = min(1.0, max(month[k] / limit[k] for k in limit))
     year, following = (at.tm_year + 1, 1) if at.tm_mon == 12 else (at.tm_year, at.tm_mon + 1)
     spare = max(0, DAILY["seconds"] - day["seconds"]) if day["requests"] < DAILY["requests"] else 0
-    return {"plan": plan, "share": round(share, 3), "left_seconds": 0 if share >= 1 else limit["seconds"] - month["seconds"],
+    taste = None if plan in ZEV else max(0, TASTE - month.get("zev", 0))
+    return {"plan": plan, "zev": taste != 0, "zev_left": taste, "share": round(share, 3), "left_seconds": 0 if share >= 1 else limit["seconds"] - month["seconds"],
             "today_seconds": spare, "resets": f"{year}-{following:02}-01"}

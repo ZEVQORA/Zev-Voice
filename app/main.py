@@ -9,6 +9,7 @@ import threading
 import time
 import uuid
 from contextlib import asynccontextmanager
+from functools import partial
 from typing import Annotated, Literal
 
 from fastapi import Depends, FastAPI, Request, WebSocket, WebSocketDisconnect
@@ -30,6 +31,7 @@ from .mail import ConfirmationMail
 from .multipart_form import read_form
 from .loanwords import restore
 from .numbers import write_digits
+from .spoken import signs
 from .quota import FirestoreQuota, SupabaseQuota
 from .ratelimit import RateLimiter
 from .service import MOCK_SCENARIOS, OUTPUT_LANGUAGES, STYLES, TEXT_TASKS, TranscriptionService
@@ -192,14 +194,16 @@ def create_app(
         principal = await run_in_threadpool(auth.verify, authorization)
         limiter.check(("sub:" + principal.subject_hash) if principal else ("ip:" + client_ip))
         request.state.plan = principal.plan if principal else "free"
+        request.state.tastes = principal is not None and principal.plan not in plans.ZEV  # no sign-in: on a developer's computer
         return authorization
 
     async def admit(request: Request) -> str | None:
         return await check_in(request, user_limiter)
 
-    async def spend(request: Request, authorization: str | None, seconds: float) -> dict | None:
+    async def spend(request: Request, authorization: str | None, seconds: float, zev: bool = False) -> dict | None:
         """Counted after the input is known to be valid and before the paid call. Returns what is left, for the apps."""
-        counts = await run_in_threadpool(quota.consume, authorization, seconds) if quota is not None else None
+        taste = {"zev": int(zev)} if request.state.tastes else {}
+        counts = await run_in_threadpool(partial(quota.consume, authorization, seconds, **taste)) if quota is not None else None
         return plans.usage(request.state.plan, *counts) if counts else None
 
     async def left(request: Request, authorization: str | None) -> tuple[dict, dict] | None:
@@ -273,14 +277,15 @@ def create_app(
     async def config(request: Request) -> dict:
         """The Firebase web key is public by design; it only names the project. Apps fetch it here, so nobody types it."""
         ip_limiter.check("ip:" + (request.client.host if request.client else "unknown"))
-        return {"request_id": errors.request_id_of(request), "firebase_web_key": settings.firebase_web_key}
+        return {"request_id": errors.request_id_of(request), "firebase_web_key": settings.firebase_web_key,
+                "google": settings.google_sign_in}
 
     @app.get("/v1/account", summary="The user's plan and this month's use", responses=openapi_spec.ACCOUNT_RESPONSES)
     async def account(request: Request) -> dict:
         counts = await left(request, await check_in(request, warm_limiter))
         plan = request.state.plan
         return {"request_id": errors.request_id_of(request), "plan": plan, "limit": plans.LIMITS[plan],
-                "used": counts[0] if counts else None, "usage": plans.usage(plan, *counts) if counts else None}
+                "used": {k: counts[0][k] for k in ("requests", "seconds")} if counts else None, "usage": plans.usage(plan, *counts) if counts else None}
 
     async def own(request: Request) -> str:
         authorization = await check_in(request, warm_limiter)
@@ -433,7 +438,7 @@ def create_app(
                 raise ApiError(422, errors.INVALID_REQUEST, f"words: at most {MAX_WORDS} lines of {MAX_WORD_CHARS} characters")
 
             async def show(text: str) -> None:
-                await ws.send_json({"partial": write_digits(restore(text))})
+                await ws.send_json({"partial": signs(write_digits(restore(text)))})
 
             calls = telemetry.begin()
             counted = False
@@ -494,7 +499,10 @@ def create_app(
         told = write_digits((body.instruction or "").strip())
         if (body.task == "edit") != bool(told):
             raise ApiError(422, errors.INVALID_REQUEST, "instruction goes with task=edit, and only with it")
-        usage = await spend(request, authorization, 0)
+        if told and request.state.tastes and not hasattr(quota, "used"):  # nobody here can count how often
+            raise ApiError(402, errors.PLAN_REQUIRED, "Zev is part of Plus and Pro")
+        # Free has a few calls of Zev a month, then 402 and not 403: apps take that for a lost sign-in.
+        usage = await spend(request, authorization, 0, zev=bool(told))
         calls = telemetry.begin()
         result = await (service.edit(source, told, body.manner.model_dump() if body.manner else None,
                                       [t.model_dump() for t in body.talk] if body.talk is not None else None) if told else service.rewrite(source, body.task))

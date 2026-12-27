@@ -31,7 +31,7 @@ final class ZevUi {
         bg=dark?0xff031636:0xffd3e2f6; panel=dark?0xff0a2550:Color.WHITE;
         fg=dark?0xfff2f7ff:0xff022259; muted=dark?0xffa9c3e8:0xff33507f;
         line=dark?0xff1d3f75:0xffbdd2ee; key=dark?0xff17386b:Color.WHITE;
-        control=dark?0xff0d2a59:0xffb9cde9; soft=dark?0xff0f3266:0xffe8f1fe;
+        control=dark?0xff0d2a59:0xffb9cde9; soft=dark?0xff18407a:0xffe8f1fe;
         accent=dark?0xff76c8fc:0xff022259; onAccent=dark?0xff022259:Color.WHITE;
         link=dark?0xff76c8fc:0xff0759c4;
         edge=dark?0xff010b1f:0xff9db4d6; bubble=key;

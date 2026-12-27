@@ -7,7 +7,7 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "0.16"
+    MARKETING_VERSION: "0.17"
     CURRENT_PROJECT_VERSION: "1"
     TARGETED_DEVICE_FAMILY: "1"
     GENERATE_INFOPLIST_FILE: YES
@@ -29,6 +29,10 @@ targets:
       - { path: ../android/app/src/main/res/drawable-nodpi/sky_day.webp, buildPhase: resources }
       - { path: ../android/app/src/main/res/drawable-nodpi/steppe.webp, buildPhase: resources }
       - { path: ../android/app/src/main/res/drawable-nodpi/sky_night.webp, buildPhase: resources }
+      - { path: ../android/app/src/main/res/drawable-nodpi/glass_day.webp, buildPhase: resources }
+      - { path: ../android/app/src/main/res/drawable-nodpi/glass_night.webp, buildPhase: resources }
+      - { path: ../android/app/src/main/res/drawable-nodpi/zevqora_day.webp, buildPhase: resources }
+      - { path: ../android/app/src/main/res/drawable-nodpi/zevqora_night.webp, buildPhase: resources }
       - { path: ../android/app/src/main/res/drawable-nodpi/temuge_wink.webp, buildPhase: resources }
       - { path: ../android/app/src/main/res/drawable-nodpi/temuge_happy.webp, buildPhase: resources }
       - { path: ../android/app/src/main/res/drawable-nodpi/temuge_listen.webp, buildPhase: resources }
@@ -57,6 +61,7 @@ targets:
       - Support/PrivacyInfo.xcprivacy
       - { path: ../shared/lexicon.tsv, buildPhase: resources }
       - { path: ../shared/chat.tsv, buildPhase: resources }
+      - { path: ../shared/emoji.tsv, buildPhase: resources }
     dependencies: [{ target: ZevCore }]
     settings:
       base:

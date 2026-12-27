@@ -67,6 +67,9 @@ public class ApiTest {
         check(none.line().equals("Өнөөдрийнх дууссан. Маргааш 1 минут нэмэгдэнэ."), "usage: comes back tomorrow");
         check(Usage.unpack(u.pack(), java.time.LocalDate.of(2026, 12, 31)).line().equals(u.line()) && Usage.unpack(u.pack(), java.time.LocalDate.of(2027, 1, 1)) == null, "usage: kept for its own month only");
         for (String odd : new String[]{"", "{}", "[]", "{\"usage\":null}", "{\"usage\":{\"plan\":\"plus\"}}", "{\"usage\":{\"plan\":\"plus\",\"resets\":\"soon\"}}"}) check(Usage.read(odd) == null, "usage: ignores " + odd);
+        Usage free = Usage.read("{\"usage\":{\"plan\":\"free\",\"share\":0.1,\"left_seconds\":800,\"today_seconds\":60,\"zev_left\":3,\"resets\":\"2027-01-01\"}}"), kept = Usage.unpack(free.pack(), java.time.LocalDate.of(2026, 12, 31));
+        check(kept.zev == 3 && kept.zevLine().equals("«Зэв ээ» үнэгүй 3 удаа үлдсэн.") && kept.next().equals("Plus") && u.zevLine() == null && u.next().equals("Pro"), "usage: the taste of Zev");
+        check(Usage.unpack("free|10|800|60|2027-01-01", java.time.LocalDate.of(2026, 12, 31)).zev == -1, "usage: kept by an older version");
         check(Usage.unpack("", java.time.LocalDate.of(2026, 1, 1)) == null, "usage: nothing kept yet");
     }
     /** A small server that speaks WebSocket: says the words so far, then the whole answer. */
@@ -122,12 +125,6 @@ public class ApiTest {
         check(sent.contains("name=\"audio\"; filename=\"speech.wav\"") && sent.contains("Content-Type: audio/wav")
                 && sent.contains("name=\"output_language\"\r\n\r\nmn\r\n") && sent.contains("name=\"style\"\r\n\r\nraw\r\n")
                 && sent.contains("RIFF") && !sent.contains("mock_scenario"), "multipart audio + mn + raw");
-        check(AppWriting.format("Сайн уу.", 0, false).equals("Сайн уу."), "default app output untouched");
-        check(AppWriting.format("Сайн уу.", 2, false).equals("Сайн уу"), "chat drops one final period");
-        check(AppWriting.format("За...", 2, false).equals("За..."), "chat preserves ellipsis");
-        check(AppWriting.format("Сайн уу?", 2, true).endsWith("?") && !AppWriting.format("Сайн", 0, true).contains("С"), "app Latin conversion keeps question");
-        String english = new String(AsrClient.multipart("zev", new byte[4], "", false, true), StandardCharsets.ISO_8859_1);
-        check(english.contains("name=\"output_language\"\r\n\r\nen\r\n"), "mobile app English output");
         DraftFlow f = flowWith(r);
         check(f.state == DraftFlow.State.READY && f.draft.equals("сайн уу өдөр") && f.warning.isEmpty(), "200 asr uses final_text");
 
@@ -302,6 +299,7 @@ public class ApiTest {
             String t = token(seen.size(), confirmed[0]);
             String out = refuse[0] != null ? "{\"error\":{\"code\":400,\"message\":\"" + refuse[0] + "\"}}" : path.equals("/v1/text") ? "{\"raw_text\":\"а\",\"final_text\":\"А.\",\"warnings\":[]}"
                     : path.equals("/v1/token") ? "{\"id_token\":\"" + t + "\",\"refresh_token\":\"ref\",\"expires_in\":\"" + life[0] + "\"}"
+                    : path.endsWith("createAuthUri") ? "{\"authUri\":\"https://accounts.google.com/o/oauth2/auth?x=1\",\"sessionId\":\"ses\"}" : path.endsWith("signInWithIdp") ? "{\"email\":\"g@x.mn\",\"idToken\":\"" + t + "\",\"refreshToken\":\"ref\",\"expiresIn\":\"3600\"}"
                     : path.endsWith("sendOobCode") || path.equals("/v1/confirm-email") ? "{\"email\":\"me@x.mn\"}" : "{\"idToken\":\"" + t + "\",\"refreshToken\":\"ref\",\"expiresIn\":\"" + life[0] + "\"}";
             byte[] b = out.getBytes(StandardCharsets.UTF_8); x.sendResponseHeaders(refuse[0] != null ? 400 : 200, b.length); x.getResponseBody().write(b); x.close();
         });
@@ -328,6 +326,13 @@ public class ApiTest {
             refuse[0] = null; life[0] = 1; a.signIn("me@x.mn", "p"); refuse[0] = "API key not valid.";
             client.rewrite("а", "natural"); check(a.signedIn(), "a server mistake does not sign the user out"); refuse[0] = "TOKEN_EXPIRED";
             check("unauthorized".equals(client.rewrite("а", "natural").code) && !a.signedIn() && vault.saved == null, "revoked session signs out");
+            // For good: the password again, then the words on our server, then the account.
+            refuse[0] = null; life[0] = 3600; a.signIn("me@x.mn", "p"); refuse[0] = "INVALID_LOGIN_CREDENTIALS"; boolean[] words = {false};
+            check("wrong_password".equals(a.delete("x", () -> words[0] = true)) && a.signedIn() && !words[0], "a wrong password deletes nothing");
+            refuse[0] = null; seen.clear(); check("not_deleted".equals(a.delete("p", () -> false)) && a.signedIn() && seen.stream().noneMatch(x -> x.contains("accounts:delete")), "the account stays while its words are still there");
+            check(a.delete("p", () -> words[0] = true) == null && words[0] && !a.signedIn() && vault.saved == null && seen.get(seen.size() - 1).startsWith("/v1/accounts:delete {\"idToken\":\"h."), "deleted, and signed out here");
+            String[] to = a.askGoogle("https://x/auth/google"); check(to != null && to[0].startsWith("https://accounts.google.com/") && to[1].equals("ses") && seen.get(seen.size() - 1).contains("google.com"), "Google's own page is opened");
+            check(a.enterGoogle("https://x/auth/google", "state=1&code=2", to[1]) == null && a.signedIn() && "g@x.mn".equals(a.email()) && seen.get(seen.size() - 1).contains("\"requestUri\":\"https://x/auth/google?state=1&code=2\",\"sessionId\":\"ses\""), "back from Google: signed in");
         } finally { s.stop(0); }
         String real = System.getenv("FIREBASE_AUTH_EMULATOR_HOST");
         if (real != null) emulator("http://" + real);

@@ -26,6 +26,15 @@ struct Palette {
         return Palette(key: color(base, see), side: color(base, more), down: color(down), text: ink, quiet: ink, line: ink.withAlphaComponent(0.25),
                        bubble: color(bubble), voice: color(0x0A7CFF), accent: ink, onAccent: paper)
     }
+    /// The plain look of a make, by day or night as the phone is.
+    static func plain(_ make: Int) -> Palette {
+        guard let d = Theme.plain(make, night: false), let n = Theme.plain(make, night: true) else { return apple }
+        let day = of(d), night = of(n)
+        func both(_ part: KeyPath<Palette, UIColor>) -> UIColor { let a = day[keyPath: part], b = night[keyPath: part]; return UIColor { (t: UITraitCollection) -> UIColor in t.userInterfaceStyle == .dark ? b : a } }
+        let ground: [UIColor] = [both(\.back[0]), both(\.back[1])]
+        return Palette(back: ground, key: both(\.key), side: both(\.side), down: both(\.down), text: both(\.text), quiet: both(\.quiet), line: both(\.line),
+                       bubble: both(\.bubble), voice: day.voice, accent: both(\.accent), onAccent: both(\.onAccent))
+    }
     static func of(_ t: Theme?) -> Palette {
         guard let t else { return apple }
         func mix(_ a: UInt32, _ b: UInt32, _ part: Double) -> UInt32 {
@@ -90,7 +99,7 @@ enum Offer: Equatable {
 /// Draws the keys and turns fingers into key presses. Knows nothing about the text field.
 final class KeyboardView: UIView, UIInputViewAudioFeedback {
     private static let strip: CGFloat = 44
-    static func height(landscape: Bool) -> CGFloat { strip + 4 * (landscape ? 38 : 55) + 4 }
+    static func height(landscape: Bool, form: KeyForm = KeyForm()) -> CGFloat { strip + 4 * ((landscape ? 38 : 55) * CGFloat(form.tall)).rounded() + 4 }
     var enableInputClicksWhenVisible: Bool { true }
 
     var page = Keys.Page.mn, emojiSet = 0, shift = false, capsLock = false, english = false, convert = false, globe = false
@@ -109,6 +118,9 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
     /// Called when a finger lands on a key.
     var touched: (() -> Void)?
     var paint = Palette.apple { didSet { drawn = ""; relayout() } }
+    var form = KeyForm() { didSet { if form != oldValue { drawn = ""; relayout() } } }
+    /// How much the picture is dimmed.
+    var dim = CGFloat(Picture.dim) { didSet { if dim != oldValue { cut = nil; drawn = ""; relayout() } } }
     /// The user's own picture. It is cut to size once, not at every tap.
     var photo: UIImage? { didSet { if photo !== oldValue { cut = nil; drawn = ""; relayout() } } }
     private var cut: UIImage?
@@ -141,7 +153,7 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
     func relayout() {
         guard bounds.width > 0 else { return }
         let now = "\(bounds.size) \(page) \(emojiSet) \(shift) \(capsLock) \(english) \(globe)", same = now == drawn; drawn = now
-        if !same { keys = Keys.layout(page, emoji: emojiSet, width: bounds.width, top: Self.strip, row: (bounds.height - Self.strip - 4) / 4, globe: globe) }
+        if !same { keys = Keys.layout(page, emoji: emojiSet, width: bounds.width, top: Self.strip, row: (bounds.height - Self.strip - 4) / 4, globe: globe, form: form) }
         slots = []
         var left: CGFloat = 4; let right = bounds.width - (opens ? 166 : 54)
         mic?.frame = CGRect(x: right, y: 0, width: bounds.width - right, height: Self.strip)
@@ -169,9 +181,11 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
         return elements
     }
     private func rect(_ k: Keys.Key) -> CGRect { CGRect(x: k.x, y: k.y, width: k.width, height: k.height) }
-    private var gap: CGFloat { page == .mn ? 2.5 : 3 }
     /// The part of it that people see.
-    private func seen(_ k: Keys.Key) -> CGRect { CGRect(x: k.x + k.before, y: k.y, width: k.width - k.before - k.after, height: k.height) }
+    private func seen(_ k: Keys.Key) -> CGRect {
+        let room = form.inset(mongolian: page == .mn), dy: CGFloat = bounds.height > 220 ? CGFloat(room.y) : 3
+        return CGRect(x: k.x + k.before, y: k.y, width: k.width - k.before - k.after, height: k.height).insetBy(dx: CGFloat(room.x), dy: dy)
+    }
     private var upper: Bool { shift || capsLock }
     private func shown(_ k: Keys.Key) -> String { upper ? k.text.uppercased() : k.text }
 
@@ -209,7 +223,7 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
                     UIBezierPath(roundedRect: bounds, cornerRadius: 20).addClip()
                     let k = max(bounds.width / photo.size.width, bounds.height / photo.size.height), w = photo.size.width * k, h = photo.size.height * k
                     photo.draw(in: CGRect(x: (bounds.width - w) / 2, y: (bounds.height - h) / 2, width: w, height: h))
-                    fill(bounds, 0, UIColor(white: photoDark ? 0 : 1, alpha: Picture.dim))
+                    fill(bounds, 0, UIColor(white: photoDark ? 0 : 1, alpha: dim))
                 }
             }
             cut?.draw(at: .zero); return
@@ -240,13 +254,13 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
         }
     }
     private func drawKeys(_ dirty: CGRect) {
-        let blank = fingers.values.contains { $0.dragging }, tall = bounds.height > 220
+        let blank = fingers.values.contains { $0.dragging }, corner = CGFloat(form.radius), like = form.make == KeyForm.samsung
         for k in keys where rect(k).intersects(dirty) {
-            let r = seen(k).insetBy(dx: gap, dy: tall ? 5.5 : 3), down = fingers.values.contains { $0.key == k } && !pops(k), plain = k.kind == .text || k.kind == .space
-            fill(r, 8.5, down ? paint.down : plain || k.kind == .shift && upper ? paint.key : paint.side)
+            let r = seen(k), down = fingers.values.contains { $0.key == k } && !pops(k), plain = k.kind == .text || k.kind == .space
+            if !(form.flat && k.kind == .text && !down) { fill(r, min(corner, r.height / 2), down ? paint.down : plain || k.kind == .shift && upper ? paint.key : paint.side) } // flat: only letters, no boxes
             if blank && k.kind != .space { continue }
             switch k.kind {
-            case .text: label(shown(k), r.insetBy(dx: -2, dy: 0), page == .emoji ? 27 : upper ? 22 : 24, paint.text)
+            case .text: label(shown(k), r.insetBy(dx: -2, dy: 0), page == .emoji ? 27 : like ? 21 : upper ? 22 : 24, paint.text)
             case .space: label(blank ? "" : page == .mn ? "Монгол" : page == .en ? "English" : "зай", r, 15, paint.quiet)
             case .shift: symbol(capsLock ? "capslock.fill" : shift ? "shift.fill" : "shift", r, 18)
             case .delete: symbol(down ? "delete.left.fill" : "delete.left", r, 18)
@@ -254,7 +268,7 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
             case .globe: symbol("globe", r, 19)
             case .emoji: k.text == "😊" ? symbol("face.smiling", r, 21) : symbol(k.text == "‹" ? "chevron.left" : "chevron.right", r, 17)
             case .language: label(page == .en || page != .mn && english ? "МН" : "EN", r, 16, paint.text)
-            case .page: label(k.text == "АБВ" && english ? "ABC" : k.text, r, 16, paint.text)
+            case .page: label(k.text == "АБВ" ? english ? "ABC" : k.text : !like ? k.text : k.text == "#+=" ? "1/2" : page == .more ? "2/2" : "!#1", r, 16, paint.text)
             }
         }
     }
@@ -265,7 +279,7 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
     }
     /// The pressed letter grows out of its key, as on Apple's keyboard. It has a view of its own: a tap draws only that.
     func pop(_ key: Keys.Key, choices open: CGRect? = nil, choice: Int = 0) -> PopView {
-        let k = seen(key).insetBy(dx: gap, dy: bounds.height > 220 ? 5.5 : 3)
+        let k = seen(key)
         let head = open ?? CGRect(x: min(max(1, k.midX - k.width / 2 - 11), bounds.width - 1 - k.width - 22), y: max(0, k.minY - 57), width: k.width + 22, height: min(52, k.minY - 5))
         return PopView(key: open == nil ? k : nil, head: head, letters: open == nil ? [shown(key)] : key.more.map { upper ? $0.uppercased() : $0 }, choice: open == nil ? nil : choice, paint: paint)
     }

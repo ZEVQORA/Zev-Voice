@@ -23,6 +23,7 @@ Root Directory **хоосон** (repo-гийн үндэс), framework FastAPI, `
 | `ZEV_ENV`, `ZEV_GEMINI_TIER` | Багийн тест: `development`, `free`. Жинхэнэ хэрэглэгч: `production`, `paid` |
 | `ZEV_ZEVQORA_TOKEN` | Заавал биш |
 | `ZEV_GEMINI_LIVE` | `false` бол ярьж байхад үг гарахгүй, минут нь хоёр дахин хямд. Өгөөгүй бол `true` |
+| `ZEV_GOOGLE_SIGN_IN` | Заавал биш. `true` бол апп «Google-ээр нэвтрэх» товч гаргана. «Google нэвтрэлт» хэсгийг дуусгасны дараа л |
 | `ZEV_MAIL_USER`, `ZEV_MAIL_PASSWORD`, `ZEV_MAIL_GOOGLE_ACCOUNT` | Заавал биш, гурвуулаа хамт. «Имэйл» хэсгийг үз. Sensitive |
 
 `free` үед Google агуулгыг уншиж болно, мөн Google өөрөө бүх хэрэглэгчид нийлээд өдөрт 300 хүсэлт л өгнө (доорх 20,000 бол `paid` үеийн зардлын таг, тусдаа хязгаар). Тиймээс зөвхөн баг, хувийн биш яриа. `paid` болгохын өмнө Google төсөлд billing асаана.
@@ -41,6 +42,15 @@ curl -i -X POST https://<api-хаяг>/v1/text -H 'content-type: application/jso
 ```
 
 Нэвтрээгүй тул ZEV-ийн JSON-той **401** гарна. 200 гарвал шууд зогсоо. HTML хуудас гарвал Vercel Deployment Protection хааж байна.
+
+### Google нэвтрэлт
+
+Аппад SDK, нууц түлхүүр ордоггүй. Апп Google-ийн хуудсыг хөтчөөр нээнэ. Утас сайтын `/auth/google` хуудсаар, компьютер өөрийн `localhost` хаягаар буцаж ирнэ. Нэг удаа тохируулна:
+
+1. [Firebase → Authentication → Sign-in method](https://console.firebase.google.com/project/zev-voice/authentication/providers) → **Google** → Enable → Support email сонгоод Save.
+2. [Google Cloud → Credentials](https://console.cloud.google.com/apis/credentials?project=zev-voice) → «Web client (auto created by Google Service)» → **Authorized redirect URIs** дээр `https://zev-voice.vercel.app/auth/google` (утас), `http://localhost:47811/google` (компьютер) хоёрыг нэмээд Save. Firebase → Authentication → Settings → **Authorized domains** дээр `zev-voice.vercel.app`, `localhost` байгаа эсэхийг шалга.
+3. [OAuth consent screen](https://console.cloud.google.com/auth/branding?project=zev-voice): нэр Zev Voice, нууцлалын бодлого `https://zev-voice.vercel.app/privacy`, дараа нь Publish.
+4. Vercel → `zev-voice-api` → `ZEV_GOOGLE_SIGN_IN` = `true` (Production), дахин deploy хийнэ. Унтраах бол `false`.
 
 ## 3. Апптай холбох
 
@@ -84,7 +94,7 @@ Temuge-ийн чат `claude-haiku-5.5` загварыг Vercel AI Gateway-ээ�
 | Plus | 2 цаг, 1800 хүсэлт | 3'900₮/сар |
 | Pro | 9 цаг, 4500 хүсэлт | 14'900₮/сар |
 
-Сарынх дууссан ч өдөр бүр 1 минут, 20 хүсэлт үлдэнэ. Тоолуур: `voice_usage/{uid}/months/{yyyymm}`, `…/days/{өдөр}`, `voice_totals/{өдөр}`.
+«Зэв ээ» Plus, Pro-д хүссэнээрээ, Free-д сард 5 удаа (`plans.TASTE`, дүрмийн `taste()`). Сарынх дууссан ч өдөр бүр 1 минут, 20 хүсэлт үлдэнэ. Тоолуур: `voice_usage/{uid}/months/{yyyymm}`, `…/days/{өдөр}`, `voice_totals/{өдөр}`.
 
 **Дараалал:** эхлээд `firebase/firestore.rules`-ийг, дараа нь шууд API-г гарга. Шинэ API хуучин дүрэмтэй ажиллахгүй (бүх яриа «хязгаар дууссан» болно).
 

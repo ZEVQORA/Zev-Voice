@@ -15,6 +15,8 @@ struct Saved {
     refresh: String,
     email: String,
     confirmed: bool,
+    #[serde(default)]
+    google: bool,
 }
 
 pub struct Session(Saved);
@@ -27,13 +29,17 @@ pub struct Account {
 }
 
 /// For the screen only: the server checks the signature.
-fn confirmed(token: &str) -> bool {
+fn claims(token: &str) -> Value {
     let part = token.split('.').nth(1).unwrap_or("");
     base64::engine::general_purpose::URL_SAFE_NO_PAD
         .decode(part.trim_end_matches('='))
         .ok()
         .and_then(|b| serde_json::from_slice::<Value>(&b).ok())
-        .is_some_and(|v| v["email_verified"] == true)
+        .unwrap_or_default()
+}
+
+fn confirmed(token: &str) -> bool {
+    claims(token)["email_verified"] == true
 }
 
 fn error_code(status: u16, body: &Value) -> &'static str {
@@ -41,6 +47,7 @@ fn error_code(status: u16, body: &Value) -> &'static str {
     match message.split(' ').next().unwrap_or("") {
         "INVALID_LOGIN_CREDENTIALS" | "INVALID_PASSWORD" | "EMAIL_NOT_FOUND" => "wrong_password",
         "EMAIL_EXISTS" => "exists",
+        "CREDENTIAL_TOO_OLD_LOGIN_AGAIN" => "sign_in_again",
         "WEAK_PASSWORD" | "PASSWORD_DOES_NOT_MEET_REQUIREMENTS" => "weak_password",
         "INVALID_EMAIL" => "bad_email",
         "TOO_MANY_ATTEMPTS_TRY_LATER" | "RESET_PASSWORD_EXCEED_LIMIT" | "QUOTA_EXCEEDED" => "rate_limited",
@@ -101,7 +108,7 @@ impl Account {
         let access = get("idToken", "id_token").ok_or("engine_error")?;
         let refresh = get("refreshToken", "refresh_token").ok_or("engine_error")?;
         let seconds: u64 = get("expiresIn", "expires_in").and_then(|s| s.parse().ok()).ok_or("engine_error")?;
-        let saved = Saved { refresh, email: email.into(), confirmed: confirmed(&access) };
+        let saved = Saved { refresh, email: email.into(), confirmed: confirmed(&access), google: claims(&access)["firebase"]["sign_in_provider"] == "google.com" };
         self.access = Some((access, Instant::now() + Duration::from_secs(seconds.saturating_sub(60))));
         // Not saved (no keyring on this computer): signed in until the app closes.
         if let Ok(bytes) = serde_json::to_vec(&saved) {
@@ -122,6 +129,26 @@ impl Account {
         self.send_link()?;
         Err("unconfirmed")
     }
+    /// Signed in with Google: there is no password to ask for.
+    pub fn google(&self) -> bool {
+        self.session.as_ref().is_some_and(|s| s.google)
+    }
+    /// Google's page opens in the browser. The session never leaves this computer and Firebase wants it back, so a stolen
+    /// answer is worth nothing (the same as Account.java and Backend.swift).
+    pub fn ask_google(&self, page: &str) -> Result<(String, String), &'static str> {
+        let body = self.users("createAuthUri", json!({"providerId": "google.com", "continueUri": page, "oauthScope": "email", "customParameter": {"prompt": "select_account"}}));
+        let body = body.map_err(|e| if e == "no_network" { e } else { "google" })?;
+        match (body["authUri"].as_str(), body["sessionId"].as_str()) {
+            (Some(to), Some(session)) if to.starts_with("https://accounts.google.com/") => Ok((to.into(), session.into())),
+            _ => Err("google"),
+        }
+    }
+    pub fn enter_google(&mut self, page: &str, query: &str, session: &str) -> Result<(), &'static str> {
+        let body = self.users("signInWithIdp", json!({"requestUri": format!("{page}?{query}"), "sessionId": session, "returnSecureToken": true}));
+        let body = body.map_err(|e| if e == "no_network" { e } else { "google" })?;
+        let email = body["email"].as_str().ok_or("google")?.to_owned();
+        self.keep(&body, &email)
+    }
     pub fn send_link(&mut self) -> Result<(), &'static str> {
         let token = self.token()?;
         // Our own email if the server can send it, otherwise Firebase's plain one.
@@ -129,6 +156,20 @@ impl Account {
             return Ok(());
         }
         self.users("sendOobCode", json!({"requestType": "VERIFY_EMAIL", "idToken": token})).map(|_| ())
+    }
+    /// Before something that cannot be undone: the password once more.
+    pub fn prove(&mut self, password: &str) -> Result<(), &'static str> {
+        if self.google() {
+            return self.token().map(|_| ()); // Firebase itself refuses when the sign-in is too old
+        }
+        let email = self.email().ok_or("unauthorized")?;
+        let body = self.users("signInWithPassword", json!({"email": email, "password": password, "returnSecureToken": true}))?;
+        self.keep(&body, &email)
+    }
+    /// The account is gone for good after this.
+    pub fn delete(&mut self) -> Result<(), &'static str> {
+        let token = self.token()?;
+        self.users("delete", json!({"idToken": token})).map(|_| ()).map_err(|e| if ["no_network", "sign_in_again"].contains(&e) { e } else { "not_deleted" })
     }
     /// Unknown addresses get the same answer, so nobody can find out who has an account.
     pub fn reset_password(&self, email: &str) -> Result<(), &'static str> {
@@ -187,6 +228,7 @@ mod tests {
         assert_eq!(e("INVALID_LOGIN_CREDENTIALS"), "wrong_password");
         assert_eq!(e("WEAK_PASSWORD : Password should be at least 6 characters"), "weak_password");
         assert_eq!(e("API key not valid. Please pass a valid API key."), "bad_key");
+        assert_eq!(e("CREDENTIAL_TOO_OLD_LOGIN_AGAIN"), "sign_in_again");
         assert_eq!(e("SOMETHING_NEW"), "engine_error");
         assert_eq!(error_code(429, &Value::Null), "rate_limited");
     }

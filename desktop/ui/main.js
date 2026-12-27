@@ -34,20 +34,25 @@ async function draw() {
   $("sign").hidden = !now.configured || !!now.email || !(now.loaded || waited);
   $("wait").hidden = !now.configured || !now.email || now.ready;
   $("use").hidden = !signed;
-  $("waitEmail").textContent = $("who").textContent = now.email || "";
+  $("waitEmail").textContent = $("who").textContent = document.querySelector("[data-email]").textContent = now.email || "";
+  $("nowcolor").style.background = now.color;
+  $("proofbox").hidden = now.google; $("proof").required = !now.google;
+  initial();
   $("sounds").checked = now.sounds;
   $("autostart").checked = now.autostart;
   for (const [group, value] of [["modes", now.mode], ["themes", now.theme], ["scripts", now.script]]) for (const b of $(group).children) b.setAttribute("aria-pressed", b.value === value);
   for (const k of document.querySelectorAll("[data-keys]")) { k.hidden = !signed; k.replaceChildren(...caps(now.shortcut)); }
   document.querySelector("[data-editkeys]").replaceChildren(...caps(now.edit));
-  document.querySelector("[data-letterkeys]").replaceChildren(...caps(now.letters));
-  $("editkeys").hidden = $("letterkeys").hidden = now.wayland;
+  for (const k of document.querySelectorAll("[data-letterkeys]")) k.replaceChildren(...caps(now.letters));
+  $("howletters").hidden = $("editkeys").hidden = $("letterkeys").hidden = now.wayland;
   $("scripts").lastElementChild.hidden = !now.follows;
   $("scripthint").textContent = { latin: "Маргааш уулзъя → Margaash uulzya", keyboard: "Гар чинь EN бол латинаар, МН бол кириллээр гарна" }[now.script] || "Маргааш уулзъя";
   for (const k of document.querySelectorAll("[data-short]")) k.textContent = now.shortcut.split("+").map(sign).join(mac ? "" : " + ");
   $("shorts").replaceChildren(...now.style.snippets.map(([a, b], i) => Object.assign(document.createElement("button"), {
     textContent: `${a} → ${b.length > 40 ? b.slice(0, 40) + "…" : b}  ×`, title: "Арилгах", onclick: () => style({ snippets: now.style.snippets.filter((_, k) => k !== i) }) })));
   $("fit").checked = now.style.fit;
+  $("nsnips").textContent = now.style.snippets.length || "";
+  $("nterms").textContent = now.style.words.length || "";
   $("sync").checked = now.sync; $("synccard").hidden = !signed;
   for (const b of $("ages").children) b.setAttribute("aria-pressed", +b.value === now.style.age);
   $("facts").hidden = !signed || !now.words;
@@ -57,8 +62,8 @@ async function draw() {
   $("tryout").placeholder = now.words ? "Энд дараад туршаад үзээрэй" : "Энд дар. Дараа нь товчоо дараад «Сайн уу, Тэмүгэ» гэж хэлээрэй";
   if ($("stage").dataset.phase === "idle") $("say").textContent = signed ? "Хаана ч дараад ярь" : "Ярь. Бичвэр болно.";
   renew(now.update);
-  if (now.problem) note("keys", say(now.problem) + ". Өөр товч сонгоно уу", true);
-  if (now.wayland) note("keys", "Wayland дээр товчоо системийн тохиргоондоо «zev-voice --toggle» командад холбоно. Бичвэр хуулагдана, Ctrl+V дарж оруулна.");
+  if (now.problem) for (const card of ["keys", "speakkeys"]) note(card, say(now.problem) + ". Өөр товч сонгоно уу", true);
+  if (now.wayland) for (const card of ["keys", "speakkeys"]) note(card, "Wayland дээр товчоо системийн тохиргоондоо «zev-voice --toggle» командад холбоно. Бичвэр хуулагдана, Ctrl+V дарж оруулна.");
 }
 
 /** The running version, and the newer one when there is one. */
@@ -84,11 +89,14 @@ listen("update", () => draw());
 /** Opens one page of the menu. */
 function go(page) {
   document.body.dataset.page = page;
-  for (const b of $("nav").querySelectorAll("button[value]")) b.setAttribute("aria-current", b.value === page ? "page" : "false");
+  for (const s of document.querySelectorAll(".page")) s.classList.toggle("now", s.id === page);
+  let menu = page;
+  for (let back; (back = $(menu).querySelector(".back")); ) menu = back.value; // a page behind a row belongs to that menu
+  for (const b of $("nav").querySelectorAll("button[value]")) b.setAttribute("aria-current", b.value === menu ? "page" : "false");
   document.querySelector("main").scrollTop = 0;
   if (page === "me" && now?.ready) plan();
 }
-for (const b of $("nav").querySelectorAll("button[value]")) b.onclick = () => go(b.value);
+for (const b of document.querySelectorAll("#nav button[value], .open[value], .back")) b.onclick = () => go(b.value);
 
 /** Runs one action with its card's buttons off, and shows what went wrong. */
 async function act(card, work, done = "") {
@@ -131,27 +139,42 @@ function turn(to) {
 for (const b of $("side").children) b.onclick = () => turn(b.value);
 $("sign").onsubmit = (e) => { e.preventDefault(); act("sign", async () => { try { await account(side); } catch (code) { if (code === "exists") turn("sign_in"); throw code; } finally { $("password").value = ""; } }); };
 
-/** How full the month is: in the menu all the time, so that it never ends by surprise. */
+/** Google's page opens in the browser and comes back to the app by itself. Only when the server says that it works. */
+invoke("has_google").then((there) => ($("google").hidden = !there)).catch(() => {});
+$("google").onclick = () => { note("sign", say("google_waits")); invoke("google").then(() => note("sign", ""), (code) => code !== "stopped" && note("sign", say(code), true)).then(draw); };
+
+/** What is left of the month, as a voice wave: the blue bars are still to be spoken (Amount.java). */
+for (const w of document.querySelectorAll("[data-amounts]")) for (let i = 0; i < 34; i++) {
+  const bar = document.createElement("i"), tall = 0.16 + 0.8 * Math.abs(Math.sin(i * 0.52) * Math.sin(i * 0.19 + 0.7));
+  bar.style.setProperty("--h", tall); bar.style.transitionDelay = `${i * 14}ms`; w.append(bar);
+}
+/** In the menu all the time, so that it never ends by surprise. */
 function usage(u) {
   const m = u && month(u);
   $("month").hidden = !m;
   $("plan").textContent = m ? m.name : "";
-  $("used").textContent = m ? `${m.percent}%` : "Одоогоор харагдахгүй байна";
-  $("line").textContent = m ? m.line : "";
-  for (const bar of document.querySelectorAll("[data-meter]")) {
-    bar.hidden = !m;
-    bar.classList.toggle("low", !!m?.low);
-    if (m) requestAnimationFrame(() => (bar.firstElementChild.style.transform = `scaleX(${Math.max(0.02, m.percent / 100)})`));
+  $("used").textContent = m ? m.amount : "–";
+  $("line").textContent = m ? m.rest || m.line : "Интернэтэд холбогдоход харагдана.";
+  $("taste").textContent = m ? m.taste : "";
+  $("grow").hidden = !m?.next || !(m.taste || m.low);
+  $("more").textContent = `${m?.next} үзэх`;
+  for (const w of document.querySelectorAll("[data-amounts]")) {
+    w.classList.toggle("low", !!m?.low);
+    requestAnimationFrame(() => [...w.children].forEach((bar, i) => bar.classList.toggle("on", !!m && i < (34 * (100 - m.percent)) / 100)));
   }
-  if (!m) return;
-  $("month").querySelector("[data-share]").textContent = `${m.percent}%`;
-  $("month").querySelector("[data-brief]").textContent = m.brief;
+  if (m) $("month").querySelector("[data-amount]").textContent = m.amount;
 }
+$("more").onclick = () => invoke("web", { page: "pricing" });
+$("policy").onclick = () => invoke("web", { page: "privacy" });
 const plan = async () => usage(now.ready && (await invoke("plan").catch(() => null)));
 $("reset").onclick = () => $("email").reportValidity() && act("sign", () => account("reset"), "Нууц үг солих холбоосыг имэйлээр явууллаа");
 $("confirm").onclick = () => act("wait", () => account("confirm"));
 $("resend").onclick = () => act("wait", () => account("resend"), "Дахин явууллаа");
-$("out").onclick = () => act("me", () => account("sign_out"));
+$("out").onclick = () => act("leave", () => account("sign_out"));
+const parting = (on) => { $("goodbye").hidden = !on; $("leave").hidden = on; $("proof").value = ""; if (on && !now.google) $("proof").focus(); };
+$("gone").onclick = () => parting(true);
+$("stay").onclick = () => parting(false);
+$("goodbye").onsubmit = (e) => { e.preventDefault(); act("goodbye", async () => { try { await invoke("account", { action: "delete", email: "", password: $("proof").value }); parting(false); } finally { $("proof").value = ""; } }); };
 const look = async (change) => { await invoke("set_look", { theme: now.theme, color: now.color, small: now.small, home: false, ...change }); await draw(); };
 for (const b of $("scripts").children) b.onclick = () => invoke("set_script", { script: b.value }).then(draw);
 for (const b of $("themes").children) b.onclick = () => look({ theme: b.value });
@@ -163,25 +186,38 @@ $("homeagain").onclick = () => look({ home: true });
 let pet = null;
 const face = (name) => pet || `gen/temuge_${name}.webp`;
 async function friend() {
-  pet = await invoke("pet");
+  pet = await invoke("pet", { whose: "pet" });
   $("temuge").src = $("petnow").src = face("wink");
   $("petback").hidden = !pet;
 }
+/** Who is signed in: their own picture, or the first letter. It stays on this computer. */
+let photo = null;
+const initial = () => { for (const p of document.querySelectorAll("[data-photo]")) { p.textContent = photo ? "" : (now?.email || "?")[0].toUpperCase(); p.style.backgroundImage = photo ? `url(${photo})` : ""; } };
+async function portrait() {
+  photo = await invoke("pet", { whose: "me" });
+  $("photoback").hidden = !photo;
+  initial();
+}
 $("petpick").onclick = () => $("petfile").click();
-$("petback").onclick = () => invoke("set_pet", { picture: "" }).then(friend);
-$("petfile").onchange = async ({ target }) => {
+$("petback").onclick = () => invoke("set_pet", { whose: "pet", picture: "" }).then(friend);
+$("photopick").onclick = () => $("photofile").click();
+$("photoback").onclick = () => invoke("set_pet", { whose: "me", picture: "" }).then(portrait);
+/** Makes a small PNG of the chosen picture. Square: for the round place of the profile picture. */
+async function shrink({ target }, side, square) {
   const file = target.files[0];
   target.value = "";
-  if (!file) return;
+  if (!file) return null;
   const address = await new Promise((done) => { const r = new FileReader(); r.onload = () => done(r.result); r.readAsDataURL(file); });
   const picture = Object.assign(new Image(), { src: address });
-  try { await picture.decode(); } catch { return; }
-  const side = 420, scale = Math.min(1, side / Math.max(picture.width, picture.height)), c = document.createElement("canvas");
-  c.width = Math.max(1, picture.width * scale); c.height = Math.max(1, picture.height * scale);
-  c.getContext("2d").drawImage(picture, 0, 0, c.width, c.height);
-  await invoke("set_pet", { picture: c.toDataURL("image/png") }).catch(() => {});
-  friend();
-};
+  try { await picture.decode(); } catch { return null; }
+  const { width: w, height: h } = picture, scale = square ? side / Math.min(w, h) : Math.min(1, side / Math.max(w, h)), c = document.createElement("canvas");
+  c.width = square ? side : Math.max(1, w * scale); c.height = square ? side : Math.max(1, h * scale);
+  c.getContext("2d").drawImage(picture, (c.width - w * scale) / 2, (c.height - h * scale) / 2, w * scale, h * scale);
+  return c.toDataURL("image/png");
+}
+const keepPicture = async (whose, picture, then) => { if (picture) await invoke("set_pet", { whose, picture }).catch(() => {}); then(); };
+$("petfile").onchange = async (e) => keepPicture("pet", await shrink(e, 420), friend);
+$("photofile").onchange = async (e) => keepPicture("me", await shrink(e, 256, true), portrait);
 
 const style = async (change) => { await invoke("set_style", { style: { ...now.style, ...change } }); await draw(); };
 $("small").onchange = (e) => style({ small: e.target.checked });
@@ -195,18 +231,18 @@ $("pair").onsubmit = (e) => {
 $("fit").onchange = (e) => style({ fit: e.target.checked });
 $("short").onsubmit = (e) => {
   e.preventDefault();
-  style({ snippets: [...now.style.snippets, [$("say").value, $("full").value]] });
-  e.target.reset(); $("say").focus();
+  style({ snippets: [...now.style.snippets, [$("brief").value, $("full").value]] });
+  e.target.reset(); $("brief").focus();
 };
 /** Looks at the user's own messages here on the computer. A few counts are kept, never the messages. */
 $("learn").onclick = async () => {
-  if (!(await invoke("learn", { text: $("sample").value || " ", age: 0 }))) return note("mine", "Дор хаяж 3 мессеж тавина уу", true);
+  if (!(await invoke("learn", { text: $("sample").value || " ", age: 0 }))) return note("own", "Дор хаяж 3 мессеж тавина уу", true);
   $("sample").value = "";
   await draw();
   const s = now.style, own = [...s.forms, ...s.emoji].join(" ");
-  note("mine", `Сурлаа: ${s.small ? "жижиг" : "том"} үсгээр эхэлнэ, төгсгөлд цэг ${s.open ? "тавихгүй" : "тавина"}${own ? `, ${own}` : ""}.`);
+  note("own", `Сурлаа: ${s.small ? "жижиг" : "том"} үсгээр эхэлнэ, төгсгөлд цэг ${s.open ? "тавихгүй" : "тавина"}${own ? `, ${own}` : ""}.`);
 };
-for (const b of $("ages").children) b.onclick = async () => { await invoke("learn", { text: "", age: +b.value === now.style.age ? 0 : +b.value }); note("mine", ""); await draw(); };
+for (const b of $("ages").children) b.onclick = async () => { await invoke("learn", { text: "", age: +b.value === now.style.age ? 0 : +b.value }); note("own", ""); await draw(); };
 $("sync").onchange = async (e) => {
   const on = e.target.checked, done = await invoke("set_sync", { on });
   note("synccard", !done ? "Одоо болсонгүй. Дараа дахин оролдоно уу" : on ? "Ижил боллоо" : "Серверээс арчлаа", !done);
@@ -215,7 +251,7 @@ $("sync").onchange = async (e) => {
 listen("lists", draw);
 
 async function options(change) {
-  try { await invoke("set_options", { mode: now.mode, sounds: now.sounds, autostart: now.autostart, ...change }); } catch (code) { note("keys", say(code), true); }
+  try { await invoke("set_options", { mode: now.mode, sounds: now.sounds, autostart: now.autostart, ...change }); } catch (code) { note("feel", say(code), true); }
   await draw();
 }
 for (const b of $("modes").children) b.onclick = () => options({ mode: b.value });
@@ -257,11 +293,12 @@ listen("bubble", ({ payload: { phase, usage: now } }) => {
   if (kind === "idle") draw();
 });
 listen("level", ({ payload }) => $("stage").dataset.phase === "listening" && wave.push(payload));
-$("change").onclick = () => choose("keys", "speak");
+$("change").onclick = () => choose("speakkeys", "speak");
 $("changeedit").onclick = () => choose("editkeys", "edit");
 $("changeletters").onclick = () => choose("letterkeys", "letters");
 addEventListener("focus", draw);
 turn(side);
 friend();
+portrait();
 draw().then(() => now.configured || connect());
 invoke("restore").then(draw);

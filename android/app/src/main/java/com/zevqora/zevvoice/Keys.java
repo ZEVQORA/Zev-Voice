@@ -27,13 +27,19 @@ final class Keys {
     static final String[] EN = {"qwertyuiop","asdfghjkl","zxcvbnm"};
     private static final String[] NUMBERS = {"1234567890","-/:;()₮&@\"",".,?!'"};
     private static final String[] MORE = {"[]{}#%^*+=","_\\|~<>$€£•",".,?!'"};
-    /** Three rows of eight per screen; only emoji that Android 8 already draws. The last row leaves room for delete. */
-    static final String[][] EMOJI = {
-        {"😂 🤣 😊 😍 😘 😁 😅 😉","😭 😢 😔 😎 🤔 😏 🙄 😴","👍 🙏 👏 💪 🔥 🎉 ❤️"},
-        {"😀 😃 😄 😆 😋 😜 🤪 🤗","😇 🙂 🙃 😌 🤩 🤓 🤭 🤫","😳 😱 😨 😰 😓 😩 😤"},
-        {"😠 😡 🤬 😒 😑 😐 😬 😷","🤒 🤢 🤮 🤯 💀 👻 🤡 💩","👌 ✌️ 🤞 🤙 👋 🤝 🙌"},
-        {"💔 💕 💖 💙 💚 💛 💜 🖤","🌹 🌸 🌞 🌙 ⭐ ✨ ⚡ 🌈","🎂 🎁 🎈 🏆 🎵 📚 💯"},
-        {"☕ 🍺 🍕 🍔 🍜 🍖 🍎 🍰","🐴 🐺 🐶 🐱 🐑 🐫 🦅 🐻","🚗 🚌 🏠 💻 📱 💰 ✅"}};
+    /** Pages of emoji and signs, three rows each: shared/emoji.tsv, those for the user's age. One page until that is read. */
+    static String[][] EMOJI = {{"😂 😊 😍 😅 😭 👍 🙏 🎉", "❤️ 🔥 👏 💪 😎 🤔 🙄 😴", "✅ 💯 👌 👋 🎂 🌹 ☕"}};
+    /** `drawn`: whether this phone has a picture for it. An older one leaves the newer emoji out. */
+    static String[][] pages(java.io.Reader from, int age, java.util.function.Predicate<String> drawn) throws java.io.IOException {
+        List<String[]> out = new ArrayList<>(); java.io.BufferedReader in = new java.io.BufferedReader(from);
+        for (String line; (line = in.readLine()) != null; ) {
+            String[] p = line.split("\t"); if (line.startsWith("#") || p.length != 4 || !p[0].equals("*") && !p[0].contains(String.valueOf(age))) continue;
+            String[] rows = new String[3]; boolean any = true;
+            for (int r = 0; r < 3; r++) { StringBuilder b = new StringBuilder(); for (String s : p[r + 1].split(" ")) if (drawn.test(s)) b.append(b.length() == 0 ? "" : " ").append(s); rows[r] = b.toString(); any &= b.length() > 0; }
+            if (any) out.add(rows);
+        }
+        return out.isEmpty() ? EMOJI : out.toArray(new String[0][]);
+    }
     /** Long press: letter, then the choices. щ has no key of its own; it is only in a few loanwords. */
     static final String[] LONG = {"ш щ","е ё","ь ъ","у ү","о ө","ү у","ө о","и й",
             "q 1","w 2","e 3 é","r 4","t 5","y 6","u 7 ü ү","i 8","o 9 ö ө","p 0","a á","s ş","c ç","n ñ",
@@ -91,7 +97,7 @@ final class Keys {
     private static List<Key> emoji(int set, float width, float top, float h) {
         List<Key> out = new ArrayList<>();
         for (int r = 0; r < 3; r++) {
-            String[] row = EMOJI[set][r].split(" "); float each = width / 8;
+            String[] row = EMOJI[set % EMOJI.length][r].split(" "); int most = 1; for (String x : EMOJI[set % EMOJI.length]) most = Math.max(most, x.split(" ").length); float each = width / (r == 2 ? row.length + 1 : Math.max(row.length, Math.min(most, 8)));
             for (int i = 0; i < row.length; i++) add(out, new Key(Kind.TEXT, row[i], ""), i * each, (i + 1) * each, top, r, h);
             if (r == 2) add(out, new Key(Kind.DELETE, "⌫", ""), row.length * each, width, top, r, h);
         }

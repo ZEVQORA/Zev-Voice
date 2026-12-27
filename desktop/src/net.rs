@@ -50,6 +50,11 @@ pub fn web_key() -> Option<String> {
     body["firebase_web_key"].as_str().filter(|_| status == 200).map(str::to_owned)
 }
 
+/// Whether the server says that signing in with Google works. Asked without an account.
+pub fn has_google() -> bool {
+    read(AGENT.get(format!("{}/v1/config", api())).call()).is_ok_and(|(status, body)| status == 200 && body["google"] == true)
+}
+
 /// The plan and this month's use, for the screen only: the server and the database hold the limits.
 pub fn plan(token: &str) -> Option<Value> {
     let bearer = format!("Bearer {token}");
@@ -121,6 +126,16 @@ pub struct Heard {
     pub usage: Option<Value>,
 }
 
+/// Single spaces inside a line. A line the user asked for ("шинэ мөр") stays, two at most.
+fn tidy_lines(text: &str) -> String {
+    let lines: Vec<String> = text.trim().lines().map(|l| l.split_whitespace().collect::<Vec<_>>().join(" ")).collect();
+    let mut out = lines.join("\n");
+    while out.contains("\n\n\n") {
+        out = out.replace("\n\n\n", "\n\n");
+    }
+    out
+}
+
 pub fn parse(status: u16, body: &Value) -> Result<Heard, String> {
     if status != 200 {
         return Err(match status {
@@ -136,7 +151,7 @@ pub fn parse(status: u16, body: &Value) -> Result<Heard, String> {
     let last = get("final_text");
     match last.or(get("raw_text")) {
         // One line: a line break pasted into a terminal would run the command.
-        Some(t) => Ok(Heard { text: t.split_whitespace().collect::<Vec<_>>().join(" "), fallback: last.is_none(), usage: body.get("usage").filter(|u| u.is_object()).cloned() }),
+        Some(t) => Ok(Heard { text: tidy_lines(t), fallback: last.is_none(), usage: body.get("usage").filter(|u| u.is_object()).cloned() }),
         None => Err("no_speech_recognized".into()),
     }
 }
@@ -317,12 +332,14 @@ mod tests {
     #[test]
     fn answers() {
         let ok = |v| parse(200, &v);
-        assert_eq!(ok(json!({"mode":"asr","raw_text":"а","final_text":"б\nв"})).unwrap(), Heard { text: "б в".into(), fallback: false, usage: None });
+        assert_eq!(ok(json!({"mode":"asr","raw_text":"а","final_text":"б\nв"})).unwrap(), Heard { text: "б\nв".into(), fallback: false, usage: None });
         assert_eq!(ok(json!({"mode":"asr","raw_text":"а","final_text":null,"usage":null})).unwrap(), Heard { text: "а".into(), fallback: true, usage: None });
         assert_eq!(ok(json!({"mode":"asr","raw_text":"а","usage":{"share":0.5}})).unwrap().usage, Some(json!({"share":0.5})));
         assert_eq!(ok(json!({"mode":"mock","raw_text":"а","final_text":"а"})), Err("engine_error".into()));
         assert_eq!(ok(json!({"mode":"asr","raw_text":"","final_text":null})), Err("no_speech_recognized".into()));
         assert_eq!(parse(429, &json!({"error":{"code":"quota_exceeded"}})), Err("quota_exceeded".into()));
+        assert_eq!(edited(402, &json!({"error":{"code":"plan_required"}})).err(), Some("plan_required".into()));
+        assert_eq!(tidy_lines(" нэг  хоёр\nгурав \n\n\n\nдөрөв "), "нэг хоёр\nгурав\n\nдөрөв");
         assert_eq!(parse(403, &json!({"error":{"code":"forbidden"}})), Err("unauthorized".into()));
         assert_eq!(parse(502, &Value::Null), Err("engine_error".into()));
         let e = edited(200, &json!({"final_text": "б", "warnings": [{"code": "check_meaning"}]})).ok().unwrap();

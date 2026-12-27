@@ -26,7 +26,7 @@ import java.util.function.IntConsumer;
  *  installer, never into a folder, and only when its fingerprint is right. Android itself refuses a file that is not signed
  *  with our key. Nothing is installed until the user taps the button. */
 final class Updater {
-    static final String SITE = "https://zev-voice.vercel.app", DONE = "com.zevqora.zevvoice.UPDATED";
+    static final String SITE = "https://zev-voice.vercel.app", PLANS = SITE + "/pricing", DONE = "com.zevqora.zevvoice.UPDATED";
     private static final long MOST = 60_000_000;
     final int code; final String version, url, sha256;
     private Updater(int code, String version, String url, String sha256) { this.code = code; this.version = version; this.url = url; this.sha256 = sha256; }

@@ -14,6 +14,11 @@ const WORDS = {
   not_ready: "Таних систем бэлэн биш",
   engine_not_ready: "Таних систем бэлэн биш",
   rate_limited: "Хэт олон хүсэлт. Түр хүлээнэ үү",
+  plan_required: "Энэ сарын үнэгүй «Зэв ээ» дууслаа",
+  google: "Google-ээр нэвтэрч чадсангүй. Имэйлээр оролдоорой",
+  google_waits: "Хөтөч дээрээ Google бүртгэлээ сонгоно уу",
+  sign_in_again: "Аюулгүй байдлын үүднээс гараад, дахин нэвтэрч байж устгана уу",
+  not_deleted: "Устгаж чадсангүй. Дахин оролдоно уу",
   quota_exceeded: "Өнөөдрийнх дууслаа. Маргааш 1 минут нэмэгдэнэ",
   no_speech_recognized: "Яриа танигдсангүй",
   audio_empty: "Яриа танигдсангүй",
@@ -35,11 +40,15 @@ const say = (code) => WORDS[code] || "Болсонгүй. Дахин оролд�
 const month = (u) => {
   const left = Math.max(0, u.left_seconds), spare = Math.max(0, u.today_seconds), m = (s) => Math.floor(s / 60);
   const time = (s) => (s < 60 ? `${s} секунд` : m(s) < 60 ? `${m(s)} минут` : `${Math.floor(m(s) / 60)} цаг${m(s) % 60 ? ` ${m(s) % 60} минут` : ""}`);
+  const short = (s) => (s < 60 ? `${s} сек` : m(s) < 60 ? `${m(s)} мин` : `${Math.floor(m(s) / 60)} цаг${m(s) % 60 ? ` ${m(s) % 60} мин` : ""}`), day = Number(u.resets.slice(5, 7));
   const percent = left ? Math.min(99, Math.floor(u.share * 100)) : 100;
   return {
     percent, low: percent >= 80, name: { plus: "Plus", pro: "Pro" }[u.plan] || "Free",
+    // The big number, what stands below it, what is left of Free's taste of Zev, and the plan that gives more.
+    amount: short(left || spare), rest: left ? `ярих хугацаа үлдсэн. ${day} сарын 1-нд дүүрнэ.` : null, next: { plus: "Pro", pro: null }[u.plan] === undefined ? "Plus" : { plus: "Pro", pro: null }[u.plan],
+    taste: typeof u.zev_left !== "number" ? "" : u.zev_left > 0 ? `«Зэв ээ» үнэгүй ${u.zev_left} удаа үлдсэн.` : "Үнэгүй «Зэв ээ» дууссан. Plus-д хүссэнээрээ дуудна.",
     brief: left ? `${time(left)} үлдсэн` : spare ? `Өнөөдөр ${time(spare)}` : "Маргааш 1 минут",
-    line: left ? `${time(left)} үлдсэн. ${Number(u.resets.slice(5, 7))} сарын 1-нд шинэчлэгдэнэ.`
+    line: left ? `${time(left)} үлдсэн. ${day} сарын 1-нд шинэчлэгдэнэ.`
       : spare ? `Сарынх дууссан ч өнөөдөр ${time(spare)} ярьж болно.` : "Өнөөдрийнх дууссан. Маргааш 1 минут нэмэгдэнэ.",
   };
 };

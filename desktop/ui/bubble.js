@@ -6,7 +6,7 @@ let clock, pet = null;
 
 async function look() {
   const now = await invoke("state");
-  pet = await invoke("pet");
+  pet = await invoke("pet", { whose: "pet" });
   document.body.classList.toggle("small", now.small);
   document.documentElement.style.setProperty("--blue", now.color);
   wave.color(now.color === "#179bfc" ? "#76c8fc" : now.color);
@@ -52,6 +52,8 @@ listen("bubble", ({ payload: { phase, text, sounds, took, usage, again } }) => {
   $("answer").hidden = phase !== "answer";
   if (phase === "answer") { $("answertext").textContent = text; $("answertext").scrollTop = 0; }
   $("again").hidden = !again;
+  const more = phase !== "error" ? null : text === "plan_required" ? "Plus" : text === "quota_exceeded" ? (usage ? month(usage).next : "Plus") : null;
+  $("more").hidden = !more; $("more").textContent = `${more} үзэх`;
   $("undo").textContent = ["changed", "look", "cyrillic", "latin", "erased"].includes(phase) ? "Буцаах" : "Устгах";
   $("text").textContent = PUT.includes(phase) || phase === "kept" ? text : "";
   $("clock").textContent = ["done", "changed"].includes(phase) && took ? seconds(took) : "";
@@ -79,6 +81,7 @@ listen("said", ({ payload }) => {
 });
 listen("level", ({ payload }) => $("pill").dataset.phase === "listening" && wave.push(payload));
 $("stop").onclick = () => invoke("bubble_click", { stop: true });
+$("more").onclick = () => { invoke("web", { page: "pricing" }); invoke("bubble_click", { stop: false }); };
 $("again").onclick = () => invoke("bubble_again");
 $("putin").onclick = () => invoke("answer_click", { putIn: true });
 $("close").onclick = () => invoke("answer_click", { putIn: false });

@@ -107,6 +107,7 @@ public final class ZevKeyboard extends InputMethodService implements KeyboardVie
         });
         draw(); return root;
     }
+    private static int faces = -1; // the age the emoji pages are for
     /** The full-screen landscape editor would hide the chat. */
     @Override public boolean onEvaluateFullscreenMode() { return false; }
     @Override public void onStartInput(EditorInfo info, boolean restarting) { super.onStartInput(info,restarting); reset(info); }
@@ -115,6 +116,7 @@ public final class ZevKeyboard extends InputMethodService implements KeyboardVie
         typist.learning = store.flag("learn", false); typist.style.start = age();
         typist.correct = store.flag("correct", true); typist.capitals = store.flag("capitals", true); typist.suggest = store.flag("suggest", true);
         if (ui != null && (!Skin.signature(store).equals(look) || ui.skin.theme == null && ui.skin.photo == null && ui.dark != ZevUi.night(this))) setInputView(onCreateInputView()); // the look was changed
+        int years = store.number("age", 0); if (faces != years) { android.graphics.Paint see = new android.graphics.Paint(); try { Keys.EMOJI = Keys.pages(new java.io.InputStreamReader(getAssets().open("emoji.tsv"), java.nio.charset.StandardCharsets.UTF_8), years, s -> s.codePointCount(0, s.length()) > 3 || see.hasGlyph(s)); faces = years; } catch (java.io.IOException e) { /* the one page */ } }
         if (store.flag("wipe", false)) { store.remove("wipe"); store.remove("style"); typist.style = new Style(); }
         account = account(); words = Words.decode(store.secret("words")); snippets = Snippets.decode(store.secret("snippets")); place = place(info); board.appear();
         board.haptics = store.flag("haptics", true); sfx.on = store.flag("sounds", true);
@@ -268,7 +270,7 @@ public final class ZevKeyboard extends InputMethodService implements KeyboardVie
                 if (board.page == Keys.Page.NUMBERS || board.page == Keys.Page.MORE) if (safe(editor)) { board.page = letters(); board.relayout(); }
                 break;
             case RETURN: if (!ready("\n")) typist.type("\n"); break; // a line break only; the app's own button sends
-            default: if (!ready(text)) typist.type(text);
+            default: if (!ready(text)) { if (board.page == Keys.Page.EMOJI) typist.sign(text); else typist.type(text); }
         }
         if (key.kind != Keys.Kind.SPACE) lastSpace = 0;
         lastShift = 0;
@@ -405,9 +407,11 @@ public final class ZevKeyboard extends InputMethodService implements KeyboardVie
                         action(actions,"Зөвшөөрөл өгөх","Микрофоны зөвшөөрлийн тохиргоо нээх",1.6f,true,() -> openSetup(SetupActivity.EXTRA_FOCUS_MIC));
                     else if ("unauthorized".equals(flow.errorCode))
                         action(actions,"Нэвтрэх","Zev Voice апп нээж нэвтрэх",1.6f,true,() -> openSetup(SetupActivity.EXTRA_FOCUS_ACCOUNT));
+                    else if (more() != null)
+                        action(actions,more()+" үзэх","Багц, үнийг хөтчөөр нээх",1.6f,true,this::openPlans);
                     else if (speech != null && DraftFlow.retryable(flow.errorCode))
                         action(actions,"Дахин илгээх","Ижил бичлэгийг дахин илгээх",1.6f,true,this::retry);
-                    else if (!"not_configured".equals(flow.errorCode) && !"insecure_url".equals(flow.errorCode) && !"quota_exceeded".equals(flow.errorCode))
+                    else if (!"not_configured".equals(flow.errorCode) && !"insecure_url".equals(flow.errorCode) && !"quota_exceeded".equals(flow.errorCode) && !"plan_required".equals(flow.errorCode))
                         action(actions,"Дахин бичих","Шинээр бичиж эхлэх",1.6f,true,demoRun ? this::startDemo : () -> startVoice(null));
                     break;
                 default:
@@ -451,8 +455,9 @@ public final class ZevKeyboard extends InputMethodService implements KeyboardVie
         String all = words.apply(text); saying = all.length() > 90 ? "…" + all.substring(all.length() - 88).replaceFirst("^\\S*\\s", "") : all; label.setText(saying);
     }
     private Apps.Kind place(EditorInfo info) {
-        if (info == null || !store.flag("fit", false)) return Apps.Kind.OTHER;
-        try { return Apps.kind(getAssets().open("apps.tsv"), info.packageName); } catch (java.io.IOException e) { return Apps.Kind.OTHER; }
+        Apps.Kind always = store.number("appTone", 0) == 1 ? Apps.Kind.WORK : store.number("appTone", 0) == 2 ? Apps.Kind.CHAT : Apps.Kind.OTHER, here = Apps.Kind.OTHER; // what the user chose for everywhere
+        if (info != null && store.flag("fit", false)) try { here = Apps.kind(getAssets().open("apps.tsv"), info.packageName); } catch (java.io.IOException e) { /* as everywhere */ }
+        return here == Apps.Kind.OTHER ? always : here;
     }
     private void arrived() {
         inMyStyle();
@@ -752,6 +757,15 @@ public final class ZevKeyboard extends InputMethodService implements KeyboardVie
         if (id < 0) return;
         draw();
         send(id, speaking);
+    }
+    /** What the user ran out of just now is what this plan gives more of. Null: nothing ran out, or there is no bigger plan. */
+    private String more() {
+        boolean zev = "plan_required".equals(flow.errorCode); if (!zev && !"quota_exceeded".equals(flow.errorCode)) return null;
+        Usage u = store.usage(); return zev || u == null ? "Plus" : u.next();
+    }
+    private void openPlans() {
+        cancel();
+        try { startActivity(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(Updater.PLANS)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); } catch (android.content.ActivityNotFoundException e) { /* no browser */ }
     }
     private void openSetup(String focus) {
         cancel();

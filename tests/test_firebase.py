@@ -15,6 +15,7 @@ from app import plans
 from app.auth import FirebaseAuth
 from app.config import ConfigError, Settings
 from app.errors import ApiError
+from app.main import create_app
 from app.quota import FirestoreQuota
 from app.words import FirestoreWords, merge
 
@@ -90,6 +91,43 @@ def test_vercel_entrypoint(monkeypatch, quota):
         # Sign-in answers first, also when the fields are wrong.
         for body in ({"text": "а", "task": "natural"}, {}, {"text": "а", "task": "x", "extra": 1}):
             assert c.post(path, json=body).status_code == 401
+
+
+@pytest.mark.parametrize("plan,taste", [(None, 1), ("free", 1), ("gold", 1), ("plus", None), ("pro", None)])
+def test_free_tastes_zev_and_plus_and_pro_have_it(monkeypatch, plan, taste):
+    """Only the signed claim makes it unlimited. For Free every call is counted."""
+    auth, counted = FirebaseAuth(PROJECT), []
+
+    class Keys:
+        def get_signing_key_from_jwt(self, token):
+            return KEY.public_key()
+
+    class Plain:
+        def consume(self, authorization, seconds, zev=None):
+            counted.append(zev)
+
+    class Quota(Plain):
+        def used(self, authorization):
+            return None
+
+    monkeypatch.setattr(auth, "_jwks", Keys())
+    until = {"plan": plan, "until": int(time.time()) + 600} if plan else {}
+    head = {"Authorization": "Bearer " + jwt.encode(claims(**until), KEY, algorithm="RS256")}
+    ask = {"text": "за", "task": "edit", "instruction": "эелдэг болго"}
+    c = TestClient(create_app(Settings(env="development", engine="asr"), auth=auth, quota=Quota()))
+    assert c.post("/v1/text", json=ask | {"plan": "pro"}, headers=head).status_code == 422  # the app cannot name its own plan
+    assert c.post("/v1/text", json=ask, headers=head).status_code == 200 and counted == [taste]
+    c.post("/v1/text", json={"text": "за", "task": "natural"}, headers=head)
+    assert counted[1:] == [None if taste is None else 0]
+    # Where nobody can count it, it stays closed for Free.
+    r = TestClient(create_app(Settings(env="development", engine="asr"), auth=auth, quota=Plain())).post("/v1/text", json=ask, headers=head)
+    assert (r.status_code, len(counted)) == ((402, 2) if taste else (200, 3))
+
+
+def test_google_button_only_when_it_is_switched_on():
+    for on in (False, True):
+        settings = Settings.from_env({"ZEV_ENV": "development"} | ({"ZEV_GOOGLE_SIGN_IN": "true"} if on else {}))
+        assert TestClient(create_app(settings)).get("/v1/config").json()["google"] is on
 
 
 def bearer(uid="user123", **over):
@@ -183,9 +221,9 @@ class TestRules:
         r = self.http.get(f"/v1/{DOCS}/{path}", headers={"Authorization": who} if who else {})
         return {k: int(v["integerValue"]) for k, v in r.json()["fields"].items()} if r.status_code == 200 else r.status_code
 
-    def refused(self, who, seconds=1.0):
+    def refused(self, who, seconds=1.0, zev=None):
         with pytest.raises(ApiError) as e:
-            self.quota.consume(who, seconds)
+            self.quota.consume(who, seconds, zev)
         return e.value.status_code
 
     def spent(self, month=(0, 0), day=(0, 0), total=None, uid="user123"):
@@ -201,8 +239,8 @@ class TestRules:
         assert self.read(f"voice_usage/user123/days/{self.day}") == {"requests": 2, "ms": 2345}
         assert self.read(f"voice_usage/user123/months/{self.month}") == {"requests": 2, "ms": 2345}
         assert self.read(f"voice_totals/{self.day}") == {"requests": 3, "ms": 32345}
-        assert self.quota.used(bearer()) == ({"requests": 2, "seconds": 2}, {"requests": 2, "seconds": 2})
-        assert self.quota.used(bearer("new")) == ({"requests": 0, "seconds": 0}, {"requests": 0, "seconds": 0})
+        assert self.quota.used(bearer()) == ({"requests": 2, "seconds": 2, "zev": 0}, {"requests": 2, "seconds": 2})
+        assert self.quota.used(bearer("new")) == ({"requests": 0, "seconds": 0, "zev": 0}, {"requests": 0, "seconds": 0})
 
     def test_own_words_are_the_owners_only(self):
         phone = laptop = FirestoreWords(PROJECT, base_url=f"http://{HOST}")
@@ -226,6 +264,21 @@ class TestRules:
         self.spent((limit["requests"] - 1, limit["seconds"] * 1000 - 1000), (limit["requests"] - 1, limit["seconds"] * 1000 - 1000))
         self.quota.consume(bearer(), 20)  # longer than what is left: the last words go in whole
         assert self.refused(bearer(), 0) == 429
+
+    def test_free_calls_zev_a_few_times(self):
+        self.quota.consume(bearer(), 3)  # a month that began before this was counted
+        for n in range(1, plans.TASTE + 1):
+            month, _ = self.quota.consume(bearer(), 0, 1)
+            assert month["zev"] == n
+        assert self.refused(bearer(), 0, 1) == 402
+        month, day = self.quota.consume(bearer(), 4, 0)  # speaking and tidying go on
+        assert month == {"requests": plans.TASTE + 2, "seconds": 7, "zev": plans.TASTE} and "zev" not in day
+        assert self.quota.used(bearer())[0] == month and self.quota.used(bearer("new"))[0]["zev"] == 0
+        assert self.quota.consume(bearer(plan="pro", until=int(time.time()) + 600), 0)[0]["requests"] == plans.TASTE + 3
+        path = f"voice_usage/user123/months/{self.month}"
+        assert self.put(path, bearer(), requests=plans.TASTE + 4, ms=7000, zev=0) == 403
+        self.spent((900, 900_000), (20, 0))
+        assert self.refused(bearer(), 0, 1) == 429  # everything is gone, not just Zev
 
     def test_a_little_is_left_every_day(self):
         full = (5, plans.LIMITS["free"]["seconds"] * 1000)

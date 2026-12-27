@@ -36,6 +36,8 @@ service cloud.firestore {
         : plan() == 'plus' ? {'requests': 1800, 'ms': 7200000}
         : {'requests': 900, 'ms': 900000};
     }
+    // How often Free may call Zev a month. The API writes this count for Free only.
+    function taste() { return 5; }
     function dailyLimit() { return {'requests': 20, 'ms': 60000}; }
     // Spending ceiling for everybody: 600 minutes a day, about $2.4 of gemini-transcribe-1.
     function totalLimit() { return {'requests': 20000, 'ms': 36000000}; }
@@ -53,7 +55,16 @@ service cloud.firestore {
 
     // One more request and 0-120 s more speech, whole numbers.
     function oneMore(old, now) {
-      return now.keys().hasOnly(['requests', 'ms']) && now.requests is int && now.ms is int
+      return now.keys().hasOnly(['requests', 'ms']) && counts(old, now);
+    }
+    // The month also knows how often Zev was called: never less than before, one more at a time.
+    function monthMore(old, now) {
+      return now.keys().hasOnly(['requests', 'ms', 'zev']) && counts(old, now)
+        && now.get('zev', 0) is int && now.get('zev', 0) >= old.get('zev', 0)
+        && now.get('zev', 0) <= old.get('zev', 0) + 1 && now.get('zev', 0) <= taste();
+    }
+    function counts(old, now) {
+      return now.requests is int && now.ms is int
         && now.requests == old.requests + 1
         && now.ms >= old.ms && now.ms <= old.ms + 120000;
     }
@@ -80,7 +91,7 @@ service cloud.firestore {
     match /voice_usage/{uid}/months/{month} {
       allow get: if request.auth != null && request.auth.uid == uid;
       allow create, update: if member() && request.auth.uid == uid && month == thisMonth()
-        && oneMore(before(monthDoc()), request.resource.data) && room() && together();
+        && monthMore(before(monthDoc()), request.resource.data) && room() && together();
     }
     match /voice_totals/{day} {
       allow create, update: if member() && day == today()
