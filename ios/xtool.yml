@@ -8,6 +8,10 @@ resources:
   - ../android/app/src/main/res/drawable-nodpi/sky_day.webp
   - ../android/app/src/main/res/drawable-nodpi/steppe.webp
   - ../android/app/src/main/res/drawable-nodpi/sky_night.webp
+  - ../android/app/src/main/res/drawable-nodpi/glass_day.webp
+  - ../android/app/src/main/res/drawable-nodpi/glass_night.webp
+  - ../android/app/src/main/res/drawable-nodpi/zevqora_day.webp
+  - ../android/app/src/main/res/drawable-nodpi/zevqora_night.webp
   - ../android/app/src/main/res/drawable-nodpi/temuge_wink.webp
   - ../android/app/src/main/res/drawable-nodpi/temuge_happy.webp
   - ../android/app/src/main/res/drawable-nodpi/temuge_listen.webp
@@ -27,3 +31,4 @@ extensions:
       - ../shared/fonts/Onest-Medium.ttf
       - ../shared/lexicon.tsv
       - ../shared/chat.tsv
+      - ../shared/emoji.tsv

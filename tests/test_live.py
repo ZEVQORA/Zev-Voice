@@ -72,7 +72,7 @@ class Counter:
     def used(self, authorization):
         return {"requests": 1, "seconds": self.month}, {"requests": 1, "seconds": self.day}
 
-    def consume(self, authorization, seconds):
+    def consume(self, authorization, seconds, zev=None):
         self.spent.append(round(seconds, 1))
         return self.used(authorization)
 

@@ -151,6 +151,8 @@ class Settings:
     firebase_project_id: str | None = None
     # Public by design. Given to the apps by /v1/config; scripts/web_key.py writes the file after checking the key.
     firebase_web_key: str | None = None
+    #: Google is switched on in Firebase and knows our page (docs/deploy.md). Until then no app shows the button.
+    google_sign_in: bool = False
     supabase_url: str | None = None
     supabase_jwt_secret: str | None = field(default=None, repr=False)
     supabase_jwt_audience: str = "authenticated"
@@ -288,6 +290,7 @@ class Settings:
             quota_mode=quota_mode,
             firebase_project_id=firebase_project,
             firebase_web_key=_web_key(env),
+            google_sign_in=(env.get("ZEV_GOOGLE_SIGN_IN") or "").strip().lower() in ("1", "true"),
             supabase_publishable_key=publishable,
             zevqora_url=zevqora_url,
             zevqora_token=opt("ZEV_ZEVQORA_TOKEN"),

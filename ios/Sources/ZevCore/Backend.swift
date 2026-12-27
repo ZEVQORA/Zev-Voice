@@ -28,6 +28,8 @@ public enum Wav {
 }
 
 public struct BackendError: Error, Equatable {
+    /// Something the plan gives is used up: more of it is the next thing to show.
+    public var ranOut: Bool { code == "plan_required" || code == "quota_exceeded" }
     public let code: String
     public init(_ code: String) { self.code = code }
     public var message: String {
@@ -41,6 +43,10 @@ public struct BackendError: Error, Equatable {
         case "unconfirmed": return "Холбоосыг хараахан нээгээгүй байна. Спам хавтсаа бас шалгаарай"
         case "rate_limited": return "Хэт олон хүсэлт. Түр хүлээнэ үү"
         case "quota_exceeded": return "Өнөөдрийнх дууслаа. Маргааш 1 минут нэмэгдэнэ"
+        case "plan_required": return "Энэ сарын үнэгүй «Зэв ээ» дууслаа"
+        case "not_deleted": return "Устгаж чадсангүй. Дахин оролдоно уу"
+        case "sign_in_again": return "Аюулгүй байдлын үүднээс гараад, дахин нэвтэрч байж устгана уу"
+        case "google": return "Google-ээр нэвтэрч чадсангүй. Имэйлээр оролдоорой"
         case "empty_result": return "Яриа танигдсангүй"
         case "not_configured": return "Сервер тохируулаагүй байна"
         case "no_selection": return "Эхлээд бичвэрээ сонгоорой"
@@ -82,10 +88,13 @@ public actor Backend {
     public var waiting: String? { confirmed ? nil : session?.email }
     /// For the screen only. The server checks the signature.
     private var confirmed: Bool {
-        guard let part = session?.access.split(separator: ".").dropFirst().first else { return false }
-        var b = part.replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/"); while b.count % 4 != 0 { b += "=" }
         struct C: Decodable { let email_verified: Bool? }
-        return Data(base64Encoded: b).flatMap { try? JSONDecoder().decode(C.self, from: $0) }?.email_verified == true
+        return claims(C.self)?.email_verified == true
+    }
+    private func claims<T: Decodable>(_ kind: T.Type) -> T? {
+        guard let part = session?.access.split(separator: ".").dropFirst().first else { return nil }
+        var b = part.replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/"); while b.count % 4 != 0 { b += "=" }
+        return Data(base64Encoded: b).flatMap { try? JSONDecoder().decode(kind, from: $0) }
     }
     /// Reads the session again: the app may have signed in or out since. For the keyboard.
     public func reload() { session = vault.load().flatMap { try? JSONDecoder().decode(Session.self, from: $0) } }
@@ -109,6 +118,45 @@ public actor Backend {
     public func resetPassword(_ email: String) async throws {
         let (s, d) = try await auth(config.users + "/v1/accounts:sendOobCode", ["requestType": "PASSWORD_RESET", "email": email])
         if s != 200 { let e = Self.refusal(s, d); if e.code != "wrong_password" { throw e } }
+    }
+    /// For good. Asks for the password again, so that nobody else holding the phone can do it. The own words on our server go
+    /// first; when that fails nothing else is deleted, so that nothing stays behind.
+    public func delete(_ password: String) async throws {
+        guard let address = session?.email else { throw BackendError("unauthorized") }
+        if !google {
+            let (s, d) = try await auth(config.users + "/v1/accounts:signInWithPassword", ["email": address, "password": password, "returnSecureToken": true])
+            _ = try keep(s, d, address)
+        }
+        do { try await forgetLists() } catch { throw BackendError((error as? BackendError)?.code == "no_network" ? "no_network" : "not_deleted") }
+        let (s, d) = try await auth(config.users + "/v1/accounts:delete", ["idToken": try await token()])
+        if s != 200 { throw BackendError(Self.says(d, "CREDENTIAL_TOO_OLD_LOGIN_AGAIN") ? "sign_in_again" : "not_deleted") }
+        signOut()
+    }
+    /// Signed in with Google: there is no password to ask for.
+    public var google: Bool {
+        struct C: Decodable { struct F: Decodable { let sign_in_provider: String? }; let firebase: F? }
+        return claims(C.self)?.firebase?.sign_in_provider == "google.com"
+    }
+    /// Google's page opens in the browser; it comes back through our site (site/app/auth/google). The session never leaves
+    /// the phone and Firebase wants it back, so a stolen answer is worth nothing.
+    public func askGoogle(_ page: String) async throws -> (address: URL, session: String) {
+        let ask: [String: Any] = ["providerId": "google.com", "continueUri": page, "oauthScope": "email", "customParameter": ["prompt": "select_account"]]
+        let (s, d) = try await auth(config.users + "/v1/accounts:createAuthUri", ask)
+        struct R: Decodable { let authUri: String; let sessionId: String }
+        guard s == 200, let r = try? JSONDecoder().decode(R.self, from: d), r.authUri.hasPrefix("https://accounts.google.com/"), let u = URL(string: r.authUri) else { throw BackendError("google") }
+        return (u, r.sessionId)
+    }
+    public func enterGoogle(_ page: String, query: String, session kept: String) async throws {
+        let (s, d) = try await auth(config.users + "/v1/accounts:signInWithIdp", ["requestUri": page + "?" + query, "sessionId": kept, "returnSecureToken": true])
+        struct R: Decodable { let email: String }
+        guard s == 200, let r = try? JSONDecoder().decode(R.self, from: d) else { throw BackendError("google") }
+        _ = try keep(s, d, r.email)
+    }
+    /// Whether the server says that signing in with Google works. Asked without an account.
+    public func hasGoogle() async -> Bool {
+        guard config.ready, let u = URL(string: config.api + "/v1/config"), let (d, a) = try? await URLSession.shared.data(from: u), (a as? HTTPURLResponse)?.statusCode == 200 else { return false }
+        struct R: Decodable { let google: Bool? }
+        return (try? JSONDecoder().decode(R.self, from: d))?.google == true
     }
     /// After the link was opened: only a new token says so.
     public func confirm() async throws {

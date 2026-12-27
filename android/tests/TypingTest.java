@@ -91,6 +91,12 @@ public class TypingTest {
         // Dictation follows the script already in the field.
         f.s = "za tegeed "; check(t.dictateInLatin(), "Latin chat"); f.s = "за тэгээд "; check(!t.dictateInLatin(), "Cyrillic chat"); f.s = "За GitHub руу push request."; check(!t.dictateInLatin(), "English words in Cyrillic text"); f.s = ""; check(t.dictateInLatin(), "empty: EN keyboard");
 
+        // Emoji pages: the user's age decides which come first; without one everybody's are there.
+        String[][][] ages = new String[5][][]; for (int years = 0; years < 5; years++) ages[years] = Keys.pages(new java.io.InputStreamReader(new FileInputStream("../shared/emoji.tsv"), StandardCharsets.UTF_8), years, x -> true);
+        check(ages[1][0][0].startsWith("😭 💀") && ages[4][0][0].startsWith("🙏") && ages[0][0][0].startsWith("😂") && ages[1].length > ages[4].length - 1, "each age has its own first page");
+        for (String[][] pages : ages) for (String[] rows : pages) { check(rows.length == 3 && rows[2].split(" ").length <= 7, "room for delete"); for (String row : rows) check(row.split(" ").length <= 8 && !row.isBlank(), row); }
+        check(Keys.pages(new java.io.StringReader("*\ta b\tc\td\n*\ta\tb\tx"), 0, x -> !x.equals("x") && !x.equals("b")).length == 1, "what this phone cannot draw is left out");
+        Keys.EMOJI = ages[1];
         // Geometry: every point hits a key, no overlaps, thumbs-size targets on a small phone.
         for (Keys.Page p : Keys.Page.values()) for (float w : new float[]{320, 360, 411, 800}) for (int e = 0; e < (p == Keys.Page.EMOJI ? Keys.EMOJI.length : 1); e++) {
           for (int make = 0; make < 3; make++) {

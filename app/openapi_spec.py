@@ -70,9 +70,11 @@ TRANSCRIBE_REQUEST = {
 _AMOUNT = {"type": "object", "required": ["requests", "seconds"],
            "properties": {"requests": {"type": "integer"}, "seconds": {"type": "integer"}}}
 USAGE = {"type": ["object", "null"], "description": "How full the month is. Null when it cannot be read now.",
-         "required": ["plan", "share", "left_seconds", "today_seconds", "resets"],
+         "required": ["plan", "zev", "zev_left", "share", "left_seconds", "today_seconds", "resets"],
          "properties": {
              "plan": {"type": "string", "enum": list(LIMITS)},
+             "zev": {"type": "boolean", "description": "Whether task=edit (Zev) can be used now."},
+             "zev_left": {"type": ["integer", "null"], "description": "Free: how often Zev can still be called this month. Null: no such limit."},
              "share": {"type": "number", "description": "0 to 1, the part of the month that is used."},
              "left_seconds": {"type": "integer", "description": "Speech left this month."},
              "today_seconds": {"type": "integer", "description": "Speech that is still there today when the month is used up."},
@@ -135,6 +137,7 @@ TEXT_RESPONSES = {
                    "new_text": {"type": "boolean", "description": "task=edit: a new text, such as a reply, and not a change of the given one"},
                    "answer": {"type": "boolean", "description": "task=edit with talk: Zev's own answer. Show it; never put it into the field by itself"}}}}}},
     **{k: TRANSCRIBE_RESPONSES[k] for k in ("401", "403", "429", "503")},
+    "402": _err("plan_required: this month's free uses of task=edit are gone. Plus and Pro have no such limit"),
     "422": _err("invalid_request: blank or too long text, unknown task or field"),
 }
 
@@ -151,7 +154,8 @@ CONFIG_RESPONSES = {
     "200": {"description": "firebase_web_key is null when this server has none",
             "content": {"application/json": {"schema": {
                 "type": "object", "required": ["request_id", "firebase_web_key"],
-                "properties": {"request_id": {"type": "string"}, "firebase_web_key": {"type": ["string", "null"]}}}}}},
+                "properties": {"request_id": {"type": "string"}, "firebase_web_key": {"type": ["string", "null"]},
+                               "google": {"type": "boolean", "description": "Sign-in with Google works"}}}}}},
     "429": TRANSCRIBE_RESPONSES["429"],
 }
 

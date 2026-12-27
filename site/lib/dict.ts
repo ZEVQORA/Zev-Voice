@@ -101,7 +101,8 @@ const mn = {
     inFree: "Free-д багтсан", plus: "Free-ийн бүх боломж, дээр нь",
     has: ["Монгол, англиар хольж ярина", "Бичвэр засна, орчуулна", "Товч үг, өөрийн үгсээ хадгална", "Утас, компьютер дээр ажиллана", "Гараар шивэх нь хязгааргүй"],
     more: { times: "Free-ээс {n} дахин их ярина", day: "Өдөрт дунджаар {n}", rate: "1 цаг нь {n}", less: "1 цаг нь {n}, Plus-аас хямд", days: "Авсан өдрөөс {n} хоног" },
-    tem: ["Temuge AI ашиглах", "«Зэв ээ» гэж яриад асууна"],
+    taste: "«Зэв ээ» сар бүр {n} удаа",
+    tem: ["Temuge AI ашиглах", "«Зэв ээ» гэж хүссэнээрээ асууна"],
   },
   faq: {
     h: "Асуулт, хариулт",
@@ -170,11 +171,12 @@ const mn = {
     verifyEmail: { title: "Имэйлээ баталгаажуулъя", text: "Доорх товчийг дарахад бүртгэл тань бэлэн болно.", go: "Баталгаажуулах", done: "Баталгаажлаа!", next: "Одоо Zev Voice апп руугаа буцаад яриарай." },
     resetPassword: { title: "Шинэ нууц үг", text: "Холбоосыг шалгаж байна…", go: "Хадгалах", done: "Нууц үг солигдлоо", next: "Одоо Zev Voice апп руугаа буцаад шинэ нууц үгээрээ нэвтэрнэ үү." },
     recoverEmail: { title: "Хуучин имэйлээ сэргээх", text: "Бүртгэлийн имэйлийг та солиогүй бол доорх товчийг дарж буцаана уу.", go: "Сэргээх", done: "Хуучин имэйл сэргэлээ", next: "Нууц үгээ бас солихыг зөвлөж байна. Апп дотроос «Нууц үгээ мартсан» гэж сонгоно." },
+    google: { title: "Апп руугаа буцлаа", text: "Zev Voice өөрөө нээгдэнэ. Нээгдэхгүй бол доорх товчийг дарна уу.", go: "Zev Voice нээх", used: "Холбоос хүчингүй болсон", again: "Zev Voice апп руугаа буцаад «Google-ээр нэвтрэх»-ийг дахин дарна уу." },
     used: { title: "Холбоос хүчингүй болсон", text: "Холбоосыг нэг л удаа, богино хугацаанд ашиглана. Имэйлээ аль хэдийн баталгаажуулсан бол шууд нэвтэрч болно. Үгүй бол аппаасаа шинэ холбоос аваарай.", go: "" },
     whose: "{email} бүртгэлийн шинэ нууц үгээ оруулна уу.", password: "Шинэ нууц үг", show: "Харах", hide: "Нуух", busy: "Түр хүлээнэ үү…",
     error: { weak: "Дор хаяж 8 тэмдэгт. Урт байх тусмаа сайн.", network: "Интернэт холболтоо шалгаад дахин оролдоно уу.", failed: "Болсонгүй. Түр хүлээгээд дахин оролдоно уу.", used: "" },
   },
-  foot: { top: "Дээш буцах", terms: "Үйлчилгээний нөхцөл", privacy: "Нууцлал", contact: "Холбоо барих", team: "Манай баг", help: "Тусламж" },
+  foot: { top: "Дээш буцах", terms: "Үйлчилгээний нөхцөл", privacy: "Нууцлал", contact: "Холбоо барих", team: "Манай баг", help: "Тусламж", design: "Дизайн: Хүслэн" },
 };
 
 export type Dict = typeof mn;
@@ -280,7 +282,8 @@ const en: Dict = {
     inFree: "Included in Free", plus: "Everything in Free, plus",
     has: ["Mongolian and English, mixed", "Fixes and translates text", "Short phrases, your own words", "On phones and computers", "No limit on typing by hand"],
     more: { times: "{n} times the time of Free", day: "About {n} a day", rate: "{n} an hour", less: "{n} an hour, less than Plus", days: "{n} days from the day you buy" },
-    tem: ["Use Temuge AI", "Say “Zev ee” and ask out loud"],
+    taste: "“Zev ee”, {n} times a month",
+    tem: ["Use Temuge AI", "Say “Zev ee” as often as you like"],
   },
   faq: {
     h: "Questions, answered",
@@ -349,11 +352,12 @@ const en: Dict = {
     verifyEmail: { title: "Confirm your email", text: "Tap the button below and your account is ready.", go: "Confirm", done: "Confirmed!", next: "Go back to the Zev Voice app and speak." },
     resetPassword: { title: "New password", text: "Checking the link…", go: "Save", done: "Password changed", next: "Go back to the Zev Voice app and sign in with your new password." },
     recoverEmail: { title: "Restore your old email", text: "If you did not change your account’s email, take it back with the button below.", go: "Restore", done: "Your old email is back", next: "We suggest changing your password too. In the app, choose “Forgot password”." },
+    google: { title: "Back to the app", text: "Zev Voice opens by itself. If it does not, press the button below.", go: "Open Zev Voice", used: "This link no longer works", again: "Go back to the Zev Voice app and choose Google sign-in again." },
     used: { title: "This link no longer works", text: "A link works once and for a short time. If you have already confirmed your email, you can sign in now. If not, ask for a new link in the app.", go: "" },
     whose: "Choose a new password for {email}.", password: "New password", show: "Show", hide: "Hide", busy: "One moment…",
     error: { weak: "At least 8 characters. Longer is better.", network: "Check your internet connection and try again.", failed: "That did not work. Wait a moment and try again.", used: "" },
   },
-  foot: { top: "Back to the top", terms: "Terms", privacy: "Privacy", contact: "Contact", team: "Team", help: "Help" },
+  foot: { top: "Back to the top", terms: "Terms", privacy: "Privacy", contact: "Contact", team: "Team", help: "Help", design: "Design: Khuslen" },
 };
 
 export const DICT: Record<Lang, Dict> = { mn, en };

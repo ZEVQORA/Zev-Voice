@@ -43,7 +43,16 @@ public final class Shared {
     public var photo: Int { get { d?.integer(forKey: "photo") ?? 0 } set { d?.set(newValue, forKey: "photo") } }
     public var photoDark: Bool { get { d?.bool(forKey: "photoDark") ?? true } set { d?.set(newValue, forKey: "photoDark") } }
     /// How solid the keys on it are, 0 to 1. Never less than what can be read.
-    public var solid: Double { get { max(d?.object(forKey: "solid") as? Double ?? 0.6, Picture.needed(dark: photoDark)) } set { d?.set(newValue, forKey: "solid") } }
+    public var solid: Double { get { max(d?.object(forKey: "solid") as? Double ?? 0.6, Picture.needed(dim: dim, dark: photoDark)) } set { d?.set(newValue, forKey: "solid") } }
+    /// How much the picture is dimmed.
+    public var dim: Double { get { min(0.7, max(0.2, d?.object(forKey: "dim") as? Double ?? Picture.dim)) } set { d?.set(newValue, forKey: "dim") } }
+    /// Whose keyboard it is like, the keys' shape and where they stand.
+    public var form: Form {
+        get { Form(make: d?.object(forKey: "make") as? Int ?? Form.iphone, shape: d?.integer(forKey: "shape") ?? 0, place: d?.integer(forKey: "layout") ?? 0, flat: d?.bool(forKey: "flat") ?? false) }
+        set { d?.set(newValue.make, forKey: "make"); d?.set(newValue.shape, forKey: "shape"); d?.set(newValue.place, forKey: "layout"); d?.set(newValue.flat, forKey: "flat") }
+    }
+    /// Spoken text goes straight into the field. Off: the keyboard shows it first and it goes in with a tap.
+    public var direct: Bool { get { d?.object(forKey: "direct") as? Bool ?? true } set { d?.set(newValue, forKey: "direct") } }
     public let photoFile: URL?
     /// The app: 0 as the phone, 1 day, 2 night.
     public var theme: Int { get { d?.integer(forKey: "theme") ?? 0 } set { d?.set(newValue, forKey: "theme") } }
@@ -71,6 +80,8 @@ public final class Shared {
     }
     /// How a reply in the user's name begins before their own way is learned: 0 not chosen, 1-4 by age. It stays on the phone.
     public var age: Int { get { min(4, max(0, d?.integer(forKey: "age") ?? 0)) } set { d?.set(newValue, forKey: "age") } }
+    /// How speech is written everywhere: 0 as it was said, 1 tidied, 2 without the last full stop.
+    public var tone: Int { get { d?.integer(forKey: "tone") ?? 0 } set { d?.set(newValue, forKey: "tone") } }
     /// A small tap under the finger with every key.
     public var haptics: Bool { get { d?.object(forKey: "haptics") as? Bool ?? true } set { d?.set(newValue, forKey: "haptics") } }
     /// The keyboard may offer to answer a message that was just copied.

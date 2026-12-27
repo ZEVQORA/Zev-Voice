@@ -4,6 +4,7 @@
 
 mod account;
 mod apps;
+mod google;
 mod insert;
 mod letters;
 mod live;
@@ -384,9 +385,9 @@ fn write(app: &AppHandle, id: u64, speech: Kept, window: Option<u64>, chosen: Op
             let latin = c.script == "latin" || c.script == "keyboard" && insert::latin_keyboard(window) == Some(true);
             let place = if c.style.fit { insert::front_app(window).map_or(apps::Kind::Other, |a| apps::kind(&a)) } else { apps::Kind::Other };
             heard.text = c.style.apply(&heard.text, place, latin);
-            if insert::terminal(window) {
-                heard.text = insert::one_line(&heard.text); // a snippet can have several lines
-            }
+        }
+        if insert::terminal(window) {
+            heard.text = insert::one_line(&heard.text); // a new line would run the command
         }
         // The space keeps the next spoken sentence apart from this one.
         let text = format!("{} ", heard.text);
@@ -734,7 +735,7 @@ fn state(app: AppHandle) -> Value {
     let config = lock(&s.config).clone();
     let account = lock(&s.account);
     json!({
-        "configured": account.configured(), "email": account.email(), "ready": account.ready(),
+        "configured": account.configured(), "email": account.email(), "google": account.google(), "ready": account.ready(),
         "shortcut": config.shortcut, "edit": config.edit, "letters": config.letters, "script": config.script, "follows": cfg!(windows), "mode": config.mode, "sounds": config.sounds,
         "autostart": app.autolaunch().is_enabled().unwrap_or(false),
         "wayland": insert::wayland(), "problem": *lock(&s.problem), "words": config.words, "theme": config.theme, "loaded": *lock(&s.loaded), "color": config.color, "small": config.small, "moved": config.place.is_some(), "style": config.style, "sync": config.sync, "took": *lock(&s.took), "version": app.package_info().version.to_string(), "update": update,
@@ -751,9 +752,17 @@ fn account(app: AppHandle, action: &str, email: &str, password: &str) -> Result<
         "reset" => a.reset_password(email),
         "resend" => a.send_link(),
         "confirm" => a.confirm(),
-        "sign_out" => {
+        "sign_out" | "delete" => {
+            // The own words on our server go first. When that fails nothing is deleted, so that nothing stays behind.
+            if action == "delete" {
+                a.prove(password).map_err(String::from)?;
+                let token = a.token().map_err(String::from)?;
+                net::lists(None, &token).map_err(|e| if e == "no_network" { e } else { "not_deleted".into() })?;
+                a.delete().map_err(String::from)?;
+            }
             a.sign_out();
             *lock(&s.usage) = None;
+            let _ = set_pet(app.clone(), "me", "");
             let mut c = lock(&s.config);
             (c.sync, c.common) = (false, None);
             drop(c);
@@ -780,6 +789,45 @@ fn connect(app: AppHandle) -> bool {
         return true;
     }
     net::web_key().is_some_and(|key| set_key(app.clone(), &key).is_ok())
+}
+
+/// Opens an address in the user's own browser.
+fn browse(address: &str) -> bool {
+    #[cfg(windows)]
+    let (program, before) = ("rundll32", vec!["url.dll,FileProtocolHandler"]);
+    #[cfg(target_os = "macos")]
+    let (program, before) = ("open", vec![]);
+    #[cfg(not(any(windows, target_os = "macos")))]
+    let (program, before) = ("xdg-open", vec![]);
+    std::process::Command::new(program).args::<Vec<&str>, _>(before).arg(address).spawn().is_ok()
+}
+
+/// A page of our own site, and nothing else.
+#[tauri::command(async)]
+fn web(page: &str) {
+    if ["pricing", "privacy"].contains(&page) {
+        browse(&format!("https://zev-voice.vercel.app/{page}"));
+    }
+}
+
+#[tauri::command(async)]
+fn has_google() -> bool {
+    net::has_google()
+}
+
+/// Signs in with Google: its page in the browser, and the answer back to this computer only (google.rs).
+#[tauri::command(async)]
+fn google(app: AppHandle) -> Result<(), String> {
+    let s = app.state::<App>();
+    let door = google::Door::open().ok_or("google")?;
+    let (address, session) = lock(&s.account).ask_google(google::PAGE)?;
+    if !browse(&address) {
+        return Err("google".into());
+    }
+    let query = door.wait(Duration::from_secs(300))?;
+    let done = lock(&s.account).enter_google(google::PAGE, &query, &session);
+    open_main(&app);
+    done.map_err(String::from)
 }
 
 /// Looks up the kept session. The window asks for it once it is open: telling the window from another thread
@@ -913,19 +961,20 @@ fn set_sync(app: AppHandle, on: bool) -> bool {
     done
 }
 
-fn pet_file(app: &AppHandle) -> Option<std::path::PathBuf> {
-    app.path().app_config_dir().ok().map(|d| d.join("pet"))
+/// "pet": in place of Temuge. "me": the profile picture. Both stay on this computer.
+fn pet_file(app: &AppHandle, whose: &str) -> Option<std::path::PathBuf> {
+    app.path().app_config_dir().ok().map(|d| d.join(if whose == "me" { "me" } else { "pet" }))
 }
 
 /// The user's own picture in place of Temuge, as a data address. The window makes a small PNG of it first.
 #[tauri::command(async)]
-fn pet(app: AppHandle) -> Option<String> {
-    std::fs::read_to_string(pet_file(&app)?).ok().filter(|t| t.starts_with("data:image/png;base64,"))
+fn pet(app: AppHandle, whose: &str) -> Option<String> {
+    std::fs::read_to_string(pet_file(&app, whose)?).ok().filter(|t| t.starts_with("data:image/png;base64,"))
 }
 
 #[tauri::command(async)]
-fn set_pet(app: AppHandle, picture: &str) -> Result<(), String> {
-    let file = pet_file(&app).ok_or("picture")?;
+fn set_pet(app: AppHandle, whose: &str, picture: &str) -> Result<(), String> {
+    let file = pet_file(&app, whose).ok_or("picture")?;
     if picture.is_empty() {
         let _ = std::fs::remove_file(file);
     } else if picture.starts_with("data:image/png;base64,") && picture.len() < 2_000_000 {
@@ -1055,7 +1104,7 @@ fn main() {
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, Some(vec!["--hidden"])))
-        .invoke_handler(tauri::generate_handler![state, account, restore, connect, plan, set_look, set_style, learn, set_sync, pet, set_pet, bubble_drag, set_key, set_shortcut, set_script, set_options, update, bubble_again, bubble_click, answer_click, take_back])
+        .invoke_handler(tauri::generate_handler![state, account, restore, connect, web, has_google, google, plan, set_look, set_style, learn, set_sync, pet, set_pet, bubble_drag, set_key, set_shortcut, set_script, set_options, update, bubble_again, bubble_click, answer_click, take_back])
         .setup(|app| {
             let handle = app.handle().clone();
             let mut config: Config = app

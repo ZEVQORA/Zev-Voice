@@ -22,6 +22,7 @@ from .engines.gemini_text import NeedsText
 from .errors import ApiError
 from .loanwords import restore
 from .numbers import write_digits
+from .spoken import signs
 
 log = logging.getLogger("zev.service")
 
@@ -88,7 +89,7 @@ class TranscriptionService:
         raw = live if live else "" if scenario == "empty_result" else (
             self.recognizer.transcribe(clip, words) if words and getattr(self.recognizer, "takes_words", False)
             else self.recognizer.transcribe(clip))
-        raw = write_digits(restore(raw.strip()))
+        raw = signs(write_digits(restore(raw.strip())))
         if not raw:
             warnings.append(warning("no_speech_recognized", "The recognizer returned no text."))
             return TranscriptionResult(raw_text="", final_text=None, warnings=warnings)

@@ -7,7 +7,6 @@ public struct Theme: Equatable, Sendable {
     init(_ name: String, _ dark: Bool, _ top: UInt32, _ bottom: UInt32, _ key: UInt32, _ side: UInt32, _ text: UInt32, _ accent: UInt32, _ on: UInt32, _ voice: UInt32) {
         self.name = name; self.dark = dark; self.top = top; self.bottom = bottom; self.key = key; self.side = side; self.text = text; self.accent = accent; self.on = on; self.voice = voice
     }
-    public static let plain = "iPhone"
     public static let all: [Theme] = [
         .init("Тэнгэр", false, 0xd3e2f6, 0xd3e2f6, 0xffffff, 0xb9cde9, 0x022259, 0x022259, 0xffffff, 0x179bfc),
         .init("Нар жаргах", false, 0xffd9b8, 0xf7b6c8, 0xfffaf5, 0xf6d3c4, 0x4a1530, 0x8a1f4d, 0xffffff, 0xe8526f),
@@ -18,8 +17,29 @@ public struct Theme: Equatable, Sendable {
         .init("Туйлын туяа", true, 0x0b1f3a, 0x0c4a4a, 0x16385a, 0x0f2b48, 0xeafff8, 0x6ff0c8, 0x05302a, 0x12b39a),
         .init("Шөнийн хот", true, 0x1b1035, 0x43164f, 0x33205c, 0x261747, 0xfff0fb, 0xff9ddb, 0x3a0a36, 0xe0459b),
     ]
+    /// The plain look of each make (`ZevUi.java`): Zev by day and night, Samsung's grays. Nil: iPhone, the phone's own.
+    public static func plain(_ make: Int, night: Bool) -> Theme? {
+        switch make {
+        case Form.zev: return night ? .init("Zev", true, 0x031636, 0x031636, 0x17386b, 0x0d2a59, 0xf2f7ff, 0x76c8fc, 0x022259, 0x179bfc) : .init("Zev", false, 0xd3e2f6, 0xd3e2f6, 0xffffff, 0xb9cde9, 0x022259, 0x022259, 0xffffff, 0x179bfc)
+        case Form.samsung: return night ? .init("Samsung", true, 0x17181b, 0x17181b, 0x3b3d42, 0x282a2e, 0xffffff, 0xffffff, 0x1c1c1e, 0x179bfc) : .init("Samsung", false, 0xeceef2, 0xeceef2, 0xffffff, 0xd9dde4, 0x000000, 0x1c1c1e, 0xffffff, 0x179bfc)
+        default: return nil
+        }
+    }
     /// Nil: the phone's own look.
     public static func number(_ n: Int) -> Theme? { n > 0 && n <= all.count ? all[n - 1] : nil }
+}
+
+/// How the keys are built and laid out, apart from their colours: the same choices, numbers and names as `Skin.java` and `Keys.java`.
+public struct Form: Equatable, Sendable {
+    public static let zev = 0, iphone = 1, samsung = 2
+    public static let makes = ["Zev", "iPhone шиг", "Samsung шиг"], shapes = ["Энгийн", "Дугуй", "Хурц"], places = ["Энгийн", "Хуваасан", "Зүүн", "Баруун"]
+    public var make = Form.iphone, shape = 0, place = 0, flat = false
+    public init(make: Int = Form.iphone, shape: Int = 0, place: Int = 0, flat: Bool = false) { self.make = min(2, max(0, make)); self.shape = min(2, max(0, shape)); self.place = min(3, max(0, place)); self.flat = flat }
+    public var radius: Double { [8.5, 17, 3][shape] }
+    /// Samsung's has a row of digits, so it is a little taller.
+    public var tall: Double { make == Form.samsung ? 1.13 : 1 }
+    /// Room between a key's area and what is drawn.
+    public func inset(mongolian: Bool) -> (x: Double, y: Double) { make == Form.samsung ? (2.2, 3.4) : make == Form.zev ? (2.6, 4.5) : (mongolian ? 2.5 : 3, 5.5) }
 }
 
 /// The user's own picture behind the keys, with Android's rule: a letter can always be read, whatever is behind it.

@@ -50,7 +50,8 @@ cd desktop && cargo test
 
 - Changed a route or a reply? Run `python scripts/export_openapi.py` and update `docs/api-contract.md`.
 - Numbers and clock times: `app/numbers.py`. A phrase with a second meaning ("хоёр сая ирлээ", "гурван цаг хүлээсэн") stays as heard; add both sides to `tests/test_numbers.py`.
-- Plans: one amount a month for everybody, every feature for everybody, and a minute a day when it is gone. `app/plans.py` and `firebase/firestore.rules` hold the same numbers: publish the rules first, the API right after. Only a signed claim gives a plan, never the app.
+- Plans: an amount a month and a minute a day when it is gone. "Зэв ээ" (`task=edit`) is for Plus and Pro; Free gets a taste of 5 a month (`plans.TASTE`), then 402 `plan_required` and one button to the plans. Every other feature is for everybody. `app/plans.py` and `firebase/firestore.rules` hold the same numbers: publish the rules first, the API right after. Only a signed claim gives a plan, never the app.
+- Signs and emoji said aloud ("шинэ мөр", "зүрх эможи"): `app/spoken.py`. The first emoji row by age: `shared/emoji.tsv`, both phones. The age never leaves the device.
 - English words in speech: `app/vocabulary.txt`. Add a Cyrillic spelling only if it cannot mean anything else. Other English words are known by their sound: `tools/english/words.txt`, then `tools/english/build.py`, never `app/english.tsv` by hand.
 - Changed the Latin ↔ Cyrillic code? Change Java (`Translit`, `Style`, `Lexicon`), Swift and the desktop's `letters.rs` together; `shared/translit.tsv` must pass in all three.
 - New phone versions: `scripts/release_phones.py <apk> <ipa>`. Android puts them in after a tap (`Updater.java`), the only place that may install, and only this app. Take it and its two permissions out before Google Play.
@@ -62,6 +63,7 @@ cd desktop && cargo test
 ## Working here
 
 - Smallest change that solves the problem. No new library in the Android keyboard without a strong reason.
+- One page, one subject. A tab is a short menu of rows; what is behind a row has its own page with a way back. The same groups, names and order on Android, iPhone and the desktop. No glow, neon or gradients on buttons.
 - At most three buttons at a time, shown only when they are of use. Each says in full what it does ("Англиар", not "EN"). A new feature must not make the first screen busier.
 - UI text is Mongolian, short and in plain words. Do not name a capability that does not work yet.
 - Roles: Nero — API, speech, data, infrastructure, API deploys. Хүслэн — site, mobile design, site deploys. Бат-Очир — hackathon operations.

@@ -19,20 +19,26 @@ def test_the_database_rules_hold_the_same_numbers():
     body = RULES[RULES.index("function userLimit()"):RULES.index("function totalLimit()")]
     found = [(int(r), int(ms)) for r, ms in re.findall(r"'requests': (\d+), 'ms': (\d+)", body)]
     assert found == [(v["requests"], v["seconds"] * 1000) for v in (*(plans.LIMITS[p] for p in ("pro", "plus", "free")), plans.DAILY)]
+    assert int(re.search(r"function taste\(\) { return (\d+); }", RULES)[1]) == plans.TASTE
 
 
 def test_what_the_apps_draw():
     now = 1798700000.0  # 2026-12-31 in Ulaanbaatar
     none, some = {"requests": 0, "seconds": 0}, {"requests": 90, "seconds": 450}
-    assert plans.usage("free", some, none, now) == {"plan": "free", "share": 0.5, "left_seconds": 450, "today_seconds": 60, "resets": "2027-01-01"}
+    assert plans.usage("free", some, none, now) == {"plan": "free", "zev": True, "zev_left": plans.TASTE, "share": 0.5, "left_seconds": 450, "today_seconds": 60, "resets": "2027-01-01"}
     over = plans.usage("free", {"requests": 95, "seconds": 910}, {"requests": 3, "seconds": 45}, now - 40 * 86400)
     assert (over["share"], over["left_seconds"], over["today_seconds"], over["resets"]) == (1, 0, 15, "2026-12-01")
     texts = plans.usage("plus", {"requests": 1800, "seconds": 5}, {"requests": 20, "seconds": 0}, now)
+    assert texts["zev"] and texts["zev_left"] is None and plans.usage("pro", none, none, now)["zev"]
+    for used, left in ((2, plans.TASTE - 2), (plans.TASTE, 0), (99, 0)):
+        out = plans.usage("free", none | {"zev": used}, none, now)
+        assert (out["zev"], out["zev_left"]) == (left > 0, left)
     assert (texts["share"], texts["left_seconds"], texts["today_seconds"]) == (1, 0, 0)
 
 
 def test_the_site_promises_the_same_minutes():
     site = (Path(__file__).resolve().parents[1] / "site/lib/plans.ts").read_text(encoding="utf-8")
+    assert int(re.search(r"TASTE = (\d+)", site)[1]) == plans.TASTE
     found = {name: int(minutes) * 60 for name, minutes in re.findall(r'id: "(\w+)", name: "\w+", minutes: (\d+)', site)}
     assert found == {name: limit["seconds"] for name, limit in plans.LIMITS.items()}
 

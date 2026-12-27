@@ -25,7 +25,7 @@ class SupabaseQuota:
         self._http = httpx.Client(base_url=url.rstrip("/"), timeout=4.0, transport=transport,
                                   headers={"apikey": publishable_key})
 
-    def consume(self, authorization: str, seconds: float) -> None:
+    def consume(self, authorization: str, seconds: float, zev: int | None = None) -> None:
         """Counts one request before the paid call. seconds=0 is a text request."""
         try:
             response = self._http.post("/rest/v1/rpc/consume_voice_quota", json={"p_seconds": round(seconds, 2)},
@@ -59,19 +59,20 @@ class FirestoreQuota:
             return None
         found = {d["found"]["name"]: d["found"].get("fields", {}) for d in response.json() if "found" in d}
         month, day = (_count(*(found.get(n, {}).get(k) for k in ("requests", "ms"))) for n in names)
-        return month, day
+        return month | {"zev": _whole(found.get(names[0], {}).get("zev"))}, day
 
     def _mine(self, user: str) -> tuple[str, str]:
         at = plans.local()
         return (f"{self._root}/voice_usage/{user}/months/{at.tm_year * 100 + at.tm_mon}",
                 f"{self._root}/voice_usage/{user}/days/{_today()}")
 
-    def consume(self, authorization: str, seconds: float) -> tuple[dict, dict] | None:
-        """Counts one request before the paid call. seconds=0 is a text request. Returns the month and the day as they
+    def consume(self, authorization: str, seconds: float, zev: int | None = None) -> tuple[dict, dict] | None:
+        """Counts one request before the paid call. seconds=0 is a text request. zev, for Free only: 1 when Zev is called,
+        otherwise 0, which counts nothing but tells how often it was. Returns the month and the day as they
         are now: the database says so in the same answer, so nobody waits for a second question."""
         headers = {"Authorization": authorization}
         mine = self._mine(_subject(authorization))
-        body = {"writes": [_add(name, seconds) for name in (*mine, f"{self._root}/voice_totals/{_today()}")]}
+        body = {"writes": [_add(mine[0], seconds, zev), _add(mine[1], seconds), _add(f"{self._root}/voice_totals/{_today()}", seconds)]}
         try:
             for _ in range(3):  # 409: another request held the shared counter
                 response = self._http.post(f"/v1/{self._root}:commit", json=body, headers=headers)
@@ -80,10 +81,15 @@ class FirestoreQuota:
                     break
             if status == 200:
                 results = response.json().get("writeResults", [])
-                counts = [_count(*w.get("transformResults", [])) for w in results[:2]]
-                return (counts[0], counts[1]) if len(counts) == 2 else None
+                counts = [w.get("transformResults", []) for w in results[:2]]
+                if len(counts) != 2:
+                    return None
+                return _count(*counts[0][:2]) | ({} if zev is None else {"zev": _whole(*counts[0][2:])}), _count(*counts[1])
             # The rules say only "refused". If they let the user read the counter, they are installed: it is the limit.
-            if status == 403 and self._http.get(f"/v1/{mine[0]}", headers=headers).status_code in (200, 404):
+            month = self._http.get(f"/v1/{mine[0]}", headers=headers) if status == 403 else None
+            if month is not None and month.status_code in (200, 404):
+                if zev and _whole(month.json().get("fields", {}).get("zev")) >= plans.TASTE:
+                    raise ApiError(402, errors.PLAN_REQUIRED, "This month's free uses of Zev are gone")
                 raise ApiError(429, errors.QUOTA_EXCEEDED, "Usage limit reached", {"Retry-After": "3600"})
             log.error("quota_unavailable status=%d", status)
         except httpx.HTTPError as exc:
@@ -92,16 +98,19 @@ class FirestoreQuota:
 
 
 def _count(requests: dict | None = None, ms: dict | None = None) -> dict:
-    number = lambda v: int((v or {}).get("integerValue", 0))  # noqa: E731
-    return {"requests": number(requests), "seconds": round(number(ms) / 1000)}
+    return {"requests": _whole(requests), "seconds": round(_whole(ms) / 1000)}
+
+
+def _whole(value: dict | None = None) -> int:
+    return int((value or {}).get("integerValue", 0))
 
 
 def _today() -> int:
     return int((time.time() + 8 * 3600) // 86400)  # the day in Ulaanbaatar, as the rules count it
 
 
-def _add(name: str, seconds: float) -> dict:
-    count = {"requests": 1, "ms": round(seconds * 1000)}
+def _add(name: str, seconds: float, zev: int | None = None) -> dict:
+    count = {"requests": 1, "ms": round(seconds * 1000)} | ({} if zev is None else {"zev": zev})
     return {"update": {"name": name, "fields": {}}, "updateMask": {"fieldPaths": []},
             "updateTransforms": [{"fieldPath": k, "increment": {"integerValue": str(v)}} for k, v in count.items()]}
 
