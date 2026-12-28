@@ -14,7 +14,7 @@
 | Гарын загварын нэр | iPhone шиг, Samsung шиг | Сонгодог, Тоон мөртэй: өөр компанийн нэргүй |
 | Нууцлал, нөхцөл | `/privacy`, `/terms` | `/legal/privacy`, `/legal/terms`: цэсгүй, үнэ рүү хүрэх замгүй |
 | Гараас ярих (iPhone) | Гар дээрээ шууд. Нэвтрэх, зөвшөөрөл дутуу бол «Апп нээх» товч | Гар дээрээ шууд. Дутуу зүйлийг үгээр хэлнэ, өөр апп нээхгүй (4.4.1). Ард ажиллах горимгүй (2.5.4) |
-| Хувилбарын дугаар (iPhone) | 0.23 | 1.0-оос эхэлнэ: 2.2 туршилтын хувилбар хориглодог |
+| Хувилбарын дугаар (iPhone) | 0.24 | 1.0-оос эхэлнэ: 2.2 туршилтын хувилбар хориглодог |
 | Google-ээр нэвтрэх (iPhone) | Асаавал | Үгүй: Sign in with Apple хамт байх ёстой (4.8) |
 
 Build: Android `ZEV_KEYSTORE=… ZEV_KEYSTORE_PASSWORD_FILE=… gradle -p android :app:bundleRelease -PzevStore -PzevApiBaseUrl=…` (хоёр хувьсагчгүй бол гарын үсэггүй гарна, Play авахгүй). iPhone: [testflight.md](testflight.md).
@@ -38,7 +38,7 @@ Build: Android `ZEV_KEYSTORE=… ZEV_KEYSTORE_PASSWORD_FILE=… gradle -p androi
 1. **Гарын микрофон.** Apple гарын процесст микрофон өгдөггүй, гар доторх веб харагч (`WebMic`) өөрийн процесст бичнэ. Зөвхөн нээлттэй API. App Store-д байгаа апп ингэж байна: [Raycast](https://www.raycast.com/changelog/ios) 1.5.5 (2026-11-19), [Hex](https://apps.apple.com/us/app/hex-voice-dictation-keyboard/id6836837368) (iOS 26-аас дээш). [Wispr Flow](https://docs.wisprflow.ai/articles/6269634092-adapting-to-ios-26-4) мөн апп нээхгүй бичдэг, яаж гэдгээ хэлээгүй. Apple үүнийг зөвшөөрсөн, хориглосон албан бичвэр олоогүй, [KeyboardKit](https://keyboardkit.com/blog/2026/11/20/raycast-has-solved-keyboard-dictation-without-main-app-round-trip) хожим хаагдаж магадгүй гэж анхааруулсан. Татгалзвал: 4e8f185 дэх «Ярихыг асаах» арга бэлэн.
 2. **Багц** (3.1.1, 3.1.3(b)). Дэлгүүрийн хувилбар юу ч зардаггүй. Сайтаар зарж эхэлбэл StoreKit нэмж байж дараагийн хувилбараа илгээнэ.
 3. **Монгол хэл.** Шалгагч уншиж чадахгүй: доорх тайлбарт товч бүрийн орчуулга бий. Дэлгэцийн бичлэг хавсаргавал илүү найдвартай.
-4. **Gemini-ийн үнэгүй багц.** Google үнэгүй багцад ирсэн дуу, бичвэрийг ашиглаж болно, хувийн мэдээлэл явуулахыг хориглодог ([нөхцөл](https://ai.google.dev/gemini-api/terms)). Төлбөртэй багцад шилжээгүй бол бүү илгээ.
+4. **Gemini-ийн үнэгүй багц.** Google үнэгүй багцад ирсэн дуу, бичвэрийг ашиглаж болно, хувийн мэдээлэл явуулахыг хориглодог ([нөхцөл](https://ai.google.dev/gemini-api/terms)). Төлбөртэй багцад шилжээгүй бол бүү илгээ. Шилжсэний дараа аппын «Google … ашиглаж болно» өгүүлбэрийг хасаж, дэлгүүрийн файлыг **дахин угсарна**. Түүнээс өмнөх `.aab` зөвхөн Internal testing-д.
 5. **Нас.** [Gemini API-ийн нөхцөл](https://ai.google.dev/gemini-api/terms) 18 хүрээгүй хүмүүст зориулсан аппад хориглодог. Дансны эзэн том хүн байсан ч хамаарна.
 
 ## Хуудасны текст
@@ -87,7 +87,7 @@ Zev never sends a message for you, and we do not keep what you say or type. Spee
 For people aged 18 and over.
 ```
 
-**Зураг, `docs/store/`:** `icon-512.png`, `feature-1024x500.png`, `phone-1…4.png`. Дахин гаргах: `node tools/store/pictures.js`. App Store-ийн 6.9 инчийн зургийг (1320×2868) `ios.yml` симулятороос авч, `iphone-store` файлд хийнэ.
+**Зураг, `docs/store/`:** `icon-512.png`, `feature-1024x500.png`, `phone-1…4.png` (Google), `iphone-1…5.jpg` (App Store, 6.9 инч, 1320×2868). Дахин гаргах: `node tools/store/pictures.js <хавтас>`, хавтас нь `ios.yml`-ийн `iphone` файл доторх `shots`. Google дүрсийг 32 битийн PNG (alpha-тай) гэж хүсдэг.
 
 **Холбоос:** нууцлал `https://zev-voice.vercel.app/legal/privacy` · нөхцөл `/legal/terms` · бүртгэл устгах `/legal/delete` · тусламж `/`
 

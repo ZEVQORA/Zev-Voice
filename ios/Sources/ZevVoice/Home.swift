@@ -1037,6 +1037,7 @@ private struct AccountPage: View {
     @State private var sync = false
     @State private var busy = false
     @State private var said = ""
+    @State private var leaving = false
     var body: some View {
         Page("Бүртгэл") {
             Section { Person(large: true).padding(.vertical, 8) }
@@ -1045,7 +1046,12 @@ private struct AccountPage: View {
                 Toggle("Үгсээ бүх төхөөрөмж дээрээ", isOn: Binding(get: { sync }, set: { turn($0) })).disabled(busy)
             } footer: { note(said.isEmpty ? "Зураг зөвхөн энэ утсанд үлдэнэ. Үгсээ бүх төхөөрөмж дээрээ гэж асаавал «Миний үгс», «Товч үг» бүртгэлд чинь хадгалагдаж, зөвхөн таны төхөөрөмжүүдэд очно. Унтраавал серверээс арчина." : said) }
             Section {
-                Button("Гарах") { m.signOut() }
+                Button("Гарах") { leaving = true }
+                    .alert("Гарах уу?", isPresented: $leaving) {
+                        Button("Гарах") { m.signOut() }
+                        Button("Арилгаад гарах") { m.signOut(clean: true) }
+                        Button("Болих", role: .cancel) {}
+                    } message: { Text("Миний үгс, товч үг, сурсан хэв маяг, тогтоосон бичвэр энэ утсанд үлдэнэ. Утсаа өөр хүнд өгөх бол арилгаарай.") }
                 Leave()
             } footer: { note(m.problem) }
         }
@@ -1073,7 +1079,7 @@ private struct Leave: View {
                 if !m.viaGoogle { SecureField("Нууц үг", text: $password) }
                 Button("Устгах", role: .destructive) { m.deleteAccount(password); password = "" }
                 Button("Болих", role: .cancel) { password = "" }
-            } message: { Text(Channel.store ? "Бүртгэл, серверт хадгалсан үгс, товч үг бүрмөсөн устана. Үлдсэн хугацаа сэргэхгүй." : "Бүртгэл, серверт хадгалсан үгс, товч үг бүрмөсөн устана. Үлдсэн хугацаа, багц сэргэхгүй.") }
+            } message: { Text(Channel.store ? "Бүртгэл, серверт болон энэ утсанд хадгалсан үгс, товч үг, хэв маяг бүрмөсөн устана. Үлдсэн хугацаа сэргэхгүй." : "Бүртгэл, серверт болон энэ утсанд хадгалсан үгс, товч үг, хэв маяг бүрмөсөн устана. Үлдсэн хугацаа, багц сэргэхгүй.") }
     }
 }
 private struct PrivacyPage: View {

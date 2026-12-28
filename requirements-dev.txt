@@ -1,4 +1,4 @@
--r requirements.lock
+-r requirements.txt
 pytest==9.2.0
 iniconfig==2.3.1
 packaging==26.4

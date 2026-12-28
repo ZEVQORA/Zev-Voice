@@ -1,6 +1,31 @@
 # API байршуулах
 
-Сайт (`zev-voice.vercel.app`) ба API нь **тусдаа** хоёр Vercel төсөл. Сайтыг GitHub-аас байршуулахдаа Root Directory-г `site` гэж заана; `site/vercel.json` үндсэн хавтсын API тохиргоог авахаас хамгаална. Хүслэнгийн AI-д өгөх бэлэн заавар: [huslen-prompt.md](huslen-prompt.md).
+Сайт (`zev-voice.xyz`) ба API (`api.zev-voice.xyz`) нь **тусдаа** хоёр Vercel төсөл. Сайтыг GitHub-аас байршуулахдаа Root Directory-г `site` гэж заана; `site/vercel.json` үндсэн хавтсын API тохиргоог авахаас хамгаална. Хүслэнгийн AI-д өгөх бэлэн заавар: [huslen-prompt.md](huslen-prompt.md).
+
+## Хаягууд
+
+Домэйн `zev-voice.xyz` Namecheap дээр (BasicDNS), 2027-12-28 хүртэл, өөрөө сунгагдана.
+
+| Хаяг | Юу | Vercel төсөл | DNS |
+|---|---|---|---|
+| `zev-voice.xyz`, `www` | Үндсэн сайт | `zev-voice` | A `216.198.79.1`, CNAME |
+| `api.zev-voice.xyz` | API | `zev-voice-api` | CNAME |
+| `waitlist.zev-voice.xyz` | Хүлээлгийн сайт | `zev-voice-waitlist` | CNAME |
+
+Хуучин `zev-voice.vercel.app`, `zev-voice-waitlist.vercel.app` дээр орсон хүн шинэ хаяг руу шилжинэ (`next.config`). **Дараах нь хуучин хаяг дээрээ ажилласан хэвээр үлдэх ёстой:**
+
+- `zev-voice.vercel.app/updates/`, `/downloads/`: суусан апп шинэчлэлтээ эндээс авна.
+- `zev-voice.vercel.app/auth/google`: Google зөвхөн энэ буцах хаягийг мэднэ. Хариуг шинэ хаяг руу дамжуулна.
+- `zev-voice.vercel.app/pay/`: суусан апп зөвхөн энэ төлбөрийн хаягийг нээнэ. Мөн дамжуулна.
+- `zev-voice-api-lovat.vercel.app`: суусан апп бүр үүгээр ярина. Шилжүүлэхгүй.
+
+Нэвтэрсэн хүн шинэ хаяг дээр нэг удаа дахин нэвтэрнэ, учир нь cookie хаяг бүрд тусдаа.
+
+### Хайлтад гарах
+
+- Гарчиг, тайлбар: `site/lib/dict.ts` → `meta`. Хүн хайдаг үг («монголоор ярьж бичих», «voice typing») тэнд байна.
+- Google: [Search Console](https://search.google.com/search-console) → Domain → `zev-voice.xyz`. Өгсөн TXT бичлэгийг Namecheap-д нэмээд Verify, дараа нь Sitemaps → `https://zev-voice.xyz/sitemap.xml`.
+- Bing ба бусад: IndexNow, түлхүүр нь `site/public/872696b1c564dbb41772305431daab19.txt` (нууц биш).
 
 ## 1. Firebase (нэвтрэлт, өдрийн хязгаар)
 
@@ -54,7 +79,7 @@ curl -i -X POST https://<api-хаяг>/v1/text -H 'content-type: application/jso
 3. [OAuth consent screen](https://console.cloud.google.com/auth/branding?project=zev-voice): нэр Zev Voice, нууцлалын бодлого `https://zev-voice.vercel.app/privacy`, дараа нь Publish.
 4. Vercel → `zev-voice-api` → `ZEV_GOOGLE_SIGN_IN` = `true` (Production), дахин deploy хийнэ. Унтраах бол `false`.
 
-2026-12-28: 1, 2, 4 хийгдсэн. Хоёр буцах хаягийг Google хүлээж авч байгааг шалгасан, зөвшөөрөөгүй хаягийг татгалзсан. 3-р алхмын Publish-ийг гаднаас харах боломжгүй: «Testing» хэвээр бол зөвхөн жагсаалтад нэмсэн хүн нэвтэрнэ. Сайтын `/account` ч мөн `/auth/google`-ээр буцна.
+2026-12-28: 1, 2, 4 хийгдсэн. Хоёр буцах хаягийг Google хүлээж авч байгааг шалгасан, зөвшөөрөөгүй хаягийг татгалзсан. 3-р алхмын Publish-ийг гаднаас харах боломжгүй: «Testing» хэвээр бол зөвхөн жагсаалтад нэмсэн хүн нэвтэрнэ. Сайтын `/account` ч мөн `zev-voice.vercel.app/auth/google`-ээр буцаж, тэндээс `zev-voice.xyz` руу дамжина.
 
 ## 3. Апптай холбох
 
@@ -97,6 +122,15 @@ Root Directory **үргэлж `site`**: `main` руу нэгтгэх бүрд Ve
 - Firestore-ийн үнэгүй өдрийн хязгаарыг гаднаас дуусгаж болно, дүрмээр хаах боломжгүй. Олон хүнд нээхээс өмнө Blaze багц, төсвийн анхааруулгатай болгоно.
 - Нэвтрэх, төлөх, админ хуудас дээр зөвхөн манай script ажиллана (`site/proxy.ts`, nonce CSP) бөгөөд хаана ч хадгалагдахгүй (`no-store`).
 
+### Унасан үед
+
+`.github/workflows/watch.yml` хагас цаг тутам сайт, «Миний бүртгэл», апп шинэчлэлт, сервер, нэвтрэлтийн тохиргоог асууна. Гурван удаа дараалан хариу өгөхгүй бол GitHub дээр асуудал (issue) нээнэ: репог Watch хийсэн хүнд имэйл очно. Сэргэмэгц өөрөө хаана. Яриа танилтыг өөрийг нь шалгадаггүй, учир нь шалгалт бүр Gemini-ийн үнэгүй хэмжээнээс иднэ.
+
+1. [Vercel](https://www.vercel-status.com), [Firebase](https://status.firebase.google.com) өөрсдөө унасан эсэхийг хар. Тийм бол хүлээнэ: бичих, латин ↔ кирилл утсан дээр ажилласаар байна.
+2. Сүүлийн deploy-ийн дараа эхэлсэн бол Vercel → төсөл → Deployments → өмнөх нь → **Instant Rollback**. Хэдэн секундэд хуучин хувилбар руу буцна.
+3. Vercel → төсөл → Logs-оос шалтгааныг хар. Hobby дээр лог 1 цаг л үлдэнэ.
+4. Зардал, халдлага бол `/admin` → «Систем»-ээс зогсооно.
+
 ### Хүлээлгийн жагсаалт, Android тестлэгч (`/admin` → «Хүлээлт, тест»)
 
 Шинэ тохиргоо хэрэггүй: захидал `ZEV_MAIL_*`-аар, тестлэгчийн бүртгэл (`/test`) сайтын `ZEV_COUNTER_*` бүртгэлээр ажиллана. `ZEV_COUNTER_PASSWORD` солибол өмнө явсан захидлын «Тестлэгчээс гарах» холбоос хэвээр ажиллах боловч нэг хүн хоёр удаа бүртгэгдэж болно. Дараалал: эхлээд `firestore.rules`, дараа нь API, сайт.
@@ -122,7 +156,7 @@ Root Directory **үргэлж `site`**: `main` руу нэгтгэх бүрд Ve
 
 ### Миний бүртгэл (`/account`)
 
-API-ийн төсөлд `ZEV_CORS_ORIGINS=https://zev-voice.vercel.app` хэрэгтэй. Домэйн солибол энд нэмнэ.
+API-ийн төсөлд `ZEV_CORS_ORIGINS=https://zev-voice.xyz,https://zev-voice.vercel.app` хэрэгтэй. Домэйн солибол энд нэмнэ.
 
 Temuge-ийн чат `claude-haiku-5.5` загварыг Vercel AI Gateway-ээр ашиглана (`site/app/api/temuge`). Түлхүүр хэрэггүй: Vercel → AI Gateway дээр карт бүртгүүлэхэд сарын $5 үнэгүй кредит нээгдэнэ. Энэ загвар үнэгүй кредитэд багтах эсэхийг карт нэмсний дараа шалгана; багтахгүй бол `route.ts`-ийн `MODEL`-ийг [үнэгүй жагсаалтаас](https://vercel.com/ai-gateway/models?freeTier=true) солино. Нэг хариулт ~$0.0003. Кредит дуусвал эсвэл карт байхгүй бол Temuge `TemugeChat.tsx` доторх бэлэн хариултаа өгнө. Кредит **худалдаж аваагүй** цагт нэмэлт төлбөр гарахгүй.
 
@@ -171,12 +205,14 @@ Vercel-ийн үнэгүй Hobby багц зөвхөн хувийн, арилж�
 Firebase Console → **Security → Authentication → Templates**:
 
 1. **Email address verification**: Sender name `Zev Voice`, Reply to `zevqora.ai@gmail.com`, Subject `Zev Voice: имэйлээ баталгаажуулна уу`. Их биеийг Firebase өөрчлүүлдэггүй (спамаас сэргийлдэг).
-2. Мөн цонхонд **Customize action URL** → `https://zev-voice.vercel.app/auth`. Энэ нь бүх захидалд үйлчилнэ. Хуудас нь `site/app/auth`.
+2. Мөн цонхонд **Customize action URL** → `https://zev-voice.xyz/auth`. Энэ нь бүх захидалд үйлчилнэ. Хуудас нь `site/app/auth`.
 3. **Password reset**: ижил нэр, Subject `Zev Voice: нууц үгээ солих`, Message талбарт `firebase/emails/reset-password.html`-ийг бүтнээр нь хуулна. Одоо энэ нь нөөц: доорх өөрийн захидал явж чадаагүй үед л хэрэглэгдэнэ.
 
 ### Хоёр захидал өөрийн загвараар
 
-Баталгаажуулах: `POST /v1/confirm-email`, загвар `app/confirm-email.html`. Нууц үг солих: `POST /v1/reset-password`, загвар `app/reset-email.html`. Хоёулаа `app/mail.py`. Google холбоосыг үүсгэж, Gmail хүргэнэ. Тохируулаагүй, эсвэл илгээж чадаагүй үед апп Firebase-ийн энгийн захидлыг өөрөө хүснэ. **2026-12-28-нд жинхэнэ бүртгэл дээр захидал явсангүй, шалтгааныг тогтоогоогүй.** Шалгах: `/admin` → «Хүлээлт, тест» → «Эхлээд өөртөө илгээж харах». Gmail нууц үгийг зөвшөөрөөгүй бол тэнд шууд хэлнэ (502 `mail_sign_in`).
+Баталгаажуулах: `POST /v1/confirm-email`, загвар `app/confirm-email.html`. Нууц үг солих: `POST /v1/reset-password`, загвар `app/reset-email.html`. Хоёулаа `app/mail.py`. Google холбоосыг үүсгэж, манай шуудан хүргэнэ. Тохируулаагүй, эсвэл илгээж чадаагүй үед апп Firebase-ийн энгийн захидлыг өөрөө хүснэ. **2026-12-28-нд жинхэнэ бүртгэл дээр захидал явсангүй, шалтгааныг тогтоогоогүй.** Шалгах: `/admin` → «Хүлээлт, тест» → «Эхлээд өөртөө илгээж харах». Gmail нууц үгийг зөвшөөрөөгүй бол тэнд шууд хэлнэ (502 `mail_sign_in`).
+
+**Өөрийн домэйнээс (`info@zev-voice.xyz`, Namecheap Private Email).** [privateemail.com](https://privateemail.com) → Settings → Launch Security Center → App passwords → Create new password. Vercel-ийн API төсөлд `ZEV_MAIL_USER` = `info@zev-voice.xyz`, `ZEV_MAIL_PASSWORD` = тэр нууц үг: хоёуланг нь зэрэг сольж, дахин deploy. Серверийг хаягаар нь `app/mail.py` → `server` өөрөө сонгоно. DNS дээр SPF, DMARC, DKIM (`privateemail._domainkey`) гурвуулаа байх ёстой. Туршилтын 30 хоногт цагт 20 захидал, төлбөртэйд 500. Хэтэрвэл Firebase-ийн захидал явна. Доорх 1-р алхам Gmail-ээс явуулах үед л хэрэгтэй.
 
 1. `zev.voice@gmail.com` дээр 2-Step Verification асаагаад [App Password](https://myaccount.google.com/apppasswords) үүсгэ. `ZEV_MAIL_USER` = хаяг, `ZEV_MAIL_PASSWORD` = 16 тэмдэгт.
 2. Google Cloud Console → IAM → Service Accounts: шинэ account, зөвхөн **Firebase Authentication Admin** эрхтэй. Keys → Add key → JSON. Файлын бүх агуулга = `ZEV_MAIL_GOOGLE_ACCOUNT`. Энэ түлхүүр хэрэглэгчдийн бүртгэлийг өөрчилж чадна: чат, Git, утсанд бүү тавь.

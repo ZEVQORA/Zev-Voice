@@ -1,7 +1,7 @@
 # Full lock for the API + BuzzASR engine, Python 3.12 (pip freeze of the tested venv,
 # dev/test tools removed). torch must come from the PyTorch index for the target
 # (CPU or CUDA); the version stays 2.16.0.
--r requirements.lock
+-r requirements.txt
 certifi==2026.11.20
 charset-normalizer==3.5.3
 filelock==4.7.0

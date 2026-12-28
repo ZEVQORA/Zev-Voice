@@ -128,7 +128,7 @@ final class Recorder {
         func info(_ k: String) -> String { Bundle.main.object(forInfoDictionaryKey: k) as? String ?? "" }
         let c = Backend.Config(api: info("ZevAPIBaseURL"), key: info("ZevFirebaseWebKey"))
         configured = c.ready; backend = Backend(c, KeychainVault(group: shared.name))
-        usage = shared.usage
+        usage = shared.usage; shared.tidy()
         Task { await look(); refreshUsage() }
     }
     /// The month's use is on the first screen all the time: what we know at once, then what the server says now.
@@ -216,7 +216,8 @@ final class Recorder {
             await look()
         }
     }
-    func signOut() { forget(); run { [self] in await backend.signOut(); await look() } }
+    /// `clean`: nothing of what is this person's own stays on the phone.
+    func signOut(clean: Bool = false) { forget(); if clean { shared.clearOwn(); lists += 1 }; run { [self] in await backend.signOut(); await look() } }
     /// A newer version on our site.
     @Published private(set) var newer: String?
     func lookForNew() async {
@@ -272,7 +273,7 @@ final class Recorder {
     func deleteAccount(_ password: String) {
         run { [self] in
             try await backend.delete(password)
-            forget(); await look(); problem = "Бүртгэл устлаа"
+            forget(); shared.clearOwn(); lists += 1; await look(); problem = "Бүртгэл устлаа"
         }
     }
     private func forget() { stopLending(); shared.sync = false; shared.common = nil; usage = nil; shared.usage = nil; keepFace(nil) }
@@ -358,6 +359,7 @@ final class Recorder {
                 guard let speech, speech.end() else { throw BackendError("empty_result") }
                 text = try await speech.answer().text; ready = true; await heard()
                 outcome = .init(.done, take: id, draft: shared.offer(text.trimmingCharacters(in: .whitespacesAndNewlines)))
+                Task { try? await Task.sleep(for: .seconds(601)); shared.tidy() } // nobody came for it
             } catch {
                 let e = (error as? BackendError) ?? BackendError("engine_error"); problem = e.message
                 outcome = .init(.failed, take: id, problem: e.message); if e.code == "unauthorized" { email = nil }

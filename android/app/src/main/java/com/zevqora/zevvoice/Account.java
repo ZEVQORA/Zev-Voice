@@ -13,20 +13,25 @@ import java.util.Map;
 final class Account {
     interface Vault { String load(); boolean save(String session); void clear(); }
     private final String users, tokens, key; private final Vault vault;
-    private String access, refresh, email; private long expires; private boolean confirmed;
+    /** Who is signed in. Never changed, only replaced: the screen reads it while another thread waits for Google. */
+    private static final class Session {
+        final String access, refresh, email; final long expires; final boolean confirmed;
+        Session(String access, String refresh, String email, long expires) { this.access = access; this.refresh = refresh; this.email = email; this.expires = expires; confirmed = confirmed(access); }
+    }
+    private volatile Session session;
 
     Account(String key, Vault vault) { this("https://identitytoolkit.googleapis.com", "https://securetoken.googleapis.com", key, vault); }
     /** Other addresses are for tests only. */
     Account(String users, String tokens, String key, Vault vault) {
         this.users = users; this.tokens = tokens; this.key = key == null ? "" : key.trim(); this.vault = vault;
         String s = vault.load();
-        if (s != null) { String[] p = s.split("\n", -1); if (p.length == 4) try { expires = Long.parseLong(p[2]); access = p[0]; refresh = p[1]; email = p[3]; confirmed = confirmed(access); } catch (NumberFormatException ignored) { } }
+        if (s != null) { String[] p = s.split("\n", -1); if (p.length == 4) try { session = new Session(p[0], p[1], p[3], Long.parseLong(p[2])); } catch (NumberFormatException ignored) { } }
     }
     boolean configured() { return key.startsWith("AIza"); }
-    synchronized boolean signedIn() { return refresh != null && confirmed; }
+    boolean signedIn() { Session s = session; return s != null && s.confirmed; }
     /** Has an account, but the link in the email is not opened yet. The server refuses such accounts. */
-    synchronized boolean waiting() { return refresh != null && !confirmed; }
-    synchronized String email() { return email; }
+    boolean waiting() { Session s = session; return s != null && !s.confirmed; }
+    String email() { Session s = session; return s == null ? null : s.email; }
 
     /** Each returns null on success or an error code. "unconfirmed": the email with the link is on its way. */
     String signIn(String address, String password) { return enter("signInWithPassword", address, password); }
@@ -64,7 +69,7 @@ final class Account {
         signOut(); return null;
     }
     /** Signed in with Google: there is no password to ask for. */
-    synchronized boolean google() { return access != null && "google.com".equals(Json.string(Json.object(claims(access).get("firebase")), "sign_in_provider")); }
+    boolean google() { Session s = session; return s != null && "google.com".equals(Json.string(Json.object(claims(s.access).get("firebase")), "sign_in_provider")); }
 
     /** Google's page opens in the browser; it comes back through our site (site/app/auth/google). [address, session], or null.
      *  The session never leaves the phone and Firebase wants it back, so a stolen answer is worth nothing. */
@@ -87,26 +92,33 @@ final class Account {
         return r.status == 200 || "wrong_password".equals(r.error()) ? null : r.error();
     }
     /** After the link was opened: only a new token says so. */
-    synchronized String confirm() {
-        expires = 0;
-        try { return token() == null ? "engine_error" : confirmed ? null : "unconfirmed"; } catch (IOException e) { return "no_network"; }
+    String confirm() {
+        try { return token(true) == null ? "engine_error" : signedIn() ? null : "unconfirmed"; } catch (IOException e) { return "no_network"; }
     }
     /** A valid access token, refreshed a minute before it ends. Null: signed out. Throws when the network fails. */
-    synchronized String token() throws IOException {
-        if (refresh == null) return null;
-        if (access != null && System.currentTimeMillis() < expires - 60_000) return access;
-        Reply r = post(tokens + "/v1/token", "{\"grant_type\":\"refresh_token\",\"refresh_token\":" + quote(refresh) + "}");
-        if (r.status == 200 && keep(r, email)) return access;
-        if (r.says("TOKEN_EXPIRED", "USER_DISABLED", "USER_NOT_FOUND", "INVALID_REFRESH_TOKEN")) { signOut(); return null; }
-        throw new IOException("refresh");
+    String token() throws IOException { return token(false); }
+    /** One at a time, so that two who need a new one ask once. The screen never waits here. */
+    private String token(boolean fresh) throws IOException {
+        synchronized (asking) {
+            Session s = session; if (s == null) return null;
+            if (!fresh && System.currentTimeMillis() < s.expires - 60_000) return s.access;
+            Reply r = post(tokens + "/v1/token", "{\"grant_type\":\"refresh_token\",\"refresh_token\":" + quote(s.refresh) + "}");
+            synchronized (this) {
+                Session now = session; if (now != s) return now == null ? null : now.access; // signed out, or in again, in the meantime
+                if (r.status == 200 && keep(r, s.email)) return session.access;
+                if (r.says("TOKEN_EXPIRED", "USER_DISABLED", "USER_NOT_FOUND", "INVALID_REFRESH_TOKEN")) { signOut(); return null; }
+            }
+            throw new IOException("refresh");
+        }
     }
-    synchronized void signOut() { access = refresh = email = null; expires = 0; confirmed = false; vault.clear(); }
+    private final Object asking = new Object();
+    synchronized void signOut() { session = null; vault.clear(); }
 
     private synchronized boolean keep(Reply r, String address) {
         String a = r.either("idToken", "id_token"), f = r.either("refreshToken", "refresh_token"), in = r.either("expiresIn", "expires_in");
         if (a == null || f == null || in == null || !in.matches("[0-9]{1,6}")) return false;
-        access = a; refresh = f; email = address; expires = System.currentTimeMillis() + Long.parseLong(in) * 1000; confirmed = confirmed(a);
-        vault.save(a + "\n" + f + "\n" + expires + "\n" + address); // not saved: signed in until the app closes
+        Session s = new Session(a, f, address, System.currentTimeMillis() + Long.parseLong(in) * 1000); session = s;
+        vault.save(a + "\n" + f + "\n" + s.expires + "\n" + address); // not saved: signed in until the app closes
         return true;
     }
     /** For the screen only. The server checks the signature. */

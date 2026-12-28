@@ -5,7 +5,7 @@
 import { createRequire } from "node:module";
 import { execFileSync, spawn } from "node:child_process";
 import { createServer } from "node:http";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -45,6 +45,7 @@ writeFileSync(join(home, ".asoundrc"), `pcm.!default { type file slave.pcm "null
 const running = [], start = (what, ...args) => { const p = spawn(what, args, { env, stdio: ["ignore", "ignore", "pipe"] }); p.stderr.on("data", () => {}); running.push(p); return p; };
 const x = (...args) => execFileSync("xdotool", args.map(String), { env }).toString().trim(), key = (...k) => x("key", "--clearmodifiers", ...k);
 const shot = async (name) => { await wait(350); execFileSync("scrot", ["-o", join(out, `${name}.png`)], { env }); };
+const settings = () => join(home, "com.zevqora.zevvoice.desktop", "settings.json");
 const front = () => x("getwindowfocus", "getwindowname");
 let browser;
 try {
@@ -59,7 +60,11 @@ try {
   // The form: "Бүртгүүлэх", "Нэвтрэх", then the email.
   key("Tab", "Tab", "Tab"); x("type", "a@example.mn"); key("Tab"); x("type", "long-password-1"); key("Return");
   await until("signed in", () => asked.some((a) => a.path === "/v1/account"));
-  await wait(1200); await shot("0-home"); x("windowminimize", main);
+  await wait(1200); await shot("0-consent");
+  // Nothing goes to the server before the yes.
+  key("ctrl+alt+z"); await wait(1200); assert.ok(!asked.some((a) => ["/v1/transcribe", "/v1/text", "/v1/warm"].includes(a.path)), "asked before the yes"); await shot("0-not-yet");
+  await until("agreed", async () => { x("windowactivate", "--sync", main); key("Tab"); key("space"); await wait(300); return existsSync(settings()) && JSON.parse(readFileSync(settings())).agreed; });
+  await wait(4000); await shot("0-home"); x("windowminimize", main);
 
   browser = await chromium.launch({ headless: false, env, args: ["--no-sandbox", "--window-size=900,600", "--window-position=60,30"] });
   const page = await browser.newPage({ viewport: null });

@@ -73,7 +73,7 @@ where
 }
 
 /// Starts at once. `level` gets the loudness about 20 times a second, `heard` the new sound as it comes in,
-/// and `full` runs when the time limit is reached. `chosen`: one of `list`, or empty.
+/// and `full` runs when the time limit is reached or the microphone was pulled out. `chosen`: one of `list`, or empty.
 pub fn start(
     chosen: String,
     level: impl Fn(f32) + Send + 'static,
@@ -118,8 +118,9 @@ pub fn start(
             let mut b = buffer.lock().unwrap();
             level(std::mem::take(&mut b.peak));
             more(&b);
+            let gone = b.failed;
             drop(b);
-            if started.elapsed() >= LIMIT {
+            if gone || started.elapsed() >= LIMIT {
                 if let Some(f) = full.take() {
                     f();
                 }
@@ -128,7 +129,7 @@ pub fn start(
         drop(stream);
         let b = std::mem::take(&mut *buffer.lock().unwrap());
         more(&b);
-        let _ = done.send(if b.failed { Err("microphone_unavailable") } else { Ok(sound) });
+        let _ = done.send(if b.failed && sound.is_empty() { Err("microphone_unavailable") } else { Ok(sound) });
     });
     match ready.recv() {
         Ok(true) => Ok(Recording { stop, sound }),

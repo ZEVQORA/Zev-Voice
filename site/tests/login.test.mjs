@@ -6,7 +6,7 @@ import { NextRequest } from "next/server.js";
 
 registerHooks({ resolve(specifier, context, next) {
   if (specifier === "next/server") return next("next/server.js", context);
-  if (/^(?:@\/lib\/|\.\/)(auth|entry)$/.test(specifier))
+  if (/^(?:@\/lib\/|\.\/)(auth|entry|site)$/.test(specifier))
     return next(new URL("../lib/" + specifier.split("/").pop() + ".ts", import.meta.url).href, context);
   return next(specifier, context);
 } });

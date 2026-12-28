@@ -22,6 +22,7 @@ ureq = { version = "3", features = ["json", "platform-verifier"] }
 tungstenite = { version = "0.30", default-features = false, features = ["handshake", "__rustls-tls"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 rustls-platform-verifier = "0.7"
+ring = "0.17" # own words and the learned style are locked with a key from the system's keyring; rustls brings it anyway
 arboard = { version = "3", default-features = false, features = ["image-data"] }
 image = { version = "0.25", default-features = false, features = ["jpeg"] } # a copied picture, made smaller before it is sent
 enigo = { version = "0.6", default-features = false, features = ["x11rb"] }

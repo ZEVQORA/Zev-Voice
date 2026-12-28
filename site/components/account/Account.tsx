@@ -6,6 +6,7 @@ import { forget, refreshLogin, restore } from "@/lib/login";
 import { CHANGED, entryHref, keep, kept, letterAfter, loginId, PAYING, WANTED, wantedOf, type Entry, type Letter } from "@/lib/entry";
 import { useLang } from "@/lib/i18n";
 import { PLANS } from "@/lib/plans";
+import { OLD } from "@/lib/site";
 import { Mark, Wordmark } from "../Logo";
 import { LangSwitch } from "../Nav";
 import Zevqora from "../Zevqora";
@@ -19,7 +20,7 @@ import "./account.css";
  * The same account as in the apps: what plan it has, how much is left, and paying for more. The plan stands in the
  * account itself, so what is bought here is open on the phone and the computer too.
  */
-const TRY_BYL = "zev-byl-test";
+const TRY = "zev-pay-test", PAGES = [OLD + "/pay/", "https://byl.mn/"];
 /** When to ask whether it was paid, in seconds after the person is back. The word of the payment service takes a moment. */
 const ASK_AT = [0, 3, 6, 10, 15, 22, 30, 45];
 type Usage = { share: number; left_seconds: number; today_seconds: number; resets: string };
@@ -43,7 +44,7 @@ export default function Account() {
     scrollTo(0, 0);
   }, [hold]);
   useEffect(() => {
-    if (new URLSearchParams(location.search).get("byl") === "test") keep(TRY_BYL, true);
+    if (["pay", "byl"].some((k) => new URLSearchParams(location.search).get(k) === "test")) keep(TRY, true);
     const wants = wantedOf(location.search); if (wants) keep(WANTED, wants); // kept through signing in, also with Google
     setWanted(kept<Paid>(WANTED));
     let active = true;
@@ -161,7 +162,7 @@ function Mine({ who, onChange }: { who: Session; onChange: (s: Session | null, w
     setGone(false);
     try {
       const [m, c] = await Promise.all([ask<Omit<Mine, "prices" | "test">>("GET", "/v1/account", undefined, fresh), fetch(API + "/v1/config").then((r) => r.json()).catch(() => null)]);
-      setMine({ ...m, prices: c?.prices ?? null, test: c?.byl_test === true && kept(TRY_BYL) === true });
+      setMine({ ...m, prices: c?.prices ?? null, test: c?.byl_test === true && kept(TRY) === true });
     } catch (x) { if (x === "again") leave(words.current.error.again); else setGone(true); }
   }, [ask, leave]);
   /** The return URL is never proof of payment: the server is asked for what the payment service told it. True when there is nothing more to ask. */
@@ -209,7 +210,7 @@ function Mine({ who, onChange }: { who: Session; onChange: (s: Session | null, w
     if (busy) return; setBusy(plan); setNote(null);
     try {
       const page = await ask<{ id: number; url: string }>("POST", "/v1/checkout", { plan, test: !!mine?.test, ...(!mine?.test && cut?.prices[plan as "plus"] ? { code: cut.code } : {}) });
-      if (!page.url.startsWith("https://byl.mn/")) throw "failed";
+      if (!PAGES.some((p) => page.url.startsWith(p))) throw "failed";
       keep(PAYING, page.id); keep(WANTED, plan); location.href = page.url; // the button stays busy until the payment page is there
     } catch (x) { if (x === "again") return leave(a.error.again); setNote({ text: x === "network" ? a.error.network : a.noPage, bad: true }); setBusy(""); }
   };

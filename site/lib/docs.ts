@@ -16,7 +16,7 @@ export const DOCS: Record<Lang, Docs> = {
     topics: {
       start: { name: "Эхлэх", short: "Татаад яриад эхэлнэ", steps: {
         phone: ["Аппаа татаж суулгана.", "Бүртгүүлээд имэйлээ баталгаажуулна.", "Апп гараа асаахыг алхам алхмаар харуулна."],
-        computer: ["Аппаа татаж суулгана.", "Бүртгүүлээд имэйлээ баталгаажуулна.", "Бичих газраа дараад ярина."] }, more: ["Татах", "/download"] },
+        computer: ["Аппаа татаж суулгана.", "Бүртгүүлээд имэйлээ баталгаажуулна.", "«Зөвшөөрөх» дарна.", "Бичих газраа дараад ярина."] }, more: ["Татах", "/download"] },
       speak: { name: "Ярьж бичих", short: "Хэлснийг тань бичнэ", steps: {
         phone: ["Бичих газраа дарж Zev гараа нээнэ.", "Цэнхэр товчийг дараад ярина.", "Дахин дарахад бичвэр орно."],
         computer: [{ text: "Бичих газраа дараад энэ товчлолыг дарж ярина.", keys: ["Ctrl", "Alt", "Z"] }, "Дахин дарахад бичвэр орно."] },
@@ -47,7 +47,7 @@ export const DOCS: Record<Lang, Docs> = {
     topics: {
       start: { name: "Get started", short: "Download it and speak", steps: {
         phone: ["Download and install the app.", "Sign up and confirm your email.", "The app shows you how to turn the keyboard on."],
-        computer: ["Download and install the app.", "Sign up and confirm your email.", "Click where you want to write, and speak."] }, more: ["Download", "/download"] },
+        computer: ["Download and install the app.", "Sign up and confirm your email.", "Press “Зөвшөөрөх” to agree.", "Click where you want to write, and speak."] }, more: ["Download", "/download"] },
       speak: { name: "Speak to write", short: "It writes what you say", steps: {
         phone: ["Tap where you write and open the Zev keyboard.", "Press the blue button and speak.", "Press again and the text goes in."],
         computer: [{ text: "Click where you write, press these keys and speak.", keys: ["Ctrl", "Alt", "Z"] }, "Press again and the text goes in."] },

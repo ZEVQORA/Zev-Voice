@@ -2,10 +2,10 @@ export type Lang = "mn" | "en";
 
 const mn = {
   meta: {
-    home: ["Zev Voice · ZEVQORA. Чөлөөтэй ярь. Хялбар бич.", "Монгол, англиар ярихад бичиж байгаа газар тань шууд бичвэр болно. Android, iPhone, Windows, Mac, Linux дээр."],
-    pricing: ["Үнэ · Zev Voice", "30 хоногт {free.time} үнэгүй ярина. Plus {plus.price}, Pro {pro.price}: илүү их ярьж, Temuge-г ашиглана."],
-    download: ["Татах · Zev Voice", "Zev Voice-ийг Android, iPhone, Windows, Mac, Linux дээрээ татаж, алхам алхмаар суулгана."],
-    features: ["Боломжууд · Zev Voice", "Ярьж бичих, засах, орчуулах, Zev-ээс асуух, монголоор хурдан шивэх. Zev Voice юу хийдэг, аль төхөөрөмж дээр ажилладаг вэ?"],
+    home: ["Zev Voice: монголоор ярьж бичих гар, voice typing", "Монгол, англиар ярихад бичиж байгаа газар тань шууд бичвэр болно. Дуугаар бичих монгол гар: Android, iPhone, Windows, Mac, Linux дээр үнэгүй эхэл."],
+    pricing: ["Үнэ: үнэгүй, Plus, Pro · Zev Voice", "30 хоногт {free.time} үнэгүй ярина. Plus {plus.price}, Pro {pro.price}: илүү их ярьж, Temuge-г ашиглана."],
+    download: ["Татах: Android, iPhone, Windows, Mac, Linux · Zev Voice", "Zev Voice-ийг Android, iPhone, Windows, Mac, Linux дээрээ татаж, алхам алхмаар суулгана."],
+    features: ["Дуугаар бичих, засах, орчуулах · Zev Voice", "Ярьж бичих, засах, орчуулах, Zev-ээс асуух, монголоор хурдан шивэх. Zev Voice юу хийдэг, аль төхөөрөмж дээр ажилладаг вэ?"],
     faq: ["Асуулт, хариулт · Zev Voice", "Zev Voice яаж ажилладаг, дуу тань хаашаа явдаг, үнэ нь ямар байдаг вэ? Товч хариултууд."],
     team: ["Манай баг · ZEVQORA", "Zev Voice-ийг бүтээсэн ZEVQORA бол Монголын гурван залуугийн үүсгэсэн стартап."],
   },
@@ -268,7 +268,7 @@ const mn = {
     month: "Энэ сарын яриа", left: "{left} үлдсэн", all: "/ {all}", gone: "Энэ сарын хугацаа дууслаа. Өнөөдөр {n} үлдсэн.", fresh: "{date}-нд дахин дүүрнэ.", hour: "цаг", min: "мин",
     plans: "Багц", rules: "Цуцлалт, буцаалт",
     shut: "Төлбөр хараахан нээгдээгүй. Нээгдмэгц эндээс авна.",
-    testTitle: "Byl · TEST", testNotice: "Plus багцын төлбөрийг туршина. Таны данснаас бодитоор 100₮ хасагдана. Энэ мөнгө буцаагдахгүй, багц нээгдэхгүй.",
+    testTitle: "QPay · TEST", testNotice: "Plus багцын төлбөрийг туршина. Таны данснаас бодитоор 100₮ хасагдана. Энэ мөнгө буцаагдахгүй, багц нээгдэхгүй.",
     testAgain: "Өмнөх төлбөр хүлээгдэж байна. Мөнгө хасагдсан бол дахин төлөлгүй «Төлбөрөө шалгах» дээр дарна уу. Шинэ туршилт эхлүүлэх үү?",
     testButton: "100₮-өөр турших", testPaid: "TEST · 100₮-ийн туршилтын төлбөр баталгаажлаа. Таны багц өөрчлөгдөөгүй.", applying: "Төлбөр баталгаажлаа. Багц идэвхжиж байна. Түр хүлээгээд дахин шалгаарай.",
     check: "Төлбөрөө шалгах", unpaid: "Төлбөр хараахан ороогүй байна. Төлсөн бол нэг минутын дараа дахин шалгаарай.", paid: "Баярлалаа! {plan} нээгдлээ.", noPage: "Төлбөрийн хуудас нээгдсэнгүй. Дахин оролдоорой.",
@@ -285,10 +285,16 @@ const mn = {
     busy: "Түр хүлээнэ үү…", again: "Дахин оролдох", down: "Мэдээллийг уншиж чадсангүй. Дахин оролдоорой.",
     error: { wrong: "Имэйл эсвэл нууц үг буруу байна.", exists: "Энэ имэйл бүртгэлтэй байна.", weak: "Нууц үг дор хаяж 8 тэмдэгт байна.", easy: "Өөр нууц үг сонгоно уу. Урт, таахад хэцүү байх тусмаа сайн.", noEmail: "Имэйл хаягаа оруулна уу.", badEmail: "Имэйл хаягаа зөв бичсэн эсэхээ шалгаарай.", noPassword: "Нууц үгээ оруулна уу.", wait: "Олон удаа оролдлоо. Түр хүлээгээд дахин оролдоорой.", again: "Дахин нэвтэрнэ үү.", network: "Интернэт холболтоо шалгаад дахин оролдоно уу.", failed: "Болсонгүй. Түр хүлээгээд дахин оролдоно уу." },
   },
+  lost: { none: ["Хуудас олдсонгүй", "Хаяг хуучирсан эсвэл буруу бичигдсэн байж магадгүй.", "Нүүр хуудас руу"], broken: ["Алдаа гарлаа", "Энэ нь манай талынх. Дахин оролдоорой.", "Дахин оролдох"] },
   paid: {
     yes: ["Баярлалаа!", "Одоо Zev Voice апп руугаа буцаарай. Төлбөр орсныг апп өөрөө шалгаад багцыг тань нээнэ."],
     no: ["Төлбөр хийгдээгүй", "Мөнгө хасагдаагүй. Zev Voice апп руугаа буцаад хүссэн үедээ дахин оролдоорой."],
     back: "Апп руу буцах", site: ["Миний бүртгэл хэсгээс төлбөрийн төлөвөө шалгаарай.", "Мөнгө хасагдаагүй. Хүссэн үедээ дахин оролдоорой.", "Миний бүртгэл"],
+  },
+  pay: {
+    opening: "Төлбөрийн хуудас нээж байна…", test: "Туршилт. Мөнгө бодитоор хасагдана, багц нээгдэхгүй.", scan: "Банкны аппаараа уншуулна уу.", choose: "Банкаа сонгоно уу.", other: "QR код харуулах", qr: "Төлбөрийн QR код", openQpay: "QPay нээх",
+    waiting: "Төлбөр хүлээж байна. Төлмөгц өөрөө үргэлжилнэ.", checking: "Шалгаж байна…", unpaid: "Төлбөр хараахан ороогүй байна. Мөнгө хасагдсан бол дахин төлөх хэрэггүй.", stop: "Болих", again: "Дахин оролдох", account: "Миний бүртгэл",
+    gone: ["Энэ төлбөр хаагдсан", "Багцаа дахин сонгоно уу. Төлсөн бол «Миний бүртгэл» дээр харагдана."], down: ["Төлбөрийн хуудас нээгдсэнгүй", "Түр хүлээгээд дахин оролдоорой. Төлсөн бол дахин төлөх хэрэггүй."],
   },
   auth: {
     verifyEmail: { title: "Имэйлээ\nбаталгаажуулъя.", text: "Доорх товчийг дарахад бүртгэл тань бэлэн болно.", go: "Баталгаажуулах", done: "Имэйл\nбаталгаажлаа.", next: "Одоо Zev Voice апп руугаа, эсвэл бүртгүүлсэн цонх руугаа буцаарай." },
@@ -306,7 +312,7 @@ export type Dict = typeof mn;
 
 const en: Dict = {
   meta: {
-    home: ["Zev Voice. Speak freely. Write easily.", "Speak Mongolian or English and it becomes text right where you are writing. For Android, iPhone, Windows, Mac and Linux."],
+    home: ["Zev Voice: Mongolian voice typing keyboard", "Speak Mongolian or English and it becomes text right where you are writing. For Android, iPhone, Windows, Mac and Linux."],
     pricing: ["Pricing · Zev Voice", "Speak for {free.time} in 30 days for free. Plus for {plus.price} and Pro for {pro.price} give you more time, and Temuge."],
     download: ["Download · Zev Voice", "Get Zev Voice for Android, iPhone, Windows, Mac or Linux, and install it step by step."],
     features: ["Features · Zev Voice", "Speak, fix, translate, ask Zev and type Mongolian quickly. What Zev Voice does, and on which devices."],
@@ -572,7 +578,7 @@ const en: Dict = {
     month: "Speech this month", left: "{left} left", all: "of {all}", gone: "This month’s time is used up. {n} left today.", fresh: "Filled up again on {date}.", hour: "h", min: "min",
     plans: "Plans", rules: "Cancelling and refunds",
     shut: "Payment is not open yet. When it opens, you buy here.",
-    testTitle: "Byl · TEST", testNotice: "Try the Plus checkout. A real, non-refundable payment of ₮100 will be taken. Your plan will stay the same.",
+    testTitle: "QPay · TEST", testNotice: "Try the Plus checkout. A real, non-refundable payment of ₮100 will be taken. Your plan will stay the same.",
     testAgain: "A payment is pending. If you were charged, use Check my payment instead. Start a new test?",
     testButton: "Test for ₮100", testPaid: "TEST · Your ₮100 test payment was confirmed. Your plan is unchanged.", applying: "Payment confirmed. Your plan is being activated. Check again shortly.",
     check: "Check my payment", unpaid: "The payment has not arrived yet. If you have paid, check again in a minute.", paid: "Thank you! {plan} is open.", noPage: "The payment page did not open. Please try again.",
@@ -589,10 +595,16 @@ const en: Dict = {
     busy: "One moment…", again: "Try again", down: "We could not read your account. Please try again.",
     error: { wrong: "The email or the password is wrong.", exists: "This email already has an account.", weak: "The password needs at least 8 characters.", easy: "Choose another password. Longer and harder to guess is better.", noEmail: "Enter your email address.", badEmail: "Check that the email address is right.", noPassword: "Enter your password.", wait: "Too many tries. Wait a moment and try again.", again: "Please sign in again.", network: "Check your internet connection and try again.", failed: "That did not work. Wait a moment and try again." },
   },
+  lost: { none: ["This page is not here", "The address may be old or mistyped.", "Go to the front page"], broken: ["Something went wrong", "It is on our side. Please try again.", "Try again"] },
   paid: {
     yes: ["Thank you!", "Now go back to the Zev Voice app. It checks the payment by itself and opens your plan."],
     no: ["Nothing was paid", "No money was taken. Go back to the Zev Voice app and try again whenever you like."],
     back: "Back to the app", site: ["Check the payment status in your account.", "No money was taken. Try again whenever you like.", "My account"],
+  },
+  pay: {
+    opening: "Opening the payment page…", test: "Test. Real money is taken and no plan opens.", scan: "Scan it with your bank’s app.", choose: "Choose your bank.", other: "Show the QR code", qr: "Payment QR code", openQpay: "Open QPay",
+    waiting: "Waiting for your payment. This page goes on by itself.", checking: "Checking…", unpaid: "The payment has not arrived yet. If the money has left your account, do not pay again.", stop: "Cancel", again: "Try again", account: "My account",
+    gone: ["This payment is closed", "Choose your plan again. If you have paid, you will see it in “My account”."], down: ["The payment page did not open", "Wait a moment and try again. If you have paid, do not pay again."],
   },
   auth: {
     verifyEmail: { title: "Confirm\nyour email.", text: "Tap the button below and your account is ready.", go: "Confirm", done: "Email\nverified.", next: "Go back to the Zev Voice app, or to the tab where you signed up." },

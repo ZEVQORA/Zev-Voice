@@ -80,6 +80,16 @@ def _byl(project: str | None, token: str | None, secret: str | None, account: st
     return None
 
 
+def _qpay(url: str | None, key: str | None, secret: str | None, account: str | None) -> tuple[str, str, str] | None:
+    """QPay through qpay.asuu.app (app/qpay.py). Its keys go nowhere but to its own two addresses."""
+    url = (url or "https://qpay.asuu.app").rstrip("/")
+    if key and secret and account and url in ("https://qpay.asuu.app", "https://staging.qpay.asuu.app"):
+        return url, key, secret
+    if key or secret:
+        log.warning("payments_off: QPAY_HUB_KEY, QPAY_HUB_SECRET, one of the two addresses in QPAY_HUB_URL and ZEV_MAIL_GOOGLE_ACCOUNT are all needed")
+    return None
+
+
 def _get_int(env: Mapping[str, str], key: str, default: int, *, minimum: int = 1) -> int:
     raw = env.get(key)
     if raw is None or raw.strip() == "":
@@ -199,6 +209,9 @@ class Settings:
     #: Byl's project number, token and signing secret (app/pay.py). None: nothing is sold and the apps say so.
     byl_live: bool = False
     byl: tuple[str, str, str] | None = field(default=None, repr=False)
+    #: Address, key and secret of the QPay service (app/qpay.py). When they are there, Byl is not used.
+    qpay_live: bool = False
+    qpay: tuple[str, str, str] | None = field(default=None, repr=False)
     # TLS: "direct" (uvicorn serves HTTPS), "proxy" (TLS ends at a trusted
     # reverse proxy on the same host/network), "off" (development only).
     tls_mode: str = "off"
@@ -334,6 +347,8 @@ class Settings:
             google_account=account,
             byl=byl,
             byl_live=opt("BYL_LIVE") == "true",
+            qpay=_qpay(opt("QPAY_HUB_URL"), opt("QPAY_HUB_KEY"), opt("QPAY_HUB_SECRET"), account),
+            qpay_live=opt("QPAY_LIVE") == "true",
             auth_mode=auth_mode,
             supabase_url=supabase_url,
             supabase_jwt_secret=jwt_secret,

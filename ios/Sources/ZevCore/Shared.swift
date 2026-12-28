@@ -16,6 +16,8 @@ public final class Shared {
         return groups.first { $0.contains("zevvoice") } ?? groups.first
     }
     private let d: UserDefaults?
+    /// For what is the user's own. The app and its keyboard have one key.
+    private let safe: Safe
     /// The App Group. The Keychain knows it by the same name.
     public let name: String
     /// The keyboard's way to the app's microphone.
@@ -24,6 +26,11 @@ public final class Shared {
         let signed = Bundle.main.url(forResource: "embedded", withExtension: "mobileprovision").flatMap { try? Data(contentsOf: $0) }.flatMap(Shared.group(profile:))
         name = signed ?? Shared.group(bundleID: Bundle.main.bundleIdentifier ?? "", isExtension: isExtension)
         d = UserDefaults(suiteName: name)
+        #if canImport(CryptoKit) && canImport(Security)
+        safe = Safe(name: "zev-own", group: name)
+        #else
+        safe = Safe(seal: { _ in nil }, open: { _ in nil })
+        #endif
         #if canImport(Darwin)
         let folder = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: name)
         voice = VoiceLink(folder: folder); photoFile = folder?.appendingPathComponent("keyboard.jpg")
@@ -67,20 +74,20 @@ public final class Shared {
     }
     /// The user's own names and terms, written in the app.
     public var words: Words {
-        get { d?.data(forKey: "words").flatMap { try? JSONDecoder().decode(Words.self, from: $0) } ?? Words() }
-        set { d?.set(try? JSONEncoder().encode(newValue), forKey: "words") }
+        get { safe.read("words", d).flatMap { try? JSONDecoder().decode(Words.self, from: $0) } ?? Words() }
+        set { safe.write(try? JSONEncoder().encode(newValue), "words", d) }
     }
     /// Said for short, written in full. They stay on the phone.
     public var snippets: Snippets {
-        get { d?.data(forKey: "snippets").flatMap { try? JSONDecoder().decode(Snippets.self, from: $0) } ?? Snippets() }
-        set { d?.set(try? JSONEncoder().encode(newValue), forKey: "snippets") }
+        get { safe.read("snippets", d).flatMap { try? JSONDecoder().decode(Snippets.self, from: $0) } ?? Snippets() }
+        set { safe.write(try? JSONEncoder().encode(newValue), "snippets", d) }
     }
     /// The same words and phrases on the user's other devices. Off until they say so.
     public var sync: Bool { get { d?.bool(forKey: "sync") ?? false } set { d?.set(newValue, forKey: "sync") } }
     /// What was the same everywhere last time, so that what is removed here is removed everywhere.
     public var common: Lists? {
-        get { d?.data(forKey: "common").flatMap { try? JSONDecoder().decode(Lists.self, from: $0) } }
-        set { if let v = newValue { d?.set(try? JSONEncoder().encode(v), forKey: "common") } else { d?.removeObject(forKey: "common") } }
+        get { safe.read("common", d).flatMap { try? JSONDecoder().decode(Lists.self, from: $0) } }
+        set { safe.write(newValue.flatMap { try? JSONEncoder().encode($0) }, "common", d) }
     }
     /// How a reply in the user's name begins before their own way is learned: 0 not chosen, 1-4 by age. It stays on the phone.
     public var age: Int { get { min(4, max(0, d?.integer(forKey: "age") ?? 0)) } set { d?.set(newValue, forKey: "age") } }
@@ -93,15 +100,26 @@ public final class Shared {
     /// Raised by the app's "forget" button; the keyboard then empties its own store.
     public var wipes: Int { get { d?.integer(forKey: "wipes") ?? 0 } set { d?.set(newValue, forKey: "wipes") } }
 
-    public struct Draft: Equatable { public let id: String, text: String }
+    /// Raised when the user leaves and wants nothing of theirs to stay: the keyboard then empties all it keeps.
+    public var leaves: Int { get { d?.integer(forKey: "leaves") ?? 0 } set { d?.set(newValue, forKey: "leaves") } }
+    /// The next person on this phone must not find these, let alone send them to their own account.
+    public func clearOwn() { for name in ["words", "snippets", "common", "draft"] { d?.removeObject(forKey: name) }; leaves += 1 }
+    /// Called by the app when it opens: locks what older versions left readable, and drops a text nobody came for.
+    public func tidy() {
+        for name in ["words", "snippets", "common"] { if let kept = d?.data(forKey: name), !Safe.locked(kept) { safe.write(kept, name, d) } }
+        if draft == nil { clearDraft() }
+    }
+
+    /// A dictated text on its way into a field. It waits ten minutes.
+    public struct Draft: Codable, Equatable {
+        public let id: String, text: String, at: Double
+        public init(_ text: String, now: Double = Date().timeIntervalSince1970) { id = UUID().uuidString; self.text = text; at = now }
+        public func stands(_ now: Double = Date().timeIntervalSince1970) -> Bool { abs(now - at) < 600 }
+    }
+    /// From the app's microphone to the keyboard: the only way between the two. Locked, and gone as soon as it was used.
     @discardableResult public func offer(_ text: String) -> String {
-        let id = UUID().uuidString; d?.set(["id": id, "text": text, "at": Date().timeIntervalSince1970], forKey: "draft"); return id
+        let new = Draft(text); safe.write(try? JSONEncoder().encode(new), "draft", d); return new.id
     }
     public func clearDraft() { d?.removeObject(forKey: "draft") }
-    /// A dictated text waits ten minutes for the keyboard.
-    public var draft: Draft? {
-        guard let m = d?.dictionary(forKey: "draft"), let id = m["id"] as? String, let text = m["text"] as? String, let at = m["at"] as? Double,
-              abs(Date().timeIntervalSince1970 - at) < 600 else { return nil }
-        return Draft(id: id, text: text)
-    }
+    public var draft: Draft? { safe.read("draft", d).flatMap { try? JSONDecoder().decode(Draft.self, from: $0) }.flatMap { $0.stands() ? $0 : nil } }
 }

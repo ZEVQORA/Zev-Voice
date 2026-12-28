@@ -1,6 +1,6 @@
 """Emails that an admin writes and sends from the dashboard, to two lists in Firestore.
 
-`waitlist`, written by the page zev-voice-waitlist.vercel.app: people who asked for one email when Zev Voice opens, so each gets
+`waitlist`, written by the page waitlist.zev-voice.xyz: people who asked for one email when Zev Voice opens, so each gets
 one, ever. `voice_testers`, written by the site's /test: people who test on Android and get news of the test until they leave;
 each gets the same words once. Both are read and marked with the admin's own sign-in, so firebase/firestore.rules decide who
 may. Each person is marked before their email goes, and unmarked if it did not: nobody gets it twice, even when two admins
@@ -23,7 +23,7 @@ from .mail import OwnMail, trouble
 log = logging.getLogger("zev.waitlist")
 
 AT_ONCE = 10  # one call has to end before the server's minute is over
-A_DAY = 300  # free Gmail sends a few hundred a day, and confirmations and new passwords need some of them
+A_DAY = 300  # Gmail sends a few hundred a day, a trial Private Email 20 an hour, and confirmations and new passwords need some of them
 
 
 class Waitlist:
@@ -87,9 +87,11 @@ class Waitlist:
             try:
                 self._mail.notice(d["fields"]["email"]["stringValue"], subject, text, language, d["name"].rsplit("/", 1)[1] if words else None)
                 sent += 1
-            except (smtplib.SMTPRecipientsRefused, ValueError):
-                bad += 1  # there is no such address: asking again would not help
             except Exception as exc:
+                refused = isinstance(exc, smtplib.SMTPRecipientsRefused) and all(code >= 500 for code, _ in exc.recipients.values())
+                if refused or isinstance(exc, ValueError):
+                    bad += 1  # there is no such address: asking again would not help. "Later" (4xx: too many this hour) is not that
+                    continue
                 log.warning("waitlist_mail_failed type=%s sent=%d", type(exc).__name__, sent)
                 if not self._mark(authorization, d, words, back=True):
                     log.error("waitlist_unmarked")

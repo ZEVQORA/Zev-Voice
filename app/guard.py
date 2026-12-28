@@ -22,16 +22,19 @@ log = logging.getLogger("zev.guard")
 
 #: token: a sign-in that we did not give · expired: one of ours that ran out, ordinary · role: an ordinary account at an
 #: admin's door · limit: too fast · code: a promo code that does not exist · pay: a payment message with a wrong signature
-#: · scan: looking for doors that are not here · odd: not what an app sends · crash: our own mistake.
-KINDS = ("token", "expired", "role", "limit", "code", "pay", "scan", "odd", "crash")
+#: · scan: looking for doors that are not here · odd: not what an app sends · crash: our own mistake · down: speech or Zev did
+#: not work for somebody (Google, the database or the day's ceiling).
+KINDS = ("token", "expired", "role", "limit", "code", "pay", "scan", "odd", "crash", "down")
+QUIET = ("expired", "down")  # no attacks: not among the hours and countries
 EVERY, MOST = 60, 600  # seconds between two writes of one server, at first and in a long attack
 ORDINARY = ("/", "/favicon.ico", "/robots.txt")  # what a browser asks for by itself
+ORDINARY_WAY = "The ordinary way this time"
 COUNTRY = re.compile(r"^[A-Z]{2}$")
 
 
 def kind(status: int, code: str, message: str, path: str) -> str | None:
     """What a refusal was. None: an answer that people get in ordinary use."""
-    if path == "/v1/byl":
+    if path in ("/v1/byl", "/v1/webhooks/qpay", "/api/webhooks/qpay"):
         return "pay" if status == 401 else "crash" if status == 500 else None
     if status == 401:
         return {"Token expired": "expired", "Missing bearer token": None}.get(message, "token")  # none at all: signed out
@@ -45,6 +48,8 @@ def kind(status: int, code: str, message: str, path: str) -> str | None:
         return None if path in ORDINARY else "scan"
     if status == 500:
         return "crash"
+    if status in (503, 504) and path in ("/v1/transcribe", "/v1/live", "/v1/text"):
+        return None if message == ORDINARY_WAY else "down"  # the app sends the same sound the ordinary way
     return "odd" if status in (400, 413, 415, 422) and code == errors.INVALID_REQUEST else None
 
 
@@ -62,7 +67,7 @@ class Guard:
         day, second = divmod(int(time.time() if now is None else now) + 8 * 3600, 86400)  # the dashboard's day is Ulaanbaatar's
         with self.lock:
             self.waiting[day, what] += 1
-            if what != "expired":
+            if what not in QUIET:
                 self.waiting[day, f"h{second // 3600:02d}"] += 1
                 self.waiting[day, "from_" + (country if COUNTRY.match(country) else "XX")] += 1
 

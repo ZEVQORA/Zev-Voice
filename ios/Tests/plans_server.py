@@ -24,7 +24,7 @@ class Server(BaseHTTPRequestHandler):
         if self.path == "/v1/token":
             return self.say({"id_token": "new.new.new", "refresh_token": "r", "expires_in": "3600"})
         if self.path == "/v1/checkout":
-            return self.say({"id": 77, "url": "https://byl.mn/h/checkout/77/x" if json.loads(body)["plan"] == "plus" else "https://byl.mn.evil.example/"})
+            return self.say({"id": 77, "url": "https://zev-voice.vercel.app/pay/77" if json.loads(body)["plan"] == "plus" else "https://byl.mn.evil.example/"})
         if self.path in ("/v1/reset-password", "/v1/accounts:sendOobCode"):
             letters.append([self.path, json.loads(body), self.headers.get("Authorization")])
             # Our own mail does not work for this one address.

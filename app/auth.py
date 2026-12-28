@@ -92,7 +92,7 @@ class SupabaseAuth:
                            {"WWW-Authenticate": 'Bearer error="invalid_token"'}) from None
         except jwt.PyJWKClientConnectionError:
             log.error("jwks_unavailable")
-            raise ApiError(503, errors.AUTH_UNAVAILABLE, "Auth keys unavailable") from None
+            raise ApiError(503, errors.BUSY, "Auth keys unavailable", {"Retry-After": "3"}) from None
         except (jwt.PyJWTError, ValueError, KeyError) as exc:
             log.info("auth_rejected reason=%s", type(exc).__name__)
             raise ApiError(401, errors.UNAUTHORIZED, "Invalid bearer token",

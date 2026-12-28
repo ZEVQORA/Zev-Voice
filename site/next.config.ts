@@ -1,10 +1,15 @@
 import type { NextConfig } from "next";
 import { policy } from "./lib/policy";
+import { OLD, SITE } from "./lib/site";
 
 const config: NextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
   devIndicators: false,
+  // Who comes to the old address is sent here. What installed apps, sent emails and pages still open ask for stays there too.
+  async redirects() {
+    return [{ source: "/:path((?!(?:api|updates|downloads|email|_next)/).*)", has: [{ type: "host", value: new URL(OLD).host }], destination: SITE + "/:path", permanent: true }];
+  },
   async headers() {
     const file = (name: string, type: string) => ({
       source: `/downloads/${name}`,

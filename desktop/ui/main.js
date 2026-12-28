@@ -12,6 +12,8 @@ document.documentElement.classList.toggle("mac", mac);
 const sign = (k) => (mac && { Ctrl: "⌃", Alt: "⌥", Shift: "⇧", Super: "⌘" }[k]) || k;
 const caps = (s) => s.split("+").map((k) => Object.assign(document.createElement("kbd"), { textContent: sign(k) }));
 
+const CARDS = { speak: "speakkeys", edit: "editkeys", copied: "copykeys", letters: "letterkeys", ask: "askkeys" };
+
 async function draw() {
   now = await invoke("state");
   const signed = now.configured && now.ready;
@@ -33,7 +35,9 @@ async function draw() {
   $("link").hidden = now.configured;
   $("sign").hidden = !now.configured || !!now.email || !(now.loaded || waited);
   $("wait").hidden = !now.configured || !now.email || now.ready;
-  $("use").hidden = !signed;
+  $("consent").hidden = !signed || now.agreed;
+  $("agreed").checked = now.agreed;
+  $("use").hidden = !signed || !now.agreed;
   $("waitEmail").textContent = $("who").textContent = document.querySelector("[data-email]").textContent = now.email || "";
   $("nowcolor").style.background = now.color;
   $("proofbox").hidden = now.google; $("proof").required = !now.google;
@@ -66,10 +70,12 @@ async function draw() {
   $("words").textContent = `${many(now.words)} үг`;
   $("took").textContent = now.took ? seconds(now.took) : "–";
   $("tryout").placeholder = now.words ? "Энд дараад туршаад үзээрэй" : "Энд дар. Дараа нь товчоо дараад «Сайн уу, Тэмүгэ» гэж хэлээрэй";
-  if ($("stage").dataset.phase === "idle") $("say").textContent = signed ? "Хаана ч дараад ярь" : "Ярь. Бичвэр болно.";
+  if ($("stage").dataset.phase === "idle") $("say").textContent = !signed || !now.agreed ? "Ярь. Бичвэр болно." : now.taken.includes("speak") && !now.wayland ? "Ярих товчоо солиорой" : "Хаана ч дараад ярь";
   slides();
   renew(now.update);
-  if (now.problem) for (const card of ["keys", "speakkeys"]) note(card, say(now.problem) + ". Өөр товч сонгоно уу", true);
+  // Another program was first: said where the shortcut stands, or it would only seem broken.
+  if (!now.wayland) for (const what of now.taken) note(CARDS[what], say("shortcut_taken") + ". Өөрийг сонгоорой", true);
+  $("lost").hidden = now.wayland || !now.taken.length;
   if (now.wayland) for (const card of ["keys", "speakkeys"]) note(card, "Wayland дээр товчоо системийн тохиргоондоо «zev-voice --toggle» командад, Зэвээс асуухыг «zev-voice --ask» командад холбоно. Бичвэр хуулагдана, Ctrl+V дарж оруулна.");
 }
 
@@ -229,7 +235,16 @@ const plan = async () => usage(now.ready && (await invoke("plan").catch(() => nu
 $("reset").onclick = () => $("email").reportValidity() && act("sign", () => { note("sign", "Түр хүлээнэ үү…"); return account("reset"); }, "Нууц үг солих холбоосыг имэйлээр явууллаа");
 $("confirm").onclick = () => act("wait", () => account("confirm"));
 $("resend").onclick = () => act("wait", () => account("resend"), "Дахин явууллаа");
-$("out").onclick = () => { localStorage.removeItem("paying"); act("leave", () => account("sign_out")); };
+/** Signing out. What was written down or learned stays on this computer unless the person says otherwise. */
+const leave = async (card, action) => { localStorage.removeItem("paying"); await act(card, () => account(action)); asks(false); };
+const asks = (on) => { $("parting").hidden = !on; $("leave").hidden = on; };
+$("out").onclick = () => { const s = now.style; s.words.length || s.snippets.length || s.age || s.forms.length || s.emoji.length || s.length ? asks(true) : leave("leave", "sign_out"); };
+$("outkeep").onclick = () => leave("parting", "sign_out");
+$("outclean").onclick = () => leave("parting", "sign_out_clean");
+$("outstay").onclick = () => asks(false);
+const agree = (yes) => invoke("agree", { yes }).then(draw);
+$("yes").onclick = () => agree(true);
+$("agreed").onchange = (e) => agree(e.target.checked);
 const parting = (on) => { $("goodbye").hidden = !on; $("leave").hidden = on; $("proof").value = ""; if (on && !now.google) $("proof").focus(); };
 $("gone").onclick = () => parting(true);
 $("stay").onclick = () => parting(false);

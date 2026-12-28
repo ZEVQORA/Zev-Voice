@@ -1,6 +1,7 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
 import type { Listed } from "@/lib/people";
+import { SITE } from "@/lib/site";
 import { WANTED } from "@/lib/test";
 import { n } from "./Admin";
 import { ago, Again, BAD, Card, dayAt, OUT, server, useAsk, type Props } from "./Manage";
@@ -10,7 +11,7 @@ import { ago, Again, BAD, Card, dayAt, OUT, server, useAsk, type Props } from ".
  * it first and confirms. Our server marks everybody before their email leaves, so nobody gets it twice (app/waitlist.py).
  */
 type Of = "waitlist" | "testers";
-const WAIT = "https://zev-voice-waitlist.vercel.app", TEST = "https://zev-voice.vercel.app/test";
+const WAIT = "https://waitlist.zev-voice.xyz", TEST = SITE + "/test";
 const FIRST: Record<Of, [string, string]> = {
   waitlist: ["Zev Voice нээгдлээ", "Сайн байна уу?\n\nТаны хүлээсэн Zev Voice нээгдлээ. Доорх товчоор татаад ярьж үзээрэй.\n\nАлдаа, санаа байвал энэ захидалд хариулаарай."],
   testers: ["Туршилтын мэдээ: өнөөдөр", "Сайн байна уу?\n\nӨнөөдөр:\n- \n\nТанаас хүсэх зүйл: аппаа нээгээд нэг удаа ярьж үзээрэй. Болохгүй зүйл байвал энэ захидалд хариулаарай."],
@@ -39,7 +40,7 @@ function List({ of, ...props }: Props & { of: Of }) {
   const languages = wait ? (["mn", "en"] as const).filter((l) => people.some((p) => p.language === l && !told(p))) : (["mn"] as const);
   const [language, setLanguage] = useState<"mn" | "en">("mn"), to = languages.some((l) => l === language) ? language : languages[0] ?? "mn";
   const reach = wait ? people.filter((p) => p.language === to && !told(p)).length : s?.all ?? 0, words = JSON.stringify([subject, text, to]);
-  const say = (status: number) => { if (status === 401 || status === 403) props.onLeave(OUT); else setNote(status === 429 ? "Өнөөдрийн захидлын хязгаар дууслаа. Үлдсэнийг маргааш үргэлжлүүлнэ." : status === 502 ? "Захидал явсангүй. Gmail манай серверийн нууц үгийг зөвшөөрсөнгүй: zev.voice@gmail.com дээр шинэ App Password үүсгэж ZEV_MAIL_PASSWORD-ыг солино." : status === 503 ? "Захидал явсангүй. Түр хүлээгээд дахин дарна уу. Хүлээж авсан хүнд давхар очихгүй." : BAD); };
+  const say = (status: number) => { if (status === 401 || status === 403) props.onLeave(OUT); else setNote(status === 429 ? "Өнөөдрийн захидлын хязгаар дууслаа. Үлдсэнийг маргааш үргэлжлүүлнэ." : status === 502 ? "Захидал явсангүй. Шуудангийн сервер нууц үгийг зөвшөөрсөнгүй: ZEV_MAIL_USER-ийн шуудан дээр шинэ App password үүсгэж ZEV_MAIL_PASSWORD-ыг солино." : status === 503 ? "Захидал явсангүй. Түр хүлээгээд дахин дарна уу. Хүлээж авсан хүнд давхар очихгүй." : BAD); };
   const write = async (test: boolean) => {
     if (sending || (!test && !confirm(`«${subject.trim()}» захидал ${wait ? `${n(reach)} хүнд` : `${n(reach)} тестлэгчид`} очно. Буцаах боломжгүй. Илгээх үү?`))) return;
     setSending(true); setNote("Илгээж байна…"); let sent = 0, no = 0;

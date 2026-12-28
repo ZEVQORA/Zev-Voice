@@ -142,7 +142,10 @@ class GeminiRecognizer:
         if response.status_code >= 500:
             log.error("gemini_failed status=%d", response.status_code)
             raise ApiError(503, errors.ENGINE_NOT_READY, "Speech provider is unavailable")
-        if response.status_code != 200:  # bad key, model or request: ours to fix, not the client's
+        if response.status_code in (401, 403, 404):  # the key or the model: ours to fix; the spare one may still answer
+            log.error("gemini_refused status=%d", response.status_code)
+            raise ApiError(503, errors.ENGINE_NOT_READY, "Speech provider refused us")
+        if response.status_code != 200:  # a bad request
             log.error("gemini_failed status=%d", response.status_code)
             raise RuntimeError(f"Gemini returned HTTP {response.status_code}")
         return parse_transcript(response.json())

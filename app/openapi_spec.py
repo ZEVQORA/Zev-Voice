@@ -16,7 +16,7 @@ ERROR_CODES = [
     errors.AUDIO_TOO_LONG, errors.UNSUPPORTED_AUDIO_FORMAT, errors.ENGINE_NOT_READY,
     errors.ENGINE_ERROR, errors.BUSY, errors.TIMEOUT, errors.NOT_FOUND,
     errors.METHOD_NOT_ALLOWED, errors.INTERNAL_ERROR,
-    errors.UNAUTHORIZED, errors.FORBIDDEN, errors.RATE_LIMITED, errors.QUOTA_EXCEEDED, errors.AUTH_UNAVAILABLE,
+    errors.UNAUTHORIZED, errors.FORBIDDEN, errors.RATE_LIMITED, errors.QUOTA_EXCEEDED,
     errors.PAYMENT_UNAVAILABLE,
 ]
 
@@ -123,7 +123,7 @@ TRANSCRIBE_RESPONSES = {
     "415": _err("unsupported_audio_format, or invalid_request when Content-Type is not multipart/form-data"),
     "422": _err("audio_empty / audio_too_long / invalid_request (bad enum value)"),
     "500": _err("engine_error / internal_error"),
-    "503": _err("engine_not_ready / busy (with Retry-After) / auth_unavailable (signing keys unreachable; never fails open)"),
+    "503": _err("engine_not_ready / busy (with Retry-After; also when the sign-in keys or the counter cannot be reached: it never fails open)"),
     "504": _err("timeout (ZEV_REQUEST_TIMEOUT_SECONDS, default 20 s)"),
 }
 
@@ -214,7 +214,7 @@ WAITLIST_RESPONSES = {
                 "type": "object", "required": ["request_id", "sent", "bad", "left"],
                 "properties": {"request_id": {"type": "string"}, "sent": {"type": "integer"}, "bad": {"type": "integer"}, "left": {"type": ["integer", "null"]}}}}}},
     **{k: TRANSCRIBE_RESPONSES[k] for k in ("401", "403", "422", "429", "503") if k in TRANSCRIBE_RESPONSES},
-    "502": TRANSCRIBE_RESPONSES["503"] | {"description": "Gmail does not take the server's password; only a new one helps"},
+    "502": TRANSCRIBE_RESPONSES["503"] | {"description": "The mail server does not take the server's password; only a new one helps"},
 }
 
 CHECKOUT_RESPONSES = {
@@ -241,6 +241,25 @@ PAID_RESPONSES = {
                 "properties": {"request_id": {"type": "string"}, "paid": {"type": "boolean"},
                                "test": {"type": "boolean"}, "plan": {"type": ["string", "null"]}}}}}},
     **{k: TRANSCRIBE_RESPONSES[k] for k in ("401", "403", "429", "503")},
+}
+PAY_RESPONSES = {
+    "200": {"description": "The QR as a base64 PNG, QPay's short link and the banks' apps. `paid`: nothing more to do",
+            "content": {"application/json": {"schema": {
+                "type": "object", "required": ["request_id", "plan", "amount", "test", "paid", "qr", "link", "banks"],
+                "properties": {"request_id": {"type": "string"}, "plan": {"type": "string", "enum": ["plus", "pro"]}, "amount": {"type": "integer"},
+                               "test": {"type": "boolean"}, "paid": {"type": "boolean"}, "qr": {"type": ["string", "null"]}, "link": {"type": ["string", "null"]},
+                               "banks": {"type": "array", "items": {"type": "object", "properties": {
+                                   "name": {"type": "string"}, "link": {"type": "string"}, "logo": {"type": ["string", "null"]}}}}}}}}},
+    "404": {"description": "No such payment, or it is older than a day"},
+    **{k: TRANSCRIBE_RESPONSES[k] for k in ("429", "503")},
+}
+LOOK_RESPONSES = {
+    "200": {"description": "Paid or not yet",
+            "content": {"application/json": {"schema": {
+                "type": "object", "required": ["request_id", "paid"],
+                "properties": {"request_id": {"type": "string"}, "paid": {"type": "boolean"}}}}}},
+    "404": PAY_RESPONSES["404"],
+    **{k: TRANSCRIBE_RESPONSES[k] for k in ("429", "503")},
 }
 
 READY_RESPONSES = {

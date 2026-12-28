@@ -57,7 +57,10 @@ def guard(google):
     ((404, errors.NOT_FOUND, "Not found"), "/favicon.ico", None),
     ((422, errors.INVALID_REQUEST, "Invalid fields: text"), "/v1/text", "odd"),
     ((400, errors.AUDIO_EMPTY, "No audio"), "/v1/transcribe", None),
-    ((503, errors.BUSY, "Busy"), "/v1/text", None),
+    ((503, errors.BUSY, "Busy"), "/v1/text", "down"),
+    ((504, errors.TIMEOUT, "Speech provider timed out"), "/v1/transcribe", "down"),
+    ((503, errors.ENGINE_NOT_READY, "The ordinary way this time"), "/v1/live", None),
+    ((503, errors.MAIL_UNAVAILABLE, "No mail"), "/v1/confirm-email", None),
     ((500, "", ""), "/v1/text", "crash"),
 ])
 def test_kinds(answer, path, what):
@@ -68,9 +71,10 @@ def test_a_minute_goes_together_and_nothing_says_who(guard, google):
     for i in range(50):
         guard.note("token", "MN" if i % 2 else "ru; drop", NOON)
     guard.note("expired", "MN", NOON)
+    guard.note("down", "MN", NOON)
     assert guard.due(NOON) and not guard.due(NOON)
     guard.send()
-    assert google.commits == [{"token": 50, "h12": 50, "from_MN": 25, "from_XX": 25, "expired": 1}]  # one that ran out is no attack
+    assert google.commits == [{"token": 50, "h12": 50, "from_MN": 25, "from_XX": 25, "expired": 1, "down": 1}]  # these two are no attack
     assert not guard.due(NOON + 999)  # nothing new
 
 

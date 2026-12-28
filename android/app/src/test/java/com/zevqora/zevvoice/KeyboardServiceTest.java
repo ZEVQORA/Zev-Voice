@@ -212,7 +212,7 @@ public class KeyboardServiceTest {
             select(0, 7); heard[0] = "Зэв ээ, үүнийг устга"; say(url, "маргааш", null); assertEquals(" уулзъя", text()); call("takeBack"); assertEquals("маргааш уулзъя", text());
             assertEquals("the server was not asked", "", asked[0]);
             // Zev's own answer is shown and goes nowhere by itself.
-            field.setText("за "); select(3, 3); heard[0] = "Зэв ээ, Монголын хамгийн өндөр уул юу вэ?"; say(url, "", null); assertEquals("за ", text()); assertTrue(asked[0], asked[0].endsWith("\"talk\":[]}")); shoot("zev-answer");
+            field.setText("за "); select(3, 3); heard[0] = "Зэв ээ, Монголын хамгийн өндөр уул юу вэ?"; say(url, "", null); assertEquals("за ", text()); assertTrue(asked[0], asked[0].endsWith("\"talk\":[]}")); settle(); shoot("zev-answer");
             heard[0] = "Зэв ээ, тэр уул хаана вэ?"; say(url, "", null); assertTrue(asked[0], asked[0].contains("\"talk\":[{\"asked\":\"Монголын хамгийн өндөр уул юу вэ?\",\"answered\":\"Монголын хамгийн өндөр уул бол"));
             call("putAnswer"); assertTrue(text(), text().startsWith("за Монголын хамгийн")); call("takeBack"); assertEquals("за ", text()); assertNull(get("answer"));
             call("keep"); field.setText(""); heard[0] = "алдагдах ёсгүй"; down[0] = true; say(url, "", null); assertEquals("", text()); assertEquals("busy", ((DraftFlow) get("flow")).errorCode); shoot("zev-retry");
@@ -447,6 +447,17 @@ public class KeyboardServiceTest {
             call("keep"); set(ZevKeyboard.class, "earlier", null); heard[0] = spoken("Зэв ээ, бүгдийг устга"); listen(url, "маргааш уулзъя"); ends(url); settled(); assertEquals("", text()); call("takeBack"); assertEquals("маргааш уулзъя", text());
         } finally { s.close(); }
     }
+    /** A call took the microphone in the middle: what was said until then goes in. Nothing said: the reason is shown. */
+    @Test public void theMicrophoneIsTakenAway() throws Exception {
+        java.net.ServerSocket s = serve(new java.util.ArrayList<>(), q -> q.path.equals("/v1/transcribe") ? spoken("Маргааш уулзъя.") : "{\"stream\":false}"); String url = "http://127.0.0.1:" + s.getLocalPort(); int[] left = {30}; float[] loud = {.4f};
+        org.robolectric.shadows.ShadowAudioRecord.setSource(new org.robolectric.shadows.ShadowAudioRecord.AudioRecordSource() {
+            @Override public int readInByteArray(byte[] b, int from, int n, boolean blocking) { if (left[0]-- <= 0) return android.media.AudioRecord.ERROR_DEAD_OBJECT; for (int i = 0; i + 1 < n; i += 2) { int v = (int) (Math.sin(i / 9.0) * 32767 * loud[0]); b[from + i] = (byte) v; b[from + i + 1] = (byte) (v >> 8); } return n; } });
+        try {
+            app(0); listen(url, "За"); set(ZevKeyboard.class, "speech", new Speech(() -> new AsrClient(url, 2000, 5000, true, null))); call("record"); for (int i = 0; i < 100 && state() == DraftFlow.State.RECORDING; i++) { Thread.sleep(20); Shadows.shadowOf(Looper.getMainLooper()).idle(); } settled(); assertEquals("За Маргааш уулзъя.", text());
+            left[0] = 5; loud[0] = 0; listen(url, "За"); set(ZevKeyboard.class, "speech", new Speech(() -> new AsrClient(url, 2000, 5000, true, null))); call("record"); for (int i = 0; i < 100 && state() == DraftFlow.State.RECORDING; i++) { Thread.sleep(20); Shadows.shadowOf(Looper.getMainLooper()).idle(); }
+            assertEquals("За", text()); assertEquals("microphone_unavailable", ((DraftFlow) get("flow")).errorCode);
+        } finally { org.robolectric.shadows.ShadowAudioRecord.clearSource(); s.close(); }
+    }
     /** The field was left or the keyboard went away meanwhile: nothing goes in. */
     @Test public void anotherFieldGetsNothing() throws Exception {
         java.net.ServerSocket s = serve(new java.util.ArrayList<>(), q -> q.path.equals("/v1/transcribe") ? spoken("Маргааш уулзъя.") : "{\"stream\":false}"); String url = "http://127.0.0.1:" + s.getLocalPort();
@@ -523,6 +534,21 @@ public class KeyboardServiceTest {
     @Test public void myWords() throws Exception {
         Words w = new Words(); w.add("клауд", "Claude"); w.add("", "Тэнүүн"); new Store(service).secret("words", w.encode()); SetupActivity a = Robolectric.buildActivity(SetupActivity.class).setup().get(); a.step = null; a.tab = 2; call(a, "show"); press(a, "Миний үгс"); app(a, "app-words"); press(a, "Хэв маяг"); assertTrue(shows(a.getWindow().getDecorView(), "Товч үг")); press(a, "Бичдэгээс минь сур"); app(a, "app-own");
     }
+    /** The phone is turned while a phrase is being written: the page and the words stay, a password never. */
+    @Test public void turningThePhone() throws Exception {
+        new Store(service).set("welcomed", true); org.robolectric.android.controller.ActivityController<SetupActivity> c = Robolectric.buildActivity(SetupActivity.class).setup(); SetupActivity a = c.get(); a.step = null; a.tab = 2; call(a, "show"); press(a, "Товч үг"); java.util.List<EditText> f = fields(a.getWindow().getDecorView(), new java.util.ArrayList<>()); f.get(0).setText("миний хаяг"); f.get(1).setText("Дархан, 5-р баг");
+        c.recreate(); a = c.get(); f = fields(a.getWindow().getDecorView(), new java.util.ArrayList<>()); assertEquals("миний хаяг", f.get(0).getText().toString()); assertEquals("Дархан, 5-р баг", f.get(1).getText().toString());
+        webKey("AIzaTest"); c = Robolectric.buildActivity(SetupActivity.class, new android.content.Intent().putExtra(SetupActivity.EXTRA_FOCUS_ACCOUNT, true)).setup(); a = c.get(); press(a, "Имэйлээр бүртгүүлэх"); f = fields(a.getWindow().getDecorView(), new java.util.ArrayList<>()); f.get(1).setText("nuutsug1"); c.recreate(); for (EditText e : fields(c.get().getWindow().getDecorView(), new java.util.ArrayList<>())) assertNotEquals("nuutsug1", e.getText().toString());
+    }
+    private static java.util.List<EditText> fields(View v, java.util.List<EditText> all) { if (v instanceof EditText) all.add((EditText) v); else if (v instanceof android.view.ViewGroup) for (int i = 0; i < ((android.view.ViewGroup) v).getChildCount(); i++) fields(((android.view.ViewGroup) v).getChildAt(i), all); return all; }
+    /** Whoever takes over the phone does not find the last person's words. */
+    @Test public void leavingTakesTheWordsAlong() throws Exception {
+        Store s = new Store(service); SetupActivity a = Robolectric.buildActivity(SetupActivity.class).setup().get(); assertFalse((boolean) result(a, "own")); s.set("learn", true);
+        for (String kept : new String[]{"words", "snippets", "style", "clips"}) s.text(kept, "x"); /* there is no key store here */ assertTrue((boolean) result(a, "own"));
+        call(a, "askLeave"); android.app.AlertDialog d = (android.app.AlertDialog) org.robolectric.shadows.ShadowDialog.getLatestDialog(); d.getButton(android.app.AlertDialog.BUTTON_NEUTRAL).performClick(); Shadows.shadowOf(Looper.getMainLooper()).idle(); assertTrue((boolean) result(a, "own"));
+        call(a, "askLeave"); d = (android.app.AlertDialog) org.robolectric.shadows.ShadowDialog.getLatestDialog(); d.getButton(android.app.AlertDialog.BUTTON_NEGATIVE).performClick(); Shadows.shadowOf(Looper.getMainLooper()).idle(); assertFalse((boolean) result(a, "own")); assertEquals("", s.text("words") + s.text("snippets") + s.text("style") + s.text("clips")); assertTrue("and the open keyboard forgets too", s.flag("wipe", false));
+    }
+    private static Object result(Object on, String name) throws Exception { java.lang.reflect.Method m = on.getClass().getDeclaredMethod(name); m.setAccessible(true); return m.invoke(on); }
     private void draw() throws Exception { java.lang.reflect.Method m = ZevKeyboard.class.getDeclaredMethod("draw"); m.setAccessible(true); m.invoke(service); layout(); }
 
     /** Made-up levels: this only shows how the wave is drawn. */
@@ -648,7 +674,7 @@ public class KeyboardServiceTest {
         for (int i = 1; i < Skin.ALL.length; i++) {
             Skin.Theme t = Skin.ALL[i]; int[][] pairs = {{t.fg, t.key}, {t.fg, t.side}, {t.fg, t.top}, {t.fg, t.bottom}, {t.on, t.accent}, {t.accent, t.key}};
             for (int[] p : pairs) { float c = Skin.contrast(Skin.light(p[0]), Skin.light(p[1])); assertTrue(t.name + " " + Integer.toHexString(p[0]) + " on " + Integer.toHexString(p[1]) + " " + c, c >= 4.5f); }
-            s.number("theme", i, true); again(); type("сайн"); shoot("theme-" + i); field.setText("");
+            s.number("theme", i, true); again(); type("сайн"); settle(); shoot("theme-" + i); field.setText("");
         }
         s.number("theme", 0, true); assertTrue(Skin.needed(0, true) > .5f && Skin.needed(0, false) > .5f && Skin.needed(.7f, true) == 0);
         Bitmap sun = Bitmap.createBitmap(600, 900, Bitmap.Config.ARGB_8888); Canvas c = new Canvas(sun); android.graphics.Paint paint = new android.graphics.Paint();

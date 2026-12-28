@@ -1,6 +1,6 @@
 """The two emails of an account in our own design: confirm the address, choose a new password.
 
-Google makes the link (`returnOobLink`), Gmail delivers it. Off until all three settings are there; the apps then use
+Google makes the link (`returnOobLink`), our own mailbox delivers it (`server`). Off until all three settings are there; the apps then use
 Firebase's plain email, and they do the same whenever this one does not go out. No address is logged or kept.
 """
 
@@ -17,6 +17,7 @@ import time
 from collections import Counter
 from collections.abc import Callable
 from email.message import EmailMessage
+from email.utils import formatdate, make_msgid
 from pathlib import Path
 from urllib.parse import parse_qs, urlencode, urlsplit
 
@@ -28,7 +29,7 @@ from .google import Accounts
 
 log = logging.getLogger("zev.mail")
 
-PAGE = "https://zev-voice.vercel.app/auth"  # site/app/auth: waits for a tap, because mail scanners open links
+PAGE = "https://zev-voice.xyz/auth"  # site/app/auth: waits for a tap, because mail scanners open links
 # What Google calls it: (what our page calls it, subject, design, the same in plain text)
 KINDS = {
     "VERIFY_EMAIL": ("verifyEmail", "Zev Voice: имэйлээ баталгаажуулна уу", "confirm-email.html", "Тавтай морил!\n\nИмэйлээ баталгаажуулаад Zev Voice-той ярьж бичиж эхлээрэй:\n{}\n\nТа бүртгүүлээгүй бол энэ захидлыг орхиход болно.\n"),
@@ -39,10 +40,22 @@ KINDS = {
 NOBODY = ("EMAIL_NOT_FOUND", "USER_NOT_FOUND", "USER_DISABLED", "INVALID_EMAIL", "RESET_PASSWORD_EXCEED_LIMIT")  # the last: they have just got one
 
 
-def message(sender: str, to: str, link: str, kind: str = "VERIFY_EMAIL") -> EmailMessage:
-    _, subject, design, plain = KINDS[kind]
+def server(sender: str) -> str:
+    """Where a mailbox is sent from, and the only place that its password goes: Gmail, or for info@zev-voice.xyz Namecheap Private Email."""
+    return "smtp.gmail.com" if sender.lower().endswith("@gmail.com") else "mail.privateemail.com"
+
+
+def letter(sender: str, to: str, subject: str) -> EmailMessage:
+    """An email without a date and an id of its own domain looks like spam."""
     m = EmailMessage()
     m["Subject"], m["From"], m["To"] = subject, f"Zev Voice <{sender}>", to
+    m["Date"], m["Message-ID"] = formatdate(), make_msgid(domain=sender.rpartition("@")[2])
+    return m
+
+
+def message(sender: str, to: str, link: str, kind: str = "VERIFY_EMAIL") -> EmailMessage:
+    _, subject, design, plain = KINDS[kind]
+    m = letter(sender, to, subject)
     m.set_content(plain.format(link))
     body = Path(__file__).with_name(design).read_text(encoding="utf-8").replace("%LINK%", html.escape(link)).replace("%EMAIL%", html.escape(to))
     m.add_alternative(body, subtype="html")
@@ -58,12 +71,11 @@ AROUND = {
 
 def notice(sender: str, to: str, subject: str, text: str, language: str, tester: str | None = None) -> EmailMessage:
     """`tester`: their place on the list, which nobody can guess. With it they can leave."""
-    m, link, around = EmailMessage(), "https://zev-voice.vercel.app/download", dict(AROUND[language])
-    test, leave, stop = around.pop("TEST"), around.pop("LEAVE"), f"https://zev-voice.vercel.app/test?leave={tester}"
+    m, link, around = letter(sender, to, subject), "https://zev-voice.xyz/download", dict(AROUND[language])
+    test, leave, stop = around.pop("TEST"), around.pop("LEAVE"), f"https://zev-voice.xyz/test?leave={tester}"
     if tester:
         around["WHY"] = test
         m["List-Unsubscribe"] = f"<{stop}>"
-    m["Subject"], m["From"], m["To"] = subject, f"Zev Voice <{sender}>", to
     m.set_content(f"{text}\n\n{around['BUTTON']}: {link}\n\n{around['WHY']}\n" + (f"{leave}: {stop}\n" if tester else ""))
     body = Path(__file__).with_name("notice-email.html").read_text(encoding="utf-8").replace("%LINK%", link)
     for name, value in around.items():
@@ -73,14 +85,14 @@ def notice(sender: str, to: str, subject: str, text: str, language: str, tester:
 
 
 def trouble(exc: Exception) -> ApiError:
-    """What an admin is told when an email did not go: only they can change a password that Gmail does not take."""
+    """What an admin is told when an email did not go: only they can change a password that the mail server does not take."""
     if isinstance(exc, smtplib.SMTPAuthenticationError):
-        return ApiError(502, errors.MAIL_SIGN_IN, "Gmail refused ZEV_MAIL_USER with ZEV_MAIL_PASSWORD")
+        return ApiError(502, errors.MAIL_SIGN_IN, "The mail server refused ZEV_MAIL_USER with ZEV_MAIL_PASSWORD")
     return ApiError(503, errors.MAIL_UNAVAILABLE, "The email could not be sent")
 
 
 class Allowance:
-    """How many emails that anybody can ask for go out in a day: few to one address, and never so many that Gmail stops
+    """How many emails that anybody can ask for go out in a day: few to one address, and never so many that the mail server stops
     the rest. Resets and confirmations each have their own, so that one cannot use up the other. Counted in this process only. Above it the apps ask Firebase, which has limits of its own."""
 
     def __init__(self, each: int = 5, all_: int = 150) -> None:
@@ -113,9 +125,9 @@ class OwnMail(Accounts):
         return PAGE + "?" + urlencode({"mode": KINDS[kind][0], "oobCode": code})
 
     def _deliver(self, make: Callable[[], EmailMessage]) -> None:
-        """`make` asks Google for the link, so it runs only when Gmail has let us in. Google refuses another email to the
+        """`make` asks Google for the link, so it runs only when the mail server has let us in. Google refuses another email to the
         same address right after a link: made too early, it would keep Firebase's own email from going out instead."""
-        with smtplib.SMTP_SSL("smtp.gmail.com", 465, timeout=10, context=ssl.create_default_context()) as s:
+        with smtplib.SMTP_SSL(server(self._user), 465, timeout=10, context=ssl.create_default_context()) as s:
             s.login(self._user, self._password)
             s.send_message(make())
 

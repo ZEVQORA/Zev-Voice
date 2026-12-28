@@ -141,13 +141,13 @@ def bearer(uid="user123", **over):
 
 
 @pytest.mark.parametrize("commit,read,expected", [
-    ([200], None, None), ([409, 200], None, None), ([403], 200, 429), ([403], 404, 429), ([403], 403, 503),
+    ([200], None, None), ([409, 200], None, None), ([403], 200, 503), ([403], 403, 503),
     ([409] * 6, None, 503), ([500], None, 503), ([401], None, 503)])
 def test_answers(monkeypatch, commit, read, expected):
     monkeypatch.setattr("app.quota.time.sleep", lambda s: None)
     left = list(commit)
     quota = FirestoreQuota(PROJECT, transport=httpx.MockTransport(
-        lambda r: httpx.Response(left.pop(0) if r.url.path.endswith(":commit") else read, json={})))
+        lambda r: httpx.Response(left.pop(0), json={}) if r.url.path.endswith(":commit") else httpx.Response(read, json=[])))
     if expected is None:
         assert quota.consume(bearer(), 3) is None  # counted, but this answer names no numbers
         return
@@ -169,7 +169,39 @@ def test_a_busy_counter_is_asked_again_a_little_later_and_then_says_busy(monkeyp
     full = FirestoreQuota(PROJECT, transport=httpx.MockTransport(lambda r: sent.append(r) or httpx.Response(429, json={})))
     with pytest.raises(ApiError) as e:
         full.consume(bearer(), 3)  # the database's own day is used up: more questions would not help
-    assert e.value.code == "auth_unavailable" and len(sent) == 7
+    assert e.value.code == "busy" and len(sent) == 7
+
+
+@pytest.mark.parametrize("month, day, grant, seconds, status", [
+    ((3, 899_000), (0, 0), {}, 30, 503),  # room in the month: it was the ceiling for everybody
+    ((3, 900_000), (2, 20_000), {}, 30, 503),  # room in today's minute
+    ((3, 900_000), (2, 20_000), {}, 50, 429),
+    ((3, 900_000), (20, 5_000), {}, 1, 429),
+    ((900, 5_000), (20, 5_000), {}, 1, 429),
+    ((3, 900_000), (20, 60_000), {"plan": {"stringValue": "plus"}, "until": {"integerValue": str(int(time.time()) + 900)}}, 30, 503),
+    ((3, 0), (0, 0), {"blocked": {"booleanValue": True}}, 1, 429)])
+def test_whose_limit_it_was(month, day, grant, seconds, status):
+    """Told that their own time is gone, people buy what does not help them."""
+    def firestore(request):
+        if request.url.path.endswith(":commit"):
+            return httpx.Response(403, json={})
+        names = json.loads(request.content)["documents"]
+        fields = [{"requests": {"integerValue": str(n)}, "ms": {"integerValue": str(ms)}} for n, ms in (month, day)] + [grant]
+        return httpx.Response(200, json=[{"found": {"name": n, "fields": f}} for n, f in zip(names, fields) if f])
+    with pytest.raises(ApiError) as e:
+        FirestoreQuota(PROJECT, transport=httpx.MockTransport(firestore)).consume(bearer(), seconds)
+    assert (e.value.status_code, e.value.code) == (status, "busy" if status == 503 else "quota_exceeded")
+
+
+def test_a_deleted_account_does_not_come_back_from_another_device(monkeypatch):
+    wrote = []
+    quota = FirestoreQuota(PROJECT, transport=httpx.MockTransport(lambda r: wrote.append(r.method) or httpx.Response(200, json={})))
+    quota._note({"Authorization": bearer()}, ("android", "0.26"), False)
+    quota.forget(bearer())
+    quota._note({"Authorization": bearer()}, ("iphone", "0.24"), True)
+    assert wrote == ["POST", "DELETE"]
+    quota._note({"Authorization": bearer("other")}, ("iphone", "0.24"), False)
+    assert len(wrote) == 3
 
 
 def test_what_was_read_just_now_is_not_read_again_until_something_is_counted(monkeypatch):
@@ -393,11 +425,11 @@ class TestRules:
         def set(requests, ms, who=ADMIN):
             return self.commit("voice_settings/limits", {"requests": {"integerValue": str(requests)}, "ms": {"integerValue": str(ms)}, "by": {"stringValue": "chief@b.mn"}}, who)
         self.spent(total=(20000, 36_000_000))
-        assert self.refused(bearer()) == 429
+        assert self.refused(bearer()) == 503
         assert set(40000, 72_000_000, bearer(email="chief@b.mn")) == 403 and set(200001, 0) == set(1, 360_000_001) == set(-1, 0) == 403
         assert set(40000, 72_000_000) == 200
         self.quota.consume(bearer(), 1)
-        assert set(0, 0) == 200 and self.refused(bearer()) == 429  # stops at once
+        assert set(0, 0) == 200 and self.refused(bearer()) == 503  # stops at once
         assert self.ask("GET", "voice_settings/limits", bearer()).status_code == 403
 
     def code(self, name="ZEVTEST1", who=None, **over):
@@ -536,7 +568,10 @@ class TestRules:
         with pytest.raises(ApiError) as e:
             waiting.send(ADMIN, *words)
         assert e.value.status_code == 503 and not mail.sent
-        mail.trouble = {"p3@b.mn": smtplib.SMTPRecipientsRefused({})}
+        mail.trouble = {f"p{i}@b.mn": smtplib.SMTPRecipientsRefused({"x": (451, b"too many this hour")}) for i in range(12)}
+        with pytest.raises(ApiError):
+            waiting.send(ADMIN, *words)
+        mail.trouble = {"p3@b.mn": smtplib.SMTPRecipientsRefused({"x": (550, b"nobody")})}
         assert waiting.send(ADMIN, *words) == {"sent": 9, "bad": 1, "left": 1}
         assert waiting.send(ADMIN, *words) == {"sent": 1, "bad": 0, "left": 0} == waiting.send(ADMIN, *words) | {"sent": 1}
         assert sorted(mail.sent) == sorted(f"p{i}@b.mn" for i in range(11) if i != 3), "once each, and not in the other language"
@@ -633,13 +668,13 @@ class TestRules:
     @pytest.mark.parametrize("total", [(20000, 0), (9, 35_999_500)])
     def test_everybody_together(self, total):
         self.spent(total=total)
-        assert self.refused(bearer()) == 429
+        assert self.refused(bearer()) == 503
         assert self.read(f"voice_totals/{self.day}") == {"requests": total[0], "ms": total[1]}
 
     def test_free_accounts_cannot_close_the_door_on_who_pays(self):
         self.spent(total=(50, 25_190_000))  # 70% of 600 minutes less ten seconds
         self.quota.consume(bearer(), 10)
-        assert self.refused(bearer("another"), 1) == 429
+        assert self.refused(bearer("another"), 1) == 503
         self.quota.consume(bearer("payer", plan="plus", until=int(time.time()) + 600), 60)
         assert self.read(f"voice_totals/{self.day}")["ms"] == 25_260_000
 
@@ -656,10 +691,10 @@ class TestRules:
             assert self.refused(bearer(plan=plan, until=soon)) == 429
 
     def test_who(self):
-        assert self.refused(bearer(email_verified=False)) == 429  # auth.py answers 403 before this point
-        assert self.refused(bearer(firebase={"sign_in_provider": "anonymous"})) == 429
+        assert self.refused(bearer(email_verified=False)) == 503  # auth.py answers 403 before this point
+        assert self.refused(bearer(firebase={"sign_in_provider": "anonymous"})) == 503
         assert self.read(f"voice_totals/{self.day}") == 404
-        assert self.refused(bearer(), 121) == 429
+        assert self.refused(bearer(), 121) == 503
 
     def test_a_user_cannot_cheat_directly(self):
         self.quota.consume(bearer(), 5)
@@ -717,7 +752,7 @@ class TestRules:
             assert self.put(day, who, n=3) == 403
         assert self.http.patch(f"/v1/{DOCS}/{day}", json={"fields": {"n": {"integerValue": "3"}}}).status_code == 403
         assert self.put(day, n=5000) == 200 and self.put(day, site, n=5001) == 403  # speech needs the database too
-        assert self.put(f"voice_totals/{self.day}", site, requests=1, ms=0) == 403 and self.refused(site) == 429
+        assert self.put(f"voice_totals/{self.day}", site, requests=1, ms=0) == 403 and self.refused(site) == 503
 
     def test_what_was_refused_is_written_by_the_api_and_read_by_an_admin(self):
         day, api = f"voice_guard/{self.day}", bearer("zev-guard", firebase={"sign_in_provider": "custom"}, guard=True, email_verified=False)

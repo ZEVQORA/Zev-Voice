@@ -74,7 +74,7 @@ def test_request_shape_and_contract(stub):
 
 
 @pytest.mark.parametrize("upstream,status,code", [
-    (429, 503, "busy"), (500, 503, "engine_not_ready"), (400, 500, "engine_error"), (403, 500, "engine_error")])
+    (429, 503, "busy"), (500, 503, "engine_not_ready"), (400, 500, "engine_error"), (403, 503, "engine_not_ready")])
 def test_provider_errors_are_mapped_without_details(stub, caplog, upstream, status, code):
     stub.reply = (upstream, {"error": {"message": "secret provider detail"}})
     with client(stub) as c:

@@ -90,37 +90,40 @@ final class DraftFlow {
         if (!matches(target)) { bind(null); return false; }
         original = draft = text; state = State.READY; return true;
     }
+    /** What went wrong, in the user's words. */
+    static String why(String code) {
+        switch (code == null ? "" : code) {
+            case "permission_denied": return "Микрофоны зөвшөөрөл алга";
+            case "no_network": return "Сүлжээний холболт алга";
+            case "no_speech_recognized": case "audio_empty": case "empty_result": return "Бичвэр олдсонгүй";
+            case "timeout": return "Хүлээх хугацаа дууслаа";
+            case "busy": return "Сервер завгүй. Түр хүлээнэ үү";
+            case "not_ready": case "engine_not_ready": return "Таних систем бэлэн биш";
+            case "audio_too_long": return "Бичлэг хэт урт байна";
+            case "audio_too_large": return "Бичлэг хэт том байна";
+            case "unsupported_audio_format": return "Аудионы формат тохирохгүй байна";
+            case "no_recognizer": return "Утасны яриа таних үйлчилгээг идэвхжүүлнэ үү";
+            case "no_language": return "Утас энэ хэлийг дэмжихгүй байна. Zev Voice тохиргооноос хэлийг солино уу";
+            case "microphone_unavailable": return "Микрофон ашиглах боломжгүй байна";
+            case "not_configured": return "Серверийн хаяг тохируулаагүй";
+            case "insecure_url": return "Зөвхөн HTTPS сервер зөвшөөрнө";
+            case "unauthorized": return "Нэвтрэх шаардлагатай";
+            case "rate_limited": return "Хэт олон хүсэлт. Түр хүлээнэ үү";
+            case "quota_exceeded": return "Өнөөдрийнх дууслаа. Маргааш 1 минут нэмэгдэнэ";
+            case "not_agreed": return "Эхлээд апп дотор зөвшөөрөл өгнө үү";
+            case "plan_required": return Channel.STORE ? "Энэ сарын «Зэв ээ» дууслаа" : "Энэ сарын үнэгүй «Зэв ээ» дууслаа";
+            case "nothing_copied": return "Хуулсан зүйл алга. Бичвэр эсвэл зураг хуулаад дахин оролдоно уу";
+            case "copied_long": return "Хуулсан бичвэр хэт урт байна. 2000 тэмдэгт хүртэл байх ёстой";
+            case "reply_failed": return "Хариулж чадсангүй. Дахин оролдоно уу";
+            case "no_selection": return "Эхлээд бичвэрээ сонгоорой";
+            case "selection_long": return "Хэт урт байна. 2000 тэмдэгт хүртэл сонгоорой";
+            case "edit_failed": return "Болсонгүй. Өөрөөр хэлээд үзээрэй";
+            default: return "Бичвэр бэлтгэж чадсангүй";
+        }
+    }
     boolean fail(long id, String code) {
         if (!current(id)) return false;
-        errorCode = code == null ? "" : code;
-        switch (errorCode) {
-            case "permission_denied": error = "Микрофоны зөвшөөрөл алга"; break;
-            case "no_network": error = "Сүлжээний холболт алга"; break;
-            case "no_speech_recognized": case "audio_empty": case "empty_result": error = "Бичвэр олдсонгүй"; break;
-            case "timeout": error = "Хүлээх хугацаа дууслаа"; break;
-            case "busy": error = "Сервер завгүй. Түр хүлээнэ үү"; break;
-            case "not_ready": case "engine_not_ready": error = "Таних систем бэлэн биш"; break;
-            case "audio_too_long": error = "Бичлэг хэт урт байна"; break;
-            case "audio_too_large": error = "Бичлэг хэт том байна"; break;
-            case "unsupported_audio_format": error = "Аудионы формат тохирохгүй байна"; break;
-            case "no_recognizer": error = "Утасны яриа таних үйлчилгээг идэвхжүүлнэ үү"; break;
-            case "no_language": error = "Утас энэ хэлийг дэмжихгүй байна. Zev Voice тохиргооноос хэлийг солино уу"; break;
-            case "microphone_unavailable": error = "Микрофон ашиглах боломжгүй байна"; break;
-            case "not_configured": error = "Серверийн хаяг тохируулаагүй"; break;
-            case "insecure_url": error = "Зөвхөн HTTPS сервер зөвшөөрнө"; break;
-            case "unauthorized": error = "Нэвтрэх шаардлагатай"; break;
-            case "rate_limited": error = "Хэт олон хүсэлт. Түр хүлээнэ үү"; break;
-            case "quota_exceeded": error = "Өнөөдрийнх дууслаа. Маргааш 1 минут нэмэгдэнэ"; break;
-            case "not_agreed": error = "Эхлээд апп дотор зөвшөөрөл өгнө үү"; break;
-            case "plan_required": error = Channel.STORE ? "Энэ сарын «Зэв ээ» дууслаа" : "Энэ сарын үнэгүй «Зэв ээ» дууслаа"; break;
-            case "nothing_copied": error = "Хуулсан зүйл алга. Бичвэр эсвэл зураг хуулаад дахин оролдоно уу"; break;
-            case "copied_long": error = "Хуулсан бичвэр хэт урт байна. 2000 тэмдэгт хүртэл байх ёстой"; break;
-            case "reply_failed": error = "Хариулж чадсангүй. Дахин оролдоно уу"; break;
-            case "no_selection": error = "Эхлээд бичвэрээ сонгоорой"; break;
-            case "selection_long": error = "Хэт урт байна. 2000 тэмдэгт хүртэл сонгоорой"; break;
-            case "edit_failed": error = "Болсонгүй. Өөрөөр хэлээд үзээрэй"; break;
-            default: error = "Бичвэр бэлтгэж чадсангүй";
-        }
+        errorCode = code == null ? "" : code; error = why(errorCode);
         state = State.ERROR;
         return true;
     }
