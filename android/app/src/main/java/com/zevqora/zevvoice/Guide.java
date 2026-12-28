@@ -12,7 +12,7 @@ final class Guide extends View {
     /** Title and explanation of each scene. The app shows them below the picture. */
     static final String[][] SCENES = {
             {"Гараа асаана", "Тохиргооны жагсаалтаас «Zev Voice»-ыг асаа. Нэг л удаа хийнэ."},
-            {"Zev гараа сонгоно", "Бичих үедээ гарны жагсаалтаас «Zev Voice»-ыг сонго."},
+            {"Үндсэн гар болгоно", "Нэг сонгоход бүх аппд Zev гарна. Өөр гар гарвал доод буланд нь байх ⌨ эсвэл 🌐 дээр дараад «Zev Voice»-ыг сонго."},
             {"Товч дараад ярина", "Цэнхэр товч дараад ярь, дахин дарахад бичвэр орно. Илгээхийг чи өөрөө дарна."},
             {"Хуулаад хариу авна", "Асуулт, мессеж, screenshot хуулаад «Хариулах» дар. Уншаад «Оруулах» дарж байж талбарт орно."},
             {"Тэмдэг, эможи хэлнэ", "«Шинэ мөр», «асуултын тэмдэг», «зүрхэн эможи» гэхэд тэмдэг нь орно. Temuge-г дарж Зэвээс асууж болно."}};
@@ -20,6 +20,8 @@ final class Guide extends View {
     private final ZevUi ui; private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG), t = new Paint(Paint.ANTI_ALIAS_FLAG); private final RectF r = new RectF(); private final Path clip = new Path(); private final Mark mark = new Mark();
     private int scene; private long born = SystemClock.uptimeMillis();
     Guide(ZevUi ui) { super(ui.c); this.ui = ui; setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO); }
+    /** Called each time the film has come to its end. */
+    Runnable ended;
     void show(int n) { scene = n; born = SystemClock.uptimeMillis(); invalidate(); }
 
     private float u; // one unit: the phone is 100 wide
@@ -49,7 +51,7 @@ final class Guide extends View {
             if (now > 2.5f) { box(c, 20, 98, 60, 15, 7.5f, ink); say(c, "✓  Асаалаа", 32, 107.8f, 6, 0xffffffff, true); }
         } else if (scene == 1) {
             box(c, 8, 12, 60, 14, 6, 0xffffffff); say(c, "Сайн уу?", 13, 21, 6, ink, false); keys(c, 70, false, 0);
-            float up = part(now, .5f, 1); box(c, 4, 126 - 78 * up, 92, 90, 9, 0xffffffff); say(c, "Гараа сонго", 11, 126 - 78 * up + 13, 7, ink, true);
+            float up = part(now, .5f, 1); box(c, 0, 126 - 78 * up, 100, 90, 9, 0xffffffff); say(c, "Гараа сонго", 11, 126 - 78 * up + 13, 7, ink, true);
             String[] names = {"Системийн гар", "Zev Voice"}; boolean done = now > 2.4f;
             for (int i = 0; i < 2; i++) { float y = 126 - 78 * up + 20 + i * 19; box(c, 9, y, 82, 16, 5, i == 1 ? 0x22179bfc : paper); say(c, names[i], 15, y + 10.2f, 6, ink, i == 1); p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(1.2f * u); p.setColor(ZevUi.BLUE); c.drawCircle(83 * u, (y + 8) * u, 3.2f * u, p); if (done == (i == 1)) { p.setStyle(Paint.Style.FILL); c.drawCircle(83 * u, (y + 8) * u, 1.8f * u, p); } }
             float go = part(now, 1.2f, 2.2f); finger(c, 40 + 38 * go, 118 - 23 * go, now > 2.25f && now < 2.8f ? 1 : 0);
@@ -63,6 +65,7 @@ final class Guide extends View {
             float to = copied ? 60 : 88;
             finger(c, now < 1 ? 60 + (to - 60) * part(now, .3f, 1) : to, now < 1 ? 100 - 24 * part(now, .3f, 1) : 76, now > 1 && now < 1.4f || !copied && now > 3 && now < 3.4f ? 1 : 0);
         }
+        if (motion && ended != null && SystemClock.uptimeMillis() - born > LONG) { born = SystemClock.uptimeMillis(); post(ended); }
         c.restore(); if (motion && isShown()) postInvalidateOnAnimation();
     }
     private void pill(Canvas c, float x, String s, boolean down) { box(c, x, 73.2f, 35, 6.8f, 3.4f, down ? 0xffb9cde9 : 0xffe8f1fe); t.setTypeface(ui.medium); t.setTextSize(4.2f * u); say(c, s, x + 17.5f - t.measureText(s) / u / 2, 78.1f, 4.2f, 0xff022259, false); }

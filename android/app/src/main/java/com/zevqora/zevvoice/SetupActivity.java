@@ -104,7 +104,7 @@ public final class SetupActivity extends Activity {
         if (s == null || done(s)) return false;
         step = s; single = true; return true;
     }
-    @Override protected void onDestroy() { network.shutdown(); if (answer != null) unregisterReceiver(answer); super.onDestroy(); }
+    @Override protected void onDestroy() { unwatch(); network.shutdown(); if (answer != null) unregisterReceiver(answer); super.onDestroy(); }
     @SuppressWarnings("deprecation") @Override public void onBackPressed() {
         if (guide != null) { tour(false); return; }
         if (step == null && sub != null) { sub = null; show(); return; }
@@ -268,7 +268,9 @@ public final class SetupActivity extends Activity {
         }
         temuge.pose(step == Step.MIC ? Temuge.Pose.LISTEN : step == Step.TRY ? Temuge.Pose.HAPPY : step == Step.SELECT ? Temuge.Pose.THINK : Temuge.Pose.WINK);
         if (step == Step.ACCOUNT && entry != EntryPage.WELCOME) temuge.pose(Temuge.Pose.THINK);
-        temuge.setMinimumHeight(ui.dp(step == Step.ACCOUNT ? 90 : 130)); page.addView(temuge, art);
+        if (step == Step.ENABLE || step == Step.SELECT) { // the screen that comes next, before it comes
+            Guide film = new Guide(ui); film.show(step == Step.ENABLE ? 0 : 1); film.setMinimumHeight(ui.dp(230)); art.topMargin = ui.dp(6); art.bottomMargin = ui.dp(12); page.addView(film, art);
+        } else { temuge.setMinimumHeight(ui.dp(step == Step.ACCOUNT ? 90 : 130)); page.addView(temuge, art); }
         LinearLayout sheet = card(30); page.addView(sheet, new LinearLayout.LayoutParams(-1, -2)); String app = String.valueOf(getApplicationInfo().loadLabel(getPackageManager()));
         switch (step) {
             case AGE:
@@ -276,11 +278,11 @@ public final class SetupActivity extends Activity {
                 for (int i = YOUNGEST; i < AGES.length; i += 2) { LinearLayout row = new LinearLayout(this); add(sheet, row, i == YOUNGEST ? 18 : 8); for (int k = i; k < Math.min(AGES.length, i + 2); k++) { int n = k + 1; Button b = button(AGES[k], false, () -> { store.number("age", n, true); next(); }); b.setTextSize(18); LinearLayout.LayoutParams at = new LinearLayout.LayoutParams(0, ui.dp(58), 1); if (k > i) at.leftMargin = ui.dp(8); row.addView(b, at); } }
                 add(sheet, quiet("Алгасах", () -> { store.set("ageAsked", true); next(); }), 4); break;
             case ENABLE:
-                explain(sheet, "Zev гараа асаая", "Нээгдэх жагсаалтаас «" + app + "»-ыг асаагаад буцаж ирээрэй. Android гар бүрт ижил анхааруулга гаргадаг. Zev бичсэнийг чинь хадгалахгүй.");
-                add(sheet, button("Тохиргоо нээх", true, () -> startActivity(new Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))), 18); break;
+                sheet.addView(title("Zev гараа асаая", 27)); steps(sheet, "Доорх товчийг дар", "«" + app + "»-ын ард байгаа товчлуурыг асаа", "Анхааруулга гарвал «OK» дар. Бүх гарт ижил гардаг. Zev бичсэнийг чинь хадгалахгүй");
+                add(sheet, button("Тохиргоо нээх", true, this::openKeyboards), 18); break;
             case SELECT:
-                explain(sheet, "Zev гараа сонгоё", "Гарч ирэх жагсаалтаас «" + app + "»-ыг сонго. Дараа нь хүссэн үедээ өөр гар руу сольж болно.");
-                add(sheet, button("Гар сонгох", true, () -> getSystemService(InputMethodManager.class).showInputMethodPicker()), 18); break;
+                sheet.addView(title("Үндсэн гараа болгоё", 27)); steps(sheet, "Доорх товчийг дар", "Жагсаалтаас «" + app + "»-ыг сонго");
+                add(sheet, button("Гар сонгох", true, this::pickKeyboard), 18); break;
             case MIC:
                 boolean refused = askedMic && !shouldShowRequestPermissionRationale(Manifest.permission.RECORD_AUDIO);
                 explain(sheet, systemVoice() || refused ? "Микрофоноо асаая" : "Дуу, бичвэрээ илгээхийг зөвшөөрөх үү?", refused ? "Зөвшөөрөл хаалттай байна. Тохиргооны Permissions хэсгээс Microphone-ыг зөвшөөрнө үү."
@@ -290,12 +292,29 @@ public final class SetupActivity extends Activity {
             case ACCOUNT:
                 signIn(sheet); add(sheet, quiet("Нэвтрэхгүйгээр гар ашиглах", this::next), 4); break;
             case TRY:
-                explain(sheet, "Одоо туршаад үз", "Талбар дээр дар. Цэнхэр товчоор ярь, эсвэл EN гараар «sainuu» гэж бичээд санал болгосныг сонго."); add(sheet, pad("Энд бичиж үз…", 2), 14);
+                sheet.addView(title("Одоо туршаад үз", 27)); if (ready()) steps(sheet, "Доорх талбар дээр дар", "Цэнхэр товч дараад «Сайн байна уу» гэж хэл", "Дахин дар. Бичвэр чинь орно"); else steps(sheet, "Доорх талбар дээр дар", "«Сайн байна уу» гэж бич"); add(sheet, pad("Энд бичиж үз…", 2), 14);
                 add(sheet, button("Бэлэн боллоо", true, this::next), 12); break;
             default:
         }
         ZevUi.rise(sheet, ui.dp(90), 0);
     }
+    /** What to do, one short line for each tap, in letters that are easy to read. */
+    private void steps(LinearLayout sheet, String... all) {
+        for (int i = 0; i < all.length; i++) {
+            LinearLayout row = new LinearLayout(this); add(sheet, row, i == 0 ? 14 : 10); TextView n = ui.text(String.valueOf(i + 1), 15, ui.onAccent, true); n.setGravity(Gravity.CENTER); n.setBackground(ui.shape(ui.accent, 14, false)); row.addView(n, new LinearLayout.LayoutParams(ui.dp(28), ui.dp(28)));
+            TextView what = body(all[i], 17); what.setTextColor(ui.fg); LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, -2, 1); p.leftMargin = ui.dp(12); p.topMargin = ui.dp(2); row.addView(what, p);
+        }
+    }
+    private android.database.ContentObserver watching;
+    /** The system's list of keyboards. The moment ours is on, this app comes back by itself: nobody has to find the way. */
+    private void openKeyboards() {
+        unwatch(); watching = new android.database.ContentObserver(stage.getHandler()) { @Override public void onChange(boolean self) {
+            if (!enabled()) return; unwatch(); startActivity(new Intent(SetupActivity.this, SetupActivity.class).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP));
+        } };
+        getContentResolver().registerContentObserver(Settings.Secure.getUriFor(Settings.Secure.ENABLED_INPUT_METHODS), false, watching); startActivity(new Intent(Settings.ACTION_INPUT_METHOD_SETTINGS));
+    }
+    private void unwatch() { if (watching != null) getContentResolver().unregisterContentObserver(watching); watching = null; }
+    private void pickKeyboard() { getSystemService(InputMethodManager.class).showInputMethodPicker(); }
     private void explain(LinearLayout sheet, String title, String text) { sheet.addView(title(title, 27)); add(sheet, body(text, 16), 8); }
 
     private static final int[] ICONS = {R.drawable.tab_home, R.drawable.tab_keyboard, R.drawable.tab_style, R.drawable.tab_settings};
@@ -368,15 +387,24 @@ public final class SetupActivity extends Activity {
             else add(who, button("Нэвтрэх", true, () -> setup(Step.ACCOUNT)), 14);
         }
         if (!ready()) {
-            LinearLayout left = card(26); add(sheet, left, 12); left.addView(title("Үлдсэн алхам", 20));
-            Object[][] steps = {{Step.ENABLE, "Гараа асаах"}, {Step.SELECT, "Zev гараа сонгох"}, {Step.MIC, "Микрофон зөвшөөрөх"}}; boolean first = true;
-            for (Object[] s : steps) { Step next = (Step) s[0]; if (done(next)) add(left, body("✓  " + s[1], 16), 10); else if (first) { add(left, button((String) s[1], true, () -> setup(next)), 10); first = false; } else add(left, body((String) s[1], 16), 10); }
+            LinearLayout left = card(26); add(sheet, left, 12); boolean other = enabled() && !selected(); left.addView(title(other ? "Одоо өөр гар сонгоотой байна" : "Үлдсэн алхам", 20));
+            Object[][] steps = {{Step.ENABLE, "Гараа асаах"}, {Step.SELECT, "Zev-ийг үндсэн гар болгох"}, {Step.MIC, "Микрофон зөвшөөрөх"}}; boolean first = true;
+            for (Object[] s : steps) { Step next = (Step) s[0]; if (done(next)) add(left, body("✓  " + s[1], 16), 10); else if (first) { add(left, button((String) s[1], true, next == Step.SELECT ? this::pickKeyboard : () -> setup(next)), 10); first = false; } else add(left, body((String) s[1], 16), 10); }
         }
+        showing(sheet);
         LinearLayout note = card(26); add(sheet, note, 12); note.addView(title("Гараа шалгах", 20));
         keyboardTrial = pad("Энд дараад бич, эсвэл ярь…", 2); keyboardTrial.setText(trial); add(note, keyboardTrial, 12);
-        row(group(sheet, null), "Яаж ашиглах вэ?", Guide.SCENES.length + " алхам  ›", () -> tour(true));
         if (!done(Step.AGE)) { ages(group(sheet, null)); foot(sheet, "Эможи, тэмдэг насанд чинь таарна. Зөвхөн энэ утсанд үлдэнэ."); }
         made(sheet);
+    }
+    private static final int[] DAILY = {2, 3, 4, 1};
+    /** How it is used, right on the first page: one film after another, by itself. A tap opens the whole guide there. */
+    private void showing(LinearLayout sheet) {
+        LinearLayout card = card(26); add(sheet, card, 12); card.addView(title("Яаж ашиглах вэ?", 20)); Guide film = new Guide(ui); LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, ui.dp(230)); p.topMargin = ui.dp(12); card.addView(film, p);
+        TextView name = title("", 18), say = body("", 16); say.setMinLines(3); add(card, name, 12); add(card, say, 4); int[] now = {0};
+        Runnable tell = () -> { film.show(DAILY[now[0]]); name.setText(Guide.SCENES[DAILY[now[0]]][0]); say.setText(Guide.SCENES[DAILY[now[0]]][1]); };
+        film.ended = () -> { now[0] = (now[0] + 1) % DAILY.length; tell.run(); }; tell.run();
+        card.setOnClickListener(v -> { tour(true); film(DAILY[now[0]]); }); ui.springy(card);
     }
     /** The company's own mark, unchanged. */
     private void made(LinearLayout page) {

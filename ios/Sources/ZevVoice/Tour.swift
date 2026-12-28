@@ -9,6 +9,7 @@ struct Film: View {
         ("Гараа асаана", "Тохиргоо → Zev Voice → Keyboards хэсэгт «Zev Voice»-ыг асаа. Нэг л удаа хийнэ."),
         ("Full Access зөвшөөрнө", "Тэндээ «Allow Full Access»-ыг асаагаад «Allow» дар. Гар дээрээс ярихад хэрэгтэй. Бичсэнийг чинь хадгалахгүй."),
         ("Zev гараа сонгоно", "Бичих үедээ 🌐 товч дээр удаан дараад «Zev Voice»-ыг сонго."),
+        ("Үндсэн гар болгоно", "Тохиргоо → General → Keyboard → Keyboards → Edit. «Zev Voice»-ыг баруун талаас нь барьж хамгийн дээр чирээд Done дар. Хэрэглэдэггүй гараа устгавал Zev илүү амархан гарна."),
         ("Товч дараад ярина", "Цэнхэр товч дараад ярь: үг чинь талбарт орно. Дуусаад дахин дар. Илгээхийг чи өөрөө дарна."),
         ("Хуулаад хариу авна", "Асуулт, мессеж, screenshot хуулаад «Хариулах» дар. Уншаад «Оруулах» дарж байж талбарт орно."),
         ("Тэмдэг, эможи хэлнэ", "«Шинэ мөр», «асуултын тэмдэг», «зүрхэн эможи» гэхэд тэмдэг нь орно. Зэвээс юм асуух бол гарын зүүн дээд буланд Temuge-г дар."),
@@ -60,7 +61,8 @@ private struct Stage {
         switch scene {
         case 0, 1: inside.settings(access: scene == 1)
         case 2: inside.choose()
-        default: inside.speak(scene)
+        case 3: inside.first()
+        default: inside.speak(scene - 1)
         }
     }
     private func settings(access: Bool) {
@@ -93,6 +95,18 @@ private struct Stage {
         }
         let a = part(0.4, 1), b = part(1.9, 2.6); finger(40 - 31 * a + 21 * b, 100 + 18 * a - 19 * b, now > 1 && now < 1.9 || now > 2.7 && now < 3.1)
     }
+    /// Our row goes to the top of the list.
+    private func first() {
+        say("Keyboards", 50 - 17, 14, 6.4, ink, true); say(now > 4 ? "Done" : "Edit", 80, 14, 5.4, blue, true)
+        let up = part(1.6, 2.9), row = 18.0
+        for (i, name) in ["English (US)", "Emoji"].enumerated() { let y = 28 + (Double(i) + up) * row; box(6, y, 88, 16, 4, .white); say(name, 12, y + 8, 5.6, ink); grip(y + 8) }
+        let y = 28 + 2 * row * (1 - up); if now > 1.3 && now < 3.1 { box(5, y - 1, 90, 18, 5, blue.opacity(0.25)) }
+        box(6, y, 88, 16, 4, .white); say("Zev Voice", 12, y + 8, 5.8, ink, true); grip(y + 8)
+        let go = part(0.4, 1.2), back = part(3.2, 3.9)
+        finger(50 + 36 * go, 108 - 36 * go - 36 * up - 22 * back, now > 1.3 && now < 3.1 || now > 3.9 && now < 4.3)
+        if now > 4.3 { badge("✓  Үндсэн гар") }
+    }
+    private func grip(_ y: Double) { for i in -1...1 { box(82, y + Double(i) * 2.4 - 0.4, 8, 0.8, 0.4, dim.opacity(0.6)) } }
     private func speak(_ scene: Int) {
         let copied = scene == 4, hearing = !copied && now > 1.2 && now < 3.1
         let after = ["Маргааш 10 цагт уулзъя.", "Хүйтэн оргил, 4374 м", "Чи ирэх үү? ❤️"][scene - 3]

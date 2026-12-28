@@ -185,8 +185,12 @@ struct Root: View {
 /// First run. iOS does not tell an app whether its keyboard is on, so that step ends with a button.
 private struct Welcome: View {
     @EnvironmentObject private var m: Model
+    @Environment(\.scenePhase) private var scene
     let done: () -> Void
-    @State private var step = 0
+    @State private var step = UserDefaults.standard.integer(forKey: "openStep")
+    @State private var trial = ""
+    /// Two switches have to be turned on: first the one film, then the other.
+    @State private var film = 0
     var body: some View {
         if step == 4 {
             SignInPage(skip: next).onChange(of: m.email) { _, now in if now != nil { next() } }
@@ -197,9 +201,14 @@ private struct Welcome: View {
                 VStack(alignment: .leading, spacing: 10) { Slogan(size: 44); Text("Ярьж эсвэл бичээд, шалгаад, өөрөө оруулна. Монгол, англи хольж болно.").font(.zev(17)).foregroundStyle(Brand.ink) }
                     .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 6).padding(.top, 14)
             }
-            Temuge(pose: ["wink", "wink", "think", "listen", "wink", "happy"][step]).frame(maxWidth: .infinity, maxHeight: .infinity)
+            // The screen that comes next, before it comes.
+            if step == 2 || step == 5 {
+                Film(scene: step == 5 ? 2 : film).frame(maxWidth: .infinity, maxHeight: .infinity).id(step)
+                    .task { while !Task.isCancelled, step == 2 { try? await Task.sleep(for: .seconds(5.4)); film = 1 - film } }
+            } else { Temuge(pose: ["wink", "wink", "think", "listen", "wink", "happy"][step]).frame(maxWidth: .infinity, maxHeight: .infinity) }
             if step == 0 { Button("Эхлэх", action: next).buttonStyle(Press()) } else { Card { content }.id(step).transition(.move(edge: .bottom).combined(with: .opacity)) }
         }.padding(.horizontal, 16).padding(.bottom, 10)
+            .onChange(of: scene) { _, now in if now == .active, step == 2, Boards.on == true { next() } }
         }
     }
     private func next() {
@@ -215,17 +224,42 @@ private struct Welcome: View {
             Ages(large: true) { next() }
             Button("Алгасах", action: next).font(.zev(16, "Medium")).foregroundStyle(Brand.link).frame(maxWidth: .infinity, minHeight: 44)
         case 2:
-            Film(scene: 0).frame(height: 190)
-            title("Zev гараа асаая", 27); words("Нээгдэх тохиргооноос Keyboards → Zev Voice-ыг асаагаад буцаж ирээрэй. Чатаасаа гаралгүй ярих бол «Allow Full Access»-ыг бас асаана. Бичихэд интернэт ашиглахгүй.")
+            title("Zev гараа асаая", 27)
+            Steps(["Доорх товчийг дар", "«Keyboards» дээр дар", "«Zev Voice», «Allow Full Access» хоёрыг асаагаад «Allow» дар", "Энд буцаж ир"])
             Button("Тохиргоо нээх") { if let u = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(u) } }.buttonStyle(Press())
             Button("Асаасан, үргэлжлүүлэх", action: next).buttonStyle(Press(main: false))
         case 3:
             Consent { _ in next() }
         default:
-            title("Бэлэн боллоо", 27); words("Гарын дээрх цэнхэр микрофон дээр дараад ярь. Чатаасаа гарахгүй.")
+            title("Zev гараа сонгоё", 27)
+            Steps(["Доорх талбар дээр дар", "🌐 дээр удаан дараад «Zev Voice»-ыг сонго"])
+            TextField("Энд дар…", text: $trial).font(.zev(18)).padding(15).background(Brand.field.opacity(0.85), in: RoundedRectangle(cornerRadius: 18))
             // Asked where it is needed next: the keyboard cannot ask by itself.
-            Button("Нээх") { Task { if m.shared.maySend { _ = await AVAudioApplication.requestRecordPermission() }; next() } }.buttonStyle(Press())
+            Button("Бэлэн боллоо") { Task { if m.shared.maySend { _ = await AVAudioApplication.requestRecordPermission() }; next() } }.buttonStyle(Press())
         }
+    }
+}
+
+/// The phone's own list of keyboards, as far as it tells an app. Nil: it does not say, and then nothing is claimed.
+enum Boards {
+    static var on: Bool? {
+        guard let all = UserDefaults.standard.object(forKey: "AppleKeyboards") as? [String], let me = Bundle.main.bundleIdentifier else { return nil }
+        return all.contains { $0.hasPrefix(me) }
+    }
+}
+/// What to do, one short line for each tap.
+private struct Steps: View {
+    let all: [String]
+    init(_ all: [String]) { self.all = all }
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            ForEach(Array(all.enumerated()), id: \.offset) { i, what in
+                HStack(alignment: .firstTextBaseline, spacing: 12) {
+                    Text("\(i + 1)").font(.zev(15, "Bold")).foregroundStyle(.white).frame(width: 28, height: 28).background(Brand.navy, in: Circle())
+                    Text(what).font(.zev(17)).foregroundStyle(Brand.ink).fixedSize(horizontal: false, vertical: true)
+                }.accessibilityElement(children: .combine)
+            }
+        }.frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
@@ -504,17 +538,32 @@ private struct Home: View {
             }.sheet(isPresented: $login) { SignInPage() }.onChange(of: m.email) { _, now in if now != nil { login = false } }
         }
         NewVersion()
+        Showing(open: tour)
         Card {
             title("Гараа шалгах", 20)
             TextField("Энд дараад бич, эсвэл ярь…", text: $trial, axis: .vertical).font(.zev(18)).lineLimit(2...6).padding(15).background(Brand.field.opacity(0.85), in: RoundedRectangle(cornerRadius: 18))
-            words("Zev гар гарахгүй бол 🌐 дээр удаан дараад «Zev Voice»-ыг сонго.", 14)
+            Button("Zev гар гарахгүй байна уу?") { tour(Boards.on == false ? 0 : 2) }.font(.zev(16, "Medium")).foregroundStyle(Brand.link).frame(minHeight: 44)
         }
-        Button { tour(0) } label: {
-            HStack { Text("Яаж ашиглах вэ?").font(.zev(17)).foregroundStyle(Brand.ink); Spacer(); Text("\(Film.scenes.count) алхам").font(.zev(16)).foregroundStyle(Brand.soft); Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).foregroundStyle(Brand.soft) }
-                .padding(.horizontal, 20).frame(minHeight: 56).contentShape(Rectangle()).modifier(Glass())
-        }.buttonStyle(.plain)
         Color.clear.frame(height: 0).onAppear { asksAge = m.shared.age == 0 }
         if asksAge { Card { title("Чи хэдэн настай вэ?", 20); words("Эможи, тэмдэг насанд чинь таарна. Зөвхөн энэ утсанд үлдэнэ.", 14); Ages {} } }
+    }
+}
+/// How it is used, right on the first page: one film after another, by itself. A tap opens the whole guide there.
+private struct Showing: View {
+    let open: (Int) -> Void
+    @State private var at = 0
+    private static let daily = [4, 5, 6, 3]
+    var body: some View {
+        let scene = Self.daily[at]
+        Button { open(scene) } label: {
+            Card {
+                title("Яаж ашиглах вэ?", 20)
+                Film(scene: scene).frame(height: 240)
+                title(Film.scenes[scene].title, 18)
+                words(Film.scenes[scene].text).frame(maxWidth: .infinity, minHeight: 88, alignment: .topLeading)
+            }.contentShape(Rectangle())
+        }.buttonStyle(.plain).accessibilityElement(children: .combine).accessibilityAddTraits(.isButton)
+            .task { while !Task.isCancelled { try? await Task.sleep(for: .seconds(5.4)); if !Task.isCancelled { at = (at + 1) % Self.daily.count } } }
     }
 }
 /// Another tap takes it back.
