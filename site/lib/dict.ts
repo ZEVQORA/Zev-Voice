@@ -268,6 +268,9 @@ const mn = {
     month: "Энэ сарын яриа", left: "{left} үлдсэн", all: "/ {all}", gone: "Энэ сарын хугацаа дууслаа. Өнөөдөр {n} үлдсэн.", fresh: "{date}-нд дахин дүүрнэ.", hour: "цаг", min: "мин",
     plans: "Багц", time: "сард {time} ярина", pay: "{plan} авах", more: "30 хоног сунгах", once: "Нэг удаа төлнө. Дараа сард өөрөө мөнгө татахгүй.", rules: "Цуцлалт, буцаалт",
     shut: "Төлбөр хараахан нээгдээгүй. Нээгдмэгц эндээс QPay зэргээр төлж, апп дотор тань шууд нээгдэнэ.",
+    testTitle: "Byl · TEST", testNotice: "Plus багцын төлбөрийг туршина. Таны данснаас бодитоор 100₮ хасагдана. Энэ мөнгө буцаагдахгүй, багц нээгдэхгүй.",
+    testAgain: "Өмнөх төлбөр хүлээгдэж байна. Мөнгө хасагдсан бол дахин төлөлгүй «Төлбөрөө шалгах» дээр дарна уу. Шинэ туршилт эхлүүлэх үү?",
+    testButton: "100₮-өөр турших", testPaid: "TEST · 100₮-ийн туршилтын төлбөр баталгаажлаа. Таны багц өөрчлөгдөөгүй.", applying: "Төлбөр баталгаажлаа. Багц идэвхжиж байна. Түр хүлээгээд дахин шалгаарай.",
     check: "Төлбөрөө шалгах", unpaid: "Төлбөр хараахан ороогүй байна. Төлсөн бол нэг минутын дараа дахин шалгаарай.", paid: "Баярлалаа! {plan} нээгдлээ.", noPage: "Төлбөрийн хуудас нээгдсэнгүй. Дахин оролдоорой.",
     code: { ask: "Промо код оруулах", name: "Промо код", go: "Ашиглах", open: "{plan} үнэгүй нээгдлээ, {date} хүртэл. Утас, компьютер дээр тань 2 минутын дотор харагдана.", off: "{n}% хямдарлаа. Багцаа сонгоод төлнө үү.", later: "Энэ код {n}% хямдруулна. Төлбөр нээгдсэний дараа ашиглаарай.",
       bad: { unknown: "Ийм код алга, эсвэл хугацаа нь дууссан байна.", used: "Энэ кодыг та аль хэдийн ашигласан байна.", lower: "Танд үүнээс дээр багц байна. Дууссаны дараа ашиглаарай." } },
@@ -278,7 +281,7 @@ const mn = {
   paid: {
     yes: ["Баярлалаа!", "Одоо Zev Voice апп руугаа буцаарай. Төлбөр орсныг апп өөрөө шалгаад багцыг тань нээнэ."],
     no: ["Төлбөр хийгдээгүй", "Мөнгө хасагдаагүй. Zev Voice апп руугаа буцаад хүссэн үедээ дахин оролдоорой."],
-    back: "Апп руу буцах", site: ["Төлбөр орсныг шалгаад багцыг тань нээнэ.", "Мөнгө хасагдаагүй. Хүссэн үедээ дахин оролдоорой.", "Миний бүртгэл"],
+    back: "Апп руу буцах", site: ["Миний бүртгэл хэсгээс төлбөрийн төлөвөө шалгаарай.", "Мөнгө хасагдаагүй. Хүссэн үедээ дахин оролдоорой.", "Миний бүртгэл"],
   },
   auth: {
     verifyEmail: { title: "Имэйлээ баталгаажуулъя", text: "Доорх товчийг дарахад бүртгэл тань бэлэн болно.", go: "Баталгаажуулах", done: "Имэйл баталгаажлаа", next: "Одоо Zev Voice апп руугаа, эсвэл бүртгүүлсэн цонх руугаа буцаарай." },
@@ -562,6 +565,9 @@ const en: Dict = {
     month: "Speech this month", left: "{left} left", all: "of {all}", gone: "This month’s time is used up. {n} left today.", fresh: "Filled up again on {date}.", hour: "h", min: "min",
     plans: "Plans", time: "{time} of speech a month", pay: "Get {plan}", more: "Add 30 days", once: "You pay once. Nothing is charged by itself next month.", rules: "Cancelling and refunds",
     shut: "Payment is not open yet. When it opens you pay here, with QPay for example, and the plan opens in your app at once.",
+    testTitle: "Byl · TEST", testNotice: "Try the Plus checkout. A real, non-refundable payment of ₮100 will be taken. Your plan will stay the same.",
+    testAgain: "A payment is pending. If you were charged, use Check my payment instead. Start a new test?",
+    testButton: "Test for ₮100", testPaid: "TEST · Your ₮100 test payment was confirmed. Your plan is unchanged.", applying: "Payment confirmed. Your plan is being activated. Check again shortly.",
     check: "Check my payment", unpaid: "The payment has not arrived yet. If you have paid, check again in a minute.", paid: "Thank you! {plan} is open.", noPage: "The payment page did not open. Please try again.",
     code: { ask: "Enter a promo code", name: "Promo code", go: "Use it", open: "{plan} is open for free until {date}. Your phone and computer show it within two minutes.", off: "{n}% off. Choose a plan and pay.", later: "This code takes {n}% off. Use it when payment opens.",
       bad: { unknown: "There is no such code, or it has ended.", used: "You have already used this code.", lower: "You have a higher plan now. Use the code when it ends." } },
@@ -572,7 +578,7 @@ const en: Dict = {
   paid: {
     yes: ["Thank you!", "Now go back to the Zev Voice app. It checks the payment by itself and opens your plan."],
     no: ["Nothing was paid", "No money was taken. Go back to the Zev Voice app and try again whenever you like."],
-    back: "Back to the app", site: ["We check the payment and open your plan.", "No money was taken. Try again whenever you like.", "My account"],
+    back: "Back to the app", site: ["Check the payment status in your account.", "No money was taken. Try again whenever you like.", "My account"],
   },
   auth: {
     verifyEmail: { title: "Confirm your email", text: "Tap the button below and your account is ready.", go: "Confirm", done: "Email verified", next: "Go back to the Zev Voice app, or to the tab where you signed up." },

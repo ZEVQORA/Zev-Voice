@@ -236,6 +236,32 @@ class TestRules:
                                      (f"voice_totals/{self.day}", total or day)):
             self.put(path, requests=requests, ms=ms)
 
+    def test_only_the_api_can_read_or_write_orders(self):
+        path = "voice_byl/order_123"
+        writer = bearer("zev-byl-orders", firebase={"sign_in_provider": "custom"}, byl_writer=True)
+        assert self.put(path, writer, amount=3900) == 200
+        assert self.read(path, writer) == {"amount": 3900}
+        for other in (ADMIN, bearer(), bearer("zev-byl-orders"), bearer(byl_writer=True, firebase={"sign_in_provider": "custom"}),
+                      bearer("zev-byl-orders", firebase={"sign_in_provider": "password"}, byl_writer=True)):
+            assert self.put(path, other, amount=1) == self.read(path, other) == 403
+        assert self.read(path, None) == 403
+
+    def test_payment_receipt_and_order_commit_together(self, monkeypatch):
+        from app import orders
+
+        monkeypatch.setattr(orders, "FIRESTORE", f"http://{HOST}/v1/")
+        ledger = orders.Orders(PROJECT, {}, "", self.http)
+        ledger.token = bearer("zev-byl-orders", firebase={"sign_in_provider": "custom"}, byl_writer=True)[7:]
+        ledger.expires = time.time() + 60
+        row = {"amount": 3900, "test": True, "paid": False, "plan": "plus"}
+        assert ledger.commit(("order_x", row, None))
+        original, version = ledger.get("order_x")
+        assert original == row
+        assert ledger.commit(("order_x", row | {"paid": True}, version), ("event_1", {"checkout": 1}, None))
+        assert not ledger.commit(("order_y", row, None), ("event_1", {"checkout": 2}, None))
+        assert ledger.get("order_y") == ({}, None)
+        assert ledger.get("order_x")[0]["paid"] and ledger.get("event_1")[0]["checkout"] == 1
+
     def test_counts_all_three_and_says_so(self):
         for who, seconds in ((bearer(), 2.345), (bearer(), 0), (bearer("other"), 30)):
             counts = self.quota.consume(who, seconds)

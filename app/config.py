@@ -76,7 +76,7 @@ def _byl(project: str | None, token: str | None, secret: str | None, account: st
     if project and re.fullmatch(r"[0-9]{1,12}", project) and token and secret and account:
         return project, token, secret
     if project or token or secret:
-        log.warning("payments_off: ZEV_BYL_PROJECT (a number), ZEV_BYL_TOKEN, ZEV_BYL_SECRET and ZEV_MAIL_GOOGLE_ACCOUNT are all needed")
+        log.warning("payments_off: BYL_PROJECT_ID (a number), BYL_TOKEN, BYL_WEBHOOK_SECRET and ZEV_MAIL_GOOGLE_ACCOUNT are all needed")
     return None
 
 
@@ -197,6 +197,7 @@ class Settings:
     mail_password: str | None = field(default=None, repr=False)
     google_account: str | None = field(default=None, repr=False)  # may change accounts, nothing else
     #: Byl's project number, token and signing secret (app/pay.py). None: nothing is sold and the apps say so.
+    byl_live: bool = False
     byl: tuple[str, str, str] | None = field(default=None, repr=False)
     # TLS: "direct" (uvicorn serves HTTPS), "proxy" (TLS ends at a trusted
     # reverse proxy on the same host/network), "off" (development only).
@@ -284,7 +285,7 @@ class Settings:
         if opt("ZEV_MAIL_GOOGLE_ACCOUNT") and not account:
             log.warning("google_account_unusable: ZEV_MAIL_GOOGLE_ACCOUNT must be the whole JSON key of this Firebase project")
         mail = _mail(opt("ZEV_MAIL_USER"), opt("ZEV_MAIL_PASSWORD"), account)
-        byl = _byl(opt("ZEV_BYL_PROJECT"), opt("ZEV_BYL_TOKEN"), opt("ZEV_BYL_SECRET"), account)
+        byl = _byl(opt("BYL_PROJECT_ID"), opt("BYL_TOKEN"), opt("BYL_WEBHOOK_SECRET"), account)
 
         default_tls = "off" if app_env == "development" else "direct"
         tls_mode = env.get("ZEV_TLS_MODE", "").strip().lower() or default_tls
@@ -332,6 +333,7 @@ class Settings:
             mail_password=mail[1],
             google_account=account,
             byl=byl,
+            byl_live=opt("BYL_LIVE") == "true",
             auth_mode=auth_mode,
             supabase_url=supabase_url,
             supabase_jwt_secret=jwt_secret,

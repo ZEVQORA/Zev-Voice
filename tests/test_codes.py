@@ -16,7 +16,7 @@ from app.errors import ApiError
 from app.main import create_app
 from app.pay import Payments
 from tests.test_firebase import BASE, KEY, PROJECT, claims
-from tests.test_pay import BYL, World
+from tests.test_pay import BYL, World, tell
 
 
 class Store:
@@ -48,7 +48,7 @@ def door(monkeypatch):
 
     def open_(store, world=None):
         s = Settings.from_env(BASE | BYL)
-        pay = Payments(PROJECT, s.google_account, *s.byl, client=httpx.Client(transport=httpx.MockTransport(world))) if world else None
+        pay = Payments(PROJECT, s.google_account, *s.byl, live=True, web_key="key", client=httpx.Client(transport=httpx.MockTransport(world))) if world else None
         s = s if world else Settings.from_env(BASE)
         api = TestClient(create_app(s, auth=auth, pay=pay, codes=FirestoreCodes(PROJECT, transport=httpx.MockTransport(store))))
         return api, {"Authorization": "Bearer " + jwt.encode(claims(), KEY, algorithm="RS256")}
@@ -88,8 +88,8 @@ def test_a_discount_from_the_code_to_the_plan(door):
     assert api.post("/v1/checkout", json={"plan": "plus", "code": "ZEV50OFF"}, headers=head).status_code == 404 and not world.pages, "not for Plus"
     for _ in range(2):  # opened, left, opened again: one place
         n = api.post("/v1/checkout", json={"plan": "pro", "code": "zev50off"}, headers=head).json()["id"]
-    assert len(store.sent) == 1 and world.pages[n]["items"][0]["price_data"]["unit_amount"] == 7450 and world.pages[n]["client_reference_id"] == "user123.pro.ZEV50OFF"
-    world.pages[n]["status"] = "complete"
+    assert len(store.sent) == 1 and world.pages[n]["items"][0]["price_data"]["unit_amount"] == 7450 and "ZEV50OFF" not in world.pages[n]["client_reference_id"]
+    assert tell(api, world, n) == 200
     assert api.post(f"/v1/checkout/{n}", headers=head).json()["plan"] == "pro" and world.claims["codes"] == ["ZEV50OFF"] and plans.of(world.claims) == "pro"
     again = door(store, world)[0].post("/v1/checkout", json={"plan": "pro", "code": "ZEV50OFF"}, headers=head)
     assert again.status_code == 409 and again.json()["error"]["code"] == "code_used", "paid with once"

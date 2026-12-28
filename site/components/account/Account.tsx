@@ -18,9 +18,9 @@ import "./account.css";
  * The same account as in the apps: what plan it has, how much is left, and paying for more. The plan stands in the
  * account itself, so what is bought here is open on the phone and the computer too. Kept in this tab only.
  */
-const PAYING = "zev-paying";
+const PAYING = "zev-paying", TRY_BYL = "zev-byl-test";
 type Usage = { share: number; left_seconds: number; today_seconds: number; resets: string };
-type Mine = { plan: "free" | "plus" | "pro"; until: number | null; limit: { seconds: number }; usage: Usage | null; prices: Record<"plus" | "pro", number> | null };
+type Mine = { test: boolean; plan: "free" | "plus" | "pro"; until: number | null; limit: { seconds: number }; usage: Usage | null; prices: Record<"plus" | "pro", number> | null };
 const kept = <V,>(k: string): V | null => { try { return JSON.parse(sessionStorage.getItem(k) ?? "null"); } catch { return null; } };
 const keep = (k: string, v: unknown) => { try { if (v === null) sessionStorage.removeItem(k); else sessionStorage.setItem(k, JSON.stringify(v)); } catch {} };
 
@@ -43,7 +43,10 @@ export default function Account() {
     if (location.pathname + location.search !== entryHref(to)) history.replaceState(null, "", entryHref(to));
     scrollTo(0, 0);
   }, [hold]);
-  useEffect(() => { hold(here()); }, [hold]);
+  useEffect(() => {
+    if (new URLSearchParams(location.search).get("byl") === "test") keep(TRY_BYL, true);
+    hold(here());
+  }, [hold]);
   // The browser may bring this page back as it was left, from before signing in or out.
   useEffect(() => { const back = (e: PageTransitionEvent) => { if (e.persisted && here()?.email !== now.current?.email) be(here()); }; addEventListener("pageshow", back); return () => removeEventListener("pageshow", back); }, [be]);
 
@@ -127,16 +130,19 @@ function Mine({ who, onChange }: { who: Session; onChange: (s: Session | null, w
   const load = useCallback(async (fresh = false) => {
     setGone(false);
     try {
-      const [m, c] = await Promise.all([ask<Omit<Mine, "prices">>("GET", "/v1/account", undefined, fresh), fetch(API + "/v1/config").then((r) => r.json()).catch(() => null)]);
-      setMine({ ...m, prices: c?.prices ?? null });
+      const [m, c] = await Promise.all([ask<Omit<Mine, "prices" | "test">>("GET", "/v1/account", undefined, fresh), fetch(API + "/v1/config").then((r) => r.json()).catch(() => null)]);
+      setMine({ ...m, prices: c?.prices ?? null, test: c?.byl_test === true && kept(TRY_BYL) === true });
     } catch (x) { if (x === "again") leave(words.current.error.again); else setGone(true); }
   }, [ask, leave]);
-  /** Only our server can say that it was paid, after asking the payment service itself. */
+  /** The return URL is never proof of payment. Read the signed webhook result. */
   const check = useCallback(async (id: number, asked: boolean) => {
     setBusy("check"); if (asked) setNote(null);
     try {
-      const { plan } = await ask<{ plan: string | null }>("POST", `/v1/checkout/${id}`);
-      if (plan) { keep(PAYING, null); setPaying(null); await load(true); setNote({ text: words.current.paid.replace("{plan}", PLANS.find((p) => p.id === plan)?.name ?? "") }); }
+      const { plan, paid, test } = await ask<{ plan: string | null; paid: boolean; test: boolean }>("POST", `/v1/checkout/${id}`);
+      if (paid && test) {
+        keep(PAYING, null); setPaying(null); setNote({ text: words.current.testPaid });
+      } else if (paid && !plan) setNote({ text: words.current.applying });
+      else if (plan) { keep(PAYING, null); setPaying(null); await load(true); setNote({ text: words.current.paid.replace("{plan}", PLANS.find((p) => p.id === plan)?.name ?? "") }); }
       else setNote({ text: words.current.unpaid });
     } catch (x) { if (x === "again") leave(words.current.error.again); else setNote({ text: words.current.error[x as Trouble], bad: true }); }
     setBusy("");
@@ -160,7 +166,7 @@ function Mine({ who, onChange }: { who: Session; onChange: (s: Session | null, w
   const buy = async (plan: string) => {
     if (busy) return; setBusy(plan); setNote(null);
     try {
-      const page = await ask<{ id: number; url: string }>("POST", "/v1/checkout", { plan, ...(cut?.prices[plan as "plus"] ? { code: cut.code } : {}) });
+      const page = await ask<{ id: number; url: string }>("POST", "/v1/checkout", { plan, test: !!mine?.test, ...(!mine?.test && cut?.prices[plan as "plus"] ? { code: cut.code } : {}) });
       if (!page.url.startsWith("https://byl.mn/")) throw "failed";
       keep(PAYING, page.id); location.href = page.url; // the button stays busy until the payment page is there
     } catch (x) { if (x === "again") return leave(a.error.again); setNote({ text: x === "network" ? a.error.network : a.noPage, bad: true }); setBusy(""); }
@@ -183,6 +189,11 @@ function Mine({ who, onChange }: { who: Session; onChange: (s: Session | null, w
             <p className="ac-small">{u.left_seconds ? "" : a.gone.replace("{n}", `${u.today_seconds} ${lang === "mn" ? "секунд" : "seconds"}`) + " "}{a.fresh.replace("{date}", day(new Date(u.resets + "T00:00:00"), false))}</p>
           </>}
         </section>
+        {mine.test && <section className="ac-card">
+          <h2>{a.testTitle}</h2>
+          <p className="ac-small">{a.testNotice}</p>
+          <button type="button" className="ac-do" disabled={!!busy} onClick={() => { if (!paying || confirm(a.testAgain)) void buy("plus"); }}>{busy === "plus" ? a.busy : a.testButton}</button>
+        </section>}
         <section className="ac-card">
           <h2>{a.plans}</h2>
           {paying && <button type="button" className="ac-do" disabled={!!busy} onClick={() => void check(paying, true)}>{busy === "check" ? a.busy : a.check}</button>}

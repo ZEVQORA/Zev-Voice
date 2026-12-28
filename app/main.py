@@ -15,7 +15,7 @@ from functools import partial
 from typing import Annotated, Literal
 
 import httpx
-from fastapi import Depends, FastAPI, Path as PathParam, Request, WebSocket, WebSocketDisconnect
+from fastapi import BackgroundTasks, Depends, FastAPI, Path as PathParam, Request, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 from starlette.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse
@@ -85,6 +85,7 @@ Pair = Annotated[list[Annotated[str, Field(min_length=1, max_length=1000)]], Fie
 class CheckoutRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     plan: Literal["plus", "pro"]
+    test: bool = Field(default=False, strict=True)
     code: str | None = Field(default=None, max_length=40)
 
 
@@ -231,8 +232,9 @@ def create_app(
     if waiting is None and mail is not None and settings.quota_mode == "firebase":
         waiting = Waitlist(settings.firebase_project_id, mail)
     admin_limiter = RateLimiter(40, 10)
-    if pay is None and settings.byl:
-        pay = Payments(settings.firebase_project_id, settings.google_account, *settings.byl)
+    if pay is None and settings.byl and settings.firebase_web_key:
+        pay = Payments(settings.firebase_project_id, settings.google_account, *settings.byl,
+                       web_key=settings.firebase_web_key, live=settings.byl_live)
     pay_limiter, code_limiter = RateLimiter(6, 3), RateLimiter(6, 4)
     if codes is None and settings.quota_mode == "firebase":
         codes = FirestoreCodes(settings.firebase_project_id)
@@ -359,7 +361,8 @@ def create_app(
         """The Firebase web key is public by design; it only names the project. Apps fetch it here, so nobody types it."""
         open_limiter.check("ip:" + (request.client.host if request.client else "unknown"))
         return {"request_id": errors.request_id_of(request), "firebase_web_key": settings.firebase_web_key,
-                "google": settings.google_sign_in, "prices": await run_in_threadpool(prices) if pay is not None else None}
+                "google": settings.google_sign_in, "prices": await run_in_threadpool(prices) if pay and pay.live else None,
+                "byl_test": bool(pay and not pay.live)}
 
     @app.get("/v1/account", summary="The user's plan and this month's use", responses=openapi_spec.ACCOUNT_RESPONSES)
     async def account(request: Request) -> dict:
@@ -453,6 +456,8 @@ def create_app(
     async def checkout(request: Request, body: CheckoutRequest, who: tuple = Depends(buyer)) -> dict:
         """The app opens `url` in the browser and keeps `id` to ask about when the user is back."""
         pay_limiter.check("sub:" + who[0])
+        if body.test != (not pay.live) or (body.test and body.code):
+            raise ApiError(409, errors.PAYMENT_UNAVAILABLE, "Refresh the checkout before paying")
         authorization, code = request.headers.get("authorization"), None
         if body.code and codes is not None:
             code = await run_in_threadpool(codes.look, authorization, body.code)
@@ -491,27 +496,24 @@ def create_app(
 
     @app.post("/v1/checkout/{checkout_id}", summary="Has it been paid?", responses=openapi_spec.PAID_RESPONSES)
     async def paid(request: Request, checkout_id: Annotated[int, PathParam(ge=1, le=10**15)], who: tuple = Depends(buyer)) -> dict:
-        """`plan` is null while it is not paid. After that the app renews its sign-in token, which then carries the plan."""
-        return {"request_id": errors.request_id_of(request), "plan": await run_in_threadpool(pay.settle, checkout_id, who[0])}
+        """A plan is returned only after a verified live payment has been applied."""
+        return {"request_id": errors.request_id_of(request), **await run_in_threadpool(pay.status, checkout_id, who[0])}
 
     @app.post("/v1/byl", include_in_schema=False)
-    async def byl(request: Request) -> dict:
-        """Byl says that something was paid. Only its number is taken from here; what it is comes from Byl when asked again.
-        Any other answer than 200 makes them send it again later."""
+    async def byl(request: Request, background: BackgroundTasks) -> dict:
         body = await request.body()
         if pay is None or len(body) > 100_000 or not pay.signed(body, request.headers.get("byl-signature")):
             raise ApiError(401, errors.UNAUTHORIZED, "Unknown sender")
         try:
             event = json.loads(body)
-            number = int(event["data"]["object"]["id"]) if event["type"] == "checkout.completed" else 0
-        except (ValueError, KeyError, TypeError):
+        except ValueError:
             raise ApiError(400, errors.INVALID_REQUEST, "Not an event") from None
-        if number > 0:
-            try:
-                await run_in_threadpool(pay.settle, number)
-            except ApiError as exc:
-                if exc.status_code != 404:  # not one of ours: another project, or a page made by hand
-                    raise
+        try:
+            key = await asyncio.wait_for(run_in_threadpool(pay.receive, event), timeout=4)
+        except TimeoutError:
+            raise ApiError(503, errors.PAYMENT_UNAVAILABLE, "Please retry delivery") from None
+        if key:
+            background.add_task(pay.fulfil, key)
         return {"request_id": errors.request_id_of(request)}
 
     @app.get("/v1/warm", summary="Get ready while the user is still speaking", responses=openapi_spec.WARM_RESPONSES)
