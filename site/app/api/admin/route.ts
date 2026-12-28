@@ -1,7 +1,7 @@
 import { API } from "@/lib/auth";
 import { dayOf } from "@/lib/counts";
 import { ask, DOCS, plain, type Doc, type Value } from "@/lib/firestore";
-import { CEILING, MOST, type Grant, type Person, type System } from "@/lib/people";
+import { CEILING, MOST, type Code, type Codes, type Grant, type Person, type Report, type System } from "@/lib/people";
 
 /**
  * The founders' controls. Everything is asked with the visitor's own sign-in, so firebase/firestore.rules decide who may see
@@ -9,7 +9,7 @@ import { CEILING, MOST, type Grant, type Person, type System } from "@/lib/peopl
  */
 export const runtime = "nodejs";
 export const maxDuration = 15;
-const PAGE = 50, UID = /^[A-Za-z0-9]{1,128}$/;
+const PAGE = 50, UID = /^[A-Za-z0-9]{1,128}$/, CODE = /^[A-Z0-9]{6,20}$/;
 const quiet = { "Cache-Control": "no-store" };
 const no = (status: number) => new Response(null, { status, headers: quiet });
 const yes = (body: unknown) => Response.json(body, { headers: quiet });
@@ -68,32 +68,51 @@ export async function GET(request: Request) {
       const seen = new Set(bought.map(idOf)), rest = given.map(idOf).filter((id) => !seen.has(id)), more = await read(bearer, rest.map((id) => `voice_users/${id}`));
       return yes({ people: [...await withGrants(bearer, bought), ...given.filter((g) => !seen.has(idOf(g))).map((g) => ({ email: "", plan: "free", until: 0, paid: 0, since: 0, last: 0, apps: {}, ...more.get(`voice_users/${idOf(g)}`), uid: idOf(g), grant: plain(g) as Grant }))] });
     }
+    if (what === "codes") {
+      const [docs, got, config] = await Promise.all([
+        query(bearer, { from: [{ collectionId: "voice_codes" }], orderBy: [{ field: field("at"), direction: "DESCENDING" }], limit: 200 }), read(bearer, ["voice_settings/sale"]),
+        fetch(API + "/v1/config", { cache: "no-store", signal: AbortSignal.timeout(6000) }).then((r) => r.json(), () => null),
+      ]);
+      return yes({ codes: docs.map((d) => ({ ...plain(d), code: idOf(d) }) as Code), sale: got.get("voice_settings/sale") ?? null, selling: !!config?.prices } as Codes);
+    }
     if (what === "system") {
       const got = await read(bearer, [`voice_totals/${today}`, `voice_people/${today}`, "voice_settings/limits"]), t = got.get(`voice_totals/${today}`), limit = got.get("voice_settings/limits") as { requests: number; ms: number; by: string } | undefined;
+      const reports = await query(bearer, { from: [{ collectionId: "voice_reports" }], orderBy: [{ field: field("at"), direction: "DESCENDING" }], limit: 30 }).then((all) => all.map((d) => ({ ...plain(d), id: idOf(d) }) as Report), () => []);
       const start = Date.now(), get = (path: string) => fetch(API + path, { cache: "no-store", signal: AbortSignal.timeout(6000) });
       const api: System["api"] = await get("/healthz").then(async (h) => {
         const ms = Date.now() - start, [ready, config] = await Promise.all([get("/readyz").then((r) => r.ok, () => false), get("/v1/config").then((r) => r.json(), () => null)]);
         return { up: h.ok, ready, ms, version: String((await h.json()).version ?? ""), selling: !!config?.prices };
       }).catch(() => null);
-      return yes({ api, today: { requests: t?.requests ?? 0, ms: t?.ms ?? 0, people: got.get(`voice_people/${today}`)?.n ?? 0 }, limit: { ...CEILING, by: null, ...limit } } as System);
+      return yes({ api, today: { requests: t?.requests ?? 0, ms: t?.ms ?? 0, people: got.get(`voice_people/${today}`)?.n ?? 0 }, limit: { ...CEILING, by: null, ...limit }, reports } as System);
     }
     return no(400);
   } catch (e) { return e instanceof Response ? refused(e) : no(503); }
 }
 
-/** One change: a plan until a day, stopping an account, or the ceiling for everybody. It is signed with the admin's address. */
+/** One change: a plan until a day, stopping an account, a promo code, the sale, or the ceiling for everybody. The first two and the last are signed with the admin's address. */
 export async function POST(request: Request) {
   const who = bearerOf(request); if (!who) return no(401);
   if (request.headers.get("sec-fetch-site") && request.headers.get("sec-fetch-site") !== "same-origin") return no(403);
-  const b = (await request.json().catch(() => null)) as { uid?: string; plan?: string; until?: number; blocked?: boolean; requests?: number; ms?: number } | null;
-  let path = "", fields: Record<string, Value> = {};
+  const b = (await request.json().catch(() => null)) as { uid?: string; plan?: string; until?: number; blocked?: boolean; requests?: number; ms?: number; code?: string; days?: number; percent?: number; uses?: number; report?: string } | null;
+  if (b && typeof b.report === "string") { // it was read: it goes
+    if (!/^[A-Za-z0-9]{1,128}_\d{1,9}$/.test(b.report)) return no(400);
+    try { const r = await ask("commit", who.bearer, { writes: [{ delete: `${DOCS}/voice_reports/${b.report}` }] }); return r.ok ? no(204) : refused(r); } catch { return no(503); }
+  }
+  let path = "", fields: Record<string, Value> = {}, more: object = {}; const whole = (...v: unknown[]) => v.every((x) => Number.isSafeInteger(x) && (x as number) >= 0);
   if (b && typeof b.uid === "string" && UID.test(b.uid) && ["free", "plus", "pro"].includes(b.plan ?? "") && Number.isSafeInteger(b.until) && b.until! >= 0 && typeof b.blocked === "boolean") {
     path = `voice_grants/${b.uid}`; fields = { plan: str(b.plan!), until: int(b.until!), blocked: { booleanValue: b.blocked } };
+  } else if (b && typeof b.code === "string" && CODE.test(b.code) && whole(b.until)) {
+    path = `voice_codes/${b.code}`;
+    if (b.plan === undefined) { fields = { until: int(b.until!) }; more = { updateMask: { fieldPaths: ["until"] }, currentDocument: { exists: true } }; } // it ends
+    else if (["plus", "pro", "any"].includes(b.plan) && whole(b.days, b.percent, b.uses)) { fields = { plan: str(b.plan), days: int(b.days!), percent: int(b.percent!), uses: int(b.uses!), used: int(0), until: int(b.until!) }; more = { currentDocument: { exists: false } }; }
+    else return no(400);
+  } else if (b && !b.uid && !b.code && whole(b.percent, b.until)) {
+    path = "voice_settings/sale"; fields = { percent: int(b.percent!), until: int(b.until!) };
   } else if (b && !b.uid && Number.isSafeInteger(b.requests) && Number.isSafeInteger(b.ms) && b.requests! >= 0 && b.requests! <= MOST.requests && b.ms! >= 0 && b.ms! <= MOST.ms) {
     path = "voice_settings/limits"; fields = { requests: int(b.requests!), ms: int(b.ms!) };
   } else return no(400);
   try {
-    const r = await ask("commit", who.bearer, { writes: [{ update: { name: `${DOCS}/${path}`, fields: { ...fields, by: str(who.email) } }, updateTransforms: [{ fieldPath: "at", setToServerValue: "REQUEST_TIME" }] }] });
-    return r.ok ? no(204) : refused(r);
+    const r = await ask("commit", who.bearer, { writes: [{ update: { name: `${DOCS}/${path}`, fields: /^voice_(codes|settings\/sale)/.test(path) ? fields : { ...fields, by: str(who.email) } }, ...more, updateTransforms: [{ fieldPath: "at", setToServerValue: "REQUEST_TIME" }] }] });
+    return r.ok ? no(204) : r.status === 409 ? no(409) : refused(r); // 409: there is such a code
   } catch { return no(503); }
 }

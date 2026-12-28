@@ -114,6 +114,22 @@ try {
     answer = () => [200, { final_text: "өөр", warnings: [] }];
     key("Return"); await until("the second try", async () => (await field()) === "өөр"); assert.equal(texts().at(-1).body.instruction, "more");
   });
+  await step("the buttons over the empty line change all that is in the field, or what is selected", async () => {
+    const mend = async (back) => { key(...Array(back).fill("shift+Tab")); key("space"); };
+    answer = (b) => [200, { final_text: b.task === "proofread" ? "Чи хэзээ ирэх вэ?" : b.task === "translate" ? "When will you come?" : "Та хэзээ ирэх вэ?", warnings: [] }];
+    await fill("чи хэзээ ирхэв"); await open(); await shot("14-buttons"); await mend(3);
+    await until("mended", async () => (await field()) === "Чи хэзээ ирэх вэ?"); assert.deepEqual([texts().at(-1).body.task, texts().at(-1).body.text], ["proofread", "чи хэзээ ирхэв"]); await inField();
+    await fill("чи хэзээ ирэх вэ", true); await open(); await mend(1); await until("in English", async () => (await field()) === "When will you come?"); assert.equal(texts().at(-1).body.task, "translate");
+    await fill("hed ve", true); await open(); await mend(2); await until("politer", async () => (await field()) === "Ta khezee irekh ve?" || (await field()) === "Ta hezee ireh ve?"); assert.equal(texts().at(-1).body.text, "хэд вэ");
+    const before = texts().length; await fill(""); await open(); await mend(3); await wait(900); await shot("15-nothing"); assert.equal(texts().length, before, "nothing to mend is not sent"); assert.equal(await field(), "");
+    await wait(3500); if (front() === "Zev Voice") key("Escape"); await inField();
+  });
+  await step("a copied message gets three replies, and the one that is picked goes in", async () => {
+    answer = () => [200, { final_text: "Хараад хэлье", others: ["Тэгье", "Амжихгүй нь ээ, уучлаарай"], new_text: true, answer: false, warnings: [] }];
+    await fill("Маргааш уулзах уу?", true); key("ctrl+c"); await page.fill("#t", ""); await page.focus("#t"); await open(); key("ctrl+alt+v");
+    await until("asked for replies", () => texts().at(-1).body.task === "reply"); await wait(900); await shot("16-replies"); assert.equal(await field(), "");
+    key("Tab"); key("space"); await until("the second one", async () => (await field()).trim() === "Тэгье");
+  });
   await step("an order needs no server", async () => {
     const before = texts().length;
     await fill("үсэг", true); await open(); x("type", "латинаар бич"); key("Return");

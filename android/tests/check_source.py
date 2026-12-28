@@ -6,10 +6,15 @@ A = '{http://schemas.android.com/apk/res/android}'
 manifest = ET.parse(source/'AndroidManifest.xml')
 perms = {n.get(A+'name') for n in manifest.getroot() if n.tag.startswith('uses-permission')}
 assert perms == {'android.permission.' + p for p in ('RECORD_AUDIO', 'INTERNET', 'REQUEST_INSTALL_PACKAGES', 'UPDATE_PACKAGES_WITHOUT_USER_ACTION')}, perms
-updater = (source/'java/com/zevqora/zevvoice/Updater.java').read_text(encoding='utf-8')
+updater = (source.parent/'site/java/com/zevqora/zevvoice/Updater.java').read_text(encoding='utf-8')
 others = ''.join(p.read_text(encoding='utf-8') for p in (source/'java/com/zevqora/zevvoice').glob('*.java') if p.name != 'Updater.java')
 assert 'PackageInstaller' not in others and 'setAppPackageName(c.getPackageName())' in updater and 'equals(sha256)' in updater and 'https://zev-voice.vercel.app' in updater
 print('PASS only the microphone, the internet and updating this app itself')
+store = source.parent/'store'
+gone = {n.get(A+'name') for n in ET.parse(store/'AndroidManifest.xml').getroot() if n.get('{http://schemas.android.com/tools}node') == 'remove'}
+assert perms - gone == {'android.permission.RECORD_AUDIO', 'android.permission.INTERNET'}, gone
+assert not re.search('PackageInstaller|http|startActivity', ''.join(p.read_text(encoding='utf-8') for p in (store/'java').rglob('*.java')))
+print('PASS the Google Play build cannot install or update anything')
 net = ET.parse(source/'res/xml/network_security_config.xml').getroot()
 assert net.find('base-config').get('cleartextTrafficPermitted') == 'false'
 assert {d.text for d in net.iter('domain')} == {'10.0.2.2', '127.0.0.1', 'localhost'}

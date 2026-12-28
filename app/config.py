@@ -139,8 +139,9 @@ def _web_key(env: Mapping[str, str]) -> str | None:
 
 def _claude_key(key: str | None) -> str | None:
     """A wrong key must not stop the server: everything but Zev works without it, and Zev then asks Gemini."""
-    if key and not re.fullmatch(r"sk-ant-api[\w-]{20,}", key, re.ASCII):
-        log.warning("claude_key_unusable: ZEV_CLAUDE_API_KEY must be an API key of the Claude Console (sk-ant-api...)")
+    # Keys do not all start with "sk-ant-api". A sign-in token (oat) and an admin key are never for this.
+    if key and not re.fullmatch(r"sk-ant-(?!oat|admin)[\w-]{20,}", key, re.ASCII):
+        log.warning("claude_key_unusable: ZEV_CLAUDE_API_KEY must be an API key of the Claude Console (sk-ant-...)")
         return None
     return key
 

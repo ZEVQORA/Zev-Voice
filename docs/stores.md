@@ -1,33 +1,134 @@
-# App Store, Google Play: юу бэлэн, юу дутуу (2026-12-28)
+# App Store, Google Play (2026-12-28)
 
-Одоо апп сайтаас татагдана. Дэлгүүрт илгээхэд дараах нь хэрэгтэй. Дүрмийг уншсан, **нэг ч удаа илгээж үзээгүй**.
+Дэлгүүрийн хувилбарын код, зураг, тайлбар, маягтын хариулт бэлэн. **Нэг ч удаа илгээж үзээгүй**, жинхэнэ утсан дээр дэлгүүрийн хувилбарыг туршаагүй.
 
-## Бэлэн
+## Дэлгүүрийн хувилбар юугаараа өөр вэ
 
-| Дүрэм | Яаж хангасан |
+`Channel.java`, `Channel.swift` шийднэ. Android: `-PzevStore`, iPhone: `STORE` нөхцөл.
+
+| | Сайтын хувилбар | Дэлгүүрийн хувилбар |
+|---|---|---|
+| Өөрөө шинэчлэх | Тийм | Үгүй, кодгүй, эрхгүй |
+| Үнэ, «Багц», төлбөр | Тийм | Үгүй |
+| Нас | 13+ | 18+ |
+| Google-ээр нэвтрэх (iPhone) | Асаавал | Үгүй: Sign in with Apple хамт байх ёстой (4.8) |
+
+Build: Android `gradle -p android :app:bundleRelease -PzevStore -PzevApiBaseUrl=…`. iPhone: [testflight.md](testflight.md).
+
+## Шаардлага ба бид
+
+| Шаардлага | Байдал |
 |---|---|
-| Гар интернэтгүй, Full Access-гүй ажиллах (Apple 4.4.1) | Монгол, англи шивэлт утсан дээрээ |
-| Дараагийн гар руу шилжих товч (4.4.1) | Бий |
-| Нууцлалын бодлого апп дотор (5.1.1) | «Нууцлал» → холбоос |
-| Апп дотроос бүртгэл устгах (5.1.1) | «Бүртгэл» → «Бүртгэлээ устгах» |
-| Вэбээс бүртгэл устгах (Google Play) | zev-voice.vercel.app/account |
-| Гуравдагч AI руу юу явахыг хэлж, зөвшөөрөл авах (5.1.2) | Микрофон асаахын өмнөх хуудас Google Gemini-г нэрлэнэ |
-| Бүртгэлгүй ашиглах (5.1.1) | Шивэлт бүртгэлгүй ажиллана |
-| Нууцлалын манифест | `ios/Support/PrivacyInfo.xcprivacy` |
+| Target API 36, AAB ([Google](https://support.google.com/googleplay/android-developer/answer/11926878)) | Бэлэн |
+| Гар өөрөө апп суулгах эрхгүй ([Google](https://support.google.com/googleplay/android-developer/answer/12085295)) | Бэлэн, `check_source.py` шалгана |
+| Микрофон асуухаас өмнө юунд хэрэглэхийг хэлэх ([Google](https://support.google.com/googleplay/android-developer/answer/10144311)) | Бэлэн |
+| Гуравдагч хиймэл оюун руу юу явахыг нэрлэж, зөвшөөрөл авах (Apple 5.1.2) | Бэлэн: Google Gemini, Anthropic Claude. «Нууцлал»-аас буцаана |
+| Буруу хариуг апп дотроос мэдэгдэх ([Google](https://support.google.com/googleplay/android-developer/answer/13985936)) | Код бэлэн. Өгөгдлийн сангийн дүрэм нийтэлсний дараа ажиллана |
+| Бүртгэлээ апп, вэбээс устгах ([Google](https://support.google.com/googleplay/android-developer/answer/13327111), Apple 5.1.1) | Бэлэн: «Бүртгэл», `/account` |
+| Гар интернэт, Full Access-гүй бичих, дараагийн гар руу шилжүүлэх (Apple 4.4.1) | Бэлэн |
+| Xcode 26 / iOS 26 SDK ([Apple](https://developer.apple.com/news/upcoming-requirements/)) | `ios.yml` түүгээр угсарна |
+| Дэлгүүрээр зарах | **Байхгүй.** Сайтаар зарж эхэлбэл Apple 3.1.3(b)-ийн дагуу StoreKit, Google-д Play Billing 8+ бичнэ |
 
-## Дутуу: код
+## Татгалзаж болох шалтгаанууд
 
-1. **Дэлгүүрийн төлбөр.** Дэлгүүрийн хувилбарт «Багц» StoreKit (Apple 3.1.1) эсвэл Play Billing-ээр зарна. Byl, сайт руу холбоос, уриалга байж болохгүй. Дансны бүтээгдэхүүний ID хэрэгтэй тул данс нээгдсэний дараа бичнэ. Сайтаас авсан багц аппад ажиллана, гэхдээ мөн адил багцыг дэлгүүрээр зарж байх ёстой (3.1.3(b)).
-2. **Өөрөө шинэчлэгч хасах** (2.5.2, Google Play-ийн дүрэм): Android `Updater.java`, `REQUEST_INSTALL_PACKAGES`, `UPDATE_PACKAGES_WITHOUT_USER_ACTION`; iPhone-ийн «Шинэ хувилбар» мэдэгдэл.
-3. **Google-ээр нэвтрэх** асаавал iPhone-д Sign in with Apple хамт байх ёстой (4.8). Одоо унтраалттай.
-4. Анх дарахад зөвшөөрөл заавал: бичгээр Зэвээс асуух, «Цэгцлэх», «Англиар» нь микрофоны хуудсыг алгассан хүнд Google Gemini-г урьдчилж хэлдэггүй. Дэлгүүрийн хувилбарт эхний удаад асуудаг болгоно.
+1. **iPhone гарын микрофон.** Apple-ийн баримт гарын өргөтгөл микрофонгүй гэдэг. Манайх веб харагчаар авдаг (`WebMic`). Хамгийн том эрсдэл. Татгалзвал дэлгүүрийн хувилбарт яриаг апп руу шилжүүлнэ.
+2. **«Апп нээх» холбоос** гарнаас өөрийн аппыг нээдэг. 4.4.1 гарыг Тохиргооноос өөр апп нээхийг хориглодог.
+3. **Ард ажиллах `audio` горим** (2.5.4): яагаад хэрэгтэйг доорх тайлбарт бичсэн.
+4. Аппаас нээгддэг сайтын хуудасны цэсэнд «Үнэ» бий (3.1.1).
+5. **Нас.** [Gemini API-ийн нөхцөл](https://ai.google.dev/gemini-api/terms) 18 хүрээгүй хүмүүст зориулсан аппад хориглодог. Дансны эзэн том хүн байсан ч хамаарна.
 
-## Дутуу: хүн хийх
+## Хуудасны текст
 
-1. Apple Developer Program, $99/жил, том хүний эсвэл компанийн нэр дээр. Google Play Console, $25 нэг удаа.
-2. Дэлгүүрийн хуудас: нэр, тайлбар, зураг, насны ангилал, App Privacy / Data safety. Хариулт: имэйл (бүртгэл), хэрэглээний тоо, төхөөрөмжийн төрөл; дуу, бичвэр боловсруулахаар Google руу очно, хадгалахгүй.
-3. **Gemini-ийн төлбөртэй багц.** Үнэгүй багцад Google дууг сайжруулахад ашиглаж болно: олон хэрэглэгчтэй болохоос өмнө солино. Дараа нь аппын «Google … ашиглаж болно» өгүүлбэрийг засна.
-4. Шалгагчид зориулсан бүртгэл, заавар: гараа яаж асаах вэ.
-5. Жинхэнэ iPhone, Android дээр Messenger, Safari, Chrome-д туршина.
+**Нэр (30 хүртэл):** `Zev Voice: Mongolian Keyboard`
 
-Эх сурвалж: [Apple App Review Guidelines](https://developer.apple.com/app-store/review/guidelines/), [Google Play төлбөр](https://support.google.com/googleplay/android-developer/answer/9858738), [бүртгэл устгах](https://support.google.com/googleplay/android-developer/answer/13327111).
+**Дэд гарчиг, Apple (30 хүртэл):** mn `Монголоор ярь, бичвэр болно` · en `Speak or type in Mongolian`
+
+**Богино тайлбар, Google (80 хүртэл):** mn `Монголоор ярь, бичвэр болно. Латинаар бичсэнийг кирилл болгодог гар.` · en `Speak Mongolian and get text. Latin typing becomes Cyrillic.`
+
+**Түлхүүр үг, Apple (100 хүртэл):** `mongolian,keyboard,voice,typing,dictation,speech to text,cyrillic,монгол,гар,дуугаар,бичих,кирилл`
+
+**Бүтэн тайлбар, mn:**
+
+```text
+Zev Voice бол монгол хэлэнд зориулсан гар. Цэнхэр товч дараад ярихад бичвэр чинь талбарт орно.
+
+• Ярьж бичнэ: монгол, англи хольсон ч болно
+• «sainuu» гэж латинаар бичээд кириллээр нь сонгоно
+• Бичсэнээ цэгцэлж, англи, монгол руу орчуулна
+• Зэвээс асуугаад хариуг нь шалгаж байж оруулна
+• Товчны хэлбэр, өнгө, зургаа өөрөө сонгоно
+
+Монгол, англи шивэлт интернэтгүй ажиллана. Ярих, орчуулах, Зэвээс асуухад интернэт, бүртгэл хэрэгтэй. Ярих хугацаа сарын хязгаартай.
+
+Zev чиний өмнөөс юу ч илгээдэггүй. Ярьсан, бичсэн зүйлийг чинь хадгалахгүй. Дуу, асуултыг Google Gemini, Anthropic Claude боловсруулна: эхлээд чамаас зөвшөөрөл асууна. Хиймэл оюуны хариу буруу байж болно, туг дээр дараад мэдэгдээрэй.
+
+18 ба түүнээс дээш насныханд.
+```
+
+**Бүтэн тайлбар, en:**
+
+```text
+Zev Voice is a keyboard made for Mongolian. Tap the blue button, speak, and your words appear in the text field.
+
+• Dictate in Mongolian, even mixed with English
+• Type "sainuu" in Latin letters and pick the Cyrillic word
+• Tidy what you wrote or translate it between Mongolian and English
+• Ask Zev a question and check the answer before you insert it
+• Choose the shape, colours and picture of your keys
+
+Mongolian and English typing works offline. Dictation, translation and questions need the internet and an account. Dictation has a monthly limit.
+
+Zev never sends a message for you, and we do not keep what you say or type. Speech and questions are processed by Google Gemini and Anthropic Claude, and the app asks for your permission first. AI answers can be wrong: tap the flag to report one.
+
+For people aged 18 and over.
+```
+
+**Зураг, `docs/store/`:** `icon-512.png`, `feature-1024x500.png`, `phone-1…4.png`. Дахин гаргах: `node tools/store/pictures.js`. App Store-ийн 6.9 инчийн зургийг (1320×2868) `ios.yml` симулятороос авч, `iphone` файлд хийнэ.
+
+**Холбоос:** нууцлал `https://zev-voice.vercel.app/privacy` · нөхцөл `/terms` · бүртгэл устгах `/account` · тусламж `/`
+
+## Маягтын хариулт
+
+**Data safety (Google), App Privacy (Apple).** Зар, хянах зорилго: үгүй. Дамжуулалт шифрлэгдсэн: тийм. Устгуулах боломж: тийм.
+
+| Өгөгдөл | Цуглуулах уу | Яагаад |
+|---|---|---|
+| Имэйл, хэрэглэгчийн ID | Тийм | Бүртгэл |
+| Дуу | Тийм, хадгалахгүй | Яриаг бичвэр болгох. Үйлчилгээ үзүүлэгч: Google |
+| Бичвэр | Тийм. Хадгалах нь зөвхөн хүн өөрөө асаасан «Миний үгс», өөрөө мэдэгдсэн хариу | Орчуулах, асуултад хариулах. Google, Anthropic |
+| Зураг | Тийм, хадгалахгүй, зөвхөн сонгосон нь | Зургаас асуух |
+| Хэрэглээний тоо | Тийм | Сарын хязгаар |
+| Байршил, контакт, төхөөрөмжийн ID | Үгүй | |
+
+«Хадгалахгүй» гэсэн хариулт **Gemini-ийн төлбөртэй багцад шилжсэний дараа** л бүрэн үнэн: үнэгүй багцад Google өөрөө хадгалж, уншиж болно. Шилжихээс өмнө бүү илгээ.
+
+- **Ангилал:** Tools (Google), Utilities (Apple).
+- **Нас:** Target audience 18+. Apple-ийн асуулгад хиймэл оюуны чат байгаа гэж хариулаад 18+ сонгоно.
+- **Микрофоны эрх:** «The user taps the voice button to dictate text. Nothing is recorded before the tap.»
+- **Зар:** байхгүй. **Засгийн газар, санхүү, эрүүл мэнд:** үгүй.
+- **EU trader status (Apple):** мөнгө авахгүй байгаа үед non-trader. Зарж эхлэхэд өөрчилнө.
+
+## Шалгагчид өгөх тайлбар
+
+Өмнө нь туршилтын бүртгэл нээж, имэйлийг нь баталгаажуулаад `/admin`-аас Pro олгоно. Нэр, нууц үгийг зөвхөн дэлгүүрийн маягтад бичнэ.
+
+```text
+Zev Voice is a Mongolian keyboard with dictation.
+
+1. Open the app and follow the steps: turn on the keyboard, allow Full Access (iPhone), choose Zev Voice.
+2. Typing works without an account, without Full Access and offline. Try "sainuu" on the EN layout and pick the Cyrillic word.
+3. Sign in with the demo account below to dictate. Tap the blue button, speak, tap again.
+4. Tap the small face on the keyboard to ask Zev a question. The answer goes into the field only when you tap "Оруулах" (Insert). The flag reports a wrong answer.
+
+Full Access is used only to send speech and questions to our server after the user taps a button. The app names Google Gemini and Anthropic Claude and asks for permission before anything is sent; it can be withdrawn under Settings → Privacy (Тохиргоо → Нууцлал).
+Background audio: the app keeps the microphone session open for a short time so that dictation started from the keyboard works without switching apps.
+The app sells nothing.
+```
+
+## Хүний хийх алхам
+
+- **Google:** $25 нэг удаа, 18 хүрсэн эзэн ([дүрэм](https://support.google.com/googleplay/android-developer/answer/6112435)). Хувь хүний шинэ данс 12 хүнтэй 14 хоног тасралтгүй хаалттай тест хийнэ ([дүрэм](https://support.google.com/googleplay/android-developer/answer/14151465)).
+- **App signing:** одоогийн түлхүүрээ оруулна. Эс бөгөөс сайтаас татсан хүмүүсийн апп Play-ээс шинэчлэгдэхгүй.
+- **Apple:** $99/жил, насанд хүрсэн эзэн ([бүртгэл](https://developer.apple.com/support/enrollment/)). Монголоос бүртгүүлж болохыг албан хуудаснаас баталж чадаагүй.
+- **Gemini-ийн төлбөртэй багц**, дараа нь аппын «Google … ашиглаж болно» өгүүлбэрийг засна.
+- Жинхэнэ iPhone, Android дээр тест.

@@ -148,12 +148,76 @@ service cloud.firestore {
     match /voice_grants/{uid} {
       allow get: if admin() || member() && request.auth.uid == uid;
       allow list, delete: if admin();
+      allow create, update: if member() && request.auth.uid == uid && opens(request.resource.data);
       allow create, update: if admin()
         && request.resource.data.keys().hasAll(['plan', 'until', 'blocked', 'by', 'at'])
         && request.resource.data.keys().hasOnly(['plan', 'until', 'blocked', 'by', 'at'])
         && request.resource.data.plan in ['free', 'plus', 'pro'] && request.resource.data.until is int
         && request.resource.data.until <= nowSeconds() + 34560000 && request.resource.data.blocked is bool
         && request.resource.data.by == request.auth.token.email && request.resource.data.at == request.time;
+    }
+    // Promo codes, made by an admin: days of a plan for nothing (days), or something off one purchase (percent). Whoever has
+    // the code can read it; nobody can list them. A person takes one place among its uses, once, together with their name
+    // under `people` and, for free days, the plan itself. app/codes.py asks in the same words.
+    match /voice_codes/{code} {
+      allow get: if member();
+      allow list, delete: if admin();
+      allow create: if admin() && code.matches('[A-Z0-9]{6,20}') && request.resource.data.used == 0 && isCode(request.resource.data);
+      allow update: if admin() && request.resource.data.used == resource.data.used && isCode(request.resource.data);
+      allow update: if member() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['used'])
+        && request.resource.data.used == resource.data.used + 1 && request.resource.data.used <= resource.data.uses
+        && resource.data.until > nowSeconds() && !exists(takerDoc(code)) && existsAfter(takerDoc(code))
+        && (resource.data.percent > 0 || getAfter(grantDoc()).data.get('code', '') == code);
+      match /people/{uid} {
+        allow get: if member() && request.auth.uid == uid || admin();
+        allow list: if admin();
+        allow create: if member() && request.auth.uid == uid && request.resource.data.keys().hasOnly(['at'])
+          && request.resource.data.at == request.time && oneMoreUse(code);
+      }
+    }
+    function codeDoc(code) { return /databases/$(database)/documents/voice_codes/$(code); }
+    function takerDoc(code) { return /databases/$(database)/documents/voice_codes/$(code)/people/$(request.auth.uid); }
+    function oneMoreUse(code) { return getAfter(codeDoc(code)).data.used == get(codeDoc(code)).data.used + 1; }
+    function isCode(d) {
+      return d.keys().hasAll(['plan', 'days', 'percent', 'uses', 'used', 'until', 'at']) && d.keys().hasOnly(['plan', 'days', 'percent', 'uses', 'used', 'until', 'at'])
+        && d.days is int && d.percent is int && d.uses is int && d.uses >= 1 && d.uses <= 100000
+        && (d.percent == 0 && d.days >= 1 && d.days <= 365 && d.plan in ['plus', 'pro']
+          || d.days == 0 && d.percent >= 1 && d.percent <= 90 && d.plan in ['plus', 'pro', 'any'])
+        && d.until is int && d.until <= nowSeconds() + 34560000 && d.at == request.time;
+    }
+    // The plan a code opens: what the code says and not a day more than that after what is left, never a lower plan over a
+    // higher one, and not for an account that was stopped. Plus that is left counts in Pro for what it cost, as when buying.
+    function opens(d) {
+      return d.keys().hasAll(['plan', 'until', 'blocked', 'by', 'at', 'code']) && d.keys().hasOnly(['plan', 'until', 'blocked', 'by', 'at', 'code'])
+        && d.code is string && d.code.matches('[A-Z0-9]{6,20}') && d.by == 'code' && d.at == request.time
+        && d.blocked == false && grant().get('blocked', false) != true
+        && get(codeDoc(d.code)).data.percent == 0 && d.plan == get(codeDoc(d.code)).data.plan
+        && !(d.plan == 'plus' && grantPlan() == 'pro')
+        && d.until is int && d.until <= nowSeconds() + 34560000
+        && d.until <= nowSeconds() + 60 + get(codeDoc(d.code)).data.days * 86400 + carried(d.plan)
+        && !exists(takerDoc(d.code)) && existsAfter(takerDoc(d.code)) && oneMoreUse(d.code);
+    }
+    function carried(plan) { return bought(plan) > given(plan) ? bought(plan) : given(plan); }
+    function bought(plan) { return claimPlan() == plan ? request.auth.token.until - nowSeconds() : 0; }
+    function given(plan) {
+      return grantPlan() == 'free' ? 0 : grantPlan() == plan ? grant().until - nowSeconds() : (grant().until - nowSeconds()) * 3900 / 14900;
+    }
+    // What everybody pays less for now, until a day. Open to read: the prices are.
+    match /voice_settings/sale {
+      allow get: if true;
+      allow create, update: if admin()
+        && request.resource.data.keys().hasAll(['percent', 'until', 'at']) && request.resource.data.keys().hasOnly(['percent', 'until', 'at'])
+        && request.resource.data.percent is int && request.resource.data.percent >= 0 && request.resource.data.percent <= 90
+        && request.resource.data.until is int && request.resource.data.until <= nowSeconds() + 34560000 && request.resource.data.at == request.time;
+    }
+    // An answer of Zev that somebody found wrong or offensive and sent to us, with that tap and no other text of theirs.
+    // One an hour for each person. Only an admin reads it, and deletes it after looking. app/quota.py `report`.
+    match /voice_reports/{id} {
+      allow create: if member() && id == request.auth.uid + '_' + string(nowSeconds() / 3600)
+        && request.resource.data.keys().hasAll(['text', 'at']) && request.resource.data.keys().hasOnly(['text', 'at'])
+        && request.resource.data.text is string && request.resource.data.text.size() >= 1 && request.resource.data.text.size() <= 4000
+        && request.resource.data.at == request.time;
+      allow list, delete: if admin();
     }
     // The ceiling for everybody, which an admin can move: up to 6000 minutes a day, or down to nothing to stop at once.
     match /voice_settings/limits {

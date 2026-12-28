@@ -8,6 +8,8 @@ import java.net.HttpURLConnection;
 import java.net.SocketTimeoutException;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -30,6 +32,8 @@ final class AsrClient {
         final boolean fresh;
         /** Zev's own answer to the person: shown, never put into the field by itself. */
         final boolean answer;
+        /** Only for a reply to a message: other replies the person can pick instead. */
+        List<String> others = Collections.emptyList();
         Result(int status, String raw, String cleaned, String code) { this(status, raw, cleaned, code, false); }
         Result(int status, String raw, String cleaned, String code, boolean fresh) { this(status, raw, cleaned, code, fresh, false); }
         Result(int status, String raw, String cleaned, String code, boolean fresh, boolean answer) {
@@ -224,6 +228,8 @@ final class AsrClient {
 
     /** The user's own words with what their other devices changed. Null: it did not work. body null: delete them from the server. */
     Map<String, Object> lists(String body) { return send(body == null ? "DELETE" : "POST", "/v1/words", body); }
+    /** Sends one answer of Zev to the people who make it, after the user said so. */
+    boolean report(String text) { return send("POST", "/v1/report", "{\"text\":" + Account.quote(text.length() > 4000 ? text.substring(0, 4000) : text) + "}") != null; }
     private Map<String, Object> send(String method, String path, String body) {
         HttpURLConnection c = null; boolean whole = false;
         try {
@@ -277,7 +283,9 @@ final class AsrClient {
     }
     private static Result parseText(String text) {
         Map<String, Object> body = Json.object(Json.parse(text));
-        return new Result(200, Json.string(body, "raw_text"), Json.string(body, "final_text"), firstWarning(body), body != null && Boolean.TRUE.equals(body.get("new_text")), body != null && Boolean.TRUE.equals(body.get("answer")));
+        Result r = new Result(200, Json.string(body, "raw_text"), Json.string(body, "final_text"), firstWarning(body), body != null && Boolean.TRUE.equals(body.get("new_text")), body != null && Boolean.TRUE.equals(body.get("answer")));
+        if (body != null && body.get("others") instanceof List<?>) { r.others = new ArrayList<>(); for (Object o : (List<?>) body.get("others")) if (o instanceof String && r.others.size() < 2) r.others.add((String) o); }
+        return r;
     }
     private static String firstWarning(Map<String, Object> body) {
         Object w = body == null ? null : body.get("warnings");

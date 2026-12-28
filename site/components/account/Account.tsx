@@ -110,7 +110,7 @@ const time = (seconds: number, t: Dict) => {
 function Mine({ who, onChange }: { who: Session; onChange: (s: Session | null, why?: string) => void }) {
   const { t, lang } = useLang(), a = t.account;
   const now = useRef(who), [mine, setMine] = useState<Mine | null>(null), [busy, setBusy] = useState(""), [note, setNote] = useState<{ text: string; bad?: boolean } | null>(null), [paying, setPaying] = useState<number | null>(null);
-  const [gone, setGone] = useState(false), [sure, setSure] = useState(false);
+  const [gone, setGone] = useState(false), [sure, setSure] = useState(false), [typing, setTyping] = useState(false), [cut, setCut] = useState<{ code: string; prices: Partial<Record<"plus" | "pro", number>> } | null>(null);
   const words = useRef(a); words.current = a;
   const leave = useCallback((why = "") => onChange(null, why), [onChange]);
 
@@ -120,7 +120,8 @@ function Mine({ who, onChange }: { who: Session; onChange: (s: Session | null, w
     let r: Response;
     try { r = await fetch(API + path, { method, headers: { Authorization: "Bearer " + now.current.token, ...(body ? { "Content-Type": "application/json" } : {}) }, body: body && JSON.stringify(body), signal: AbortSignal.timeout(20000) }); } catch { throw "network" satisfies Trouble; }
     if (r.status === 401) throw "again" satisfies Trouble;
-    if (!r.ok) throw "failed" satisfies Trouble;
+    if (r.status === 429 && path === "/v1/code") throw "wait" satisfies Trouble;
+    if (!r.ok) throw (await r.json().catch(() => null))?.error?.code?.match(/^code_(\w+)$/)?.[1] ?? ("failed" satisfies Trouble);
     return r.json();
   }, []);
   const load = useCallback(async (fresh = false) => {
@@ -145,10 +146,21 @@ function Mine({ who, onChange }: { who: Session; onChange: (s: Session | null, w
     if (begun.current) return; begun.current = true;
     const id = kept<number>(PAYING); setPaying(id); void load().then(() => { if (id) void check(id, false); });
   }, [load, check]);
+  /** Free days open at once; a discount is kept here and goes along when the plan is bought. */
+  const redeem = async (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault(); if (busy) return; const typed = String(new FormData(e.currentTarget).get("code")).trim(); if (!typed) return; setBusy("code"); setNote(null);
+    try {
+      const c = await ask<{ code: string; plan: string; percent: number; until: number | null; prices: Partial<Record<"plus" | "pro", number>> | null }>("POST", "/v1/code", { code: typed });
+      setTyping(false);
+      if (c.percent) { setCut({ code: c.code, prices: c.prices ?? {} }); setNote({ text: (mine?.prices ? a.code.off : a.code.later).replace("{n}", String(c.percent)) }); }
+      else { await load(); setNote({ text: a.code.open.replace("{plan}", PLANS.find((p) => p.id === c.plan)?.name ?? "").replace("{date}", day(new Date((c.until ?? 0) * 1000))) }); }
+    } catch (x) { if (x === "again") return leave(a.error.again); const why = x as keyof typeof a.code.bad; setNote({ text: a.code.bad[why] ?? a.error[x as Trouble] ?? a.error.failed, bad: true }); }
+    setBusy("");
+  };
   const buy = async (plan: string) => {
     if (busy) return; setBusy(plan); setNote(null);
     try {
-      const page = await ask<{ id: number; url: string }>("POST", "/v1/checkout", { plan });
+      const page = await ask<{ id: number; url: string }>("POST", "/v1/checkout", { plan, ...(cut?.prices[plan as "plus"] ? { code: cut.code } : {}) });
       if (!page.url.startsWith("https://byl.mn/")) throw "failed";
       keep(PAYING, page.id); location.href = page.url; // the button stays busy until the payment page is there
     } catch (x) { if (x === "again") return leave(a.error.again); setNote({ text: x === "network" ? a.error.network : a.noPage, bad: true }); setBusy(""); }
@@ -178,11 +190,13 @@ function Mine({ who, onChange }: { who: Session; onChange: (s: Session | null, w
             {PLANS.filter((p) => p.price).map((p) => (
               <li key={p.id}>
                 <div><b>{p.name}</b><span>{a.time.replace("{time}", span(p.minutes, t))}</span></div>
-                <div className="ac-cost"><b>{money(mine.prices?.[p.id as "plus"] ?? p.price ?? 0)}</b><span>{t.price.month}</span></div>
+                <Cost now={(mine.prices && cut?.prices[p.id as "plus"]) || (mine.prices?.[p.id as "plus"] ?? p.price ?? 0)} full={p.price ?? 0} />
                 {mine.prices && <button type="button" className={paying ? "ac-do is-soft" : "ac-do"} disabled={!!busy} onClick={() => void buy(p.id)}>{busy === p.id ? a.busy : mine.plan === p.id ? a.more : a.pay.replace("{plan}", p.name)}</button>}
               </li>
             ))}
           </ul>
+          {typing ? <form className="ac-code" onSubmit={redeem}><label htmlFor="code">{a.code.name}</label><div><input id="code" name="code" required maxLength={40} autoFocus autoComplete="off" autoCapitalize="characters" spellCheck={false} /><button className="ac-do" disabled={!!busy}>{busy === "code" ? a.busy : a.code.go}</button></div></form>
+            : <button type="button" className="tl" onClick={() => { setTyping(true); setNote(null); }}>{a.code.ask}</button>}
           <p className="ac-small">{mine.prices ? a.once : a.shut} <a href="/refund">{a.rules}</a></p>
         </section>
       </>}
@@ -192,11 +206,16 @@ function Mine({ who, onChange }: { who: Session; onChange: (s: Session | null, w
   );
 }
 
-/** For good, so it asks for the password again. */
+function Cost({ now, full }: { now: number; full: number }) {
+  const { t } = useLang();
+  return <div className="ac-cost">{now < full && <s>{money(full)}</s>}<b>{money(now)}</b><span>{t.price.month}</span></div>;
+}
+
+/** For good, so it asks for the password again, or for a fresh sign-in with Google. */
 function Remove({ who, onKeep, onGone }: { who: Session; onKeep: () => void; onGone: () => void }) {
   const { t } = useLang(), a = t.account, [title, text, go, stay] = a.sure, [busy, setBusy] = useState(false), [bad, setBad] = useState<Trouble | null>(null);
   const submit = async (e: FormEvent<HTMLFormElement>) => {
-    e.preventDefault(); if (busy) return; const password = String(new FormData(e.currentTarget).get("password")); setBusy(true); setBad(null);
+    e.preventDefault(); if (busy) return; const password = String(new FormData(e.currentTarget).get("password") ?? ""); setBusy(true); setBad(null);
     try { await removeAccount(who, password); onGone(); } catch (x) { setBad(x as Trouble); setBusy(false); }
   };
   return (
@@ -204,7 +223,7 @@ function Remove({ who, onKeep, onGone }: { who: Session; onKeep: () => void; onG
       <h2>{title}</h2><p className="ac-small">{text}</p>
       <form onSubmit={submit}>
         <input type="email" name="username" autoComplete="username" value={who.email} readOnly hidden />
-        <Field name="password" label={a.password} type="password" autoComplete="current-password" />
+        {!who.google && <Field name="password" label={a.password} type="password" autoComplete="current-password" />}
         <div className="ac-two"><button className="ac-do is-red" disabled={busy}>{busy ? a.busy : go}</button><button type="button" className="ac-do is-soft" onClick={onKeep}>{stay}</button></div>
         {bad && <p className="ac-said" role="alert">{a.error[bad]}</p>}
       </form>

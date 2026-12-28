@@ -63,8 +63,8 @@ struct ClipList: View {
     private func button(_ name: String, _ main: Bool, _ go: @escaping () -> Void) -> some View {
         Button(action: go) {
             Text(name).font(.system(size: 15, weight: .medium)).lineLimit(1).minimumScaleFactor(0.8).foregroundStyle(main ? Color(uiColor: paint.onAccent) : ink)
-                .frame(maxWidth: .infinity, minHeight: 40).background(main ? Color(uiColor: paint.accent) : ink.opacity(0.1), in: RoundedRectangle(cornerRadius: 13, style: .continuous))
-        }.buttonStyle(.plain)
+                .frame(maxWidth: .infinity, minHeight: 40).background(main ? Color(uiColor: paint.accent) : ink.opacity(0.1), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        }.buttonStyle(Springy())
     }
 }
 

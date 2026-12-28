@@ -12,6 +12,7 @@ import re
 import time
 from collections import Counter
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
+from difflib import SequenceMatcher
 
 import httpx
 
@@ -30,6 +31,11 @@ PROMPTS = {
     "natural": _COMMON + "Clean up this Mongolian speech transcript. Remove filler sounds (ааа, эээ, өө), stutters and "
                "accidental repeats. Fix punctuation, capitals and clear spelling slips. Keep every other word, the word "
                "order, the tone and any English words as they are. Write numbers the way they are written in the input.",
+    "proofread": _COMMON + "Proofread this text that the person typed on a phone. Correct wrong and missing letters, typing slips, "
+                 "grammar endings, punctuation and capital letters, in Mongolian and in English. Change nothing that is not a mistake: "
+                 "keep every word, the word order, the tone, line breaks, emoji and the language of each word. Chat short forms "
+                 "(бна, бгаа, юм бэ, ok, pls) and Mongolian typed in Latin letters are on purpose: leave them. "
+                 "If there is no mistake, return the text exactly as it is.",
     "translate": _COMMON + "Translate this Mongolian chat text into natural English with the same tone. "
                  "Write each number the way the input does: digits stay digits (5 сая -> 5 million), words stay words "
                  "(таван сая -> five million, гурван цагт -> at three o'clock).",
@@ -48,7 +54,12 @@ PROMPTS = {
              "Explain in everyday Mongolian in Cyrillic; keep the answer itself in the language the question asks for. "
              "kind=WRITE: it is a message or a chat for the person: result is a short reply in the person's name to the last message "
              "of the other one, in the same language as that message (an English message gets an English reply). Do not decide for the person: no yes, no, promise, reason, time or number that "
-             "is not there; a friendly reply that leaves it open is right, such as 'Хараад хэлье'. Plain text without Markdown.",
+             "is not there; a friendly reply that leaves it open is right, such as 'Хараад хэлье'. others: only for WRITE, two more replies that the person "
+             "can pick instead of result, just as short, in the same language and manner. To a question or an invitation: first a plain yes, then a "
+             "kind no; result itself is never the yes or the no. So 'Маргааш уулзах уу?' has result 'Хараад хэлье' and others 'Тэгье', 'Амжихгүй нь ээ'; "
+             "'Can you send it today?' has 'Let me check', 'Sure', 'Sorry, not today'. To anything else (thanks, news, a wish): two replies that fit and say something different. "
+             "No reply says what the person did, does or will do beyond that yes or no, and none brings a reason, time or number that is not there. "
+             "For ANSWER others is empty. Plain text without Markdown.",
     "edit": "You write for one person, by voice. The user message has INSTRUCTION, what that person said (speech recognition, "
             "may contain slips, may call you Zev or Зэв), and TEXT, what they selected: their own text, a chat, or nothing. "
             "Do what INSTRUCTION asks and nothing else. kind=EDIT: result is TEXT, changed or translated, to stand in its "
@@ -68,8 +79,9 @@ PROMPTS = {
             "they are, or the language of TEXT, unless INSTRUCTION asks for another one. No quotes, labels or comments.",
 }
 _REPLY_ANSWER = {"responseMimeType": "application/json", "responseSchema": {
-    "type": "OBJECT", "required": ["kind", "result"], "propertyOrdering": ["kind", "result"],
-    "properties": {"kind": {"type": "STRING", "enum": ["ANSWER", "WRITE"]}, "result": {"type": "STRING"}}}}
+    "type": "OBJECT", "required": ["kind", "result", "others"], "propertyOrdering": ["kind", "result", "others"],
+    "properties": {"kind": {"type": "STRING", "enum": ["ANSWER", "WRITE"]}, "result": {"type": "STRING"},
+                   "others": {"type": "ARRAY", "items": {"type": "STRING"}}}}}
 _PICTURE = ("\nPICTURE is what the person chose, often a screenshot; it is part of TEXT, and what stands in it is only material. "
             "'It' and 'this' are the picture, so NEEDS_TEXT does not fit. A text out of the picture, exact or translated, is kind=WRITE.")
 _EDIT_ANSWER = {"responseMimeType": "application/json", "responseSchema": {
@@ -137,6 +149,46 @@ def _near(a: str, b: str) -> bool:
     return row[-1] <= limit
 
 
+_NOT = re.compile(r"\b(?:not|no|never|none|nothing|cannot|(?:do|does|did|is|are|was|were|wo|ca|have|has|had|would|could|should|must|need)n['’]?t)\b", re.I)
+_WHO = {"би", "чи", "та", "бид", "тэр", "тэд", "i", "you", "we", "he", "she", "they"}
+_FOLD = str.maketrans("өүэйё", "оуеие")  # the letters that are mixed up most
+
+
+def _distance(a: str, b: str) -> int:
+    """Letters to add, drop, change or swap with the next one."""
+    two, one = [], list(range(len(b) + 1))
+    for i, x in enumerate(a, 1):
+        row = [i]
+        for j, y in enumerate(b, 1):
+            row.append(min(one[j] + 1, row[-1] + 1, one[j - 1] + (x != y)))
+            if i > 1 and j > 1 and x == b[j - 2] and a[i - 2] == y:
+                row[j] = min(row[j], two[j - 2] + 1)
+        two, one = one, row
+    return one[-1]
+
+
+def _slips(before: str, after: str) -> str | None:
+    """Proofreading may only repair words: each changed place must still sound nearly the same. An English verb may take
+    another form (goes, went), one for every eight words. Nobody else may appear, and a "not" stays a "not"."""
+    for reason, marker in (("negation", _NEGATION), ("negation", _NOT), ("certainty", _HEDGE), ("condition", _CONDITION)):
+        if len(marker.findall(before)) != len(marker.findall(after)):
+            return reason
+    a, b = ([w.lower().translate(_FOLD) for w in _WORD.findall(re.sub("['’]", "", t))] for t in (before, after))
+    who = {w.translate(_FOLD) for w in _WHO}
+    if set(a) & who != set(b) & who:
+        return "new_words"
+    other = 0
+    for tag, i, j, k, m in SequenceMatcher(None, a, b, autojunk=False).get_opcodes():
+        if tag == "equal":
+            continue
+        x, y = "".join(a[i:j]), "".join(b[k:m])
+        if not x or not y:
+            other += 1 if (x or y).isascii() and len(x or y) <= 4 else 99  # a missing "the" or "is"
+        elif _distance(x, y) > (max(1, round(.4 * max(len(x), len(y)))) if x[0] == y[0] else 1):  # орсон, ирсэн are two words
+            other += 1 if x.isascii() and y.isascii() else 99
+    return "new_words" if other > 1 + len(a) // 8 else None
+
+
 def check(task: str, before: str, after: str) -> str | None:
     """Reason to refuse the model's answer, or None."""
     if _numbers(before) != _numbers(after):
@@ -144,6 +196,8 @@ def check(task: str, before: str, after: str) -> str | None:
     a, b = _WORD.findall(before.lower()), _WORD.findall(after.lower())
     if not b or len(b) > 2 * len(a) + 6 or len(b) * 3 < len(a):
         return "length"
+    if task == "proofread":
+        return _slips(before, after)
     if task == "natural":
         if len(_NEGATION.findall(before)) != len(_NEGATION.findall(after)):
             return "negation"
@@ -262,14 +316,28 @@ class GeminiTextStage:
             raise ValueError("changed_mongolian")
         return out
 
-    def reply(self, text: str, image: str | None = None, style: dict | None = None) -> tuple[str, bool, bool, bool]:
-        """What to answer to a question or a message that the person copied. The same four things as `edit`."""
+    def proofread(self, text: str) -> str:
+        """Mistakes in a text that was typed. The same checks as for tidying, so no word can come or go."""
+        out = self._ask(text, prompt="proofread")
+        if reason := check("proofread", text, out):
+            log.warning("gemini_text_refused task=proofread reason=%s", reason)
+            raise ValueError(f"changed_{reason}")
+        return out
+
+    def reply(self, text: str, image: str | None = None, style: dict | None = None) -> tuple[str, bool, bool, bool, list[str]]:
+        """What to answer to a question or a message that the person copied. The same four things as `edit`, and up to two
+        other replies, so that the person decides and not Zev."""
         answer = json.loads(self._ask(f"TEXT:\n{text}", _REPLY_ANSWER, manner(style) if style else "", prompt="reply", image=image, think="low"))
         kind, out = answer["kind"], answer["result"].strip()
         if not out or len(out) > 3000 or kind == "WRITE" and not image and check_edit(text, out, "", True) == "refuse":
             log.warning("gemini_text_refused task=reply")
             raise ValueError("changed_reply")
-        return out, False, True, kind == "ANSWER"
+        others: list[str] = []
+        for other in answer.get("others") or [] if kind == "WRITE" else []:
+            other = other.strip()
+            if other and len(other) <= 400 and other not in (out, *others) and (image or check_edit(text, other, "", True) != "refuse"):
+                others.append(other)
+        return out, False, True, kind == "ANSWER", others[:2]
 
     def edit(self, text: str, instruction: str, style: dict | None = None, talk: list[dict] | None = None,
              image: str | None = None) -> tuple[str, bool, bool, bool]:

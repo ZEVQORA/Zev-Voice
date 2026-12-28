@@ -33,4 +33,6 @@ public struct Clips: Sendable {
         if letters.contains(where: { (0x400...0x52f).contains($0.value) }) || !s.contains(where: \.isWhitespace) && ["://", "www.", "@"].contains(where: s.lowercased().contains) { return false }
         return letters.contains { $0.value > 0x24f } || s.split(whereSeparator: { !$0.isLetter }).filter { $0.count > 1 }.count > 1
     }
+    /// Two words or more: enough text to mend.
+    public static func several(_ text: String) -> Bool { text.split(whereSeparator: { !$0.isLetter }).count > 1 }
 }

@@ -22,6 +22,8 @@ _FIXED_TALK = _TALK.partition(" It is now ")[0]  # the same for everybody, so it
 def _schema(shape: dict) -> dict:
     """The answer's shape, written for Gemini, as JSON Schema."""
     out = {k: v for k, v in shape.items() if k != "propertyOrdering"} | {"type": shape["type"].lower()}
+    if "items" in shape:
+        out |= {"items": _schema(shape["items"])}
     if "properties" in shape:
         out |= {"properties": {k: _schema(v) for k, v in shape["properties"].items()}, "additionalProperties": False}
     return out

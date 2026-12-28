@@ -15,3 +15,5 @@
 .ac-ways { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 28px; margin-top: 8px; } .ac-ways :is(a, button) { min-height: 44px; display: inline-flex; align-items: center; font-weight: 600; }
 .ea-note[role="status"] { color: #24406f; font-weight: 500; }
 @media (max-width: 400px) { .ac-two { grid-template-columns: 1fr; } }
+.ac-cost s { margin-right: 8px; color: #5b6b86; font-weight: 450; }
+.ac-list + .tl { margin-top: 14px; } .ac-code { margin-top: 6px; } .ac-code label { font-weight: 600; } .ac-code > div { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 8px; } .ac-code input { flex: 1 1 12rem; min-width: 0; height: 50px; padding: 0 16px; border: 0; border-radius: 16px; background: #fff; box-shadow: inset 0 0 0 1.5px #b9cde9; font: inherit; color: #022259; text-transform: uppercase; } .ac-code input:focus-visible { outline: 0; box-shadow: inset 0 0 0 2.5px #179bfc; } .ac-code .ac-do { flex: 0 0 auto; width: auto; margin: 0; }

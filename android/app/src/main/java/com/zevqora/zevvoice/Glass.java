@@ -21,17 +21,13 @@ import android.widget.ImageView;
  */
 final class Glass extends Drawable {
     static final int DAY = 0xc2, NIGHT = 0xb3;
-    private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG), edge = new Paint(Paint.ANTI_ALIAS_FLAG), shine = new Paint(Paint.ANTI_ALIAS_FLAG); private final RectF r = new RectF();
+    private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG), edge = new Paint(Paint.ANTI_ALIAS_FLAG); private final RectF r = new RectF();
     private final ZevUi ui; private final float round, thin;
     Glass(ZevUi ui, int radius) {
-        this.ui = ui; round = ui.dp(radius); thin = Math.max(1, ui.dp(1)); p.setColor((ui.dark ? NIGHT : DAY) << 24 | ui.panel & 0xffffff); edge.setStyle(Paint.Style.STROKE); edge.setStrokeWidth(thin);
+        this.ui = ui; round = ui.dp(radius); thin = Math.max(1, ui.dp(1)); p.setColor((ui.dark ? NIGHT : DAY) << 24 | ui.panel & 0xffffff); edge.setStyle(Paint.Style.STROKE); edge.setStrokeWidth(thin); edge.setColor(ui.dark ? 0x1fffffff : 0x8cffffff);
     }
-    @Override protected void onBoundsChange(Rect b) {
-        r.set(b); r.inset(thin / 2, thin / 2);
-        edge.setShader(new LinearGradient(r.left, r.top, r.right, r.bottom, ui.dark ? new int[]{0x40ffffff, 0x14ffffff, 0x1fffffff} : new int[]{0xffffffff, 0x80ffffff, 0x66ffffff}, null, Shader.TileMode.CLAMP));
-        shine.setShader(new LinearGradient(0, r.top, 0, r.top + Math.min(r.height(), ui.dp(90)), ui.dark ? 0x0fffffff : 0x4dffffff, 0, Shader.TileMode.CLAMP));
-    }
-    @Override public void draw(Canvas c) { c.drawRoundRect(r, round, round, p); c.drawRoundRect(r, round, round, shine); c.drawRoundRect(r, round, round, edge); }
+    @Override protected void onBoundsChange(Rect b) { r.set(b); r.inset(thin / 2, thin / 2); }
+    @Override public void draw(Canvas c) { c.drawRoundRect(r, round, round, p); c.drawRoundRect(r, round, round, edge); }
     @Override public void setAlpha(int a) {}
     @Override public void setColorFilter(ColorFilter f) {}
     @Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }

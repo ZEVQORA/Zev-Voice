@@ -6,7 +6,13 @@ export type People = { people: Person[]; next: string | null; all: number | null
 export type System = {
   api: { up: boolean; ready: boolean; ms: number; version: string; selling: boolean } | null;
   today: { requests: number; ms: number; people: number }; limit: { requests: number; ms: number; by: string | null };
+  reports: Report[];
 };
+/** A promo code: days of a plan for nothing, or a percentage off one purchase (app/codes.py, firebase/firestore.rules). */
+export type Code = { code: string; plan: "plus" | "pro" | "any"; days: number; percent: number; uses: number; used: number; until: number; at: string };
+/** An answer of Zev that somebody sent to us as wrong or offensive. */
+export type Report = { id: string; text: string; at: string };
+export type Codes = { codes: Code[]; sale: { percent: number; until: number } | null; selling: boolean };
 export const PLATFORMS: Record<string, string> = { android: "Android", iphone: "iPhone", windows: "Windows", mac: "Mac", linux: "Linux", computer: "Компьютер", other: "Бусад" };
 export const FEATURES: Record<string, string> = { speech: "Ярьж бичих", tidy: "Цэгцлэх", translate: "Орчуулах", letters: "Латин, кирилл", zev: "Зэвээс асуух" };
 export const PLAN: Record<string, string> = { free: "Free", plus: "Plus", pro: "Pro" };
@@ -20,3 +26,5 @@ export const planOf = (p: Person, now = Date.now() / 1000) => {
 export const CEILING = { requests: 20000, ms: 36e6 }, MOST = { requests: 200000, ms: 36e7 };
 /** Dollars for a minute of speech with the words shown live (docs/gemini-provider.md). */
 export const MINUTE = 0.0064;
+/** Tögrög for a dollar, and what somebody costs who speaks every minute of a plan, with the minute a day (docs/payments.md). */
+export const DOLLAR = 3625, most = (minutes: number) => (minutes + 31) * MINUTE * DOLLAR;

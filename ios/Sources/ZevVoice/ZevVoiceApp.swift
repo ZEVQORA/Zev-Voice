@@ -20,7 +20,7 @@ extension Brand {
         return Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? c(dark) : c(light) })
     }
     static let navy = pair(0x022259, 0x0A6FD8), link = pair(0x0759C4, 0x76C8FC), ink = pair(0x022259, 0xF2F7FF), soft = pair(0x33507F, 0xA9C3E8)
-    static let page = pair(0xD3E2F6, 0x031636), card = pair(0xFFFFFF, 0x0A2550), blue = pair(0x179BFC, 0x179BFC), field = pair(0xE8F1FE, 0x0F3266)
+    static let page = pair(0xD3E2F6, 0x031636), card = pair(0xFFFFFF, 0x0A2550), blue = pair(0x179BFC, 0x179BFC), face = pair(0xCFE3FB, 0x18407A), field = pair(0xE8F1FE, 0x0F3266)
 }
 
 /// Voice cues from shared/sfx. The ring/silent switch mutes them.
@@ -135,9 +135,9 @@ final class Recorder {
     /// From the keyboard: the microphone or the plans. From our page after paying: it says nothing, the server is asked.
     func open(_ url: URL) {
         switch url.host() {
-        case "plans": fromKeyboard = true; showPlans = true
-        case "paid": showPlans = true; settle(tell: false)
-        default: fromKeyboard = true; askedByKeyboard()
+        case "plans": fromKeyboard = true; showPlans = !Channel.store
+        case "paid": if !Channel.store { showPlans = true; settle(tell: false) }
+        default: fromKeyboard = true; if !shared.maySend { asksConsent = true }; askedByKeyboard()
         }
     }
     var waiting: Int? { Plans.waiting(UserDefaults.standard.string(forKey: "paying")) }
@@ -176,6 +176,10 @@ final class Recorder {
         }
     }
     enum Entry { case signIn, create, reset }
+    /// The page that says where speech and text go is open over the others.
+    @Published var asksConsent = false
+    /// Once after signing in. Whoever said no is asked again only when they come from the keyboard for it.
+    func askConsent() { if email != nil, shared.agreed == 0, Channel.store { asksConsent = true } }
     private func look() async { email = await backend.email; pending = await backend.waiting; viaGoogle = await backend.google }
     func enter(_ how: Entry, _ address: String, _ password: String) {
         let a = address.trimmingCharacters(in: .whitespaces)
@@ -205,6 +209,7 @@ final class Recorder {
     /// A newer version on our site.
     @Published private(set) var newer: String?
     func lookForNew() async {
+        if Channel.store { return }
         let mine = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"
         newer = await Backend.newer(than: mine)
     }
@@ -239,7 +244,8 @@ final class Recorder {
     @Published private(set) var google = UserDefaults.standard.bool(forKey: "google")
     private static let page = "https://zev-voice.vercel.app/auth/google"
     private let browser = Browser()
-    func lookForGoogle() async { if !google, await backend.hasGoogle() { google = true; UserDefaults.standard.set(true, forKey: "google") } }
+    /// Not in the App Store: next to Google it asks for a sign-in like Apple's too, and that needs our Apple account first.
+    func lookForGoogle() async { if Channel.store { google = false } else if !google, await backend.hasGoogle() { google = true; UserDefaults.standard.set(true, forKey: "google") } }
     func enterGoogle() {
         run { [self] in
             let ask = try await backend.askGoogle(Self.page)
@@ -285,6 +291,7 @@ final class Recorder {
         run { [self] in
             guard configured else { throw BackendError("not_configured") }
             await look(); guard email != nil else { throw BackendError("unauthorized") }
+            guard shared.maySend else { asksConsent = true; return }
             guard await AVAudioApplication.requestRecordPermission() else { problem = "Тохиргооноос микрофоныг зөвшөөрнө үү"; return }
             try recorder.open(forKeyboard: true); lending = true; listen(to: ask.id)
             let center = NotificationCenter.default

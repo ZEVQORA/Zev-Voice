@@ -32,6 +32,10 @@ public final class Shared {
         #endif
     }
 
+    /// Whether what is spoken and given to Zev may go to the server and to Google or Anthropic: 0 not asked, 1 yes, 2 no.
+    public var agreed: Int { get { d?.integer(forKey: "agreed") ?? 0 } set { d?.set(newValue, forKey: "agreed") } }
+    /// Those who had the app before it asked read the same on the page about the microphone. In the App Store everybody is asked.
+    public var maySend: Bool { agreed == 1 || agreed == 0 && !Channel.store }
     public var learn: Bool { get { d?.bool(forKey: "learn") ?? false } set { d?.set(newValue, forKey: "learn") } }
     /// The keyboard's switches in the app. Without `correct` nothing that was typed is ever changed.
     public var correct: Bool { get { d?.object(forKey: "correct") as? Bool ?? true } set { d?.set(newValue, forKey: "correct") } }

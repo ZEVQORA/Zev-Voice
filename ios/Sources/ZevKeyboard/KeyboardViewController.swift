@@ -140,13 +140,25 @@ final class KeyboardViewController: UIInputViewController, @preconcurrency Edito
         if !board.capsLock && !shiftHeld { board.shift = hand.capital }
         board.english = typist.english; board.convert = typist.convert
         if said != nil && !standing { said = nil } // sent, or the cursor went elsewhere
-        let words = shared.suggest && !panel ? typist.suggestions() : []
+        var words = shared.suggest && !panel ? typist.suggestions() : []
+        // Nobody types now, and a text stands there: Temuge comes beside the words. While typing they have the whole strip.
+        board.beside = rests && !words.isEmpty && mayListen && typist.assist && said == nil && lost == nil && !busy && shown == nil && draft == nil && selected.isEmpty && Clips.several(around)
+        if board.beside, board.english, board.convertible { words = Array(words.prefix(2)) }
+        board.mends = panel && line.text.isEmpty && !busy && board.voice == nil && selected.isEmpty && Clips.several(around) ? [.mend, .gentle, Clips.foreign(around) && typist.words?.mongolian(around) == nil ? .fieldMongolian : .fieldEnglish] : []
         board.line = panel ? line.text : nil
         board.offers = offers(words.isEmpty)
         board.draft = panel ? nil : shown ?? draft.map { typist.dictated($0.text) }
         board.suggestions = words; board.relayout()
     }
 
+    private var rests = false, resting: Task<Void, Never>?
+    private func typed() {
+        rests = false; resting?.cancel()
+        resting = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(1.2)); guard !Task.isCancelled, let self, view.window != nil else { return }
+            rests = true; refresh()
+        }
+    }
     /// Only what fits the moment, three at most.
     private func offers(_ quiet: Bool) -> [Offer] {
         if lost != nil { return [.again, .forget] }
@@ -193,10 +205,10 @@ final class KeyboardViewController: UIInputViewController, @preconcurrency Edito
         busy = true; tell(text == nil ? "Зургийг уншиж байна…" : mongolian ? "Орчуулж байна…" : "Хариу бодож байна…", for: 40); refresh(); watch()
         let field = textDocumentProxy.documentIdentifier, manner = typist.style.manner(), backend = backend
         asking = Task { [weak self] in
-            let out: Result<String, Error>
+            let out: Result<Backend.Edited, Error>
             do {
-                if let text, mongolian { let made = try await backend.rewrite(text, "mongolian"); guard let new = made.final else { throw BackendError("reply_failed") }; out = .success(new) }
-                else { out = .success(try await backend.edit(text ?? "", mongolian ? "Энэ зурган дээрх бичвэрийг монгол руу орчуул" : nil, picture: picture, manner: manner).text) }
+                if let text, mongolian { let made = try await backend.rewrite(text, "mongolian"); guard let new = made.final else { throw BackendError("reply_failed") }; out = .success(.init(text: new, look: false, new: true)) }
+                else { out = .success(try await backend.edit(text ?? "", mongolian ? "Энэ зурган дээрх бичвэрийг монгол руу орчуул" : nil, picture: picture, manner: manner)) }
             } catch { out = .failure(error) }
             guard let self, !Task.isCancelled else { return }
             asking = nil; busy = false; note = nil; if let u = await backend.usage { shared.usage = u }
@@ -208,7 +220,7 @@ final class KeyboardViewController: UIInputViewController, @preconcurrency Edito
                     if Clips.foreign(text), typist.words?.mongolian(text) == nil { more = (name: "Монголоор", go: { [weak self] in self?.about(text, nil, mongolian: true) }) }
                     else { more = (name: "Өөрөөр хэлэх", go: { [weak self] in self?.closeAnswer(); self?.listenHere(.init(asked: true, text: text)) }) }
                 }
-                card(new, more)
+                card(new.text, more, new.others)
             case .failure(let e): let e = e as? BackendError ?? BackendError("engine_error"); tell(e.code == "edit_failed" ? BackendError("reply_failed") : e)
             }
             watch(); refresh()
@@ -249,7 +261,34 @@ final class KeyboardViewController: UIInputViewController, @preconcurrency Edito
         case .pictureInMongolian: about(nil, Paper.picture(), mongolian: true)
         case .answerPicture: about(nil, Paper.picture(), mongolian: false)
         case .again: if let l = lost { lost = nil; here = .writing(field: l.field); answer(l.speech, l.field, l.about); watch(); refresh() }
+        case .mend, .gentle, .fieldEnglish, .fieldMongolian: mend(offer)
         case .forget: lost?.speech.cancel(); lost = nil; refresh()
+        }
+    }
+    /// All that is in the field, changed in its place. «Буцаах» brings the old text back, and nothing is sent in the app.
+    private func mend(_ offer: Offer) {
+        let was = around, bare = was.trimmingCharacters(in: .whitespacesAndNewlines); guard !busy, !bare.isEmpty else { return }
+        closePanel()
+        guard was.unicodeScalars.count <= 2000 else { tell(BackendError("selection_long").message); watch(); return }
+        let end = String(was.reversed().prefix { $0.isWhitespace }.reversed()), latin = typist.words?.mongolian(bare), sent = latin ?? bare, field = textDocumentProxy.documentIdentifier
+        busy = true; tell(offer == .mend ? "Алдааг засаж байна…" : offer == .gentle ? "Эелдэг болгож байна…" : "Орчуулж байна…", for: 30); refresh(); watch()
+        Task { [weak self, backend] in
+            let out: Result<Backend.Edited?, Error>
+            do {
+                if offer == .gentle { out = .success(try await backend.edit(sent, "Илүү эелдэг болго")) }
+                else { out = .success(try await backend.rewrite(sent, offer == .mend ? "proofread" : offer == .fieldEnglish ? "translate" : "mongolian").final.map { .init(text: $0, look: false, new: false) }) }
+            } catch { out = .failure(error) }
+            guard let self else { return }
+            busy = false; note = nil; if let u = await backend.usage { shared.usage = u }
+            switch out {
+            case .success(let made?) where view.window != nil && textDocumentProxy.documentIdentifier == field:
+                let text = latin != nil && (offer == .mend || offer == .gentle) ? Translit.toLatin(made.text, typist.style) : made.text
+                if made.text == sent || text == bare { tell(offer == .mend ? "Алдаа алга" : "Өөрчлөх зүйл алга") }
+                else { await replaceAround(was, with: text + end); if made.look { tell("Тоо, утгаа шалгаарай") } }
+            case .success: tell("Болсонгүй. Бичвэр хэвээрээ")
+            case .failure(let e): tell(e as? BackendError ?? BackendError("engine_error"))
+            }
+            watch(); refresh()
         }
     }
     /// A quick change of one text: the answer goes in only when that text is still there.
@@ -311,9 +350,9 @@ final class KeyboardViewController: UIInputViewController, @preconcurrency Edito
         guard hasFullAccess else { need("Full Access-ийг асаа"); return }
         Task { [weak self] in
             guard let self else { return }
-            await backend.reload(); mayListen = await backend.email != nil
+            await backend.reload(); mayListen = await backend.email != nil && shared.maySend
             guard case .off = here, view.window != nil else { return } // tapped twice, or the keyboard has gone
-            guard mayListen else { need("Аппад нэг удаа нэвтэр"); return }
+            guard mayListen else { need(shared.maySend ? "Аппад нэг удаа нэвтэр" : "Аппад зөвшөөрлөө өг"); return }
             ear.load(in: view)
             if ear.ready { listenHere(about) } else { wanted = (about, Date() + 6); tell("Бэлдэж байна…", for: 6); watch() }
         }
@@ -372,7 +411,7 @@ final class KeyboardViewController: UIInputViewController, @preconcurrency Edito
 
     // MARK: keys
     func press(_ key: Keys.Key, _ text: String) {
-        let now = ProcessInfo.processInfo.systemUptime
+        let now = ProcessInfo.processInfo.systemUptime; typed()
         if [.text, .space, .enter, .delete].contains(key.kind) {
             if panel {
                 if !busy { need(nil) } // a message goes when the user types on
@@ -434,9 +473,9 @@ final class KeyboardViewController: UIInputViewController, @preconcurrency Edito
         guard mayListen else {
             Task { [weak self] in
                 guard let self else { return }
-                await backend.reload(); mayListen = await backend.email != nil
+                await backend.reload(); mayListen = await backend.email != nil && shared.maySend
                 guard view.window != nil else { return }
-                if mayListen { openLine() } else { need("Аппад нэг удаа нэвтэр") }
+                if mayListen { openLine() } else { need(shared.maySend ? "Аппад нэг удаа нэвтэр" : "Аппад зөвшөөрлөө өг") }
             }
             return
         }
@@ -469,7 +508,7 @@ final class KeyboardViewController: UIInputViewController, @preconcurrency Edito
             try? await Task.sleep(for: .milliseconds(450))
             guard let self, view.window != nil else { return }
             ear.load(in: view)
-            await backend.reload(); mayListen = await backend.email != nil
+            await backend.reload(); mayListen = await backend.email != nil && shared.maySend
             refresh()
         }
     }
@@ -479,7 +518,7 @@ final class KeyboardViewController: UIInputViewController, @preconcurrency Edito
         tell(e.message, for: e.ranOut ? 12 : 4)
         if e.ranOut { offer(e.code == "plan_required" ? "Plus" : shared.usage.map(\.next) ?? "Plus") }
     }
-    private func offer(_ plan: String?) { if mic.more != plan { mic.more = plan }; board.opens = mic.open || plan != nil }
+    private func offer(_ plan: String?) { let plan = Channel.store ? nil : plan; if mic.more != plan { mic.more = plan }; board.opens = mic.open || plan != nil }
     private static func clock(_ s: Int) -> String { "\(s / 60):" + (s % 60 < 10 ? "0" : "") + "\(s % 60)" }
     private func listenHere(_ about: About) {
         guard mayListen, ear.ready else { begin(about); return }
@@ -654,8 +693,16 @@ final class KeyboardViewController: UIInputViewController, @preconcurrency Edito
         talk = Array((talk + [Backend.Turn(asked, text)]).suffix(4)); talked = Date()
         card(text, nil)
     }
-    private func card(_ text: String, _ more: (name: String, go: () -> Void)?) {
-        over(UIHostingController(rootView: AnswerCard(text: text, paint: board.paint, more: more, put: { [weak self] in self?.closeAnswer(); self?.place(text, About()) }, close: { [weak self] in self?.closeAnswer(); self?.refresh() })), from: 46)
+    private func card(_ text: String, _ more: (name: String, go: () -> Void)?, _ others: [String] = []) {
+        over(UIHostingController(rootView: AnswerCard(text: text, others: others, paint: board.paint, more: more, put: { [weak self] in self?.closeAnswer(); self?.place($0, About()) }, close: { [weak self] in self?.closeAnswer(); self?.refresh() }, report: { [weak self] in self?.report(([text] + others).joined(separator: "\n")) })), from: 46)
+    }
+    /// The user has just said yes to sending this one answer. Nothing else goes along.
+    private func report(_ text: String) {
+        closeAnswer(); refresh()
+        Task { [weak self, backend] in
+            let done = (try? await backend.report(text)) != nil
+            self?.tell(done ? "Илгээлээ. Баярлалаа" : "Одоо болсонгүй. Дараа дахин оролдоорой")
+        }
     }
     /// A page of its own over the keys, one at a time.
     private func over(_ host: UIViewController, from top: CGFloat) {
@@ -666,10 +713,18 @@ final class KeyboardViewController: UIInputViewController, @preconcurrency Edito
         NSLayoutConstraint.activate([host.view.leadingAnchor.constraint(equalTo: view.leadingAnchor), host.view.trailingAnchor.constraint(equalTo: view.trailingAnchor),
                                      host.view.topAnchor.constraint(equalTo: view.topAnchor, constant: top), host.view.bottomAnchor.constraint(equalTo: view.bottomAnchor)])
         UIAccessibility.post(notification: .screenChanged, argument: host.view)
+        guard !UIAccessibility.isReduceMotionEnabled else { return }
+        // The page comes up over the keys. It can be touched from the first moment.
+        host.view.alpha = 0; host.view.transform = CGAffineTransform(translationX: 0, y: 26)
+        UIView.animate(withDuration: 0.42, delay: 0, usingSpringWithDamping: 0.86, initialSpringVelocity: 0.4, options: [.allowUserInteraction, .beginFromCurrentState]) { host.view.alpha = 1; host.view.transform = .identity }
     }
     private func closeAnswer() {
         guard let host = reply else { return }
-        host.willMove(toParent: nil); host.view.removeFromSuperview(); host.removeFromParent(); reply = nil
+        host.willMove(toParent: nil); host.removeFromParent(); reply = nil
+        guard !UIAccessibility.isReduceMotionEnabled, view.window != nil else { host.view.removeFromSuperview(); return }
+        // The keys are back at once: what fades out over them takes no finger.
+        host.view.isUserInteractionEnabled = false; host.view.accessibilityElementsHidden = true
+        UIView.animate(withDuration: 0.16, delay: 0, options: [.curveEaseOut, .allowUserInteraction]) { host.view.alpha = 0; host.view.transform = CGAffineTransform(translationX: 0, y: 14) } completion: { _ in host.view.removeFromSuperview() }
     }
     /// What needs no server: "Зэв ээ, буцаа". About the selected text, what was said last, or everything in the field.
     private func obey(_ order: Order, _ about: About, _ all: String) async {

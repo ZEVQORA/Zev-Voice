@@ -43,6 +43,16 @@ def said(text):
     ("natural", "Нөгөө, юу гэдэг билээ, хурлын материалаа явуулаарай.", "Хурлын материалаа явуулаарай.", None),
     ("natural", "ааа чи чи ирвэл ирвэл хэлээрэй", "Чи ирвэл хэлээрэй.", None),
     ("natural", "би бол бол заавал ирнэ байх", "Би бол заавал ирнэ байх.", None),
+    ("proofread", "би онодөр ажлаас эрт гарлаа тэгээд дэлгүүр орлоо", "Би өнөөдөр ажлаас эрт гарлаа, тэгээд дэлгүүр орлоо.", None),
+    ("proofread", "чи хэзээ ирхэв", "Чи хэзээ ирэх вэ?", None),
+    ("proofread", "чи хэзээ ирэх вэ", "Би хэзээ ирэх вэ?", "new_words"),
+    ("proofread", "i goes to school yesterday and he dont know", "I went to school yesterday and he doesn't know.", None),
+    ("proofread", "he can go", "He can't go.", "negation"),
+    ("proofread", "маргааш уулзъя", "Маргааш заавал уулзъя.", "new_words"),
+    ("proofread", "машинаа зарлаа", "Байраа зарлаа.", "new_words"),
+    ("proofread", "мессеж орсон", "Мессеж ирсэн.", "new_words"),
+    ("proofread", "дансруу 25000 шилжүүлсэн", "Данс руу 250000 шилжүүлсэн.", "numbers"),
+    ("proofread", "маргааш ирнэ байх", "Маргааш ирнэ.", "certainty"),
     ("translate", "15 хүн ирнэ", "15 people are coming.", None),
     ("translate", "250 мянган төгрөг", "250,000 tugriks", None),
     ("translate", "10:30-д 2 сая", "2 million at 10:30", None),
@@ -396,3 +406,32 @@ def test_what_the_user_copied(stub, caplog):
     ("Тийм", False), ("Маргааш уулзъя. Би 10 цагт очно, чи ирэх үү?", False), ("I will be late, sorry.", False)])
 def test_a_clean_sentence_is_not_tidied(text, wanted):
     assert untidy(text) is wanted
+
+
+def test_proofreading_uses_no_zev_and_keeps_the_text_when_refused(stub):
+    editor = GeminiTextStage("edit", KEY, model="m", base_url=f"http://127.0.0.1:{stub.server_port}")
+    c = app_with(stub, editor=editor)
+    ask = lambda text: c.post("/v1/text", json={"text": text, "task": "proofread"}).json()
+    stub.reply = said("Чи хэзээ ирэх вэ?")
+    body = ask("чи хэзээ ирхэв")
+    assert (body["final_text"], body["warnings"]) == ("Чи хэзээ ирэх вэ?", []) and "Proofread" in json.dumps(stub.seen[-1])
+    stub.reply = said("Чи өнөөдөр ирэх вэ?")
+    body = ask("чи хэзээ ирхэв")
+    assert body["final_text"] is None and body["warnings"][0]["code"] == "polish_failed"
+
+
+def test_a_message_gets_replies_to_choose_from(stub):
+    """The first leaves it open; the others are for the person to pick. One with an hour that nobody said is left out."""
+    editor = GeminiTextStage("edit", KEY, model="m", base_url=f"http://127.0.0.1:{stub.server_port}")
+    c = app_with(stub, editor=editor)
+    ask = lambda: c.post("/v1/text", json={"text": "Болд: маргааш уулзах уу?", "task": "reply"}).json()
+    written = lambda kind, others: said(json.dumps({"kind": kind, "result": "Хараад хэлье", "others": others}))
+    stub.reply = written("WRITE", ["Тэгье", "Амжихгүй нь ээ, уучлаарай", "Болно"])
+    body = ask()
+    assert (body["final_text"], body["others"]) == ("Хараад хэлье", ["Тэгье", "Амжихгүй нь ээ, уучлаарай"])
+    stub.reply = written("WRITE", [" ", "Хараад хэлье", "10 цагт уулзъя", "Тэгье"])
+    assert ask()["others"] == ["Тэгье"]
+    stub.reply = written("ANSWER", ["Тэгье"])
+    assert (ask()["answer"], ask()["others"]) == (True, [])
+    stub.reply = edited("WRITE", "Хараад хэлье")
+    assert ask()["others"] == []

@@ -13,6 +13,7 @@ from fastapi.testclient import TestClient
 
 from app import plans
 from app.auth import FirebaseAuth
+from app.codes import FirestoreCodes
 from app.config import ConfigError, Settings
 from app.errors import ApiError
 from app.main import create_app
@@ -326,6 +327,104 @@ class TestRules:
         self.quota.consume(bearer(), 1)
         assert set(0, 0) == 200 and self.refused(bearer()) == 429  # stops at once
         assert self.ask("GET", "voice_settings/limits", bearer()).status_code == 403
+
+    def code(self, name="ZEVTEST1", who=None, **over):
+        fields = {"plan": "plus", "days": 30, "percent": 0, "uses": 2, "used": 0, "until": int(time.time()) + 86400} | over
+        return self.commit(f"voice_codes/{name}", {k: {"stringValue": v} if isinstance(v, str) else {"integerValue": str(v)} for k, v in fields.items()}, who or ADMIN)
+
+    def take(self, codes, who, name="ZEVTEST1"):
+        """What one person gets for the code: (plan, days), or the error."""
+        try:
+            plan, until = codes.gift(who, codes.look(who, name))
+            return plan, round((until - time.time()) / 86400, 1)
+        except ApiError as e:
+            return e.code
+
+    def test_a_code_opens_free_days_once_for_each_and_ends(self):
+        codes = FirestoreCodes(PROJECT, base_url=f"http://{HOST}")
+        assert self.take(codes, bearer()) == "code_unknown" and self.code() == 200
+        free = plans.LIMITS["free"]
+        self.spent((free["requests"], free["seconds"] * 1000), (plans.DAILY["requests"], plans.DAILY["seconds"] * 1000), (1, 1))
+        assert self.take(codes, bearer(), " zev-test 1") == ("plus", 30.0)
+        self.quota.consume(bearer(), 1)  # the database counts it as Plus
+        assert self.quota.grant(bearer())["plan"] == "plus"
+        assert self.take(codes, bearer()) == "code_used"
+        assert self.take(codes, bearer("two")) == ("plus", 30.0) and self.take(codes, bearer("three")) == "code_unknown"  # two uses, both gone
+        assert self.read("voice_codes/ZEVTEST1")["used"] == 2
+        assert self.code("ZEVLATE1", until=int(time.time()) - 5) == 200 and self.take(codes, bearer("three"), "ZEVLATE1") == "code_unknown"
+
+    def test_free_days_come_after_what_is_left(self):
+        codes, now = FirestoreCodes(PROJECT, base_url=f"http://{HOST}"), int(time.time())
+        for name, over in (("PLUSTEN", {"days": 10}), ("PLUSTWO", {"days": 10}), ("PROWEEK", {"plan": "pro", "days": 7}), ("YEARLONG", {"days": 365}), ("YEARMORE", {"days": 365})):
+            assert self.code(name, **({"uses": 9} | over)) == 200
+        assert self.take(codes, bearer(), "PLUSTEN") == ("plus", 10.0) and self.take(codes, bearer(), "PLUSTWO") == ("plus", 20.0)
+        assert self.take(codes, bearer(), "PROWEEK") == ("pro", round(7 + 20 * 3900 / 14900, 1))
+        assert self.take(codes, bearer(), "YEARLONG") == "code_lower"
+        payer = bearer("payer", plan="plus", until=now + 5 * 86400)
+        assert self.take(codes, payer, "PLUSTEN") == ("plus", 15.0)
+        assert self.take(codes, bearer("payer2", plan="pro", until=now + 86400), "PLUSTEN") == "code_lower"
+        assert self.take(codes, bearer("long"), "YEARLONG") == ("plus", 365.0) and self.take(codes, bearer("long"), "YEARMORE") == ("plus", 400.0)
+
+    def test_nobody_gives_themselves_more_than_the_code(self):
+        codes, now = FirestoreCodes(PROJECT, base_url=f"http://{HOST}"), int(time.time())
+        assert self.code() == self.code("CUT20OFF", days=0, percent=20, plan="any") == 200
+        for bad in ({"days": 0}, {"days": 366}, {"percent": 20}, {"days": 0, "percent": 91}, {"plan": "any"}, {"uses": 0}, {"used": 1}, {"until": now + 401 * 86400}, {"plan": "gold"}, {"by": "x"}):
+            assert self.code("ZEVBAD11", **bad) == 403, bad
+        assert self.code("short") == self.code("ZEVBAD11", bearer(email="chief@b.mn")) == 403
+        docs, mine = f"{DOCS}/voice_codes", f"{DOCS}/voice_grants/user123"
+
+        def grant(**over):
+            f = {"plan": {"stringValue": "plus"}, "until": {"integerValue": str(now + 30 * 86400)}, "blocked": {"booleanValue": False}, "by": {"stringValue": "code"}, "code": {"stringValue": "ZEVTEST1"}} | over
+            return {"update": {"name": mine, "fields": f}, "updateTransforms": [{"fieldPath": "at", "setToServerValue": "REQUEST_TIME"}]}
+
+        def use(code="ZEVTEST1", n=1):
+            return {"update": {"name": f"{docs}/{code}", "fields": {}}, "updateMask": {"fieldPaths": []}, "updateTransforms": [{"fieldPath": "used", "increment": {"integerValue": str(n)}}]}
+
+        def name(code="ZEVTEST1", uid="user123"):
+            return {"update": {"name": f"{docs}/{code}/people/{uid}", "fields": {}}, "updateTransforms": [{"fieldPath": "at", "setToServerValue": "REQUEST_TIME"}]}
+
+        def send(*writes, who=None):
+            return self.http.post(f"/v1/{DOCS}:commit", json={"writes": list(writes)}, headers={"Authorization": who or bearer()}).status_code
+        until = {"integerValue": str(now + 31 * 86400)}
+        for lie in ([grant()], [use(), grant()], [name(), grant()], [use(), name()], [use()], [name()], [use(n=2), name(), grant()], [use(n=-1), name(), grant()],
+                    [use(), name(), grant(until=until)], [use(), name(), grant(plan={"stringValue": "pro"})], [use(), name(), grant(by={"stringValue": "chief@b.mn"})],
+                    [use("CUT20OFF"), name("CUT20OFF"), grant(code={"stringValue": "CUT20OFF"})], [use(), name(uid="other"), grant()]):
+            assert send(*lie) == 403, lie
+        assert send(use(), name(), grant(), who=bearer(email_verified=False)) == 403
+        assert self.give(blocked={"booleanValue": True}, plan={"stringValue": "free"}) == 200 and send(use(), name(), grant()) == 403  # a stopped account stays stopped
+        assert self.ask("DELETE", "voice_grants/user123", ADMIN).status_code == 200 and send(use(), name(), grant()) == 200
+        assert send(use(), name(), grant()) == 403 and self.ask("DELETE", "voice_codes/ZEVTEST1/people/user123", bearer()).status_code == 403
+        assert self.ask("GET", "voice_codes", bearer()).status_code == self.ask("GET", "voice_codes/ZEVTEST1/people", bearer()).status_code == 403
+        assert self.ask("GET", "voice_codes/ZEVTEST1", None).status_code == 403 and self.ask("GET", "voice_codes", ADMIN).status_code == 200
+        # a discount: one place each, and the same person may come back with it
+        for _ in range(2):
+            codes.reserve(bearer(), codes.look(bearer(), "CUT20OFF"))
+        assert self.read("voice_codes/CUT20OFF")["used"] == 1 and codes.look(bearer(), "cut 20 off")["percent"] == 20
+
+    def test_a_sale_is_read_by_all_and_set_by_an_admin(self):
+        def set(percent, until=int(time.time()) + 86400, who=ADMIN):
+            return self.commit("voice_settings/sale", {"percent": {"integerValue": str(percent)}, "until": {"integerValue": str(until)}}, who)
+        codes = lambda: FirestoreCodes(PROJECT, base_url=f"http://{HOST}")  # noqa: E731
+        assert codes().sale() == {} and codes().prices() == plans.PRICES
+        assert set(20, who=bearer(email="chief@b.mn")) == set(91) == set(-1) == set(20, int(time.time()) + 401 * 86400) == 403
+        assert set(20) == 200 and codes().prices() == {"plus": 3120, "pro": 11920} and codes().prices(50) == {"plus": 1950, "pro": 7450} and codes().prices(10)["plus"] == 3120
+        assert set(20, 5) == 200 and codes().sale() == {}
+
+    def test_a_wrong_answer_reaches_an_admin_and_nobody_else(self):
+        self.quota.report(bearer(), "Буруу хариу")
+        with pytest.raises(ApiError) as e:
+            self.quota.report(bearer(), "Дахиад нэг")
+        assert e.value.status_code == 429
+        self.quota.report(bearer("other"), "x" * 4000)
+        r = self.ask("GET", "voice_reports", ADMIN)
+        assert r.status_code == 200 and len(r.json()["documents"]) == 2 and self.ask("GET", "voice_reports", bearer()).status_code == 403
+        name = [d["name"].rsplit("/", 1)[1] for d in r.json()["documents"] if d["fields"]["text"]["stringValue"] == "Буруу хариу"][0]
+        assert name.startswith("user123_") and self.ask("GET", "voice_reports/" + name, bearer()).status_code == self.ask("DELETE", "voice_reports/" + name, bearer()).status_code == 403
+        for who, text in ((bearer("new"), "x" * 4001), (bearer("new", email_verified=False), "x")):
+            with pytest.raises(ApiError) as e:
+                self.quota.report(who, text)
+            assert e.value.status_code == 503
+        assert self.ask("DELETE", "voice_reports/" + name, ADMIN).status_code == 200
 
     def test_own_words_are_the_owners_only(self):
         phone = laptop = FirestoreWords(PROJECT, base_url=f"http://{HOST}")

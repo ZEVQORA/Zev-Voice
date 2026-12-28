@@ -136,7 +136,9 @@ TEXT_RESPONSES = {
                                for k in ("request_id", "raw_text", "final_text", "warnings", "usage", "processing_ms")}
                 | {"task": {"type": "string", "enum": list(TEXT_TASKS)},
                    "new_text": {"type": "boolean", "description": "task=edit, reply: a new text, such as a reply, and not a change of the given one"},
-                   "answer": {"type": "boolean", "description": "task=reply, and task=edit with talk: Zev's own answer. Show it; never put it into the field by itself"}}}}}},
+                   "answer": {"type": "boolean", "description": "task=reply, and task=edit with talk: Zev's own answer. Show it; never put it into the field by itself"},
+                   "others": {"type": "array", "items": {"type": "string"}, "maxItems": 2,
+                              "description": "task=reply to a message: other replies the person can pick instead of final_text. May be empty"}}}}}},
     **{k: TRANSCRIBE_RESPONSES[k] for k in ("401", "403", "429", "503")},
     "402": _err("plan_required: this month's free uses of task=edit and task=reply are gone. Plus and Pro have no such limit"),
     "422": _err("invalid_request: blank or too long text, unknown task or field"),
@@ -189,11 +191,27 @@ CONFIRM_RESPONSES = {
     **{k: TRANSCRIBE_RESPONSES[k] for k in ("401", "403", "429", "503")},
 }
 
+RESET_RESPONSES = {
+    "200": {"description": "Sent if the address has an account. It is not said whether it does",
+            "content": CONFIRM_RESPONSES["200"]["content"]},
+    **{k: TRANSCRIBE_RESPONSES[k] for k in ("422", "429", "503") if k in TRANSCRIBE_RESPONSES},
+}
+
 CHECKOUT_RESPONSES = {
     "200": {"description": "Open url in the browser, keep id",
             "content": {"application/json": {"schema": {
                 "type": "object", "required": ["request_id", "id", "url"],
                 "properties": {"request_id": {"type": "string"}, "id": {"type": "integer"}, "url": {"type": "string"}}}}}},
+    **{k: TRANSCRIBE_RESPONSES[k] for k in ("401", "403", "429", "503")},
+}
+REPORT_RESPONSES = {"200": {"description": "Kept for an admin to read"}, **{k: TRANSCRIBE_RESPONSES[k] for k in ("401", "403", "429", "503")}}
+CODE_RESPONSES = {
+    "200": {"description": "What the code gives. percent 0: the plan is open until `until`; otherwise `prices` with the code",
+            "content": {"application/json": {"schema": {
+                "type": "object", "required": ["request_id", "code", "plan", "percent", "until", "prices"],
+                "properties": {"request_id": {"type": "string"}, "code": {"type": "string"}, "plan": {"type": "string", "enum": ["plus", "pro", "any"]},
+                               "percent": {"type": "integer"}, "until": {"type": ["integer", "null"]},
+                               "prices": {"type": ["object", "null"], "additionalProperties": {"type": "integer"}}}}}}},
     **{k: TRANSCRIBE_RESPONSES[k] for k in ("401", "403", "429", "503")},
 }
 PAID_RESPONSES = {

@@ -221,6 +221,7 @@ final class CoreTests: XCTestCase {
         for i in 0..<50 { c.add("бичвэр \(i)", now: 9000 + Double(i)) }; XCTAssertEqual(c.list(now: 9100).count, 21); c.drop("хоёр\nмөр"); XCTAssertEqual(c.pinned, [])
         for t in ["See you at the meeting", "明日の会議は何時ですか"] { XCTAssertTrue(Clips.foreign(t), t) }
         for t in ["https://zev-voice.vercel.app", "99112233", "AB12", "name@mail.com", "Маргааш ok"] { XCTAssertFalse(Clips.foreign(t), t) }
+        XCTAssertTrue(Clips.several("чи хэзээ")); for t in ["", "за ?", "10 20", "сайн "] { XCTAssertFalse(Clips.several(t), t) }
     }
     func testManner() throws {
         XCTAssertEqual(Style.forms, Set(try String(contentsOf: Self.shared.appendingPathComponent("forms.txt"), encoding: .utf8).split(whereSeparator: \.isWhitespace).map(String.init)))
@@ -335,5 +336,11 @@ final class CoreTests: XCTestCase {
         XCTAssertEqual(try usage(0.9, 700, 60).brief, "11 мин үлдсэн")
         // 2026-12-31 15:59 UTC is still December in Ulaanbaatar, a minute later it is January.
         XCTAssertTrue(u.stands(Date(timeIntervalSince1970: 1_798_732_740))); XCTAssertFalse(u.stands(Date(timeIntervalSince1970: 1_798_732_800)))
+    }
+    /// Whoever said no stays no; the App Store build asks everybody and never points at a bigger plan.
+    func testAgreeing() {
+        let s = Shared(isExtension: false), before = s.agreed; defer { s.agreed = before }
+        s.agreed = 0; XCTAssertEqual(s.maySend, !Channel.store); s.agreed = 2; XCTAssertFalse(s.maySend); s.agreed = 1; XCTAssertTrue(s.maySend)
+        let u = Usage(plan: "free", share: 1, left: 0, today: 0, resets: "2099-01-01", zev: 0); XCTAssertEqual(u.next, Channel.store ? nil : "Plus"); XCTAssertEqual(u.zevLine?.contains("Plus"), !Channel.store)
     }
 }

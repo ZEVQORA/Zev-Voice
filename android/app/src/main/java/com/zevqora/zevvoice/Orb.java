@@ -1,9 +1,7 @@
 package com.zevqora.zevvoice;
 
 import android.graphics.Canvas;
-import android.graphics.LinearGradient;
 import android.graphics.Paint;
-import android.graphics.Shader;
 import android.os.SystemClock;
 import android.view.View;
 
@@ -21,8 +19,7 @@ final class Orb extends View {
     void push(float level) { before = target; target = Math.max(0f, Math.min(1f, level)); invalidate(); }
     @Override public CharSequence getAccessibilityClassName() { return android.widget.Button.class.getName(); }
     @Override protected void onSizeChanged(int w, int h, int a, int b) {
-        face.setShader(new LinearGradient(0, h / 2f - ui.dp(36), 0, h / 2f + ui.dp(36), thinking ? 0xff5bb9fb : 0xff0c3f94, thinking ? 0xff0a84f0 : 0xff022259, Shader.TileMode.CLAMP));
-        if (ui.dark && !thinking) face.setShader(new LinearGradient(0, h / 2f - ui.dp(36), 0, h / 2f + ui.dp(36), 0xff1f8df2, 0xff0a4fa8, Shader.TileMode.CLAMP));
+        face.setColor(thinking || ui.dark ? 0xff0a74e8 : 0xff022259);
     }
     @Override protected void onDraw(Canvas c) {
         long now = SystemClock.uptimeMillis(); boolean motion = ZevUi.motion();
@@ -33,8 +30,7 @@ final class Orb extends View {
             else { shown[i] += (want[i] - shown[i]) * ease; more |= Math.abs(want[i] - shown[i]) > .004f; }
         }
         float loud = thinking ? 0 : shown[1];
-        ring.setAlpha(38); c.drawCircle(x, y, (r + ui.dp(7) + loud * ui.dp(9)) * in, ring);
-        ring.setAlpha(60); c.drawCircle(x, y, (r + ui.dp(4) + loud * ui.dp(3)) * in, ring);
+        ring.setAlpha(64); c.drawCircle(x, y, (r + ui.dp(2) + loud * ui.dp(13)) * in, ring);
         c.drawCircle(x, y, r * (.72f + .28f * in), face);
         float k = thinking ? .35f : .5f, base = thinking ? .8f : .82f;
         mark.draw(c, white, x, y, ui.dp(33), base + shown[0] * k, base + shown[1] * k, base + shown[2] * k);

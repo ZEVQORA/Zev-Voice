@@ -5,11 +5,12 @@ import { DOWNLOADS, type Day } from "@/lib/counts";
 import { Mark, Wordmark } from "../Logo";
 import Zevqora from "../Zevqora";
 import { Devices, People, Plans, System } from "./Manage";
+import Codes from "./Codes";
 import "./admin.css";
 
 /** The founders' dashboard: how the site and the app are used, who uses them, what they bought, and the few things to steer. In Mongolian only. */
 const KEEP = "zev-admin"; // this tab only, gone when it is closed
-const PAGES = [["all", "Тойм"], ["people", "Хэрэглэгчид"], ["plans", "Багц"], ["devices", "Төхөөрөмж"], ["system", "Систем"]] as const;
+const PAGES = [["all", "Тойм"], ["people", "Хэрэглэгчид"], ["plans", "Багц"], ["codes", "Промо код"], ["devices", "Төхөөрөмж"], ["system", "Систем"]] as const;
 const PERIODS = [[1, "Өнөөдөр"], [7, "7 хоног"], [30, "30 хоног"]] as const;
 const NAMES: Record<string, string> = {
   page_home: "Нүүр", page_download: "Татах", page_pricing: "Үнэ", page_faq: "Асуулт", page_team: "Баг", page_iphone: "iPhone заавар", page_terms: "Нөхцөл", page_privacy: "Нууцлал", page_refund: "Буцаалт",
@@ -53,7 +54,7 @@ export default function Admin() {
       </header>
       {days && <nav className="ad-tabs" aria-label="Самбар">{PAGES.map(([id, name]) => <button key={id} type="button" aria-current={id === page ? "page" : undefined} onClick={() => setPage(id)}>{name}</button>)}</nav>}
       {token === undefined ? <main className="ea-main" /> : days && token ? (
-        page === "people" ? <People token={token} onLeave={leave} /> : page === "plans" ? <Plans token={token} onLeave={leave} /> : page === "system" ? <System token={token} onLeave={leave} />
+        page === "people" ? <People token={token} onLeave={leave} /> : page === "plans" ? <Plans token={token} onLeave={leave} /> : page === "codes" ? <Codes token={token} onLeave={leave} /> : page === "system" ? <System token={token} onLeave={leave} />
           : page === "devices" ? <Devices days={days} /> : <Board days={days} period={period} onPeriod={setPeriod} busy={busy} trouble={trouble} onAgain={() => void load(token)} />
       ) : (
         <main className="ea-main">

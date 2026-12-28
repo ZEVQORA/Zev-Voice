@@ -29,6 +29,8 @@ MainActor.assumeIsolated {
         ("tools", 393, { $0.offers = [.zev, .clips] }), ("copied", 393, { $0.offers = [.paste, .answerCopied] }), ("picture", 393, { $0.offers = [.pictureInMongolian, .answerPicture] }),
         ("speaking", 393, { $0.voice = .init(sound: true, note: "0:07") }),
         ("ask", 393, { $0.line = "" }), ("ask-small", 320, { $0.line = "Энэ мессежийг богино" }), ("ask-wide", 430, { $0.line = "Энэ мессежийг богино" }),
+        ("ask-mend", 393, { $0.mends = [.mend, .gentle, .fieldEnglish]; $0.line = "" }), ("ask-mend-small", 320, { $0.mends = [.mend, .gentle, .fieldMongolian]; $0.line = "" }),
+        ("beside", 393, { $0.beside = true; $0.suggestions = [word("маргааш"), word("маргаашийн"), word("маргаан")] }), ("beside-en", 393, { $0.page = .en; $0.english = true; $0.beside = true; $0.suggestions = [word("байна", true), word("баян")] }),
         ("ask-long", 375, { $0.line = "Энэ мессежийг илүү эелдэг болгоод, уулзах цагийг маргааш өглөөний арван цаг болгож өөрчлөөд, төгсгөлд нь талархал нэмээд өгөөч" }),
         ("ask-waiting", 393, { $0.line = "Англиар орчуул"; $0.voice = .init(note: "Бодож байна…") }),
         ("need", 393, { $0.opens = true; $0.voice = .init(note: "Аппад нэг удаа нэвтэр") }),
@@ -64,9 +66,12 @@ MainActor.assumeIsolated {
     for (look, style, back) in [("light", UIUserInterfaceStyle.light, UIColor(red: 0.82, green: 0.83, blue: 0.86, alpha: 1)), ("dark", .dark, UIColor(white: 0.13, alpha: 1))] {
         for (name, width, set) in scenes { save("\(name)-\(look)", board(width, style, set), style, back) }
         save("pressed-\(look)", board(393, style, scenes[0].2), style, back, pressed: key("р"))
-        let answer = AnswerCard(text: "Монголын хамгийн өндөр уул бол Алтай Таван Богд уулын Хүйтэн оргил. Далайн түвшнээс дээш 4374 метр өндөр.", paint: .apple, put: {}, close: {})
+        let answer = AnswerCard(text: "Монголын хамгийн өндөр уул бол Алтай Таван Богд уулын Хүйтэн оргил. Далайн түвшнээс дээш 4374 метр өндөр.", paint: .apple, put: { _ in }, close: {}, report: {})
         let shown = ImageRenderer(content: answer.frame(width: 393, height: 214).environment(\.colorScheme, style == .dark ? .dark : .light)); shown.scale = 3
         if let png = shown.uiImage?.pngData() { try! png.write(to: URL(fileURLWithPath: "\(folder)/answer-\(look).png")) }
+        let pick = AnswerCard(text: "Хараад хэлье", others: ["Тэгье", "Амжихгүй нь ээ, уучлаарай"], paint: .apple, more: (name: "Өөрөөр хэлэх", go: {}), put: { _ in }, close: {}, report: {})
+        let picks = ImageRenderer(content: pick.frame(width: 393, height: 252).environment(\.colorScheme, style == .dark ? .dark : .light)); picks.scale = 3
+        if let png = picks.uiImage?.pngData() { try! png.write(to: URL(fileURLWithPath: "\(folder)/choices-\(look).png")) }
         var clips = Clips(pinned: ["Дархан-Уул, 5-р баг, 12-р байр"]); for t in ["The meeting is at 10 am tomorrow", "Монголын хамгийн өндөр уул юу вэ?", "Маргааш уулзах уу?"] { clips.add(t) }
         let list = ImageRenderer(content: ClipList(clips: clips.list(), text: true, picture: false, paint: .apple, copied: { _ in }, act: { _, _ in }, close: {}).frame(width: 393, height: 268).background(Color(uiColor: back)).environment(\.colorScheme, style == .dark ? .dark : .light)); list.scale = 3
         if let png = list.uiImage?.pngData() { try! png.write(to: URL(fileURLWithPath: "\(folder)/clips-\(look).png")) }

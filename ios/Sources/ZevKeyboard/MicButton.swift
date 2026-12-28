@@ -26,16 +26,16 @@ struct MicLink: View {
             if !mic.open, let more = mic.more {
                 Link(destination: URL(string: "zevvoice://plans")!) { Text(more + " үзэх").font(.system(size: 15, weight: .medium)).foregroundStyle(Color(uiColor: mic.paint.onAccent)).padding(.horizontal, 14).frame(height: 34).background(Color(uiColor: mic.paint.accent), in: Capsule()) }
             }
-            Button { mic.tap() } label: { face }.buttonStyle(.plain).disabled(mic.face == .writing)
+            Button { mic.tap() } label: { face }.buttonStyle(Springy()).disabled(mic.face == .writing)
                 .accessibilityLabel(mic.face == .listening ? "Дуусгаад оруулах" : mic.face == .writing ? "Бичиж байна" : "Ярих")
-        }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing).padding(.trailing, 7).animation(.easeOut(duration: 0.18), value: mic.face)
+        }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing).padding(.trailing, 7).animation(.timingCurve(0.2, 1.25, 0.35, 1, duration: 0.36), value: mic.face).animation(.timingCurve(0.16, 1, 0.3, 1, duration: 0.3), value: mic.open).animation(.timingCurve(0.16, 1, 0.3, 1, duration: 0.3), value: mic.more)
     }
     private var face: some View {
         ZStack {
             switch mic.face {
-            case .listening: Image(systemName: "checkmark").font(.system(size: 17, weight: .semibold)).foregroundStyle(.white)
-            case .writing: ProgressView().tint(.white)
-            case .ready: ZevMark().fill(Color.white).frame(width: 19, height: 22)
+            case .listening: Image(systemName: "checkmark").font(.system(size: 17, weight: .semibold)).foregroundStyle(.white).transition(.scale(scale: 0.4).combined(with: .opacity))
+            case .writing: ProgressView().tint(.white).transition(.opacity)
+            case .ready: ZevMark().fill(Color.white).frame(width: 19, height: 22).transition(.scale(scale: 0.4).combined(with: .opacity))
             }
         }
         .frame(width: 38, height: 38).background(Color(uiColor: mic.paint.voice), in: Circle()).contentShape(Rectangle())

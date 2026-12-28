@@ -71,12 +71,16 @@ enum Offer: Equatable {
     case zev, clips
     case paste, answerCopied, pictureInMongolian, answerPicture
     case again, forget
+    case mend, gentle, fieldEnglish, fieldMongolian
     var title: String {
         switch self {
         case .remove: return "Устгах"
         case .putBack: return "Буцаах"
         case .tidy, .tidySelection: return "Цэгцлэх"
-        case .english, .englishSelection: return "Англиар"
+        case .english, .englishSelection, .fieldEnglish: return "Англиар"
+        case .fieldMongolian: return "Монголоор"
+        case .mend: return "Алдаа засах"
+        case .gentle: return "Эелдэг болгох"
         case .done: return "Болсон"
         case .ask: return "Дуугаар засах"
         case .zev: return "Зэвээс асуух"
@@ -89,8 +93,8 @@ enum Offer: Equatable {
         case .again: return "Дахин илгээх"
         }
     }
-    var main: Bool { [.remove, .putBack, .ask, .again].contains(self) }
-    var weight: CGFloat { switch self { case .ask: return 1.4; case .again: return 4; default: return 1 } }
+    var main: Bool { [.remove, .putBack, .ask, .again, .mend].contains(self) }
+    var weight: CGFloat { switch self { case .ask: return 1.4; case .gentle: return 1.25; case .mend: return 1.1; case .again: return 4; default: return 1 } }
 }
 
 @MainActor private func fill(_ r: CGRect, _ radius: CGFloat, _ color: UIColor) { color.setFill(); UIBezierPath(roundedRect: r, cornerRadius: radius).fill() }
@@ -143,6 +147,11 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
     var photoDark = true
     /// What can be done with the text just dictated, selected or copied. Takes the place of the suggested words.
     var offers: [Offer] = []
+    /// What can be done with the text in the field: a row over the empty line to Zev.
+    var mends: [Offer] = [] { didSet { if mends != oldValue { relayout() } } }
+    /// Temuge stands beside the words: nobody types now.
+    var beside = false
+    private var shelf: CGFloat { line == "" && voice == nil && !mends.isEmpty ? Self.strip : 0 }
     /// The button that opens the app stands next to the voice button. Only when there is something to do in the app.
     var opens = false { didSet { if opens != oldValue { relayout() } } }
     var mic: UIView? { didSet { if let mic { addSubview(mic) } } }
@@ -171,7 +180,7 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
         if let line, voice == nil {
             let room = Double(bounds.width - 134)
             rows = AskLine.rows(line, width: room, most: bounds.width > 500 ? 1 : 3) { (part: String) -> Double in Double(self.wide(part)) }
-            lift = CGFloat(rows.count - 1) * Self.rowHeight
+            lift = CGFloat(rows.count - 1) * Self.rowHeight + shelf
             caret.frame = CGRect(x: 68 + min(CGFloat(room), wide(rows.last ?? "")), y: lift + 11, width: 2, height: Self.rowHeight + 1); caret.backgroundColor = paint.voice; caret.isHidden = false
             caret.layer.removeAllAnimations()
             if !UIAccessibility.isReduceMotionEnabled {
@@ -182,9 +191,13 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
         if lift != was { grew?() }
     }
     private func drawLine() {
-        drawClose(); fill(CGRect(x: 56, y: 5, width: bounds.width - 114, height: lift + Self.strip - 10), 17, paint.key)
+        drawClose(); fill(CGRect(x: 56, y: shelf + 5, width: bounds.width - 114, height: lift - shelf + Self.strip - 10), 17, paint.key)
+        for (i, s) in slots.enumerated().dropFirst(2) {
+            let r = s.rect.insetBy(dx: 3, dy: 5); fill(r, r.height / 2, i == pressedSlot ? paint.down : s.primary ? paint.accent : paint.key)
+            label(s.title, r.insetBy(dx: 8, dy: 0), 15, s.primary && i != pressedSlot ? paint.onAccent : paint.text, .medium)
+        }
         for (i, row) in (line == "" ? ["Зэвээс асуу"] : rows).enumerated() {
-            let at = CGPoint(x: line == "" ? 73 : 68, y: 22 + CGFloat(i) * Self.rowHeight - Self.ink.lineHeight / 2)
+            let at = CGPoint(x: line == "" ? 73 : 68, y: shelf + 22 + CGFloat(i) * Self.rowHeight - Self.ink.lineHeight / 2)
             NSString(string: row).draw(at: at, withAttributes: [.font: Self.ink, .foregroundColor: line == "" ? paint.quiet : paint.text])
         }
     }
@@ -202,8 +215,15 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
         if voice != nil {
             slots.append((CGRect(x: left, y: 0, width: 50, height: Self.strip), "Болих", false, { [weak self] in self?.delegate?.cancelVoice() }))
         } else if let line {
-            slots = [(CGRect(x: 0, y: lift, width: 54, height: Self.strip), "Хаах", false, { [weak self] in self?.delegate?.closeLine() }), (CGRect(x: 54, y: 0, width: right - 54, height: lift + Self.strip), line.isEmpty ? "Зэвээс асуу" : line, false, {})]
-        } else if english && convertible && offers.isEmpty { slots.append((CGRect(x: left, y: 0, width: 66, height: Self.strip), convert ? "Кирилл" : "Латин", convert, { [weak self] in self?.delegate?.toggleConvert() })); left += 70 }
+            slots = [(CGRect(x: 0, y: lift, width: 54, height: Self.strip), "Хаах", false, { [weak self] in self?.delegate?.closeLine() }), (CGRect(x: 54, y: shelf, width: right - 54, height: lift - shelf + Self.strip), line.isEmpty ? "Зэвээс асуу" : line, false, {})]
+            if shelf > 0 {
+                let one = (bounds.width - 8) / mends.reduce(0) { $0 + $1.weight }
+                for o in mends { slots.append((CGRect(x: left, y: 0, width: one * o.weight, height: Self.strip), o.title, o.main, { [weak self] in self?.delegate?.take(o) })); left += one * o.weight }
+            }
+        } else if offers.isEmpty {
+            if beside, draft == nil { slots.append((CGRect(x: left, y: 0, width: 44, height: Self.strip), Offer.zev.title, false, { [weak self] in self?.delegate?.take(.zev) })); left += 44 }
+            if english && convertible { slots.append((CGRect(x: left, y: 0, width: 66, height: Self.strip), convert ? "Кирилл" : "Латин", convert, { [weak self] in self?.delegate?.toggleConvert() })); left += 70 }
+        }
         if voice != nil || line != nil {
         } else if !offers.isEmpty {
             let one = (right - left) / offers.reduce(0) { $0 + $1.weight }
@@ -275,8 +295,8 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
         if let voice { drawVoice(voice) } else if line != nil { drawLine(); return }
         let words = voice == nil && offers.isEmpty && draft == nil
         for (i, s) in slots.enumerated() where voice == nil {
-            let r = s.rect.insetBy(dx: 3, dy: 5), toggle = english && convertible && offers.isEmpty && i == 0
-            if !offers.isEmpty, offers[i] == .zev, let face, let c = UIGraphicsGetCurrentContext() {
+            let r = s.rect.insetBy(dx: 3, dy: 5), lead = words && beside ? 1 : 0, toggle = english && convertible && offers.isEmpty && i == lead
+            if offers.isEmpty ? i < lead : offers[i] == .zev, let face, let c = UIGraphicsGetCurrentContext() {
                 let round = CGRect(x: r.midX - 15, y: r.midY - 15, width: 30, height: 30)
                 c.saveGState(); UIBezierPath(ovalIn: round).addClip(); face.draw(in: round, blendMode: .normal, alpha: i == pressedSlot ? 0.6 : 1); c.restoreGState(); continue
             }
@@ -292,7 +312,7 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
             if photo != nil { fill(r, 9, i == pressedSlot ? paint.down : paint.side); label(s.title, r.insetBy(dx: 5, dy: 0), 17, paint.text); continue }
             // As Apple shows them: a hairline between the words, and a key under the one that the space bar will take.
             if s.primary || i == pressedSlot { fill(r, 8, paint.key) }
-            else if i > 0, !slots[i - 1].primary, i != (english && convertible ? 1 : 0) { paint.line.setFill(); UIBezierPath(roundedRect: CGRect(x: s.rect.minX, y: 13, width: 1, height: Self.strip - 26), cornerRadius: 0.5).fill() }
+            else if i > 0, !slots[i - 1].primary, i != lead + (english && convertible ? 1 : 0) { paint.line.setFill(); UIBezierPath(roundedRect: CGRect(x: s.rect.minX, y: 13, width: 1, height: Self.strip - 26), cornerRadius: 0.5).fill() }
             label(s.title, r.insetBy(dx: 5, dy: 0), 17, paint.text)
         }
     }

@@ -48,7 +48,7 @@ final class KeyboardView extends View {
     /** Whose keyboard it looks like, Keys.ZEV and so on. */
     private final int make;
     // Motion: when each thing last changed. Presses act at once; only the drawing follows.
-    private long opened, turned; private boolean moving; private float fade = 1, lift;
+    private long opened, turned, heard, toolsAt; private String toolNames = ""; private boolean moving; private float fade = 1, lift;
     private String turnedTo = ""; private String[] words = {}; private long[] wordsAt = {};
     private static final class Gone { final Keys.Key key; final long at; Gone(Keys.Key k, long at) { key = k; this.at = at; } }
     private final List<Gone> gone = new ArrayList<>();
@@ -88,6 +88,10 @@ final class KeyboardView extends View {
     int fullHeight() { return Math.round(d(STRIP) + 4 * rowHeight() + d(4)); }
     /** The strip's place to the pixel, for the row in which the user writes to Zev. */
     int stripRoom() { return fullHeight() - Math.round(4 * rowHeight() + d(4)); }
+    /** The keys are back after the voice stage: their letters roll in. */
+    void back() { turned = SystemClock.uptimeMillis(); invalidate(); }
+    /** What was said is in the field: the voice key shows a tick for a moment. */
+    void heard() { heard = SystemClock.uptimeMillis(); invalidate(); }
     /** The keyboard came up: the voice mark speaks itself in. */
     void appear() { opened = SystemClock.uptimeMillis(); invalidate(); }
     private float at(long since, long ms, android.view.animation.Interpolator curve) {
@@ -114,6 +118,7 @@ final class KeyboardView extends View {
         if (askOn) { slot(d(4), d(46), h, () -> listener.temuge(), "Зэвээс асуух"); left = d(47); }
         if (toggle()) { slot(left, left + d(64), h, () -> listener.toggleConvert(), convert ? "Кирилл болгож байна. Латинаар үлдээх" : "Латинаар үлдээж байна. Кирилл болгох"); left += d(68); }
         if (micOn) { slot(right - d(48), right, h, () -> listener.mic(), "Ярьж бичих"); right -= d(50); }
+        StringBuilder names = new StringBuilder(); for (Tool t : tools) names.append(t.text).append('\n'); if (!toolNames.contentEquals(names)) { toolNames = names.toString(); toolsAt = SystemClock.uptimeMillis(); }
         int n = suggestions.size(); String[] fresh = new String[n]; long[] when = new long[n];
         for (int i = 0; i < n; i++) { fresh[i] = suggestions.get(i).text; when[i] = i < words.length && words[i].equals(fresh[i]) ? wordsAt[i] : SystemClock.uptimeMillis(); }
         words = fresh; wordsAt = when;
@@ -129,22 +134,24 @@ final class KeyboardView extends View {
     private void drawStrip(Canvas c) {
         float mid = d(STRIP) / 2;
         box.set(d(4), d(4), getWidth() - d(4), d(STRIP - 3)); if (make == Keys.ZEV) round(c, box, 18, ui.panel); // one white pill, as on the site
-        int toggle = toggle() || askOn ? 1 : 0; // the first of the strip is one of the two, or neither
+        int face = askOn ? 1 : 0, lead = face + (toggle() ? 1 : 0); // Temuge, the letters, the voice key, then the words
         for (int i = 0; i < stripBoxes.size(); i++) {
-            RectF r = stripBoxes.get(i); int s = i - toggle - (micOn ? 1 : 0);
+            RectF r = stripBoxes.get(i); int s = i - lead - (micOn ? 1 : 0);
             if (askOn && i == 0) Temuge.face(ui, c, d(26), mid, d(15.5f) * (i == stripDown ? .9f : 1));
-            else if (toggle == 1 && i == 0) {
+            else if (i == face && lead > face) {
                 box.set(r.left + d(1), d(10), r.right - d(3), d(STRIP - 9)); round(c, box, 12, i == stripDown ? ui.control : convert ? ui.accent : ui.soft);
                 label(c, convert ? "Кирилл" : "Латин", r.centerX() - d(1), mid, 13, i != stripDown && convert ? ui.onAccent : ui.fg, medium, r.width() - d(12));
-            } else if (micOn && i == toggle) {
+            } else if (micOn && i == lead) {
                 float press = i == stripDown ? .86f : 1; paint.setColor(ui.voice);
                 if (i == stripDown) { paint.setAlpha(56); c.drawCircle(r.right - d(22), mid, d(23), paint); paint.setAlpha(255); }
                 c.drawCircle(r.right - d(22), mid, d(19.5f) * press, paint); paint.setColor(0xffffffff);
-                mark.draw(c, paint, r.right - d(22), mid, d(21) * press, at(opened + 60, 640, ZevUi.VOICE), at(opened + 130, 640, ZevUi.VOICE), at(opened + 200, 640, ZevUi.VOICE));
+                float done = at(heard, 1100, new android.view.animation.LinearInterpolator()), x = r.right - d(22);
+                if (done < 1) { float draws = Math.min(1, done / .28f), size = done < .82f ? 1 : (1 - done) / .18f; stroke(); paint.setColor(0xffffffff); paint.setStrokeWidth(d(2.6f)); path.reset(); path.moveTo(x - d(7) * size, mid + d(.5f)); path.lineTo(x - d(7) * size + d(5) * size * Math.min(1, draws * 2.6f), mid + d(.5f) + d(5) * size * Math.min(1, draws * 2.6f)); if (draws > .385f) { float k = (draws - .385f) / .615f; path.lineTo(x - d(2) * size + d(9.5f) * size * k, mid + d(.5f) + d(5) * size - d(10.5f) * size * k); } c.drawPath(path, paint); paint.setStyle(Paint.Style.FILL); }
+                else mark.draw(c, paint, x, mid, d(21) * press, at(opened + 60, 640, ZevUi.VOICE), at(opened + 130, 640, ZevUi.VOICE), at(opened + 200, 640, ZevUi.VOICE));
             } else if (!tools.isEmpty()) {
-                Tool t = tools.get(s); box.set(r.left + d(2), d(9), r.right - d(2), d(STRIP - 8)); round(c, box, 13, i == stripDown ? ui.control : ui.soft); float x = r.centerX();
+                Tool t = tools.get(s); float in = at(toolsAt + 45L * s, 260, ZevUi.OUT); int layer = in < 1 ? c.saveLayerAlpha(r.left, 0, r.right, d(STRIP), Math.round(255 * Math.max(0, in))) : c.save(); c.translate(0, (1 - in) * d(8)); box.set(r.left + d(2), d(9), r.right - d(2), d(STRIP - 8)); round(c, box, 13, i == stripDown ? ui.control : ui.soft); float x = r.centerX();
                 if (t.clip) { text.setTypeface(medium); text.setTextSize(d(14.5f)); float w = Math.min(text.measureText(t.text), r.width() - d(42)); clipboard(c, x - w / 2 - d(5), mid); x += d(10); }
-                label(c, t.text, x, mid, 14.5f, ui.fg, medium, r.width() - d(t.clip ? 42 : 18));
+                label(c, t.text, x, mid, 14.5f, ui.fg, medium, r.width() - d(t.clip ? 42 : 18)); c.restoreToCount(layer);
             } else {
                 Typist.Suggestion g = suggestions.get(s); float in = at(wordsAt[s], 170, ZevUi.OUT);
                 if (g.primary || i == stripDown) { box.set(r.left + d(2), d(9), r.right - d(2), d(STRIP - 8)); round(c, box, 13, i == stripDown ? ui.control : ui.soft); }

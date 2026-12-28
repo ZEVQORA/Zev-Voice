@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
 import logging
 import re
@@ -24,11 +25,12 @@ from . import __version__, devices, errors, openapi_spec, plans, telemetry
 from . import words as words_of
 from .audio import AudioClip, decode_audio, tighten
 from .auth import FirebaseAuth, NoAuth, SupabaseAuth
+from .codes import FirestoreCodes
 from .config import Settings
 from .engines import build_editor, build_engines, build_latin_stage, build_live
 from .engines.base import Recognizer, TextStage
 from .errors import ApiError, install_error_handlers
-from .mail import ConfirmationMail
+from .mail import OwnMail
 from .pay import Payments
 from .multipart_form import read_form
 from .loanwords import restore
@@ -81,6 +83,22 @@ Pair = Annotated[list[Annotated[str, Field(min_length=1, max_length=1000)]], Fie
 class CheckoutRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     plan: Literal["plus", "pro"]
+    code: str | None = Field(default=None, max_length=40)
+
+
+class ReportRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    text: str = Field(min_length=1, max_length=4000)
+
+
+class ResetRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", hide_input_in_errors=True)
+    email: str = Field(max_length=254, pattern=r"^[^\s,;<>@\"\\]+@[^\s,;<>@\"\\]+$")
+
+
+class CodeRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    code: str = Field(min_length=1, max_length=40)
 
 
 class Lists(BaseModel):
@@ -158,6 +176,7 @@ def create_app(
     pay=None,
     live=None,
     lists=None,
+    codes=None,
 ) -> FastAPI:
     settings = settings or Settings.from_env()
     if auth is None:
@@ -194,11 +213,16 @@ def create_app(
     zevqora = telemetry.Zevqora(settings.zevqora_url, settings.zevqora_token) if settings.zevqora_token else None
 
     if mail is None and settings.mail_user:
-        mail = ConfirmationMail(settings.firebase_project_id, settings.google_account, settings.mail_user, settings.mail_password)
-    mail_limiter = RateLimiter(2, 1)
+        mail = OwnMail(settings.firebase_project_id, settings.google_account, settings.mail_user, settings.mail_password)
+    mail_limiter, reset_limiter = RateLimiter(2, 1), RateLimiter(5, 2)
     if pay is None and settings.byl:
         pay = Payments(settings.firebase_project_id, settings.google_account, *settings.byl)
-    pay_limiter = RateLimiter(6, 3)
+    pay_limiter, code_limiter = RateLimiter(6, 3), RateLimiter(6, 4)
+    if codes is None and settings.quota_mode == "firebase":
+        codes = FirestoreCodes(settings.firebase_project_id)
+
+    def prices(percent: int = 0) -> dict[str, int]:
+        return codes.prices(percent) if codes is not None else plans.PRICES
 
     async def check_in(request: Request, limiter: RateLimiter) -> str | None:
         """Rate limits and sign-in. Returns the Authorization header for the quota check.
@@ -319,7 +343,7 @@ def create_app(
         """The Firebase web key is public by design; it only names the project. Apps fetch it here, so nobody types it."""
         open_limiter.check("ip:" + (request.client.host if request.client else "unknown"))
         return {"request_id": errors.request_id_of(request), "firebase_web_key": settings.firebase_web_key,
-                "google": settings.google_sign_in, "prices": plans.PRICES if pay is not None else None}
+                "google": settings.google_sign_in, "prices": await run_in_threadpool(prices) if pay is not None else None}
 
     @app.get("/v1/account", summary="The user's plan and this month's use", responses=openapi_spec.ACCOUNT_RESPONSES)
     async def account(request: Request) -> dict:
@@ -361,6 +385,17 @@ def create_app(
         await run_in_threadpool(mail.send, address)
         return {"request_id": errors.request_id_of(request), "sent": True}
 
+    @app.post("/v1/reset-password", summary="Send the email for a new password in our own design", responses=openapi_spec.RESET_RESPONSES)
+    async def reset_password(request: Request, body: ResetRequest) -> dict:
+        """Without signing in, as with Firebase's own one. The answer is the same, and takes as long, whether the address has an
+        account or not. On any other answer than 200 the app asks Firebase for its email."""
+        reset_limiter.check("ip:" + (request.client.host if request.client else "unknown"))
+        if mail is None:
+            raise ApiError(503, errors.MAIL_UNAVAILABLE, "Our own email is not set up")
+        mail_limiter.check("to:" + hashlib.sha256(body.email.lower().encode()).hexdigest())
+        await asyncio.gather(run_in_threadpool(mail.reset, body.email), asyncio.sleep(mail.LEAST))
+        return {"request_id": errors.request_id_of(request), "sent": True}
+
     async def buyer(request: Request) -> tuple[str, str | None]:
         authorization = await check_in(request, warm_limiter)
         if pay is None or not hasattr(auth, "buyer"):
@@ -371,7 +406,41 @@ def create_app(
     async def checkout(request: Request, body: CheckoutRequest, who: tuple = Depends(buyer)) -> dict:
         """The app opens `url` in the browser and keeps `id` to ask about when the user is back."""
         pay_limiter.check("sub:" + who[0])
-        return {"request_id": errors.request_id_of(request), **await run_in_threadpool(pay.begin, *who, body.plan)}
+        authorization, code = request.headers.get("authorization"), None
+        if body.code and codes is not None:
+            code = await run_in_threadpool(codes.look, authorization, body.code)
+            if not code["percent"] or code["plan"] not in (body.plan, "any"):
+                raise ApiError(404, errors.CODE_UNKNOWN, "This code is not for this plan")
+            await run_in_threadpool(codes.reserve, authorization, code)
+        amount = (await run_in_threadpool(prices, code["percent"] if code else 0))[body.plan]
+        return {"request_id": errors.request_id_of(request), **await run_in_threadpool(pay.begin, *who, body.plan, amount, code and code["code"])}
+
+    @app.post("/v1/report", summary="An answer of Zev the user found wrong or offensive", responses=openapi_spec.REPORT_RESPONSES)
+    async def report(request: Request, body: ReportRequest) -> dict:
+        """Only after the user said yes to sending this one answer. An admin reads it in the dashboard and deletes it. Never logged."""
+        authorization = await check_in(request, warm_limiter)
+        if not isinstance(quota, FirestoreQuota) or not authorization:
+            raise ApiError(503, errors.ENGINE_NOT_READY, "Reports are not kept here")
+        await run_in_threadpool(quota.report, authorization, body.text)
+        return {"request_id": errors.request_id_of(request)}
+
+    @app.post("/v1/code", summary="What a promo code gives; free days open at once", responses=openapi_spec.CODE_RESPONSES)
+    async def promo(request: Request, body: CodeRequest) -> dict:
+        """`percent` 0: the plan is open until `until`. Otherwise the code goes along with /v1/checkout; `prices` says what it then costs."""
+        authorization = await check_in(request, warm_limiter)
+        if codes is None or not authorization:
+            raise ApiError(503, errors.ENGINE_NOT_READY, "There are no codes here")
+        code_limiter.check(authorization)  # few enough that nobody finds a code by trying
+        code = await run_in_threadpool(codes.look, authorization, body.code)
+        out = {"code": code["code"], "plan": code["plan"], "percent": code["percent"], "until": None, "prices": None}
+        if code["percent"]:
+            now = await run_in_threadpool(prices, code["percent"])
+            out["prices"] = {p: now[p] for p in now if code["plan"] in (p, "any")}
+        else:
+            out["plan"], out["until"] = await run_in_threadpool(codes.gift, authorization, code)
+            if isinstance(quota, FirestoreQuota):
+                quota.renew(authorization)
+        return {"request_id": errors.request_id_of(request), **out}
 
     @app.post("/v1/checkout/{checkout_id}", summary="Has it been paid?", responses=openapi_spec.PAID_RESPONSES)
     async def paid(request: Request, checkout_id: Annotated[int, PathParam(ge=1, le=10**15)], who: tuple = Depends(buyer)) -> dict:
@@ -600,7 +669,7 @@ def create_app(
                                       [t.model_dump() for t in body.talk] if body.talk is not None else None, body.image) if zev else service.rewrite(source, body.task))
         return reply(request, {
             "raw_text": source, "final_text": result.final_text, "task": body.task,
-            "new_text": result.new_text, "answer": result.answer,
+            "new_text": result.new_text, "answer": result.answer, "others": result.others,
             "warnings": result.warnings, "usage": usage, "processing_ms": int((time.perf_counter() - started) * 1000),
         }, calls)
 
