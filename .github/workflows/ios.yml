@@ -7,13 +7,14 @@ on:
   workflow_dispatch:
     inputs:
       testflight: { description: "Send to TestFlight (needs the four secrets in docs/testflight.md)", type: boolean, default: false }
+      version: { description: "Version in the App Store, higher than the last one", type: string, default: "1.0" }
 permissions: { contents: read }
 concurrency: { group: "ios-${{ github.ref }}", cancel-in-progress: true }
 jobs:
   build:
     # Apple silicon machines were taken all day on 2026-12-25 and the job never started. This one builds the same files.
     runs-on: macos-15-intel
-    timeout-minutes: 45
+    timeout-minutes: 60
     defaults: { run: { working-directory: ios } }
     steps:
       - uses: actions/checkout@v5
@@ -63,6 +64,12 @@ jobs:
           xcodebuild -project ZevVoice.xcodeproj -scheme ZevVoice -configuration Release -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
             -derivedDataPath store ARCHS="$(uname -m)" CODE_SIGNING_ALLOWED=NO SWIFT_ACTIVE_COMPILATION_CONDITIONS=STORE build > store.log 2>&1 || {
             grep -E 'error:' store.log | sort -u | head -40 | sed 's/^/::error::/'; tail -40 store.log; exit 1; }
+          # A keyboard in the App Store has no web page inside, and the app says that it speaks Mongolian.
+          app=store/Build/Products/Release-iphonesimulator/ZevVoice.app
+          if otool -L "$app/PlugIns/ZevKeyboard.appex/ZevKeyboard" | grep -q WebKit; then echo "::error::WebKit is in the store's keyboard"; exit 1; fi
+          [ "$(plutil -extract CFBundleDevelopmentRegion raw "$app/Info.plist")" = mn ] || { echo "::error::The app's language is not mn"; exit 1; }
+          for x in "$app" "$app/PlugIns/ZevKeyboard.appex"; do [ "$(plutil -extract UIDeviceFamily json -o - "$x/Info.plist")" = "[1]" ] || { echo "::error::$x is not for the iPhone only"; exit 1; }; done
+          if grep -rqa "byl.mn\|updates/iphone.json" "$app"; then echo "::error::Buying or updating by itself is in the store's app"; exit 1; fi
           xcrun simctl shutdown all
           id=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; v=lambda k: [int(n) for n in k.split('iOS-')[1].split('-')]; print([x['udid'] for k in sorted((k for k in d if 'iOS-' in k), key=v) for x in d[k] if 'Pro Max' in x['name']][-1])")
           xcrun simctl list devices | grep "$id"; xcrun simctl boot "$id" && xcrun simctl bootstatus "$id" -b
@@ -72,6 +79,16 @@ jobs:
           xcrun simctl launch "$id" com.zevqora.zevvoice; sleep 8; shot shots/store/welcome.png
           for n in 1 2 3 5; do xcrun simctl terminate "$id" com.zevqora.zevvoice || true; xcrun simctl launch "$id" com.zevqora.zevvoice -openStep $n; shot shots/store/step$n.png; done
           for tab in 0 1 2 3; do xcrun simctl terminate "$id" com.zevqora.zevvoice || true; xcrun simctl launch "$id" com.zevqora.zevvoice -welcomed 1 -openTab $tab; shot shots/store/tab$tab.png; done
+          # The largest letters: every button must still be reachable.
+          xcrun simctl ui "$id" content_size accessibility-extra-large
+          for n in 2 3; do xcrun simctl terminate "$id" com.zevqora.zevvoice || true; xcrun simctl launch "$id" com.zevqora.zevvoice -openStep $n; shot shots/store/large-step$n.png; done
+          xcrun simctl ui "$id" content_size large
+          # Apple also opens iPhone apps on an iPad.
+          xcrun simctl shutdown all
+          id=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; v=lambda k: [int(n) for n in k.split('iOS-')[1].split('-')]; print([x['udid'] for k in sorted((k for k in d if 'iOS-' in k), key=v) for x in d[k] if 'iPad' in x['name']][-1])")
+          xcrun simctl list devices | grep "$id"; xcrun simctl boot "$id" && xcrun simctl bootstatus "$id" -b; xcrun simctl install "$id" "$app"
+          for n in 2 4; do xcrun simctl terminate "$id" com.zevqora.zevvoice || true; xcrun simctl launch "$id" com.zevqora.zevvoice -openStep $n; shot shots/store/ipad-step$n.png; done
+          xcrun simctl terminate "$id" com.zevqora.zevvoice || true; xcrun simctl launch "$id" com.zevqora.zevvoice -welcomed 1; shot shots/store/ipad-home.png
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: iphone, path: "ios/shots\nios/build.log\nios/store.log", if-no-files-found: ignore }
@@ -106,13 +123,15 @@ jobs:
       - uses: actions/checkout@v5
       - run: brew install xcodegen && xcodegen
       - name: Archive, sign, upload
-        env: { P8: "${{ secrets.ASC_KEY_P8 }}" }
+        env: { P8: "${{ secrets.ASC_KEY_P8 }}", VERSION: "${{ inputs.version }}" }
         run: |
           [ -n "$TEAM" ] && [ -n "$KEY_ID" ] && [ -n "$ISSUER" ] && [ -n "$P8" ] || { echo "::error::Add APPLE_TEAM_ID, ASC_KEY_ID, ASC_ISSUER_ID and ASC_KEY_P8 to the repository secrets"; exit 1; }
+          [[ "$VERSION" =~ ^[1-9][0-9]*(\.[0-9]+){1,2}$ ]] || { echo "::error::The version must look like 1.0"; exit 1; }
+          plutil -remove NSMicrophoneUsageDescription Support/Keyboard-Info.plist # the store's keyboard never asks for it
           key="$RUNNER_TEMP/key.p8"; (umask 077; printf '%s' "$P8" > "$key"); trap 'rm -f "$key"' EXIT
           auth=(-allowProvisioningUpdates -authenticationKeyPath "$key" -authenticationKeyID "$KEY_ID" -authenticationKeyIssuerID "$ISSUER")
           xcodebuild -project ZevVoice.xcodeproj -scheme ZevVoice -configuration Release -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/Zev.xcarchive" \
-            SWIFT_ACTIVE_COMPILATION_CONDITIONS=STORE DEVELOPMENT_TEAM="$TEAM" CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER" "${auth[@]}" archive
+            SWIFT_ACTIVE_COMPILATION_CONDITIONS=STORE DEVELOPMENT_TEAM="$TEAM" CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER" MARKETING_VERSION="$VERSION" "${auth[@]}" archive
           cat > "$RUNNER_TEMP/export.plist" <<X
           <?xml version="1.0" encoding="UTF-8"?>
           <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">

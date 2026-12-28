@@ -1,4 +1,4 @@
-#if canImport(UIKit)
+#if canImport(UIKit) && !STORE
 import UIKit
 import WebKit
 import ZevCore
@@ -74,5 +74,19 @@ private final class Ear: NSObject, WKScriptMessageHandler {
     private weak var mic: WebMic?
     init(_ mic: WebMic) { self.mic = mic }
     func userContentController(_ c: WKUserContentController, didReceive m: WKScriptMessage) { MainActor.assumeIsolated { mic?.hear(m.body) } }
+}
+#elseif canImport(UIKit)
+import UIKit
+
+/// The App Store's keyboard has no microphone of its own and no web page: it speaks only through the app, which the user
+/// opened and told to listen (guideline 4.4.1, docs/stores.md).
+@MainActor final class WebMic {
+    enum End: Equatable { case refused, broken(String) }
+    let ready = false, levels: [Float] = []
+    var ended: (End) -> Void = { _ in }, heard: ([Int16]) -> Void = { _ in }
+    func load(in host: UIView) {}
+    func unload() {}
+    func start() {}
+    func stop() {}
 }
 #endif

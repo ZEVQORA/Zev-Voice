@@ -13,6 +13,8 @@
 | Нас | 13+ | 18+ |
 | Гарын загварын нэр | iPhone шиг, Samsung шиг | Сонгодог, Тоон мөртэй: өөр компанийн нэргүй |
 | Нууцлал, нөхцөл | `/privacy`, `/terms` | `/legal/privacy`, `/legal/terms`: цэсгүй, үнэ рүү хүрэх замгүй |
+| Гараас ярих (iPhone) | Гар дээрээ шууд | Аппын «Ярихыг асаах» дарсны дараа 15 минут. Гар веб харагч, өөр апп нээх товчгүй (4.4.1) |
+| Хувилбарын дугаар (iPhone) | 0.23 | 1.0-оос эхэлнэ: 2.2 туршилтын хувилбар хориглодог |
 | Google-ээр нэвтрэх (iPhone) | Асаавал | Үгүй: Sign in with Apple хамт байх ёстой (4.8) |
 
 Build: Android `ZEV_KEYSTORE=… ZEV_KEYSTORE_PASSWORD_FILE=… gradle -p android :app:bundleRelease -PzevStore -PzevApiBaseUrl=…` (хоёр хувьсагчгүй бол гарын үсэггүй гарна, Play авахгүй). iPhone: [testflight.md](testflight.md).
@@ -33,9 +35,9 @@ Build: Android `ZEV_KEYSTORE=… ZEV_KEYSTORE_PASSWORD_FILE=… gradle -p androi
 
 ## Татгалзаж болох шалтгаанууд
 
-1. **iPhone гарын микрофон.** Apple-ийн баримт гарын өргөтгөл микрофонгүй гэдэг. Манайх веб харагчаар авдаг (`WebMic`). Хамгийн том эрсдэл. Татгалзвал дэлгүүрийн хувилбарт яриаг апп руу шилжүүлнэ.
-2. **«Апп нээх» холбоос** гарнаас өөрийн аппыг нээдэг. 4.4.1 гарыг Тохиргооноос өөр апп нээхийг хориглодог.
-3. **Ард ажиллах `audio` горим** (2.5.4): яагаад хэрэгтэйг доорх тайлбарт бичсэн.
+1. **Ард ажиллах `audio` горим** (2.5.4). Гар микрофонгүй тул апп 15 минут хүртэл сонсоход бэлэн байна: хэрэглэгч өөрөө асаана, улбар шар цэг харагдана, өөрөө унтраана. Яагаад хэрэгтэйг доорх тайлбарт бичсэн.
+2. **Багц** (3.1.1, 3.1.3(b)). Дэлгүүрийн хувилбар юу ч зардаггүй. Сайтаар зарж эхэлбэл StoreKit нэмж байж дараагийн хувилбараа илгээнэ.
+3. **Монгол хэл.** Шалгагч уншиж чадахгүй: доорх тайлбарт товч бүрийн орчуулга бий. Дэлгэцийн бичлэг хавсаргавал илүү найдвартай.
 4. **Gemini-ийн үнэгүй багц.** Google үнэгүй багцад ирсэн дуу, бичвэрийг ашиглаж болно, хувийн мэдээлэл явуулахыг хориглодог ([нөхцөл](https://ai.google.dev/gemini-api/terms)). Төлбөртэй багцад шилжээгүй бол бүү илгээ.
 5. **Нас.** [Gemini API-ийн нөхцөл](https://ai.google.dev/gemini-api/terms) 18 хүрээгүй хүмүүст зориулсан аппад хориглодог. Дансны эзэн том хүн байсан ч хамаарна.
 
@@ -120,11 +122,16 @@ Zev Voice is a Mongolian keyboard with dictation.
 
 1. Open the app and follow the steps: turn on the keyboard, allow Full Access (iPhone), choose Zev Voice.
 2. Typing works without an account, without Full Access and offline. Try "sainuu" on the EN layout and pick the Cyrillic word.
-3. Sign in with the demo account below to dictate. Tap the blue button, speak, tap again.
+3. Sign in with the demo account below (Нэвтрэх = Sign in). The app asks for your permission before anything is sent (Зөвшөөрөх = Allow).
+   On the first page tap "Ярихыг асаах" (Turn on dictation) and allow the microphone. The app says it is listening.
+   Go to Notes, choose Zev Voice, tap the blue button, speak, tap it again. The text goes into the field.
 4. Tap the small face on the keyboard to ask Zev a question. The answer goes into the field only when you tap "Оруулах" (Insert). The flag reports a wrong answer.
 
 Full Access is used only to send speech and questions to our server after the user taps a button. The app names Google Gemini and Anthropic Claude and asks for permission before anything is sent; it can be withdrawn under Settings → Privacy (Тохиргоо → Нууцлал).
-Background audio: the app keeps the microphone session open for a short time so that dictation started from the keyboard works without switching apps.
+Background audio (2.5.4): a keyboard extension has no microphone, so the app records for it. The user turns this on with a button in the app, iOS shows the orange dot the whole time, sound is kept only between two taps on the blue button, and it ends after 15 minutes without use or with "Микрофоныг унтраах" (Turn off the microphone).
+The keyboard opens no other app (4.4.1). Without Full Access, network or an account everything about typing works.
+Delete account: Тохиргоо (Settings) → your email → "Бүртгэлээ устгах" (Delete account).
+The app's language is Mongolian.
 The app sells nothing.
 ```
 

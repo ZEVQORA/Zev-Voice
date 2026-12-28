@@ -218,7 +218,7 @@ final class KeyboardViewController: UIInputViewController, @preconcurrency Edito
                 var more: (name: String, go: () -> Void)?
                 if let text, !mongolian {
                     if Clips.foreign(text), typist.words?.mongolian(text) == nil { more = (name: "Монголоор", go: { [weak self] in self?.about(text, nil, mongolian: true) }) }
-                    else { more = (name: "Өөрөөр хэлэх", go: { [weak self] in self?.closeAnswer(); self?.listenHere(.init(asked: true, text: text)) }) }
+                    else if !Channel.store { more = (name: "Өөрөөр хэлэх", go: { [weak self] in self?.closeAnswer(); self?.listenHere(.init(asked: true, text: text)) }) }
                 }
                 card(new.text, more, new.others)
             case .failure(let e): let e = e as? BackendError ?? BackendError("engine_error"); tell(e.code == "edit_failed" ? BackendError("reply_failed") : e)
@@ -253,7 +253,7 @@ final class KeyboardViewController: UIInputViewController, @preconcurrency Edito
         case .done: said = nil; refresh()
         case .tidy, .english: if let s = said { change(s.text, .init(earlier: s)) { [backend] in try await backend.rewrite(s.text, offer == .tidy ? "natural" : "translate").final } }
         case .tidySelection, .englishSelection: let s = selected; change(s, .init(text: s)) { [backend] in try await backend.rewrite(s, offer == .tidySelection ? "natural" : "translate").final }
-        case .ask: listenHere(.init(asked: true, text: selected))
+        case .ask: if hasFullAccess, shared.voice.state != nil, mic.face == .ready { throughApp(); forZev = true } else { listenHere(.init(asked: true, text: selected)) }
         case .zev: openLine()
         case .clips: openClips()
         case .paste: paste(copiedText())
@@ -336,6 +336,7 @@ final class KeyboardViewController: UIInputViewController, @preconcurrency Edito
         case .listening: finished = true; shared.voice.ask(.finish); mic.face = .writing // through the app
         case .writing: break
         case .ready:
+            guard hasFullAccess else { need("Full Access-ийг асаа"); return }
             // The user let the app keep its microphone open, and it still is.
             if shared.voice.state != nil { forZev = panel; finished = false; asked = shared.voice.ask(.start); own.set(asked, forKey: "asked") }
             else if hasFullAccess, mayListen, ear.ready { triedAgain = false; need(nil); listenHere(about) }
@@ -353,14 +354,15 @@ final class KeyboardViewController: UIInputViewController, @preconcurrency Edito
             await backend.reload(); mayListen = await backend.email != nil && shared.maySend
             guard case .off = here, view.window != nil else { return } // tapped twice, or the keyboard has gone
             guard mayListen else { need(shared.maySend ? "Аппад нэг удаа нэвтэр" : "Аппад зөвшөөрлөө өг"); return }
+            if Channel.store { need("Zev Voice аппад «Ярихыг асаах» дар"); return }
             ear.load(in: view)
             if ear.ready { listenHere(about) } else { wanted = (about, Date() + 6); tell("Бэлдэж байна…", for: 6); watch() }
         }
     }
-    /// What the user has to do in the app, with a button that opens it. Nil: nothing.
+    /// What the user has to do in the app, with a button that opens it. In the App Store only the words. Nil: nothing.
     private func need(_ text: String?) {
         if let text { tell(text, for: 12) } else { note = nil }
-        mic.open = text != nil; offer(nil); watch()
+        mic.open = text != nil && !Channel.store; offer(nil); watch()
     }
     func cancelVoice() {
         wanted = nil
@@ -385,7 +387,7 @@ final class KeyboardViewController: UIInputViewController, @preconcurrency Edito
         case .listening?: face = mine ? .listening : .writing; if mine, let s { appLoud = s.levels.first ?? 0; voice = .init(sound: true, note: Self.clock(s.seconds)) }
         case .writing?: face = .writing; if mine { voice = .init(note: waiting) }
         case .ready?: face = .ready
-        case .failed?: face = .ready; if mine { forZev = false }; if mine, let p = s?.problem { voice = .init(note: p) }
+        case .failed?: face = .ready; if mine { forZev = false; finished = false; asked = nil; own.removeObject(forKey: "asked"); if let p = s?.problem { tell(p) } }
         case .done?:
             face = .ready
             if mine, let d = draft, d.id == s?.draft {

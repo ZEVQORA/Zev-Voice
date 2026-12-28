@@ -110,6 +110,16 @@ private struct Card<Content: View>: View {
             .modifier(Glass())
     }
 }
+/// As high as what is in it, and no higher than there is room: with large letters it scrolls, and no button is out of reach.
+private struct Fit<Content: View>: View {
+    @ViewBuilder let content: Content
+    @State private var height: CGFloat = 0
+    var body: some View {
+        ScrollView {
+            content.background { GeometryReader { g in Color.clear.onChange(of: g.size.height, initial: true) { _, now in height = now } } }
+        }.scrollBounceBehavior(.basedOnSize).scrollDismissesKeyboard(.interactively).frame(maxHeight: height).layoutPriority(1)
+    }
+}
 /// Clear glass over the land: one even sheet with one thin edge. Text on it keeps the contrast it has on a plain card.
 struct Glass: ViewModifier {
     var round: CGFloat = Round.card
@@ -238,7 +248,7 @@ private struct Welcome: View {
                 Film(scene: step == 5 ? 2 : film).frame(maxWidth: .infinity, maxHeight: .infinity).id(step).transition(.opacity)
                     .task { while !Task.isCancelled, step == 2 { try? await Task.sleep(for: .seconds(5.4)); film = 1 - film } }
             } else { Temuge(pose: ["wink", "wink", "think", "listen", "wink", "happy"][step]).frame(maxWidth: .infinity, maxHeight: .infinity).id(step).transition(.scale(scale: 0.9).combined(with: .opacity)) }
-            if step == 0 { Button("Эхлэх", action: next).buttonStyle(Press()) } else { Card { content }.id(step).transition(.turn(back: false)) }
+            if step == 0 { Button("Эхлэх", action: next).buttonStyle(Press()) } else { Fit { Card { content } }.id(step).transition(.turn(back: false)) }
         }.padding(.horizontal, 16).padding(.bottom, 10)
             .onChange(of: scene) { _, now in if now == .active, step == 2, Boards.on == true { next() } }
         }
@@ -276,8 +286,12 @@ private struct Welcome: View {
 /// The App Store lets an app read only what it wrote itself (reason CA92.1), so its build never looks.
 enum Boards {
     static var on: Bool? {
-        guard !Channel.store, let all = UserDefaults.standard.object(forKey: "AppleKeyboards") as? [String], let me = Bundle.main.bundleIdentifier else { return nil }
+        #if STORE
+        return nil
+        #else
+        guard let all = UserDefaults.standard.object(forKey: "AppleKeyboards") as? [String], let me = Bundle.main.bundleIdentifier else { return nil }
         return all.contains { $0.hasPrefix(me) }
+        #endif
     }
 }
 /// What to do, one short line for each tap.
@@ -304,7 +318,7 @@ private struct Consent: View {
         title("Дуу, бичвэрээ илгээхийг зөвшөөрөх үү?", 27)
         words("Зөвхөн товч дарсан үед чинь: ярьсан дуу Google-ийн Gemini хиймэл оюунд, Зэвд өгсөн бичвэр, зураг Gemini эсвэл Anthropic-ийн Claude-д очно. Zev хадгалахгүй, Google үйлчилгээгээ сайжруулахад ашиглаж болно. Нууц зүйл бүү ярь.")
         Button("Зөвшөөрөх") { m.shared.agreed = 1; then(true) }.buttonStyle(Press())
-        Button("Одоо биш") { m.shared.agreed = 2; then(false) }.font(.zev(16, "Medium")).foregroundStyle(Brand.link).frame(maxWidth: .infinity, minHeight: 44)
+        Button("Одоо биш") { m.shared.agreed = 2; m.stopLending(); then(false) }.font(.zev(16, "Medium")).foregroundStyle(Brand.link).frame(maxWidth: .infinity, minHeight: 44)
     }
 }
 /// The same page by itself, for whoever comes from the keyboard or the settings.
@@ -313,7 +327,7 @@ private struct ConsentPage: View {
     var body: some View {
         VStack(spacing: 12) {
             Temuge(pose: "listen").frame(maxWidth: .infinity, maxHeight: .infinity)
-            Card { Consent { yes in Task { if yes { _ = await AVAudioApplication.requestRecordPermission() }; m.asksConsent = false } } }
+            Fit { Card { Consent { yes in Task { if yes { _ = await AVAudioApplication.requestRecordPermission() }; m.asksConsent = false } } } }
         }.padding(18).background(Backdrop()).presentationDragIndicator(.visible)
     }
 }
@@ -406,6 +420,7 @@ private struct SignIn: View {
                 Button("Баталгаажуулсан") { m.confirm() }.buttonStyle(Press())
                 Button("Дахин илгээх", action: m.sendLink).buttonStyle(Press(main: false))
                 link("Өөр имэйл ашиглах") { change(.register); m.signOut() }
+                Leave().font(.zev(15, "Medium")).frame(minHeight: 44)
             } else if page == .welcome {
                 title("Бүртгэл", 26)
                 words("Ярьж бичихэд хэрэгтэй.\nГараар бичихэд хэрэггүй.", 15).padding(.bottom, 8)
@@ -512,7 +527,7 @@ struct Tour: View {
         VStack(spacing: 14) {
             HStack { title("Заавар", 24); Spacer(); Button("Хаах") { dismiss() }.font(.zev(16, "Medium")).frame(minHeight: 44) }
             Film(scene: at).frame(maxWidth: .infinity, maxHeight: .infinity)
-            Card {
+            Fit { Card {
                 Text("\(at + 1) / \(Film.scenes.count)").font(.zev(14, "Medium")).foregroundStyle(Brand.link).contentTransition(.numericText())
                 VStack(alignment: .leading, spacing: 12) { title(Film.scenes[at].title, 24); words(Film.scenes[at].text) }.id(at).transition(.turn(back: back))
                 if at < 2 { Button("Тохиргоо нээх") { if let u = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(u) } }.font(.zev(16, "Medium")).foregroundStyle(Brand.link).frame(minHeight: 40) }
@@ -520,7 +535,7 @@ struct Tour: View {
                     if at > 0 { Button("Өмнөх") { go(-1) }.buttonStyle(Press(main: false)) }
                     Button(last ? "Ойлголоо" : "Дараах") { if last { dismiss() } else { go(1) } }.buttonStyle(Press())
                 }
-            }
+            } }
         }.padding(18).background(Backdrop()).presentationDragIndicator(.visible)
     }
 }
@@ -561,7 +576,7 @@ private struct Left: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
                 title(m.usage?.amount ?? "–", 32).contentTransition(.numericText()).animation(.settle, value: m.usage); Spacer()
-                if let u = m.usage { Text(u.name).font(.zev(14, "Bold")).foregroundStyle(.white).padding(.horizontal, 14).padding(.vertical, 6).background(Brand.navy, in: Capsule()) }
+                if !Channel.store, let u = m.usage { Text(u.name).font(.zev(14, "Bold")).foregroundStyle(.white).padding(.horizontal, 14).padding(.vertical, 6).background(Brand.navy, in: Capsule()) }
             }
             Amount(usage: m.usage)
             words(m.usage?.rest ?? "Интернэтэд холбогдоход харагдана.", 14)
@@ -590,7 +605,19 @@ private struct Home: View {
                 if !m.problem.isEmpty { words(m.problem, 14) }
             }.arrive(1).sheet(isPresented: $login) { SignInPage() }.onChange(of: m.email) { _, now in if now != nil { login = false } }
         }
+        if Channel.store, m.configured, m.email != nil, !m.lending {
+            Card {
+                title("Гар дээрээ ярих", 20)
+                words("Асаагаад бичих апп руугаа буц. Гарын цэнхэр товч \(Int(Model.patience / 60)) минут бэлэн байна.")
+                if AVAudioApplication.shared.recordPermission == .denied {
+                    words("Микрофон хаалттай байна. Тохиргоо → Zev Voice → Microphone-ыг асаа.", 14)
+                    Button("Тохиргоо нээх") { if let u = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(u) } }.buttonStyle(Press())
+                } else { Button("Ярихыг асаах") { m.lendToKeyboard() }.buttonStyle(Press()) }
+            }.arrive(2)
+        }
+        #if !STORE
         NewVersion()
+        #endif
         Showing(open: tour).arrive(2)
         Card {
             title("Гараа шалгах", 20)
@@ -644,6 +671,7 @@ private struct Ages: View {
     }
 }
 
+#if !STORE
 /// A newer version is on our site. Apple lets no app outside the App Store install itself, so this shows the way.
 private struct NewVersion: View {
     @EnvironmentObject private var m: Model
@@ -657,6 +685,7 @@ private struct NewVersion: View {
         } else { Color.clear.frame(height: 0).task { await m.lookForNew() } }
     }
 }
+#endif
 
 /// The microphone is open for the keyboard: say so plainly, show the way back, and let the user close it.
 private struct Lending: View {
@@ -671,7 +700,7 @@ private struct Lending: View {
             Capsule().fill(Brand.field).frame(height: 10).overlay(alignment: .leading) {
                 GeometryReader { g in Capsule().fill(Brand.blue).frame(width: 92).offset(x: gone && !still ? g.size.width - 92 : 0) }
             }.accessibilityHidden(true).onAppear { if !still { withAnimation(.easeInOut(duration: 1.3).repeatForever(autoreverses: false)) { gone = true } } }
-            words("Микрофон нээлттэй, дэлгэцийн дээр улбар шар цэг харагдана. Гар дээр дарсан үед л дуу бичнэ. 5 минут ашиглахгүй бол өөрөө унтарна.", 13)
+            words("Микрофон нээлттэй, дэлгэцийн дээр улбар шар цэг харагдана. Гар дээр дарсан үед л дуу бичнэ. \(Int(Model.patience / 60)) минут ашиглахгүй бол өөрөө унтарна.", 13)
             Button("Микрофоныг унтраах") { m.stopLending() }.buttonStyle(Press(main: false))
         }
     }
@@ -873,8 +902,9 @@ private struct LookPage: View {
             }
             Section {
                 VStack(alignment: .leading, spacing: 10) {
-                    Text("Аль гар шиг байх вэ?")
-                    Picker(Channel.store ? "Ямар гар байх вэ?" : "Аль гар шиг байх вэ?", selection: $form.make) { ForEach(0..<3, id: \.self) { n in Text(KeyForm.makes[n]).tag(n) } }.pickerStyle(.segmented).labelsHidden()
+                    let ask = Channel.store ? "Ямар гар байх вэ?" : "Аль гар шиг байх вэ?"
+                    Text(ask)
+                    Picker(ask, selection: $form.make) { ForEach(0..<3, id: \.self) { n in Text(KeyForm.makes[n]).tag(n) } }.pickerStyle(.segmented).labelsHidden()
                 }.padding(.vertical, 4)
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(alignment: .top, spacing: 14) {
@@ -943,9 +973,13 @@ private struct SettingsTab: View {
                 NavigationLink { PrivacyPage() } label: { Entry(symbol: "checkmark.shield", name: "Нууцлал", about: "Юу хадгалдаг, юу хадгалдаггүй") }
             }
             Section { MadeBy().listRowBackground(Color.clear) }
-        }.navigationDestination(isPresented: $m.showPlans) { PlansPage() }
+        }
+        #if !STORE
+        .navigationDestination(isPresented: $m.showPlans) { PlansPage() }
+        #endif
     }
 }
+#if !STORE
 /// Free, Plus, Pro: what each gives and costs, and the way to have it.
 private struct PlansPage: View {
     @EnvironmentObject private var m: Model
@@ -982,12 +1016,11 @@ private struct PlansPage: View {
         }
     }
 }
+#endif
 private struct AccountPage: View {
     @EnvironmentObject private var m: Model
     @Environment(\.dismiss) private var dismiss
     @State private var picked: PhotosPickerItem?
-    @State private var leaving = false
-    @State private var password = ""
     @State private var sync = false
     @State private var busy = false
     @State private var said = ""
@@ -1000,17 +1033,12 @@ private struct AccountPage: View {
             } footer: { note(said.isEmpty ? "Зураг зөвхөн энэ утсанд үлдэнэ. Үгсээ бүх төхөөрөмж дээрээ гэж асаавал «Миний үгс», «Товч үг» бүртгэлд чинь хадгалагдаж, зөвхөн таны төхөөрөмжүүдэд очно. Унтраавал серверээс арчина." : said) }
             Section {
                 Button("Гарах") { m.signOut() }
-                Button("Бүртгэлээ устгах", role: .destructive) { password = ""; leaving = true }.foregroundStyle(.red)
+                Leave()
             } footer: { note(m.problem) }
         }
         .navigationBarTitleDisplayMode(.inline).onAppear { sync = m.shared.sync }
         .onChange(of: m.email) { _, now in if now == nil { dismiss() } }
         .onChange(of: picked) { _, item in if let item { picked = nil; Task { if let d = try? await item.loadTransferable(type: Data.self), let i = UIImage(data: d) { m.keepFace(i) } } } }
-        .alert("Бүртгэлээ устгах уу?", isPresented: $leaving) {
-            if !m.viaGoogle { SecureField("Нууц үг", text: $password) }
-            Button("Устгах", role: .destructive) { m.deleteAccount(password); password = "" }
-            Button("Болих", role: .cancel) { password = "" }
-        } message: { Text("Бүртгэл, серверт хадгалсан үгс, товч үг бүрмөсөн устана. Үлдсэн хугацаа, багц сэргэхгүй.") }
     }
     private func turn(_ to: Bool) {
         sync = to; busy = true; said = ""
@@ -1019,6 +1047,20 @@ private struct AccountPage: View {
             sync = m.shared.sync; busy = false
             said = !done ? "Одоо болсонгүй. Дараа дахин оролдоно уу." : to ? "Ижил боллоо." : "Серверээс арчлаа."
         }
+    }
+}
+/// Deletes the account for good, after the password. Also for somebody whose address was never confirmed.
+private struct Leave: View {
+    @EnvironmentObject private var m: Model
+    @State private var leaving = false
+    @State private var password = ""
+    var body: some View {
+        Button("Бүртгэлээ устгах", role: .destructive) { password = ""; leaving = true }.foregroundStyle(.red)
+            .alert("Бүртгэлээ устгах уу?", isPresented: $leaving) {
+                if !m.viaGoogle { SecureField("Нууц үг", text: $password) }
+                Button("Устгах", role: .destructive) { m.deleteAccount(password); password = "" }
+                Button("Болих", role: .cancel) { password = "" }
+            } message: { Text(Channel.store ? "Бүртгэл, серверт хадгалсан үгс, товч үг бүрмөсөн устана. Үлдсэн хугацаа сэргэхгүй." : "Бүртгэл, серверт хадгалсан үгс, товч үг бүрмөсөн устана. Үлдсэн хугацаа, багц сэргэхгүй.") }
     }
 }
 private struct PrivacyPage: View {
@@ -1037,7 +1079,7 @@ private struct PrivacyPage: View {
                 if !Channel.store { site("Цуцлалт, буцаалт", "refund") }
             }
             Section {
-                Button { if may { m.shared.agreed = 2; may = false } else { m.asksConsent = true } } label: { HStack { Text("Дуу, бичвэр илгээх").foregroundStyle(Brand.ink); Spacer(); Text(may ? "Зөвшөөрсөн" : "Зөвшөөрөөгүй").foregroundStyle(Brand.soft) }.contentShape(Rectangle()) }
+                Button { if may { m.shared.agreed = 2; m.stopLending(); may = false } else { m.asksConsent = true } } label: { HStack { Text("Дуу, бичвэр илгээх").foregroundStyle(Brand.ink); Spacer(); Text(may ? "Зөвшөөрсөн" : "Зөвшөөрөөгүй").foregroundStyle(Brand.soft) }.contentShape(Rectangle()) }
             } footer: { note(may ? "Дарвал болино. Гараар бичих хэвээр ажиллана." : "Ярих, Зэвээс асуухад зөвшөөрөл хэрэгтэй.") }
         }.onAppear { may = m.shared.maySend }.onChange(of: m.asksConsent) { _, _ in may = m.shared.maySend }.navigationBarTitleDisplayMode(.inline)
     }
@@ -1092,7 +1134,7 @@ private struct LookButton: View {
     var body: some View {
         let night = scheme == .dark, l = LookColors(theme ?? Theme.plain(make, night: night), night: night)
         Button(action: pick) {
-            LookFace(name: theme?.name ?? ["Zev", "iPhone", "Samsung"][make], on: on) {
+            LookFace(name: theme?.name ?? (Channel.store ? KeyForm.makes : ["Zev", "iPhone", "Samsung"])[make], on: on) {
                 LinearGradient(colors: l.back, startPoint: .top, endPoint: .bottom)
                     .overlay { RoundedRectangle(cornerRadius: 7, style: .continuous).fill(l.key).frame(width: 30, height: 34).overlay { Text("З").font(.system(size: 19)).foregroundStyle(l.text) } }
             }

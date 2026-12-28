@@ -43,7 +43,7 @@ public struct BackendError: Error, Equatable {
         case "unconfirmed": return "Холбоосыг хараахан нээгээгүй байна. Спам хавтсаа бас шалгаарай"
         case "rate_limited": return "Хэт олон хүсэлт. Түр хүлээнэ үү"
         case "quota_exceeded": return "Өнөөдрийнх дууслаа. Маргааш 1 минут нэмэгдэнэ"
-        case "plan_required": return "Энэ сарын үнэгүй «Зэв ээ» дууслаа"
+        case "plan_required": return Channel.store ? "Энэ сарын «Зэв ээ» дууслаа" : "Энэ сарын үнэгүй «Зэв ээ» дууслаа"
         case "not_deleted": return "Устгаж чадсангүй. Дахин оролдоно уу"
         case "sign_in_again": return "Аюулгүй байдлын үүднээс гараад, дахин нэвтэрч байж устгана уу"
         case "google": return "Google-ээр нэвтэрч чадсангүй. Имэйлээр оролдоорой"
@@ -171,6 +171,7 @@ public actor Backend {
     }
     /// Whether the server says that signing in with Google works.
     public func hasGoogle() async -> Bool { await offer()?.google == true }
+    #if !STORE
     /// Prices for the plans page. Nil while nothing is sold.
     public func prices() async -> [Int]? { await offer()?.prices.map { [0, $0.plus, $0.pro] } }
     /// A payment page for a plan. Only Byl's own address is ever opened.
@@ -187,6 +188,7 @@ public actor Backend {
         session?.expires = .distantPast; _ = try await token()
         return plan
     }
+    #endif
     /// After the link was opened: only a new token says so.
     public func confirm() async throws {
         session?.expires = .distantPast; _ = try await token()
@@ -328,6 +330,7 @@ public actor Backend {
         guard (a as? HTTPURLResponse)?.statusCode == 200 else { throw BackendError("engine_error") }
         return d
     }
+    #if !STORE
     /// A version on our site that is newer than `mine`. Nothing is said about who asks. Apple lets no app outside the App
     /// Store install itself, so the user is only told and shown how.
     public nonisolated static func newer(than mine: String) async -> String? {
@@ -340,6 +343,7 @@ public actor Backend {
         guard let v = try? JSONDecoder().decode(New.self, from: json).version, v.count < 12, v.allSatisfy({ $0.isNumber || $0 == "." }) else { return nil }
         return v.compare(mine, options: .numeric) == .orderedDescending ? v : nil
     }
+    #endif
     /// Asks how full the month is. Nil when it cannot be known now.
     public func month() async -> Usage? {
         guard config.ready, session != nil, let access = try? await token(), let r = request("account", access) else { return nil }

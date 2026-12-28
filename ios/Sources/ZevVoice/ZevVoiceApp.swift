@@ -67,12 +67,14 @@ final class Recorder {
     func open(forKeyboard: Bool = false) throws {
         let s = AVAudioSession.sharedInstance()
         if forKeyboard { try s.setCategory(.playAndRecord, mode: .default, options: [.mixWithOthers, .defaultToSpeaker]) } else { try s.setCategory(.record, mode: .measurement) }
+        try? s.setAllowHapticsAndSystemSoundsDuringRecording(true)
         try s.setActive(true)
         let input = engine.inputNode, from = input.outputFormat(forBus: 0)
         guard from.sampleRate > 0, let to = AVAudioFormat(commonFormat: .pcmFormatInt16, sampleRate: 16000, channels: 1, interleaved: true), let converter = AVAudioConverter(from: from, to: to) else { throw BackendError("microphone") }
         lock.withLock { loud = 0; speech = nil }
-        input.installTap(onBus: 0, bufferSize: 1024, format: from) { [weak self] buffer, _ in
-            guard let self, let out = AVAudioPCMBuffer(pcmFormat: to, frameCapacity: AVAudioFrameCount(Double(buffer.frameLength) * 16000 / from.sampleRate) + 32) else { return }
+        // No format of ours: a headset that was just taken off would make the system stop the whole app.
+        input.installTap(onBus: 0, bufferSize: 1024, format: nil) { [weak self] buffer, _ in
+            guard let self, buffer.format.sampleRate == from.sampleRate, buffer.format.channelCount == from.channelCount, let out = AVAudioPCMBuffer(pcmFormat: to, frameCapacity: AVAudioFrameCount(Double(buffer.frameLength) * 16000 / from.sampleRate) + 32) else { return }
             var given = false
             converter.convert(to: out, error: nil) { _, status in
                 if given { status.pointee = .noDataNow; return nil }
@@ -111,7 +113,7 @@ final class Recorder {
     @Published var until: Int?
     @Published var prices: [Int]?
     @Published var asked = false
-    @Published var showPlans = UserDefaults.standard.integer(forKey: "openTab") == 4
+    @Published var showPlans = !Channel.store && UserDefaults.standard.integer(forKey: "openTab") == 4
     @Published var paying = false
     @Published var paidFor: String?
     /// Newest first; real microphone input only.
@@ -141,6 +143,7 @@ final class Recorder {
         }
     }
     var waiting: Int? { Plans.waiting(UserDefaults.standard.string(forKey: "paying")) }
+    #if !STORE
     func askPrices() { Task { prices = await backend.prices(); asked = true } }
     /// The payment page opens in the browser. Nothing about cards or banks passes through this app.
     func buy(_ plan: String) {
@@ -153,8 +156,10 @@ final class Recorder {
             paying = false
         }
     }
+    #endif
     /// Back from the payment page: the server asks the payment service.
     func settle(tell: Bool) {
+        #if !STORE
         guard email != nil, let number = waiting else { return }
         Task {
             do {
@@ -163,6 +168,7 @@ final class Recorder {
                 paidFor = Plans.names[Plans.at(plan)] + " нээгдлээ. Баярлалаа!"
             } catch { if tell { paidFor = BackendError("no_network").message } }
         }
+        #endif
     }
     private func heard() async { if let u = await backend.usage { usage = u; shared.usage = u } }
     private func run(_ work: @escaping () async throws -> Void) {
@@ -214,9 +220,10 @@ final class Recorder {
     /// A newer version on our site.
     @Published private(set) var newer: String?
     func lookForNew() async {
-        if Channel.store { return }
+        #if !STORE
         let mine = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"
         newer = await Backend.newer(than: mine)
+        #endif
     }
     /// Grows when another device changed the lists, so that the page shows them.
     @Published private(set) var lists = 0
@@ -268,7 +275,7 @@ final class Recorder {
             forget(); await look(); problem = "Бүртгэл устлаа"
         }
     }
-    private func forget() { shared.sync = false; shared.common = nil; usage = nil; shared.usage = nil; keepFace(nil) }
+    private func forget() { stopLending(); shared.sync = false; shared.common = nil; usage = nil; shared.usage = nil; keepFace(nil) }
 
     // MARK: the user's picture, on this phone only
 
@@ -288,17 +295,23 @@ final class Recorder {
     // MARK: speaking from the keyboard
 
     /// How long the microphone waits for the next dictation.
-    static let patience: TimeInterval = 5 * 60
+    static let patience: TimeInterval = Channel.store ? 15 * 60 : 5 * 60 // in the App Store the keyboard cannot open the app again
 
     /// Only a question that our own keyboard wrote a moment ago opens the microphone. A bare link does not.
     func askedByKeyboard() {
         guard !lending, phase == .idle, let ask = shared.voice.next(), ask.act == .start else { return }
+        lend(to: ask.id)
+    }
+    /// The user's own button on the first page: the microphone waits for the keyboard, and nothing is recorded before a tap there.
+    func lendToKeyboard() { if !lending, phase == .idle { lend(to: nil) } }
+    private func lend(to id: String?) {
         run { [self] in
             guard configured else { throw BackendError("not_configured") }
             await look(); guard email != nil else { throw BackendError("unauthorized") }
             guard shared.maySend else { asksConsent = true; return }
             guard await AVAudioApplication.requestRecordPermission() else { problem = "Тохиргооноос микрофоныг зөвшөөрнө үү"; return }
-            try recorder.open(forKeyboard: true); lending = true; listen(to: ask.id)
+            guard !lending else { return } // tapped twice
+            try recorder.open(forKeyboard: true); lending = true; lent = Date(); outcome = .init(.ready); if let id { listen(to: id) }
             let center = NotificationCenter.default
             for name in [AVAudioSession.interruptionNotification, AVAudioSession.mediaServicesWereResetNotification, .AVAudioEngineConfigurationChange] {
                 // A phone call or new headphones: let go. The next tap on the keyboard opens the app again.
@@ -317,7 +330,7 @@ final class Recorder {
         while lending {
             if let ask = shared.voice.next() {
                 switch ask.act {
-                case .start: if phase == .idle { listen(to: ask.id) }
+                case .start: if phase == .idle, shared.maySend { listen(to: ask.id) }
                 case .finish: answer()
                 case .cancel: if phase == .recording { recorder.take()?.cancel(); take = nil; phase = .idle; last = .distantPast }
                 case .taken: shared.clearDraft(); ready = false; text = ""
@@ -337,7 +350,7 @@ final class Recorder {
     private var outcome = VoiceLink.State(.ready)
     private func answer() {
         guard phase == .recording, let id = take else { return }
-        let speech = recorder.take(); phase = .working; lent = Date()
+        let speech = recorder.take(); phase = .working; lent = Date(); Sfx.shared.play("voice_stop")
         shared.voice.say(.init(.writing, take: id))
         Task {
             // The server may need longer than the keyboard believes in a silent app.

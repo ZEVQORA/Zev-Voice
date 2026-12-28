@@ -501,7 +501,7 @@ public final class SetupActivity extends Activity {
         Amount wave = new Amount(ui); add(c, wave, 8); TextView line = body("", 14); add(c, line, 8);
         TextView zev = body("", 14); add(c, zev, 4); Button more = button("", false, () -> { tab = SETTINGS; sub = Sub.PLANS; show(); }); add(c, more, 14);
         java.util.function.Consumer<Usage> draw = u -> {
-            plan.setText(u == null ? "" : u.name()); plan.setVisibility(u == null ? View.INVISIBLE : View.VISIBLE); left.setText(u == null ? "–" : u.brief()); line.setText(u == null ? "Интернэтэд холбогдоход харагдана." : u.rest()); wave.set(u);
+            plan.setText(u == null ? "" : u.name()); plan.setVisibility(u == null || Channel.STORE ? View.INVISIBLE : View.VISIBLE); left.setText(u == null ? "–" : u.brief()); line.setText(u == null ? "Интернэтэд холбогдоход харагдана." : u.rest()); wave.set(u);
             String taste = u == null ? null : Channel.STORE && u.zev == 0 ? "Энэ сарын «Зэв ээ» дууссан." : u.zevLine(), next = u == null || Channel.STORE ? null : u.next(); boolean offer = next != null && (taste != null || u.low());
             zev.setText(taste); zev.setVisibility(taste == null ? View.GONE : View.VISIBLE); more.setText(next + " үзэх"); more.setVisibility(offer ? View.VISIBLE : View.GONE);
         };

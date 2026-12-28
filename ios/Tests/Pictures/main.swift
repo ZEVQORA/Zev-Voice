@@ -33,6 +33,7 @@ MainActor.assumeIsolated {
         ("beside", 393, { $0.beside = true; $0.suggestions = [word("маргааш"), word("маргаашийн"), word("маргаан")] }), ("beside-en", 393, { $0.page = .en; $0.english = true; $0.beside = true; $0.suggestions = [word("байна", true), word("баян")] }),
         ("ask-long", 375, { $0.line = "Энэ мессежийг илүү эелдэг болгоод, уулзах цагийг маргааш өглөөний арван цаг болгож өөрчлөөд, төгсгөлд нь талархал нэмээд өгөөч" }),
         ("ask-waiting", 393, { $0.line = "Англиар орчуул"; $0.voice = .init(note: "Бодож байна…") }),
+        ("need-store", 393, { $0.voice = .init(note: "Zev Voice аппад «Ярихыг асаах» дар") }), ("need-store-small", 320, { $0.voice = .init(note: "Zev Voice аппад «Ярихыг асаах» дар") }),
         ("need", 393, { $0.opens = true; $0.voice = .init(note: "Аппад нэг удаа нэвтэр") }),
     ]
     func save(_ name: String, _ k: KeyboardView, _ style: UIUserInterfaceStyle, _ back: UIColor, pressed: Keys.Key? = nil, long: Bool = false) {
