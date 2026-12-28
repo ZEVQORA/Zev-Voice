@@ -142,6 +142,9 @@ def test_settings(caplog):
         return build_editor(s)
 
     assert type(editor()) is GeminiTextStage
+    assert type(editor(ZEV_CLAUDE_API_KEY="sk-ant-" + "x" * 99)) is ClaudeTextStage  # not every key says "api"
+    for kind in ("oat01", "admin01"):
+        assert type(editor(ZEV_CLAUDE_API_KEY=f"sk-ant-{kind}-" + "x" * 40)) is GeminiTextStage
     assert type(editor(ZEV_CLAUDE_API_KEY="AIzaWrong")) is GeminiTextStage and "claude_key_unusable" in caplog.text and "AIzaWrong" not in caplog.text
     claude = editor(ZEV_CLAUDE_API_KEY=CLAUDE_KEY, ZEV_CLAUDE_MODEL="claude-haiku-5-5")
     assert type(claude) is ClaudeTextStage and claude._claude_model == "claude-haiku-5-5"
