@@ -17,7 +17,7 @@ Mongolian-first keyboard with voice typing. Speak or type, check the text, inser
 | `benchmark/`, `training/`, `tools/` | Measurements, own-model work, word list builder | Not deployed |
 | `docs/` | `deploy.md`, `api-contract.md`, `gemini-provider.md` | `payments.md`: buying is built, no payment account yet. `stores.md`: what the App Store and Google Play still need. `roadmap.md`: what to build next, measured and read. User-facing docs are in Mongolian |
 
-Voice: phone → `wss /v1/live` (sound while speaking, words back, on the phones as provisional text in the field) → `gemini-transcribe-live-1`; if anything fails, the same sound goes `POST /v1/transcribe` (WAV + Firebase ID token) → `gemini-transcribe-1` → text → straight into the field at the cursor, with a button that takes exactly that back.
+Voice: phone → `wss /v1/live` (sound while speaking; nothing is written in the field before it is finished) → `gemini-transcribe-live-1`; if anything fails, the same sound goes `POST /v1/transcribe` (WAV + Firebase ID token) → `gemini-transcribe-1` → text → straight into the field at the cursor, with a button that takes exactly that back.
 Tidy, translate, hard Latin text: `POST /v1/text` → `gemini-3.1-flash-lite`, checked by `gemini_text.check`.
 Typing, Latin ↔ Cyrillic and the learned style run on the phone, offline and free.
 
@@ -55,6 +55,7 @@ cd desktop && cargo test
 - The site counts pages and clicks in numbers only, never who: `site/lib/counts.ts` holds the closed lists. `/admin` shows them to an account with the admin role (`scripts/set_role.py`), and the people, plans, devices and daily ceiling. The site has no rights of its own: every read and change goes with the admin's token and `firebase/firestore.rules` decides.
 - Signs and emoji said aloud ("шинэ мөр", "зүрх эможи"): `app/spoken.py`. The first emoji row by age: `shared/emoji.tsv`, both phones. The age never leaves the device.
 - English words in speech: `app/vocabulary.txt`. Add a Cyrillic spelling only if it cannot mean anything else. Other English words are known by their sound: `tools/english/words.txt`, then `tools/english/build.py`, never `app/english.tsv` by hand.
+- Typing must stay as fast after much was learned: one key asks the app for its text once or twice (`Typist.stale`), and what `Style` knows is counted when it is learned, not when it is read. `TypingTest`, `oneQuestionForAKey`.
 - Changed the Latin ↔ Cyrillic code? Change Java (`Translit`, `Style`, `Lexicon`), Swift and the desktop's `letters.rs` together; `shared/translit.tsv` must pass in all three.
 - New phone versions: `scripts/release_phones.py <apk> <ipa>`. Android puts them in after a tap (`Updater.java`), the only place that may install, and only this app. Take it and its two permissions out before Google Play.
 - What Zev does without the server ("Зэв ээ, буцаа"): `orders.rs`, `Orders.java`, `Orders.swift` change together; `shared/orders.tsv` and `shared/copied.tsv` must pass in all three.

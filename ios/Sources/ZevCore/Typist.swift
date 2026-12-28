@@ -21,7 +21,17 @@ public final class Typist {
     private static func isLetter(_ c: Character) -> Bool { c.isLetter || c == "'" || c == "’" }
     private static func lastWord(_ s: String) -> String { String(s.reversed().prefix(while: isLetter).reversed()) }
     private static func bare(_ w: String) -> String { w.filter { $0 != "'" && $0 != "’" } }
-    private func read(_ w: String) -> Lexicon.Word? { words?.read(w, style: style, max: 1).first }
+
+    // The words before the current one stay the same while it is typed, and iOS reports every key press once or twice more.
+    private var known: [String: Lexicon.Word?] = [:], shown: (key: String, all: [Suggestion])?, basis: (Lexicon?, Style?, Int) = (nil, nil, -1)
+    private func current() {
+        if basis.0 === words, basis.1 === style, basis.2 == style.version, known.count < 60 { return }
+        known = [:]; shown = nil; basis = (words, style, style.version)
+    }
+    private func read(_ w: String) -> Lexicon.Word? {
+        current(); if let r = known[w] { return r }
+        let r = words?.read(w, style: style, max: 1).first; known[w] = .some(r); return r
+    }
 
     /// The word before the current one in the same sentence, in Cyrillic when it can be read.
     private func previous(_ before: String) -> String? {
@@ -88,7 +98,12 @@ public final class Typist {
     public var between: Bool { assist && editor.map { Typist.lastWord($0.before).isEmpty } ?? false }
     public func suggestions() -> [Suggestion] {
         guard assist, let words, let editor, !editor.hasSelection else { return [] }
-        let b = editor.before, w = Typist.lastWord(b), prev = previous(b)
+        current(); let b = editor.before, key = (english ? "e" : "m") + (convert ? "c" : "-") + b
+        if let shown, shown.key == key { return shown.all }
+        let all = suggestions(words, b); shown = (key, all); return all
+    }
+    private func suggestions(_ words: Lexicon, _ b: String) -> [Suggestion] {
+        let w = Typist.lastWord(b), prev = previous(b)
         if w.isEmpty {
             guard b.last == " ", let prev else { return [] }
             return words.next(prev).map { Suggestion(text: english && !convert ? Translit.toLatin($0, style) : $0, primary: false) }
@@ -109,14 +124,12 @@ public final class Typist {
     }
 
     /// Dictation follows the script already in the field, otherwise the open keyboard.
-    public var dictateInLatin: Bool { inLatin(editor?.before ?? "") }
-    private func inLatin(_ before: String) -> Bool {
+    public var dictateInLatin: Bool {
         var latin = 0, cyr = 0
-        for c in before { if Translit.hasCyrillic(String(c)) { cyr += 1 } else if c.isLetter { latin += 1 } }
+        for c in editor?.before ?? "" { if Translit.hasCyrillic(String(c)) { cyr += 1 } else if c.isLetter { latin += 1 } }
         return english && (latin + cyr < 3 ? !convert : cyr < 2) // English words in a Cyrillic sentence are not Latin Mongolian
     }
-    /// `after`: what stood before the cursor when the speech began, if the field shows its words already.
-    public func dictated(_ text: String, after: String? = nil) -> String { style.finish(inLatin(after ?? editor?.before ?? "") ? Translit.toLatin(text, style) : text) }
+    public func dictated(_ text: String) -> String { style.finish(dictateInLatin ? Translit.toLatin(text, style) : text) }
 
     /// A field that empties itself after typing means the message was sent: count its habits, keep none of it.
     public func fieldChanged() {

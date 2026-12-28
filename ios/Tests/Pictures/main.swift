@@ -28,7 +28,6 @@ MainActor.assumeIsolated {
         ("said", 393, { $0.offers = [.remove, .tidy, .english] }),
         ("tools", 393, { $0.offers = [.zev, .clips] }), ("copied", 393, { $0.offers = [.paste, .answerCopied] }), ("picture", 393, { $0.offers = [.pictureInMongolian, .answerPicture] }),
         ("speaking", 393, { $0.voice = .init(sound: true, note: "0:07") }),
-        ("saying", 393, { $0.voice = .init(said: true, note: "Маргааш арван цагт GitHub дээр шинэ хувилбараа гаргана") }),
         ("ask", 393, { $0.line = "" }), ("ask-small", 320, { $0.line = "Энэ мессежийг богино" }), ("ask-wide", 430, { $0.line = "Энэ мессежийг богино" }),
         ("ask-long", 375, { $0.line = "Энэ мессежийг илүү эелдэг болгоод, уулзах цагийг маргааш өглөөний арван цаг болгож өөрчлөөд, төгсгөлд нь талархал нэмээд өгөөч" }),
         ("ask-waiting", 393, { $0.line = "Англиар орчуул"; $0.voice = .init(note: "Бодож байна…") }),
@@ -45,7 +44,7 @@ MainActor.assumeIsolated {
                     c.cgContext.saveGState(); c.cgContext.translateBy(x: k.wave.frame.minX, y: k.wave.frame.minY); k.wave.layer.render(in: c.cgContext); c.cgContext.restoreGState()
                 }
                 // The voice button is SwiftUI and stands on top of the keyboard.
-                let mic = Mic(); mic.paint = k.paint; mic.open = k.opens; mic.face = k.voice?.sound == true || k.voice?.said == true ? .listening : .ready
+                let mic = Mic(); mic.paint = k.paint; mic.open = k.opens; mic.face = k.voice?.sound == true ? .listening : .ready
                 let button = ImageRenderer(content: MicLink(mic: mic).frame(width: 160, height: 44)); button.scale = 3
                 button.uiImage?.draw(in: CGRect(x: k.bounds.width - 160, y: k.lift, width: 160, height: 44))
                 if !k.caret.isHidden { k.paint.voice.setFill(); UIBezierPath(rect: k.caret.frame).fill() }

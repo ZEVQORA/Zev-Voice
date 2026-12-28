@@ -49,11 +49,16 @@ public final class Style {
     private static func sum(_ m: [String: Int]?) -> Int { m?.values.reduce(0, +) ?? 0 }
     private static func top(_ m: [String: Int]) -> String { m.max { ($0.value, $1.key) < ($1.value, $0.key) }!.key }
 
-    func ease(_ unit: String, _ spelling: String) -> Double {
-        let m = units[unit], n = Style.sum(m)
-        if n < Style.sure { return 1 }
-        guard let k = m?[spelling] else { return 1.1 }
-        return k * 2 >= n ? 0.4 : 0.8
+    /// Grows with everything that was learned: what was worked out before that is worked out again.
+    private(set) var version = 0
+    private var known: [UInt32: [Double]] = [:]
+    /// Cost multipliers of a unit's spellings, in the order of Translit.spellings: this user's habits become cheap, other
+    /// spellings stay possible. Nil: nothing is known. Kept, because one key press asks thousands of times.
+    func eases(_ unit: UInt32) -> [Double]? {
+        if let e = known[unit] { return e.isEmpty ? nil : e }
+        let name = Translit.name(unit), m = units[name], n = Style.sum(m)
+        let e = n < Style.sure ? [] : (Translit.spellings[name] ?? []).map { s in m?[s.string].map { $0 * 2 >= n ? 0.4 : 0.8 } ?? 1.1 }
+        known[unit] = e; return e.isEmpty ? nil : e
     }
     func write(_ unit: String) -> String {
         guard let m = units[unit], Style.sum(m) >= Style.sure else { return Translit.standard(unit) }
@@ -68,6 +73,7 @@ public final class Style {
 
     func observe(_ latin: String, _ cyrillic: String) {
         guard Translit.latinWord(latin), Translit.hasCyrillic(cyrillic), !cyrillic.contains(" "), latin.count <= 24 else { return }
+        version += 1; known = [:]
         let parts = Translit.units(cyrillic), fit = Translit.align(Array(latin.utf16), parts)
         // Heavy abbreviations ("bna") teach the word, not the letters.
         if fit.cost <= Double(6 + 3 * parts.count) { for (p, u) in zip(parts, fit.used) { if let u { units[p, default: [:]][u, default: 0] += 1 } } }
@@ -77,7 +83,7 @@ public final class Style {
     func observeMessage(_ text: String) {
         let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard t.count >= 4, let first = t.first, first.isLetter else { return }
-        sentences += 1
+        sentences += 1; version += 1
         if first.isLowercase { lowered += 1 }
         if !".!?…".contains(t.last!) { unstopped += 1 }
         observeChat(t)

@@ -65,12 +65,20 @@ final class Style {
         Integer had = m.get(b); m.put(b, (had == null ? 0 : had) + n);
     }
 
-    /** Cost multiplier while reading: this user's habits become cheap, other spellings stay possible. */
-    double ease(String unit, String spelling) {
-        Map<String, Integer> m = units.get(unit); int n = sum(m);
-        if (n < SURE) return 1;
-        Integer k = m.get(spelling);
-        return k == null ? 1.1 : k * 2 >= n ? .4 : .8;
+    /** Grows with everything that was learned: what was worked out before that is worked out again. */
+    int version;
+    private static final double[] PLAIN = {};
+    private final Map<String, double[]> eases = new HashMap<>();
+    /** Cost multipliers of a unit's spellings, in the order of Translit.UNITS: this user's habits become cheap, other
+     *  spellings stay possible. Null: nothing is known. Kept, because one key press asks thousands of times. */
+    double[] eases(String unit) {
+        double[] e = eases.get(unit); if (e != null) return e == PLAIN ? null : e;
+        Map<String, Integer> m = units.get(unit); int n = sum(m); String[] sp = Translit.UNITS.get(unit); e = PLAIN;
+        if (n >= SURE && sp != null) {
+            e = new double[sp.length / 2];
+            for (int i = 0; i < e.length; i++) { Integer k = m.get(sp[2 * i]); e[i] = k == null ? 1.1 : k * 2 >= n ? .4 : .8; }
+        }
+        eases.put(unit, e); return e == PLAIN ? null : e;
     }
     /** Spelling to use when writing this unit in Latin. */
     String write(String unit) {
@@ -93,8 +101,8 @@ final class Style {
     void observe(String latin, String cyrillic) {
         if (!Translit.latinWord(latin) || !Translit.hasCyrillic(cyrillic) || cyrillic.indexOf(' ') >= 0 || latin.length() > 24) return;
         List<String> parts = Translit.units(cyrillic);
-        String[] used = new String[parts.size()];
-        double cost = Translit.align(latin, parts, null, 1e8, used);
+        String[] used = new String[parts.size()]; version++; eases.clear();
+        double cost = Translit.align(latin, parts, used);
         // Heavy abbreviations ("bna") teach the word, not the letters.
         if (cost <= 6 + 3 * parts.size())
             for (int i = 0; i < used.length; i++) if (used[i] != null) add(units, parts.get(i), used[i], 1);
@@ -110,7 +118,7 @@ final class Style {
     void observeMessage(String text) {
         String t = text.trim();
         if (t.length() < 4 || !Character.isLetter(t.charAt(0))) return;
-        sentences++;
+        sentences++; version++;
         if (Character.isLowerCase(t.charAt(0))) lowered++;
         if (".!?…".indexOf(t.charAt(t.length() - 1)) < 0) unstopped++;
         observeChat(t);

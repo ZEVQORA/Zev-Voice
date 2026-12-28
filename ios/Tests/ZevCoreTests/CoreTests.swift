@@ -173,40 +173,16 @@ final class CoreTests: XCTestCase {
         line.clear(); line.replace(0, String(repeating: "а", count: 600)); XCTAssertEqual(line.text.count, AskLine.most); line.typist.type("б"); XCTAssertEqual(line.text.last, "а"); line.delete(); line.typist.type("👍🏽"); XCTAssertEqual(line.text.last, "а", "half a sign never goes in")
         line.clear(); line.typist.learning = false; XCTAssertEqual(line.typist.style.learnedWords, 0)
     }
-    /// The words stand in the app's field while they are spoken, and only while the user leaves them alone.
-    func testLiveWords() {
-        /// A field as an app has it: text, provisional text, and whether it takes that.
-        struct Field {
-            var text: String, marked = "", takes = true, chosen = false, live = LiveWords(), now = 0.0, writes = 0
-            var all: String { text + marked }
-            mutating func hear(_ s: String, after: Double = 0.12) -> LiveWords.Do { now += after; return act(live.next(s, shown: s, before: all, chosen: chosen, now: now)) }
-            mutating func end(_ s: String?) -> LiveWords.Do { act(live.end(s, before: all, chosen: chosen)) }
-            mutating func act(_ d: LiveWords.Do) -> LiveWords.Do {
-                switch d { case .write(let t): writes += 1; if takes { marked = t }; case .takeOut: marked = ""; case .leave: text = all; marked = ""; case .nothing: break }; return d
-            }
+    /// However much was learned, it still reads right, keeps 600 words and puts a word that follows another first.
+    func testMuchLearned() throws {
+        let (t, f) = make(true); t.learning = true; var taught = 0
+        for line in try String(contentsOf: Self.shared.appendingPathComponent("lexicon.tsv"), encoding: .utf8).split(separator: "\n") where taught < 900 && line.hasPrefix("m\t") {
+            let w = String(line.split(separator: "\t")[1]); if !w.contains(" ") { t.style.observe(Translit.toLatin(w, nil), w); taught += 1 }
         }
-        var f = Field(text: "Сайн уу."); XCTAssertEqual(f.hear(""), .nothing); XCTAssertEqual(f.hear("маргааш"), .write(" маргааш")); XCTAssertEqual(f.hear("маргааш\nарван", after: 0.05), .nothing, "ten times a second at most"); XCTAssertEqual(f.hear("маргааш"), .nothing, "only when the words changed")
-        XCTAssertEqual(f.hear("маргааш\nарван"), .write(" маргааш арван"), "never Enter"); XCTAssertEqual(f.live.gap, " "); XCTAssertEqual(f.end("Маргааш 10"), .write(" Маргааш 10")); XCTAssertEqual(f.all, "Сайн уу. Маргааш 10", "once"); XCTAssertEqual(f.hear("маргааш"), .nothing, "it is over"); XCTAssertEqual(f.end("Маргааш"), .nothing)
-        f = Field(text: ""); XCTAssertEqual(f.hear("сайн"), .write("сайн")); _ = f.hear("сайн"); XCTAssertEqual(f.end(nil), .takeOut); XCTAssertEqual(f.all, "", "cancelled: as it was")
-        // For Zev nothing stays in the field, and nothing appears when that is clear from the beginning.
-        f = Field(text: "Сайн"); for s in ["Зэв", "Зэв э", "Зэв ээ", "Зэв ээ, засаад өг"] { XCTAssertEqual(f.hear(s), .nothing, s) }; XCTAssertFalse(f.live.on); XCTAssertEqual(f.writes, 0)
-        f = Field(text: "Сайн"); XCTAssertEqual(f.hear("Заве"), .write(" Заве")); XCTAssertEqual(f.hear("Зэв ээ, зас"), .takeOut); XCTAssertEqual(f.all, "Сайн")
-        for s in ["За, явъя", "Зэвсэг", "Зэвэрсэн төмөр"] { f = Field(text: ""); XCTAssertEqual(f.hear(s), .write(s)) }
-        // A field that takes no provisional text, or does not say so: the words go to the strip.
-        f = Field(text: "Сайн", takes: false); XCTAssertEqual(f.hear("маргааш"), .write(" маргааш")); XCTAssertEqual(f.hear("маргааш арван"), .takeOut); XCTAssertFalse(f.live.on); XCTAssertEqual(f.end("Маргааш"), .nothing, "the final text goes in as always")
-        f = Field(text: "Сайн", takes: false); _ = f.hear("маргааш"); XCTAssertEqual(f.end("Маргааш"), .takeOut)
-        // The user sent it, moved the cursor, wrote on or chose something.
-        let done: [(inout Field) -> Void] = [{ $0.text = ""; $0.marked = "" }, { $0.text = "Са"; $0.marked = "" }, { $0.text = $0.all + "!"; $0.marked = "" }, { $0.chosen = true }]
-        for go in done {
-            f = Field(text: "Сайн"); _ = f.hear("маргааш"); _ = f.hear("маргааш арван"); go(&f); let all = f.all, n = f.writes
-            XCTAssertEqual(f.hear("маргааш арван цагт"), .nothing); XCTAssertEqual(f.hear("маргааш арван цагт"), .leave); XCTAssertEqual(f.hear("маргааш арван цагт"), .nothing); XCTAssertEqual(f.end("Маргааш"), .nothing); XCTAssertEqual(f.all, all); XCTAssertEqual(f.writes, n)
-            f = Field(text: "Сайн"); _ = f.hear("маргааш"); _ = f.hear("маргааш арван"); go(&f); XCTAssertEqual(f.end("Маргааш"), .leave, "never twice")
-        }
-        // An app may be a moment late, give only the end of a long text, or write another kind of space.
-        f = Field(text: "Сайн"); _ = f.hear("маргааш"); _ = f.hear("маргааш"); let was = f.marked; f.marked = ""; XCTAssertEqual(f.hear("маргааш арван"), .nothing); f.marked = was; XCTAssertEqual(f.hear("маргааш арван"), .write(" маргааш арван"))
-        var l = LiveWords(); let long = String(repeating: "маргааш ", count: 60) + "ирнэ"; XCTAssertEqual(l.next(long, shown: long, before: "А", chosen: false, now: 1), .write(" " + long)); XCTAssertEqual(l.next(long + " үү", shown: long + " үү", before: String(long.suffix(50)), chosen: false, now: 2), .write(" " + long + " үү")); XCTAssertEqual(l.next(long, shown: long, before: String((long + "\u{a0}үү").suffix(50)), chosen: false, now: 3), .write(" " + long))
-        // Whose field is Latin gets Latin from the first word to the last, whatever stands there meanwhile.
-        let (t, box) = make(true); t.convert = false; box.replace(0, "Hello my friend маргааш уулзъя"); XCTAssertEqual(t.dictated("маргааш"), "маргааш"); XCTAssertEqual(t.dictated("маргааш", after: "Hello my friend"), "margaash")
+        XCTAssertEqual(t.style.learnedWords, 600); write(t, "margaash"); let once = t.suggestions(); XCTAssertTrue(once.map(\.text).contains("маргааш")); XCTAssertEqual(once, t.suggestions())
+        // What was worked out before is worked out again when something new was learned.
+        write(t, " ny"); let second = t.suggestions()[1].text; for _ in 0..<3 { t.style.observe("ny", second) }; XCTAssertEqual(t.suggestions().first?.text, second); XCTAssertEqual(f.before, "margaash ny")
+        let next = Self.words.next("сайн").first!; XCTAssertEqual(Self.words.complete(String(next.prefix(1)), previous: "сайн").first, next)
     }
     func testAskRows() {
         func rows(_ s: String, _ most: Int = 3) -> [String] { AskLine.rows(s, width: 10, most: most) { Double($0.count) } }

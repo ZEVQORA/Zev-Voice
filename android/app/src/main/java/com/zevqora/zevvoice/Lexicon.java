@@ -22,6 +22,7 @@ final class Lexicon {
     }
     /** 10*ln(1e8): turns a pair score minus a word score back into the same scale. */
     private static final double SCALE = 184;
+    private static final java.util.regex.Pattern SPOKEN = java.util.regex.Pattern.compile("(?:k|h|q|kh)?(?:gui|gu|gv|gvi|guu|gue|guee|gvv|ugui)$|(?<=[a-z]{2})[kq]u+$"), ENDING = java.util.regex.Pattern.compile("(?:[dt]|iin|iig|[td]?(?:aas|ees|oos)|aar|eer|oor|tai|tei|toi|ruu|luu|uud)$");
     static double COST = 2.8, ENGLISH = 10, CONTEXT = 26;
 
     private final Map<String, Integer> mn = new HashMap<>(120_000), en = new HashMap<>(26_000), pairs = new HashMap<>(90_000);
@@ -29,6 +30,7 @@ final class Lexicon {
     private final Map<String, String[]> byKey = new HashMap<>();
     private final Map<String, String[]> after = new HashMap<>();
     private String[] mnSorted = {}, enSorted = {};
+    private int[] mnScore = {}, enScore = {}; // of the sorted words: looking up thousands of them held the first letter up
 
     static Lexicon load(InputStream words, InputStream chatWords) throws IOException {
         Lexicon x = new Lexicon();
@@ -48,6 +50,7 @@ final class Lexicon {
         for (Map.Entry<String, List<String>> e : next.entrySet()) x.after.put(e.getKey(), e.getValue().toArray(new String[0]));
         x.mnSorted = x.mn.keySet().toArray(new String[0]); Arrays.sort(x.mnSorted);
         x.enSorted = x.en.keySet().toArray(new String[0]); Arrays.sort(x.enSorted);
+        x.mnScore = scores(x.mnSorted, x.mn); x.enScore = scores(x.enSorted, x.en);
         try (BufferedReader r = new BufferedReader(new InputStreamReader(chatWords, StandardCharsets.UTF_8))) {
             for (String line; (line = r.readLine()) != null; ) {
                 String[] p = line.split("\t");
@@ -56,6 +59,7 @@ final class Lexicon {
         }
         return x;
     }
+    private static int[] scores(String[] words, Map<String, Integer> of) { int[] s = new int[words.length]; for (int i = 0; i < s.length; i++) s[i] = of.get(words[i]); return s; }
     private static void push(Map<String, List<String>> to, String k, String v) {
         List<String> l = to.get(k); if (l == null) to.put(k, l = new ArrayList<>()); l.add(v);
     }
@@ -80,7 +84,7 @@ final class Lexicon {
         if (known != null) found.put(known, language(known, previous) + 25);
         collect(found, s, 0, previous, style);
         // "medku", "bolkgui", "irehgu": spoken forms of -хгүй
-        String no = s.replaceFirst("(?:k|h|q|kh)?(?:gui|gu|gv|gvi|guu|gue|guee|gvv|ugui)$|(?<=[a-z]{2})[kq]u+$", "hgui");
+        String no = SPOKEN.matcher(s).replaceFirst("hgui");
         if (!no.equals(s) && s.length() > 3) collect(found, no, 6, previous, style);
         if (known == null && found.isEmpty() && s.length() > 1) found.put(Translit.byRule(s), 0d);
         List<Word> out = new ArrayList<>();
@@ -93,7 +97,7 @@ final class Lexicon {
     }
     /** "githubd", "slackaar": a name with a Mongolian ending stays a name. */
     private static String stem(String s) {
-        String w = s.replaceFirst("(?:[dt]|iin|iig|[td]?(?:aas|ees|oos)|aar|eer|oor|tai|tei|toi|ruu|luu|uud)$", "");
+        String w = ENDING.matcher(s).replaceFirst("");
         return w.length() > 4 ? w : s;
     }
     private void collect(Map<String, Double> found, String s, double extra, String previous, Style style) {
@@ -143,15 +147,30 @@ final class Lexicon {
     /** Completions of a word typed in its own script (Cyrillic, or English on the EN layout). */
     List<String> complete(String prefix, String previous, int max) {
         String p = prefix.toLowerCase(Locale.ROOT); boolean cyr = Translit.hasCyrillic(p);
-        String[] all = cyr ? mnSorted : enSorted; Map<String, Integer> score = cyr ? mn : en;
+        String[] all = cyr ? mnSorted : enSorted; int[] score = cyr ? mnScore : enScore;
         int at = Arrays.binarySearch(all, p); if (at < 0) at = -at - 1;
-        List<Word> hits = new ArrayList<>();
+        // Only the best few are kept: a first letter begins thousands of words.
+        int[] best = new int[max]; double[] most = new double[max]; int n = 0;
         for (int i = at; i < all.length && all[i].startsWith(p); i++)
-            hits.add(new Word(all[i], (cyr ? language(all[i], previous) : score.get(all[i])) - 2.5 * (all[i].length() - p.length()), !cyr));
-        Collections.sort(hits, (a, b) -> Double.compare(b.score, a.score));
+            if (all[i].length() != p.length()) n = keep(best, most, n, i, score[i] - 2.5 * (all[i].length() - p.length()));
+        // Only a word that is known to follow the one before can be worth more than that.
+        if (cyr && previous != null && mn.containsKey(previous)) for (String w : after.getOrDefault(previous, NONE)) {
+            if (!w.startsWith(p) || w.length() == p.length()) continue;
+            int i = Arrays.binarySearch(all, w); if (i >= 0) n = keep(best, most, n, i, language(w, previous) - 2.5 * (w.length() - p.length()));
+        }
         List<String> out = new ArrayList<>();
-        for (Word w : hits) if (out.size() < max && !w.text.equals(p)) out.add(caseLike(prefix, w.text));
+        for (int i = 0; i < n; i++) out.add(caseLike(prefix, all[best[i]]));
         return out;
+    }
+    private static final String[] NONE = {};
+    /** Puts word i in its place among the best, once; of two equal ones the first in the alphabet comes first. */
+    private static int keep(int[] best, double[] most, int n, int i, double s) {
+        for (int k = 0; k < n; k++) if (best[k] == i) { if (most[k] >= s) return n; for (; k + 1 < n; k++) { best[k] = best[k + 1]; most[k] = most[k + 1]; } n--; }
+        int k = n; while (k > 0 && (most[k - 1] < s || most[k - 1] == s && best[k - 1] > i)) k--;
+        if (k == best.length) return n;
+        if (n < best.length) n++;
+        for (int j = n - 1; j > k; j--) { best[j] = best[j - 1]; most[j] = most[j - 1]; }
+        best[k] = i; most[k] = s; return n;
     }
     List<String> next(String previous, int max) {
         String[] n = previous == null ? null : after.get(previous.toLowerCase(Locale.ROOT));

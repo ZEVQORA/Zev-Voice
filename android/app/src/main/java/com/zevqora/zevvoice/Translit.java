@@ -120,42 +120,63 @@ final class Translit {
 
     /** Lowest cost of reading `latin` as `word`; `limit` stops early. Tenths, so 10 = one common shortcut. */
     static double cost(String latin, String word, Style style, double limit) {
-        return align(latin, units(word), style, limit, null);
+        List<String> units = units(word); int m = latin.length(), n = units.size();
+        double[] row = new double[m + 1], next = new double[m + 1]; Arrays.fill(row, 1e9); row[0] = 0;
+        for (int i = 0; ; i++) {
+            String u = i == n ? null : units.get(i); String[] sp = u == null ? null : UNITS.get(u); double[] ease = u == null || style == null ? null : style.eases(u);
+            double best = 1e9, miss = u == null ? 0 : VOWELS.indexOf(u.charAt(0)) >= 0 ? (i == 0 ? 20 : DROP_VOWEL) : MISSING;
+            Arrays.fill(next, 1e9);
+            for (int j = 0; j <= m; j++) {
+                double here = row[j];
+                if (here >= 1e9) continue;
+                if (j < m) row[j + 1] = Math.min(row[j + 1], here + (j > 0 && latin.charAt(j) == latin.charAt(j - 1) ? 8 : EXTRA));
+                best = Math.min(best, here);
+                if (u == null) continue;
+                if (sp != null) for (int k = 0; k < sp.length; k += 2) {
+                    if (!latin.startsWith(sp[k], j)) continue;
+                    int to = j + sp[k].length(); double c = here + weight(sp[k + 1]) * (ease == null ? 1 : ease[k / 2]);
+                    if (c < next[to]) next[to] = c;
+                }
+                if (here + miss < next[j]) next[j] = here + miss;
+                if (j < m && here + SUBSTITUTE < next[j + 1]) next[j + 1] = here + SUBSTITUTE;
+            }
+            if (best > limit) return 1e9;
+            if (u == null) return row[m];
+            double[] old = row; row = next; next = old;
+        }
     }
+    private static int weight(String s) { int n = 0; for (int i = 0; i < s.length(); i++) n = 10 * n + s.charAt(i) - '0'; return n; }
 
-    /** With `used`, also returns which spelling each unit got (null = typo). */
-    static double align(String latin, List<String> units, Style style, double limit, String[] used) {
+    /** The same, also telling which spelling each unit got (null = typo). Used only while learning. */
+    static double align(String latin, List<String> units, String[] used) {
         int m = latin.length(), n = units.size();
         double[][] d = new double[n + 1][m + 1];
-        String[][] how = used == null ? null : new String[n + 1][m + 1];
+        String[][] how = new String[n + 1][m + 1];
         for (double[] row : d) Arrays.fill(row, 1e9);
         d[0][0] = 0;
         for (int i = 0; i <= n; i++) {
-            double best = 1e9;
             for (int j = 0; j <= m; j++) {
                 double here = d[i][j];
                 if (here >= 1e9) continue;
                 if (j < m) {
                     boolean doubled = j > 0 && latin.charAt(j) == latin.charAt(j - 1);
-                    if (here + (doubled ? 8 : EXTRA) < d[i][j + 1]) { d[i][j + 1] = here + (doubled ? 8 : EXTRA); if (how != null) how[i][j + 1] = "+"; }
+                    if (here + (doubled ? 8 : EXTRA) < d[i][j + 1]) { d[i][j + 1] = here + (doubled ? 8 : EXTRA); how[i][j + 1] = "+"; }
                 }
-                best = Math.min(best, here);
                 if (i == n) continue;
                 String u = units.get(i); String[] sp = UNITS.get(u);
                 if (sp != null) for (int k = 0; k < sp.length; k += 2) {
                     String s = sp[k];
                     if (!latin.startsWith(s, j)) continue;
-                    double c = here + Integer.parseInt(sp[k + 1]) * (style == null ? 1 : style.ease(u, s));
-                    if (c < d[i + 1][j + s.length()]) { d[i + 1][j + s.length()] = c; if (how != null) how[i + 1][j + s.length()] = "=" + s; }
+                    double c = here + Integer.parseInt(sp[k + 1]);
+                    if (c < d[i + 1][j + s.length()]) { d[i + 1][j + s.length()] = c; how[i + 1][j + s.length()] = "=" + s; }
                 }
                 boolean vowel = VOWELS.indexOf(u.charAt(0)) >= 0;
                 double miss = here + (vowel ? (i == 0 ? 20 : DROP_VOWEL) : MISSING);
-                if (miss < d[i + 1][j]) { d[i + 1][j] = miss; if (how != null) how[i + 1][j] = "="; }
-                if (j < m && here + SUBSTITUTE < d[i + 1][j + 1]) { d[i + 1][j + 1] = here + SUBSTITUTE; if (how != null) how[i + 1][j + 1] = "?"; }
+                if (miss < d[i + 1][j]) { d[i + 1][j] = miss; how[i + 1][j] = "="; }
+                if (j < m && here + SUBSTITUTE < d[i + 1][j + 1]) { d[i + 1][j + 1] = here + SUBSTITUTE; how[i + 1][j + 1] = "?"; }
             }
-            if (best > limit) return 1e9;
         }
-        if (used != null) for (int i = n, j = m; i > 0 || j > 0; ) {
+        for (int i = n, j = m; i > 0 || j > 0; ) {
             String h = how[i][j];
             if (h == null) break;
             if (h.equals("+")) j--;
