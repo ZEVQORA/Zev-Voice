@@ -59,12 +59,24 @@ fn error_code(status: u16, body: &Value) -> &'static str {
 
 /// On its own thread: the Linux keyring refuses to work on one that already runs async code,
 /// and it may never answer when the computer has none.
-fn vault<T: Send + 'static>(work: impl FnOnce(keyring::Entry) -> keyring::Result<T> + Send + 'static) -> Option<T> {
+fn vault<T: Send + 'static>(name: &'static str, work: impl FnOnce(keyring::Entry) -> keyring::Result<T> + Send + 'static) -> Option<T> {
     let (done, answer) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
-        let _ = done.send(keyring::Entry::new("com.zevqora.zevvoice", "session").and_then(work).ok());
+        let _ = done.send(keyring::Entry::new("com.zevqora.zevvoice", name).and_then(work).ok());
     });
     answer.recv_timeout(Duration::from_secs(20)).ok().flatten()
+}
+
+/// The key that own words and the learned style are locked with (own.rs). Made the first time. None: no keyring here.
+pub fn own_key() -> Option<Vec<u8>> {
+    vault("own", |v| match v.get_secret() {
+        Err(keyring::Error::NoEntry) => {
+            let key = crate::own::new_key();
+            v.set_secret(&key)?;
+            Ok(key)
+        }
+        other => other,
+    })
 }
 
 impl Account {
@@ -73,7 +85,7 @@ impl Account {
     }
     /// The kept session. Slow on some computers, so the window does not wait for it.
     pub fn saved() -> Option<Session> {
-        vault(|v| v.get_secret()).and_then(|b| serde_json::from_slice(&b).ok()).map(Session)
+        vault("session", |v| v.get_secret()).and_then(|b| serde_json::from_slice(&b).ok()).map(Session)
     }
     /// Someone who signed in meanwhile stays.
     pub fn restore(&mut self, Session(saved): Session) {
@@ -112,7 +124,7 @@ impl Account {
         self.access = Some((access, Instant::now() + Duration::from_secs(seconds.saturating_sub(60))));
         // Not saved (no keyring on this computer): signed in until the app closes.
         if let Ok(bytes) = serde_json::to_vec(&saved) {
-            std::thread::spawn(move || vault(move |v| v.set_secret(&bytes)));
+            std::thread::spawn(move || vault("session", move |v| v.set_secret(&bytes)));
         }
         self.session = Some(saved);
         Ok(())
@@ -222,7 +234,7 @@ impl Account {
     pub fn sign_out(&mut self) {
         self.session = None;
         self.access = None;
-        vault(|v| v.delete_credential());
+        vault("session", |v| v.delete_credential());
     }
 }
 

@@ -44,6 +44,10 @@
       <h2>Имэйлээ шалгана уу</h2><p><span id="waitEmail"></span> хаяг руу холбоос явууллаа. Нээгээд энд буцаж ирнэ үү.</p>
       <div class="row"><button class="go" id="confirm">Нээсэн</button><button class="plain" id="resend">Дахин явуулах</button></div><p class="note" role="status"></p>
     </section>
+    <section class="card" id="consent" hidden>
+      <h2>Дуу, бичвэрээ илгээхийг зөвшөөрөх үү?</h2><p>Зөвхөн товч дарсан үед чинь: ярьсан дуу Google-ийн Gemini хиймэл оюунд, Зэвд өгсөн бичвэр, хуулсан зураг Gemini эсвэл Anthropic-ийн Claude-д очно. Zev хадгалахгүй, Google үйлчилгээгээ сайжруулахад ашиглаж болно. Нууц зүйл бүү ярь.</p>
+      <div class="row"><button class="go" id="yes">Зөвшөөрөх</button><button class="plain" data-web="privacy">Дэлгэрэнгүй</button></div>
+    </section>
     <div id="use" hidden><section class="card"><textarea id="tryout" aria-label="Туршилт"></textarea></section>
       <section class="card list"><button class="line open" value="how"><span>Яаж ашиглах вэ?</span><em>6 алхам</em><i></i></button></section></div>
   </div>
@@ -71,7 +75,7 @@
     <button class="line open" value="voice"><svg class="ic" aria-hidden="true"><use href="#i-voice"/></svg><span>Ярих<small>Микрофон, кирилл эсвэл латин</small></span><i></i></button>
     <button class="line open" value="feel"><svg class="ic" aria-hidden="true"><use href="#i-feel"/></svg><span>Дуу, цонх<small>Дуут дохио, жижиг цонх</small></span><i></i></button>
   </section>
-  <p class="note" role="status"></p>
+  <p class="note" role="status"></p><p class="note bad" id="lost" role="status" hidden>Зарим товчийг өөр апп ашиглаж байна. Товчлол руу орж солиорой.</p>
 </section>
 
 <section class="page" id="look"><button class="back" value="keys">Гар</button><h1>Загвар</h1>
@@ -194,8 +198,13 @@
     <button class="line act" id="out"><span>Гарах</span></button>
     <button class="line act danger" id="gone"><span>Бүртгэлээ устгах</span></button><p class="note" role="status"></p>
   </section>
+  <section class="card" id="parting" hidden>
+    <h2>Гарах уу?</h2><p>Миний үгс, товч үг, сурсан хэв маяг энэ компьютерт үлдэнэ. Компьютераа өөр хүнд өгөх бол арилгаарай.</p>
+    <div class="row"><button class="go" id="outkeep">Гарах</button><button class="plain" id="outclean">Арилгаад гарах</button><button class="plain" id="outstay">Болих</button></div>
+    <p class="note" role="status"></p>
+  </section>
   <form class="card" id="goodbye" hidden>
-    <p>Бүртгэл, серверт хадгалсан үгс, товч үг бүрмөсөн устана. Үлдсэн хугацаа, багц сэргэхгүй.</p>
+    <p>Бүртгэл, миний үгс, товч үг, сурсан хэв маяг бүрмөсөн устана. Үлдсэн хугацаа, багц сэргэхгүй.</p>
     <label class="field" id="proofbox">Нууц үг<input id="proof" type="password" autocomplete="current-password"></label>
     <div class="row"><button class="go danger" type="submit">Бүрмөсөн устгах</button><button class="plain" type="button" id="stay">Болих</button></div>
     <p class="note" role="status"></p>
@@ -203,7 +212,8 @@
 </section>
 
 <section class="page" id="privacy"><button class="back" value="me">Тохиргоо</button><h1>Нууцлал</h1>
-  <section class="card list"><p>Дуу зөвхөн товчлол дарсан үед бичигдэж, Zev серверээр дамжин Google Gemini-д бичвэр болгуулахаар очно. Zev хэлсэн, бичсэнийг чинь хадгалахгүй. Google үйлчилгээгээ сайжруулахад ашиглаж болох тул нууц зүйл бүү ярь.</p><p>Серверт имэйл, багц, төхөөрөмжийн төрөл, аппын хувилбар, үйлдэл бүрийг хэдэн удаа ашигласныг хадгална. «Бүх төхөөрөмж дээрээ» гэдгийг асаавал Миний үгс, Товч үгийг ч хадгална.</p><p>Нийт бичсэн үгийн тоо, профайл зураг энэ компьютерт л үлдэнэ.</p></section>
+  <section class="card list"><p>Дуу зөвхөн товчлол дарсан үед бичигдэж, Zev серверээр дамжин Google Gemini-д бичвэр болгуулахаар очно. Зэвээс асуух, засуулах, хуулсанд хариулахад зөвхөн тухайн бичвэр, зураг Gemini эсвэл Anthropic-ийн Claude-д очно. Zev хэлсэн, бичсэнийг чинь хадгалахгүй. Google үйлчилгээгээ сайжруулахад ашиглаж болох тул нууц зүйл бүү ярь.</p><p>Серверт имэйл, багц, төхөөрөмжийн төрөл, аппын хувилбар, үйлдэл бүрийг хэдэн удаа ашигласныг хадгална. «Бүх төхөөрөмж дээрээ» гэдгийг асаавал Миний үгс, Товч үгийг ч хадгална.</p><p>Сурсан хэв маяг, профайл зураг, нийт бичсэн үгийн тоо энэ компьютерт л үлдэнэ.</p></section>
+  <section class="card list"><label class="line switch"><span>Дуу, бичвэрээ илгээх<small>Унтраавал ярих, Зэв ажиллахгүй. Латин ↔ кирилл ажиллана</small></span><input type="checkbox" id="agreed"></label></section>
   <section class="card list">
     <div class="line"><span>Нийт бичсэн</span><em id="words"></em></div>
     <div class="line"><span>Сүүлийн хурд<small>Ярьж дууссанаас бичвэр орох хүртэл</small></span><em id="took"></em></div>

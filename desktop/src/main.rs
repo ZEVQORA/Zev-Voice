@@ -11,6 +11,7 @@ mod live;
 mod mic;
 mod net;
 mod orders;
+mod own;
 mod snippets;
 mod speech;
 mod style;
@@ -84,11 +85,34 @@ struct Config {
     updated: Option<(String, bool)>,
     /// That update came by itself: the window must not take the keyboard from the program the user is in.
     unasked: bool,
+    /// The user said yes to sending what they speak and give Zev to the server, Google and Anthropic.
+    agreed: bool,
+    /// `style` and `common` as they lie on the disk: locked (own.rs). In memory only until the key is there.
+    own: Option<String>,
+}
+
+impl Config {
+    /// What goes to the disk. Without a keyring on this computer the words stay readable, as before.
+    fn locked(mut self, key: Option<&[u8]>) -> Self {
+        let sealed = key.and_then(|k| own::seal(k, &serde_json::to_vec(&(&self.style, &self.common)).ok()?));
+        if self.own.is_none() && sealed.is_some() {
+            (self.own, self.style, self.common) = (sealed, Default::default(), None);
+        }
+        self
+    }
+    fn unlock(&mut self, key: &[u8]) {
+        let Some(sealed) = self.own.take() else { return };
+        let Some((mut style, common)) = own::open(key, &sealed).and_then(|b| serde_json::from_slice::<(style::Style, Option<Value>)>(&b).ok()) else { return };
+        // Added in the moment before the key was there.
+        style.words.append(&mut self.style.words);
+        style.snippets.append(&mut self.style.snippets);
+        (self.style, self.common) = (style, common);
+    }
 }
 
 impl Default for Config {
     fn default() -> Self {
-        Self { shortcut: SHORTCUT.into(), edit: EDIT.into(), letters: LETTERS.into(), copied: COPIED.into(), ask: ASK.into(), mic: Default::default(), script: "cyrillic".into(), mode: Mode::Raw, sounds: true, key: String::new(), words: 0, theme: "auto".into(), color: "#179bfc".into(), small: false, place: None, style: style::Style::default(), sync: false, common: None, updates: true, updated: None, unasked: false }
+        Self { shortcut: SHORTCUT.into(), edit: EDIT.into(), letters: LETTERS.into(), copied: COPIED.into(), ask: ASK.into(), mic: Default::default(), script: "cyrillic".into(), mode: Mode::Raw, sounds: true, key: String::new(), words: 0, theme: "auto".into(), color: "#179bfc".into(), small: false, place: None, style: style::Style::default(), sync: false, common: None, updates: true, updated: None, unasked: false, agreed: false, own: None }
     }
 }
 
@@ -119,7 +143,8 @@ struct App {
     dragging: Mutex<bool>,
     /// The kept session has been looked up.
     loaded: Mutex<bool>,
-    problem: Mutex<Option<String>>,
+    /// The key for `Config::own`, when the keyring has given it.
+    own_key: Mutex<Option<Vec<u8>>>,
     /// What the person and Zev said to each other in the last minutes, so that "and how high is it?" works. In memory only.
     talk: Mutex<(Option<Instant>, Vec<(String, String)>)>,
     updates: Mutex<update::Updates>,
@@ -251,7 +276,7 @@ fn hide(app: &AppHandle) {
 }
 
 fn fail(app: &AppHandle, id: u64, code: &str) {
-    let account = matches!(code, "unauthorized" | "not_configured" | "unconfirmed");
+    let account = matches!(code, "unauthorized" | "not_configured" | "unconfirmed" | "not_agreed");
     if lock(&app.state::<App>().panel).is_some() {
         if !account {
             bubble(app, "error", code); // the typed words stay in the line
@@ -266,6 +291,7 @@ fn fail(app: &AppHandle, id: u64, code: &str) {
     hide_later(app, id, Duration::from_millis(if kept { 12_000 } else { 3500 }));
     if account {
         open_main(app);
+        let _ = app.emit("page", "speak");
     }
 }
 
@@ -451,6 +477,7 @@ fn typed(app: &AppHandle, text: &str) {
     let since = Instant::now();
     match orders::of(told) {
         Some(order) => obey(app, id, order, panel.chosen, panel.window, since),
+        None if !lock(&state.config).agreed => settle(app, id, |app| fail(app, id, "not_agreed")),
         None => change(app, id, Kept { pieces: Vec::new(), mode: Mode::Raw, edit: true, since }, told, panel.chosen, panel.window),
     }
 }
@@ -487,6 +514,8 @@ fn ask_mend(app: AppHandle, what: &str) {
         Err("nothing_to_mend".to_string())
     } else if bare.chars().count() > insert::LONGEST {
         Err("selection_long".into())
+    } else if !lock(&state.config).agreed {
+        Err("not_agreed".into())
     } else {
         let text = latin.as_deref().unwrap_or(bare);
         with_token(&state, |token| match what {
@@ -610,6 +639,10 @@ fn start(app: &AppHandle, edit: bool) {
         drop(phase);
         return fail(app, id, if !configured { "not_configured" } else if known { "unconfirmed" } else { "unauthorized" });
     }
+    if !lock(&state.config).agreed {
+        drop(phase);
+        return fail(app, id, "not_agreed");
+    }
     let (mode, words, microphone) = {
         let c = lock(&state.config);
         // Mail and documents get the tidied text, unless the user speaks English there anyway.
@@ -667,10 +700,11 @@ fn finish(app: &AppHandle) {
     speech.end();
     // The selected text is read while the server still listens to how it should change.
     let chosen = panel.map(|p| p.chosen).or_else(|| edit.then(|| insert::selected(window)));
-    if let Err(code) = recorded {
+    let pieces = speech.answers();
+    if let (Err(code), true) = (recorded, pieces.is_empty()) {
         return settle(app, id, |app| fail(app, id, code));
     }
-    write(app, id, Kept { pieces: speech.answers(), mode, edit, since: stopped }, window, chosen);
+    write(app, id, Kept { pieces, mode, edit, since: stopped }, window, chosen);
 }
 
 /// Back to idle, unless this dictation was cancelled while it waited: then whatever came back is thrown away.
@@ -872,6 +906,9 @@ fn reply(app: &AppHandle) {
     show_bubble(app);
     if !configured || !ready {
         return settle(app, id, |app| fail(app, id, if !configured { "not_configured" } else if known { "unconfirmed" } else { "unauthorized" }));
+    }
+    if !lock(&state.config).agreed {
+        return settle(app, id, |app| fail(app, id, "not_agreed"));
     }
     let Some(copied) = insert::copied() else { return settle(app, id, |app| fail(app, id, "nothing_copied")) };
     listen_for_escape(app, true);
@@ -1152,24 +1189,49 @@ fn bind(app: &AppHandle, shortcut: &str, what: Keys) -> Result<(), String> {
 // ---------- settings window ----------
 
 fn save(app: &AppHandle) {
+    static ONE: Mutex<()> = Mutex::new(());
+    let _one = lock(&ONE); // the last one to write is the last one to read
     if let Ok(dir) = app.path().app_config_dir() {
-        let _ = std::fs::create_dir_all(&dir);
-        let config = lock(&app.state::<App>().config).clone();
-        let _ = std::fs::write(dir.join("settings.json"), serde_json::to_vec_pretty(&config).unwrap_or_default());
+        let state = app.state::<App>();
+        let (config, key) = (lock(&state.config).clone(), lock(&state.own_key).clone());
+        let _ = keep_file(&dir, "settings.json", &serde_json::to_vec_pretty(&config.locked(key.as_deref())).unwrap_or_default());
     }
+}
+
+/// Beside it first, then in its place: a computer that goes off in the middle leaves the old one whole.
+fn keep_file(dir: &std::path::Path, name: &str, bytes: &[u8]) -> std::io::Result<()> {
+    use std::io::Write;
+    std::fs::create_dir_all(dir)?;
+    let new = dir.join(format!("{name}.new"));
+    let mut file = std::fs::File::create(&new)?;
+    file.write_all(bytes)?;
+    file.sync_all()?;
+    drop(file);
+    std::fs::rename(new, dir.join(name))
+}
+
+/// Yes or no to sending. No stops speaking and Zev; what works on this computer alone goes on.
+#[tauri::command(async)]
+fn agree(app: AppHandle, yes: bool) {
+    lock(&app.state::<App>().config).agreed = yes;
+    save(&app);
 }
 
 #[tauri::command(async)]
 fn state(app: AppHandle) -> Value {
     let s = app.state::<App>();
     let update = update::view(&app);
-    let config = lock(&s.config).clone();
+    let mut config = lock(&s.config).clone();
+    // Another program has them: pressing them does nothing here.
+    let taken: Vec<&str> = [("speak", Keys::Speak), ("edit", Keys::Edit), ("letters", Keys::Letters), ("copied", Keys::Copied), ("ask", Keys::Ask)]
+        .into_iter().filter(|(_, k)| !app.global_shortcut().is_registered(k.of(&mut config).as_str())).map(|(name, _)| name).collect();
     let account = lock(&s.account);
     json!({
+        "agreed": config.agreed, "taken": taken,
         "configured": account.configured(), "email": account.email(), "google": account.google(), "ready": account.ready(),
         "shortcut": config.shortcut, "edit": config.edit, "letters": config.letters, "copied": config.copied, "ask": config.ask, "mic": config.mic, "script": config.script, "follows": cfg!(windows), "mode": config.mode, "sounds": config.sounds,
         "autostart": app.autolaunch().is_enabled().unwrap_or(false),
-        "wayland": insert::wayland(), "problem": *lock(&s.problem), "words": config.words, "theme": config.theme, "loaded": *lock(&s.loaded), "color": config.color, "small": config.small, "moved": config.place.is_some(), "style": config.style, "sync": config.sync, "took": *lock(&s.took), "version": app.package_info().version.to_string(), "update": update,
+        "wayland": insert::wayland(), "words": config.words, "theme": config.theme, "loaded": *lock(&s.loaded), "color": config.color, "small": config.small, "moved": config.place.is_some(), "style": config.style, "sync": config.sync, "took": *lock(&s.took), "version": app.package_info().version.to_string(), "update": update,
     })
 }
 
@@ -1186,7 +1248,7 @@ fn account(app: AppHandle, action: &str, email: &str, password: &str) -> Result<
         "create" => a.enter(true, email, password),
         "resend" => a.send_link(),
         "confirm" => a.confirm(),
-        "sign_out" | "delete" => {
+        "sign_out" | "sign_out_clean" | "delete" => {
             // The own words on our server go first. When that fails nothing is deleted, so that nothing stays behind.
             if action == "delete" {
                 a.prove(password).map_err(String::from)?;
@@ -1199,6 +1261,9 @@ fn account(app: AppHandle, action: &str, email: &str, password: &str) -> Result<
             let _ = set_pet(app.clone(), "me", "");
             let mut c = lock(&s.config);
             (c.sync, c.common) = (false, None);
+            if action != "sign_out" {
+                (c.style, c.own) = Default::default();
+            }
             drop(c);
             save(&app);
             Ok(())
@@ -1310,6 +1375,13 @@ fn restore(app: AppHandle) {
         lock(&s.account).restore(saved);
     }
     *lock(&s.loaded) = true;
+    let _ = app.emit("lists", ());
+    if let Some(key) = account::own_key() {
+        lock(&s.config).unlock(&key);
+        *lock(&s.own_key) = Some(key);
+        save(&app);
+        let _ = app.emit("lists", ());
+    }
     let sync = lock(&s.config).sync;
     if sync {
         share(&app);
@@ -1497,9 +1569,6 @@ fn set_shortcut(app: AppHandle, shortcut: &str, what: Keys) -> Result<(), String
         let _ = bind(&app, &old, what);
         return Err(e);
     }
-    if what == Keys::Speak {
-        *lock(&s.problem) = None;
-    }
     *what.of(&mut lock(&s.config)) = shortcut.into();
     save(&app);
     Ok(())
@@ -1591,7 +1660,7 @@ fn main() {
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, Some(vec!["--hidden"])))
-        .invoke_handler(tauri::generate_handler![state, account, restore, connect, web, plans, prices, buy, paid, has_google, google, plan, set_look, set_style, learn, set_sync, pet, set_pet, bubble_drag, set_key, set_shortcut, set_script, mics, set_mic, set_options, update, bubble_again, bubble_click, answer_click, report, take_back, ask_send, ask_mend, ask_speak, ask_close, ask_room])
+        .invoke_handler(tauri::generate_handler![state, agree, account, restore, connect, web, plans, prices, buy, paid, has_google, google, plan, set_look, set_style, learn, set_sync, pet, set_pet, bubble_drag, set_key, set_shortcut, set_script, mics, set_mic, set_options, update, bubble_again, bubble_click, answer_click, report, take_back, ask_send, ask_mend, ask_speak, ask_close, ask_room])
         .setup(|app| {
             let handle = app.handle().clone();
             let mut config: Config = app
@@ -1618,7 +1687,7 @@ fn main() {
                 panel: Mutex::default(),
                 seat: Mutex::default(),
                 loaded: Mutex::default(),
-                problem: Mutex::default(),
+                own_key: Mutex::default(),
                 talk: Mutex::default(),
                 updates: Mutex::default(),
                 kept: Mutex::default(),
@@ -1628,9 +1697,7 @@ fn main() {
             let _ = bind(&handle, &letters, Keys::Letters);
             let _ = bind(&handle, &copied, Keys::Copied);
             let _ = bind(&handle, &asking, Keys::Ask);
-            if let Err(e) = bind(&handle, &shortcut, Keys::Speak) {
-                *lock(&app.state::<App>().problem) = Some(e);
-            }
+            let _ = bind(&handle, &shortcut, Keys::Speak);
 
             WebviewWindowBuilder::new(app, "bubble", WebviewUrl::App("bubble.html".into()))
                 .title("Zev Voice")
@@ -1741,6 +1808,39 @@ mod tests {
         let c = Config::default();
         let all = std::collections::HashSet::from([c.shortcut, c.edit, c.letters, c.copied, c.ask]);
         assert_eq!(all.len(), 5);
+    }
+
+    #[test]
+    fn own_words_lie_locked_and_come_back() {
+        let key = super::own::new_key();
+        let mut c = Config::default();
+        c.style.words.push(("клауд".into(), "Claude".into()));
+        c.style.snippets.push(("миний хаяг".into(), "Сүхбаатар дүүрэг".into()));
+        let text = |c: &Config| serde_json::to_string(c).unwrap();
+        assert!(text(&c.clone().locked(None)).contains("Claude"), "no keyring: as before");
+        let disk = text(&c.clone().locked(Some(&key)));
+        assert!(!disk.contains("Claude") && !disk.contains("Сүхбаатар") && !disk.contains("клауд"));
+        let mut back: Config = serde_json::from_str(&disk).unwrap();
+        // Saved before the key is there: what is locked stays, what is new is not lost.
+        back.style.words.push(("витэ".into(), "Vite".into()));
+        let mut back: Config = serde_json::from_str(&text(&back.locked(None))).unwrap();
+        back.unlock(&key);
+        assert_eq!((back.style.words.len(), back.style.snippets.len(), back.own.is_none()), (2, 1, true));
+        // Another key: the settings open all the same.
+        let mut other: Config = serde_json::from_str(&disk).unwrap();
+        other.unlock(&super::own::new_key());
+        assert!(other.style.words.is_empty() && other.own.is_none() && other.shortcut == c.shortcut);
+    }
+
+    #[test]
+    fn the_settings_are_never_half_written() {
+        let dir = std::env::temp_dir().join(format!("zev-settings-{}", std::process::id()));
+        for text in ["one", "two"] {
+            super::keep_file(&dir, "settings.json", text.as_bytes()).unwrap();
+            assert_eq!(std::fs::read_to_string(dir.join("settings.json")).unwrap(), text);
+        }
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1);
+        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]
