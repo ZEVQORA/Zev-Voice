@@ -36,7 +36,7 @@ public final class SetupActivity extends Activity {
     static final String EXTRA_FOCUS_PLANS = "com.zevqora.zevvoice.FOCUS_PLANS";
     static final String EXTRA_FOCUS_ACCOUNT = "com.zevqora.zevvoice.FOCUS_ACCOUNT";
     private static final int MIC_REQUEST = 7, PICTURE_REQUEST = 8, FACE_REQUEST = 9;
-    private static final String GOOGLE_PAGE = "https://zev-voice.vercel.app/auth/google";
+    private static final String GOOGLE_PAGE = "https://zev-voice.xyz/auth/google";
     enum Step { WELCOME, AGE, ENABLE, SELECT, MIC, ACCOUNT, TRY }
     private static final String[] TABS = {"Нүүр", "Гар", "Хэв маяг", "Тохиргоо"};
 
@@ -644,7 +644,7 @@ public final class SetupActivity extends Activity {
         });
     }
     /** A page of our own site, in the browser. */
-    private void site(String page) { try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://zev-voice.vercel.app/" + page))); } catch (android.content.ActivityNotFoundException e) { toast("Хөтөч олдсонгүй"); } }
+    private void site(String page) { try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://zev-voice.xyz/" + page))); } catch (android.content.ActivityNotFoundException e) { toast("Хөтөч олдсонгүй"); } }
     private void privacy(LinearLayout page) {
         LinearLayout p = card(); add(page, p, 18);
         p.addView(body(systemVoice() ? "Zev Voice Beta нь утасны яриа таних үйлчилгээг ашиглана. Таны дууг уг үйлчилгээ сервертээ боловсруулж болно. Zev-д бичлэг илгээхгүй. Бичвэрийг зөвхөн «Оруулах» дарахад оруулна." : "Дуу зөвхөн Zev товч дарсан үед бичигдэж, Zev серверээр дамжин Google Gemini-д бичвэр болгуулахаар очно. «Цэгцлэх», «Англиар» дарах, Зэвээс асуухад зөвхөн тухайн бичвэр, зураг, асуулт Gemini эсвэл Anthropic-ийн Claude-д очно. Google үйлчилгээгээ сайжруулахад ашиглаж болох тул нууц зүйл бүү ярь. Чат руу өөрөө илгээхгүй.\n\nZev сервер имэйл, багц, төхөөрөмжийн төрөл, аппын хувилбар, функц бүрийг хэдэн удаа ашигласныг хадгална. Хэлсэн, бичсэнийг чинь хадгалахгүй. Зэвийн буруу хариуг өөрөө мэдэгдвэл зөвхөн тэр хариултыг хүн уншаад устгана. «Үгсээ бүх төхөөрөмж дээрээ» асаавал зөвхөн тэр үгс хадгалагдана.\n\nНас, профайл зураг, сурсан хэв маяг чинь зөвхөн энэ утсанд үлдэнэ.", 16));

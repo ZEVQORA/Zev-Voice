@@ -27,7 +27,7 @@ Build: Android `ZEV_KEYSTORE=… ZEV_KEYSTORE_PASSWORD_FILE=… gradle -p androi
 | Гар өөрөө апп суулгах эрхгүй ([Google](https://support.google.com/googleplay/android-developer/answer/12085295)) | Бэлэн, `check_source.py` шалгана |
 | Микрофон асуухаас өмнө юунд хэрэглэхийг хэлэх ([Google](https://support.google.com/googleplay/android-developer/answer/10144311)) | Бэлэн |
 | Гуравдагч хиймэл оюун руу юу явахыг нэрлэж, зөвшөөрөл авах (Apple 5.1.2) | Бэлэн: Google Gemini, Anthropic Claude. «Нууцлал»-аас буцаана |
-| Буруу хариуг апп дотроос мэдэгдэх ([Google](https://support.google.com/googleplay/android-developer/answer/13985936)) | Код бэлэн. Өгөгдлийн сангийн дүрэм нийтэлсний дараа ажиллана |
+| Буруу хариуг апп дотроос мэдэгдэх ([Google](https://support.google.com/googleplay/android-developer/answer/13985936)) | Бэлэн, өгөгдлийн сангийн дүрэм нийтлэгдсэн |
 | Бүртгэлээ апп, вэбээс устгах ([Google](https://support.google.com/googleplay/android-developer/answer/13327111), Apple 5.1.1) | Бэлэн: «Бүртгэл», `/account`. Нэвтрэхгүйгээр уншигдах заавар: `/legal/delete` |
 | Гар интернэт, Full Access-гүй бичих, дараагийн гар руу шилжүүлэх (Apple 4.4.1) | Бэлэн |
 | Xcode 26 / iOS 26 SDK ([Apple](https://developer.apple.com/news/upcoming-requirements/)) | `ios.yml` түүгээр угсарна |
@@ -89,7 +89,7 @@ For people aged 18 and over.
 
 **Зураг, `docs/store/`:** `icon-512.png`, `feature-1024x500.png`, `phone-1…4.png` (Google), `iphone-1…5.jpg` (App Store, 6.9 инч, 1320×2868). Дахин гаргах: `node tools/store/pictures.js <хавтас>`, хавтас нь `ios.yml`-ийн `iphone` файл доторх `shots`. Google дүрсийг 32 битийн PNG (alpha-тай) гэж хүсдэг.
 
-**Холбоос:** нууцлал `https://zev-voice.vercel.app/legal/privacy` · нөхцөл `/legal/terms` · бүртгэл устгах `/legal/delete` · тусламж `/`
+**Холбоос:** нууцлал `https://zev-voice.xyz/legal/privacy` · нөхцөл `/legal/terms` · бүртгэл устгах `/legal/delete` · тусламж `/`
 
 ## Маягтын хариулт
 
