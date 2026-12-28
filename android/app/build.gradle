@@ -27,8 +27,8 @@ android {
         applicationId (preview ? 'com.zevqora.zevvoice.preview017' : 'com.zevqora.zevvoice')
         minSdk 26
         targetSdk 36
-        versionCode 24
-        versionName '0.24'
+        versionCode 25
+        versionName '0.25'
         manifestPlaceholders = [zevFirebaseKey: firebaseKey, zevApiBaseUrl: releaseApi, appLabel: (preview ? 'Zev Voice Preview' : 'Zev Voice')]
     }
     buildTypes {

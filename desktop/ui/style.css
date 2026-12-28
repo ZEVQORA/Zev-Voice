@@ -217,9 +217,9 @@ button:disabled { opacity: .5; cursor: default; }
 .pill.blank[data-phase=ask] { flex-wrap: wrap; padding-top: 12px; border-radius: 30px; } .pill.blank[data-phase=ask] .mends { display: flex; order: -1; flex: 0 0 100%; gap: 6px; padding-left: 4px; }
 .mends .undo { display: block; flex: 1 1 auto; padding-inline: 10px; } .mends .quiet { background: rgba(255, 255, 255, .16); color: #fff; }
 .answer .choices { flex: 0 1 auto; min-height: 0; flex-direction: column; gap: 6px; margin: 2px 0 10px; overflow: auto; } .answer .choices[hidden], .answer p[hidden], .answer .undo[hidden] { display: none; }
-.choices button { flex: none; width: 100%; min-height: 44px; padding: 10px 14px; border: 0; border-radius: 14px; background: rgba(255, 255, 255, .12); color: #fff; font: inherit; font-size: 15px; line-height: 1.35; text-align: left; cursor: pointer; }
-.choices button:hover { background: rgba(255, 255, 255, .2); }
-.bubble :focus-visible { outline-color: var(--sky); } .choices :focus-visible { outline-offset: -2px; }
+.answer .choices button { flex: none; width: 100%; min-height: 44px; padding: 10px 14px; border: 0; border-radius: 14px; background: rgba(255, 255, 255, .12); color: #fff; font: inherit; font-size: 15px; line-height: 1.35; text-align: left; cursor: pointer; }
+.answer .choices button:hover { background: rgba(255, 255, 255, .2); }
+.bubble :focus-visible { outline-color: var(--sky); } .answer .choices :focus-visible { outline-offset: -2px; }
 /* Each new thing in the bubble comes up, one after another. */
 @keyframes pop { from { opacity: 0; transform: translateY(9px); } }
 @keyframes nod { 45% { transform: translateY(-6px) scale(1.06); } }

@@ -1,4 +1,4 @@
-//! Keeps the app new. A few times a day it asks our site for a newer version, downloads it and checks its signature.
+//! Keeps the app new. Every hour, and when its window is opened, it asks our site for a newer version, downloads it and checks its signature.
 //! On Windows it then puts it in by itself while nobody uses the app. A Mac and Linux may ask the user for a password
 //! or a permission, so there it waits for the button.
 //!
@@ -13,7 +13,7 @@ use tauri_plugin_updater::{Update, UpdaterExt};
 
 /// The test build does it everywhere, see tests/update.sh.
 const BY_ITSELF: bool = cfg!(windows) || option_env!("ZEV_UPDATE_QUIET").is_some();
-const EVERY: Duration = Duration::from_secs(6 * 60 * 60);
+const EVERY: Duration = Duration::from_secs(60 * 60);
 
 /// How many seconds nobody may have used the app before it is replaced. Only the test build sets another number.
 fn quiet() -> u64 {
@@ -26,6 +26,8 @@ pub struct Updates {
     busy: bool,
     failed: bool,
     looked: bool,
+    /// The user has just opened the window: a good moment to look again.
+    soon: bool,
 }
 
 /// What the settings window shows.
@@ -74,8 +76,13 @@ pub fn look(app: &AppHandle) {
     let _ = app.emit("update", ());
 }
 
-/// Puts the downloaded version in and starts it. `show`: with its window open. Returns only when it did not work.
-pub fn install(app: &AppHandle, show: bool) {
+/// The window was opened. The next round of `watch` looks for a newer version.
+pub fn seen(app: &AppHandle) {
+    lock(&app.state::<App>().updates).soon = true;
+}
+
+/// Puts the downloaded version in and starts it. `show`: with its window open, `asked`: the user pressed the button. Returns only when it did not work.
+pub fn install(app: &AppHandle, show: bool, asked: bool) {
     let s = app.state::<App>();
     let (new, file) = {
         let mut u = lock(&s.updates);
@@ -84,13 +91,19 @@ pub fn install(app: &AppHandle, show: bool) {
         ready
     };
     let _ = app.emit("update", ());
-    lock(&s.config).updated = Some((app.package_info().version.to_string(), show));
+    {
+        let mut c = lock(&s.config);
+        (c.updated, c.unasked) = (Some((app.package_info().version.to_string(), show)), !asked);
+    }
     save(app);
     // On Windows the installer takes over here and this program ends.
     if new.install(&file).is_ok() {
         app.restart();
     }
-    lock(&s.config).updated = None;
+    {
+        let mut c = lock(&s.config);
+        (c.updated, c.unasked) = (None, false);
+    }
     save(app);
     {
         let mut u = lock(&s.updates);
@@ -110,11 +123,13 @@ pub fn watch(app: &AppHandle) {
     std::thread::spawn(move || {
         let step = Duration::from_secs(quiet().min(30));
         std::thread::sleep(step);
-        let mut next = Instant::now();
+        let (mut next, mut looked) = (Instant::now(), None::<Instant>);
         let mut last = (0, Instant::now());
         loop {
-            if Instant::now() >= next {
+            let soon = std::mem::take(&mut lock(&app.state::<App>().updates).soon) && looked.is_none_or(|t| t.elapsed().as_secs() >= 2 * quiet());
+            if soon || Instant::now() >= next {
                 look(&app);
+                looked = Some(Instant::now());
                 // Often there is no network yet when the computer has just started: then again in ten minutes.
                 let failed = lock(&app.state::<App>().updates).failed;
                 next = Instant::now() + if failed { Duration::from_secs(2 * quiet()) } else { EVERY };
@@ -122,13 +137,15 @@ pub fn watch(app: &AppHandle) {
             std::thread::sleep(step);
             let s = app.state::<App>();
             let open = app.get_webview_window("main").is_some_and(|w| w.is_visible().unwrap_or(true) && !w.is_minimized().unwrap_or(false));
+            // A window that is only left open behind other programs is not being used.
+            let used = open && app.get_webview_window("main").is_some_and(|w| w.is_focused().unwrap_or(true));
             let auto = BY_ITSELF && lock(&s.config).updates;
             // Held while installing, so that nobody starts to speak into a program that is about to close.
             let phase = lock(&s.phase);
-            if open || !matches!(phase.1, Phase::Idle) || phase.0 != last.0 {
+            if used || !matches!(phase.1, Phase::Idle) || phase.0 != last.0 {
                 last = (phase.0, Instant::now());
             } else if auto && last.1.elapsed().as_secs() >= quiet() && !lock(&s.updates).failed {
-                install(&app, false);
+                install(&app, open, false);
             }
         }
     });

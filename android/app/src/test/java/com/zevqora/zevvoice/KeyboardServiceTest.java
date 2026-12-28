@@ -42,7 +42,8 @@ public class KeyboardServiceTest {
         service = Robolectric.setupService(ZevKeyboard.class);
         field = new EditText(RuntimeEnvironment.getApplication()); field.setInputType(type);
         EditorInfo info = new EditorInfo(); info.inputType = type; info.imeOptions = options; info.packageName = "chat"; info.fieldId = 1;
-        connection = new BaseInputConnection(field, true) { @Override public android.text.Editable getEditable() { return field.getText(); } };
+        connection = new BaseInputConnection(field, true) { @Override public android.text.Editable getEditable() { return field.getText(); }
+            @Override public boolean performEditorAction(int a) { pressed.add(a); return true; } @Override public boolean sendKeyEvent(android.view.KeyEvent e) { throw new AssertionError("a key was pressed for the user"); } };
         set(android.inputmethodservice.InputMethodService.class, "mInputConnection", connection);
         set(android.inputmethodservice.InputMethodService.class, "mStartedInputConnection", connection);
         set(android.inputmethodservice.InputMethodService.class, "mInputEditorInfo", info);
@@ -112,6 +113,21 @@ public class KeyboardServiceTest {
     }
     @Test @Config(qualifiers = "+night") public void dark() throws Exception { type("маргааш "); shoot("mn-dark"); }
     @Test @Config(qualifiers = "w320dp-h568dp-320dpi") public void smallPhone() throws Exception { type("би "); shoot("mn-small"); }
+
+    private final java.util.List<Integer> pressed = new java.util.ArrayList<>();
+    /** Return searches, goes on or finishes where the field asks for it, and leaves no space behind. It never sends, and a chat keeps its new line. */
+    @Test public void returnDoesWhatTheFieldAsks() throws Exception {
+        int line = InputType.TYPE_CLASS_TEXT, lines = line | InputType.TYPE_TEXT_FLAG_MULTI_LINE;
+        for (int a : new int[]{EditorInfo.IME_ACTION_SEARCH, EditorInfo.IME_ACTION_GO, EditorInfo.IME_ACTION_NEXT, EditorInfo.IME_ACTION_DONE}) {
+            open(line, a | EditorInfo.IME_FLAG_NO_EXTRACT_UI); pressed.clear(); type("би"); shoot("return-" + a); assertTrue("typing presses nothing", pressed.isEmpty()); enter();
+            assertEquals("би", text().toLowerCase()); assertEquals(java.util.Collections.singletonList(a), pressed);
+        }
+        for (int options : new int[]{0, EditorInfo.IME_ACTION_SEND, EditorInfo.IME_ACTION_SEND | EditorInfo.IME_FLAG_NO_ENTER_ACTION, EditorInfo.IME_ACTION_DONE | EditorInfo.IME_FLAG_NO_ENTER_ACTION}) {
+            open(lines, options); pressed.clear(); type("би"); enter(); assertEquals("би\n", text().toLowerCase()); assertTrue("nothing is sent", pressed.isEmpty());
+        }
+        open(line, EditorInfo.IME_ACTION_SEARCH); pressed.clear(); tap(at(Keys.Kind.LANGUAGE, null)); service.toggleConvert(); layout(); type("medku"); enter();
+        assertEquals("the last word is made ready as with a space", "мэдэхгүй", text().toLowerCase()); assertEquals(1, pressed.size());
+    }
 
     @Test public void passwordGetsPlainKeys() throws Exception {
         open(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD, 0);

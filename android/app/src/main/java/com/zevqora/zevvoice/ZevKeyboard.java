@@ -269,7 +269,7 @@ public final class ZevKeyboard extends InputMethodService implements KeyboardVie
         if (board == null) return;
         boolean idle = flow.state == DraftFlow.State.IDLE;
         if (!board.capsLock && lastShift == 0) board.shift = idle && typist.capital();
-        board.english = typist.english; board.convert = typist.convert; board.convertible = typist.correct; board.micOn = voiceAllowed; board.asks = asking;
+        board.english = typist.english; board.convert = typist.convert; board.convertible = typist.correct; board.micOn = voiceAllowed; board.asks = asking; board.action = action(editor);
         board.stripVisible = !asking && typist.assist && idle && said == null; board.password = editor != null && !safe(editor);
         List<Typist.Suggestion> next = idle && !asking ? typist.suggestions() : java.util.Collections.<Typist.Suggestion>emptyList();
         boolean free = idle && !asking && voiceAllowed && panel != null && panel.getVisibility() == View.GONE && server(), quiet = free && typist.between();
@@ -305,12 +305,23 @@ public final class ZevKeyboard extends InputMethodService implements KeyboardVie
                 typist.space(now - lastSpace < 600); lastSpace = now;
                 if (board.page == Keys.Page.NUMBERS || board.page == Keys.Page.MORE) if (safe(editor)) { board.page = letters(); board.relayout(); }
                 break;
-            case RETURN: if (asking) ask(); else if (!ready("\n")) typist.type("\n"); break; // a line break only; the app's own button sends
+            case RETURN: if (asking) ask(); else if (!ready("\n")) enter(); break;
             default: if (!ready(text)) { if (board.page == Keys.Page.EMOJI) typist.sign(text); else typist.type(text); }
         }
         if (key.kind != Keys.Kind.SPACE) lastSpace = 0;
         lastShift = 0;
         if (copied != null) draw(); else show(); // the user writes: no longer an answer to what they copied
+    }
+    /** What Return does in this field: search, go, next, previous, done. 0: a line break. Sending is left to the app's own button. */
+    static int action(EditorInfo info) {
+        if (info == null || (info.imeOptions & EditorInfo.IME_FLAG_NO_ENTER_ACTION) != 0) return 0;
+        int a = info.imeOptions & EditorInfo.IME_MASK_ACTION; return a == EditorInfo.IME_ACTION_NONE || a == EditorInfo.IME_ACTION_SEND ? 0 : a;
+    }
+    /** Only after the user's own tap on Return. A search field has no room for a line break: it would turn into a space. */
+    private void enter() {
+        int a = action(editor); InputConnection ic = getCurrentInputConnection();
+        if (a == 0 || ic == null) { typist.type("\n"); return; }
+        typist.finish(); ic.performEditorAction(a);
     }
     /** While a dictated draft is open, keys edit the draft. True when the key was used or must be ignored. */
     private boolean ready(String text) {
