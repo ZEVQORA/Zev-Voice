@@ -18,7 +18,7 @@ import httpx
 
 from . import errors
 from .errors import ApiError
-from .mail import OwnMail
+from .mail import OwnMail, trouble
 
 log = logging.getLogger("zev.waitlist")
 
@@ -94,6 +94,6 @@ class Waitlist:
                 if not self._mark(authorization, d, words, back=True):
                     log.error("waitlist_unmarked")
                 if not sent:
-                    raise ApiError(503, errors.MAIL_UNAVAILABLE, "The email could not be sent") from None
+                    raise trouble(exc) from None
                 break
         return {"sent": sent, "bad": bad, "left": self._count(authorization, waiting)}

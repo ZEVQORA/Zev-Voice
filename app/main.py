@@ -31,7 +31,7 @@ from .config import Settings
 from .engines import build_editor, build_engines, build_latin_stage, build_live
 from .engines.base import Recognizer, TextStage
 from .errors import ApiError, install_error_handlers
-from .mail import OwnMail
+from .mail import OwnMail, trouble
 from .pay import Payments
 from .multipart_form import read_form
 from .loanwords import restore
@@ -440,7 +440,7 @@ def create_app(
                 await run_in_threadpool(mail.notice, email, *words, "0" * 64 if body.to == "testers" else None)
             except Exception as exc:
                 logging.getLogger("zev.waitlist").warning("waitlist_test_failed type=%s", type(exc).__name__)
-                raise ApiError(503, errors.MAIL_UNAVAILABLE, "The email could not be sent") from None
+                raise trouble(exc) from None
             return {"request_id": errors.request_id_of(request), "sent": 1, "bad": 0, "left": None}
         if waiting is None:
             raise ApiError(503, errors.MAIL_UNAVAILABLE, "There is no waiting list here")

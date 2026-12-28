@@ -167,7 +167,7 @@ Firebase Console → **Security → Authentication → Templates**:
 
 ### Хоёр захидал өөрийн загвараар
 
-Баталгаажуулах: `POST /v1/confirm-email`, загвар `app/confirm-email.html`. Нууц үг солих: `POST /v1/reset-password`, загвар `app/reset-email.html`. Хоёулаа `app/mail.py`. Google холбоосыг үүсгэж, Gmail хүргэнэ. Тохируулаагүй, эсвэл илгээж чадаагүй үед апп Firebase-ийн энгийн захидлыг өөрөө хүснэ. **Бодит Gmail-ээр хараахан илгээж үзээгүй.**
+Баталгаажуулах: `POST /v1/confirm-email`, загвар `app/confirm-email.html`. Нууц үг солих: `POST /v1/reset-password`, загвар `app/reset-email.html`. Хоёулаа `app/mail.py`. Google холбоосыг үүсгэж, Gmail хүргэнэ. Тохируулаагүй, эсвэл илгээж чадаагүй үед апп Firebase-ийн энгийн захидлыг өөрөө хүснэ. **2026-12-28-нд жинхэнэ бүртгэл дээр захидал явсангүй, шалтгааныг тогтоогоогүй.** Шалгах: `/admin` → «Хүлээлт, тест» → «Эхлээд өөртөө илгээж харах». Gmail нууц үгийг зөвшөөрөөгүй бол тэнд шууд хэлнэ (502 `mail_sign_in`).
 
 1. `zev.voice@gmail.com` дээр 2-Step Verification асаагаад [App Password](https://myaccount.google.com/apppasswords) үүсгэ. `ZEV_MAIL_USER` = хаяг, `ZEV_MAIL_PASSWORD` = 16 тэмдэгт.
 2. Google Cloud Console → IAM → Service Accounts: шинэ account, зөвхөн **Firebase Authentication Admin** эрхтэй. Keys → Add key → JSON. Файлын бүх агуулга = `ZEV_MAIL_GOOGLE_ACCOUNT`. Энэ түлхүүр хэрэглэгчдийн бүртгэлийг өөрчилж чадна: чат, Git, утсанд бүү тавь.

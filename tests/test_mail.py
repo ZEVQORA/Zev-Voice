@@ -1,6 +1,7 @@
 """Our own two emails. Google and Gmail are stood in for: nothing is sent from here."""
 
 import json
+import smtplib
 import time
 from urllib.parse import parse_qs
 
@@ -25,7 +26,7 @@ MAIL = {"ZEV_MAIL_USER": "zev@example.com", "ZEV_MAIL_PASSWORD": "app-password",
 class Outbox(OwnMail):
     LEAST = 0.0
 
-    def __init__(self, refuse=False, says="", broken=False):
+    def __init__(self, refuse=False, says="", broken=None):
         self.asked, self.sent, self.broken, self.people = [], [], broken, []
 
         def google(request: httpx.Request) -> httpx.Response:
@@ -43,10 +44,10 @@ class Outbox(OwnMail):
 
         super().__init__(PROJECT, ACCOUNT, "zev@example.com", "app-password", client=httpx.Client(transport=httpx.MockTransport(google)))
 
-    def _deliver(self, m):
+    def _deliver(self, make):
         if self.broken:
-            raise OSError("bat@example.com refused")
-        self.sent.append(m)
+            raise self.broken
+        self.sent.append(make())
 
 
 @pytest.fixture
@@ -107,6 +108,21 @@ def test_a_wrong_setting_only_turns_it_off(bad, caplog):
     assert TestClient(create_app(ok)).get("/readyz").json()["confirmation_email"] == "own"
 
 
+def test_the_link_is_made_only_after_gmail_lets_us_in(monkeypatch):
+    done = []
+
+    class Gmail:
+        def __init__(self, *_, **__): pass
+        def __enter__(self): return self
+        def __exit__(self, *_): done.append("bye")
+        def login(self, *_): done.append("in")
+        def send_message(self, m): done.append(m)
+
+    monkeypatch.setattr(smtplib, "SMTP_SSL", Gmail)
+    OwnMail._deliver(Outbox(), lambda: done.append("made") or "letter")
+    assert done == ["in", "made", "letter", "bye"]
+
+
 def reset(box, email="bat@example.com", times=1):
     api = TestClient(create_app(Settings.from_env(BASE), auth=FirebaseAuth(PROJECT), mail=box))
     return [api.post("/v1/reset-password", json={"email": email}) for _ in range(times)][-1]
@@ -138,10 +154,14 @@ def test_as_long_for_an_unknown_address(monkeypatch):
         assert reset(box).status_code == 200 and time.monotonic() - start >= 0.3
 
 
-def test_firebase_writes_when_gmail_does_not(caplog):
-    box = Outbox(broken=True)
+@pytest.mark.parametrize("broken", [OSError("bat@example.com refused"), smtplib.SMTPAuthenticationError(535, b"bat@example.com")])
+def test_firebase_writes_when_gmail_does_not(ask, caplog, broken):
+    box = Outbox(broken=broken)
     assert reset(box).status_code == 200 and "bat@" not in caplog.text
-    assert json.loads(box.asked[-1].content) == {"requestType": "PASSWORD_RESET", "email": "bat@example.com"}
+    assert [json.loads(r.content) for r in box.asked[1:]] == [{"requestType": "PASSWORD_RESET", "email": "bat@example.com"}], "no link of ours before it: Google would refuse this one"
+    assert reset(Outbox(broken=broken, says="EMAIL_NOT_FOUND")).status_code == 200, "nobody learns it here either"
+    box = Outbox(broken=broken)
+    assert ask(box)().status_code == 503 and not box.asked, "the app asks Firebase, and no link stands in its way"
     assert [reset(x).status_code for x in (Outbox(says="QUOTA_EXCEEDED"), None)] == [503, 503], "then the app asks Firebase"
 
 
@@ -186,7 +206,9 @@ def test_an_admin_sees_the_email_first(chief):
     chief(box).post("/v1/waitlist", json=NOTICE | {"test": True, "to": "testers"})
     page = box.sent[1].get_body(("html",)).get_content()
     assert box.sent[1]["List-Unsubscribe"] == f"<https://zev-voice.vercel.app/test?leave={'0' * 64}>" and "Тестлэгчээс гарах" in page and "нэг удаа" not in page
-    assert chief(Outbox(broken=True)).post("/v1/waitlist", json=NOTICE | {"test": True}).json()["error"]["code"] == "mail_unavailable"
+    for broken, status, code in ((OSError(), 503, "mail_unavailable"), (smtplib.SMTPAuthenticationError(535, b"no"), 502, "mail_sign_in")):
+        r = chief(Outbox(broken=broken)).post("/v1/waitlist", json=NOTICE | {"test": True})
+        assert (r.status_code, r.json()["error"]["code"]) == (status, code)
     assert chief(box).post("/v1/waitlist", json=NOTICE | {"subject": "a\r\nBcc: x@y.mn"}).status_code == 422
 
 
