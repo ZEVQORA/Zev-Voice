@@ -21,6 +21,12 @@
 
 Нэвтэрсэн хүн шинэ хаяг дээр нэг удаа дахин нэвтэрнэ, учир нь cookie хаяг бүрд тусдаа.
 
+### Хайлтад гарах
+
+- Гарчиг, тайлбар: `site/lib/dict.ts` → `meta`. Хүн хайдаг үг («монголоор ярьж бичих», «voice typing») тэнд байна.
+- Google: [Search Console](https://search.google.com/search-console) → Domain → `zev-voice.xyz`. Өгсөн TXT бичлэгийг Namecheap-д нэмээд Verify, дараа нь Sitemaps → `https://zev-voice.xyz/sitemap.xml`.
+- Bing ба бусад: IndexNow, түлхүүр нь `site/public/872696b1c564dbb41772305431daab19.txt` (нууц биш).
+
 ## 1. Firebase (нэвтрэлт, өдрийн хязгаар)
 
 Сайтын ашиглаж байгаа төслийг ашиглана.

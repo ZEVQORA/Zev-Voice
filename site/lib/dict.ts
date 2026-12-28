@@ -2,10 +2,10 @@ export type Lang = "mn" | "en";
 
 const mn = {
   meta: {
-    home: ["Zev Voice · ZEVQORA. Чөлөөтэй ярь. Хялбар бич.", "Монгол, англиар ярихад бичиж байгаа газар тань шууд бичвэр болно. Android, iPhone, Windows, Mac, Linux дээр."],
-    pricing: ["Үнэ · Zev Voice", "30 хоногт {free.time} үнэгүй ярина. Plus {plus.price}, Pro {pro.price}: илүү их ярьж, Temuge-г ашиглана."],
-    download: ["Татах · Zev Voice", "Zev Voice-ийг Android, iPhone, Windows, Mac, Linux дээрээ татаж, алхам алхмаар суулгана."],
-    features: ["Боломжууд · Zev Voice", "Ярьж бичих, засах, орчуулах, Zev-ээс асуух, монголоор хурдан шивэх. Zev Voice юу хийдэг, аль төхөөрөмж дээр ажилладаг вэ?"],
+    home: ["Zev Voice: монголоор ярьж бичих гар, voice typing", "Монгол, англиар ярихад бичиж байгаа газар тань шууд бичвэр болно. Дуугаар бичих монгол гар: Android, iPhone, Windows, Mac, Linux дээр үнэгүй эхэл."],
+    pricing: ["Үнэ: үнэгүй, Plus, Pro · Zev Voice", "30 хоногт {free.time} үнэгүй ярина. Plus {plus.price}, Pro {pro.price}: илүү их ярьж, Temuge-г ашиглана."],
+    download: ["Татах: Android, iPhone, Windows, Mac, Linux · Zev Voice", "Zev Voice-ийг Android, iPhone, Windows, Mac, Linux дээрээ татаж, алхам алхмаар суулгана."],
+    features: ["Дуугаар бичих, засах, орчуулах · Zev Voice", "Ярьж бичих, засах, орчуулах, Zev-ээс асуух, монголоор хурдан шивэх. Zev Voice юу хийдэг, аль төхөөрөмж дээр ажилладаг вэ?"],
     faq: ["Асуулт, хариулт · Zev Voice", "Zev Voice яаж ажилладаг, дуу тань хаашаа явдаг, үнэ нь ямар байдаг вэ? Товч хариултууд."],
     team: ["Манай баг · ZEVQORA", "Zev Voice-ийг бүтээсэн ZEVQORA бол Монголын гурван залуугийн үүсгэсэн стартап."],
   },
@@ -312,7 +312,7 @@ export type Dict = typeof mn;
 
 const en: Dict = {
   meta: {
-    home: ["Zev Voice. Speak freely. Write easily.", "Speak Mongolian or English and it becomes text right where you are writing. For Android, iPhone, Windows, Mac and Linux."],
+    home: ["Zev Voice: Mongolian voice typing keyboard", "Speak Mongolian or English and it becomes text right where you are writing. For Android, iPhone, Windows, Mac and Linux."],
     pricing: ["Pricing · Zev Voice", "Speak for {free.time} in 30 days for free. Plus for {plus.price} and Pro for {pro.price} give you more time, and Temuge."],
     download: ["Download · Zev Voice", "Get Zev Voice for Android, iPhone, Windows, Mac or Linux, and install it step by step."],
     features: ["Features · Zev Voice", "Speak, fix, translate, ask Zev and type Mongolian quickly. What Zev Voice does, and on which devices."],
