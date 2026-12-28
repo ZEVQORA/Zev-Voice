@@ -43,6 +43,7 @@ const LOOK = {
 const line = $("line"), typing = () => $("pill").dataset.phase === "ask";
 /** The line shows three rows at most, and the window is as high as the bubble. */
 function fit() {
+  $("pill").classList.toggle("blank", !line.value.trim());
   line.style.height = "auto"; line.style.height = `${Math.min(line.scrollHeight, 66)}px`;
   invoke("ask_room", { height: $("pill").offsetHeight + 24 });
 }
@@ -61,7 +62,7 @@ addEventListener("keydown", (e) => {
 addEventListener("focus", () => typing() && line.focus());
 
 const PUT = ["done", "raw", "copied", "cut", "changed", "look", "check", "cyrillic", "latin"];
-function show({ phase, text, sounds, took, usage, again, panel }) {
+function show({ phase, text, others = [], sounds, took, usage, again, panel }) {
   clearInterval(clock); clearTimeout(forget); clearTimeout(back);
   open = !!panel;
   // Done or answered: the line is free again. Closed by the user: what they typed waits five minutes, in memory only.
@@ -78,6 +79,10 @@ function show({ phase, text, sounds, took, usage, again, panel }) {
   $("pill").classList.toggle("said", phase === "writing" && $("pill").classList.contains("said"));
   $("answer").hidden = phase !== "answer";
   if (phase === "answer") { $("answertext").textContent = text; $("answertext").scrollTop = 0; }
+  // Replies to a message: the person picks one, and it goes into the field.
+  const pick = phase === "answer" && others.length > 0;
+  $("answertext").hidden = $("putin").hidden = pick; $("choices").hidden = !pick;
+  $("choices").replaceChildren(...(pick ? [text, ...others] : []).map((t, i) => Object.assign(document.createElement("button"), { textContent: t, onclick: () => invoke("answer_click", { putIn: true, other: i ? i - 1 : null }) })));
   $("again").hidden = !again;
   const more = phase !== "error" ? null : text === "plan_required" ? "Plus" : text === "quota_exceeded" ? (usage ? month(usage).next : "Plus") : null;
   $("more").hidden = !more; $("more").textContent = `${more} үзэх`;
@@ -91,7 +96,7 @@ function show({ phase, text, sounds, took, usage, again, panel }) {
   if (open) {
     fit();
     if (phase === "ask") line.focus();
-    if (phase === "answer") $("answertext").focus();
+    if (phase === "answer") (pick ? $("choices").firstChild : $("answertext")).focus();
     // An error is said for a while, then the typed words are back.
     if (phase === "error") back = setTimeout(() => show({ phase: "ask", panel: true }), again || more ? 12_000 : 3500);
   }
@@ -121,6 +126,7 @@ $("more").onclick = () => { invoke("plans"); open ? invoke("ask_close") : invoke
 $("again").onclick = () => invoke("bubble_again");
 $("putin").onclick = () => invoke("answer_click", { putIn: true });
 $("close").onclick = () => invoke("answer_click", { putIn: false });
+for (const b of document.querySelectorAll(".mends button")) b.onclick = () => invoke("ask_mend", { what: b.dataset.what });
 $("undo").onclick = () => invoke("take_back");
 $("cancel").onclick = () => (typing() ? invoke("ask_close") : invoke("bubble_click", { stop: false }));
 $("speak").onclick = () => invoke("ask_speak");

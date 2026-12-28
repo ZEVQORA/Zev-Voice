@@ -356,7 +356,8 @@ public final class SetupActivity extends Activity {
             glyph.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO); if (selected) glyph.setBackground(ui.shape(ui.soft, 18, false));
             item.addView(glyph, new LinearLayout.LayoutParams(ui.dp(58), ui.dp(34)));
             TextView caption = ui.text(TABS[i], 14, tint, selected); if (selected) caption.setTypeface(ui.bold);
-            caption.setGravity(Gravity.CENTER); caption.setSingleLine(true); caption.setAutoSizeTextTypeUniformWithConfiguration(11, 14, 1, android.util.TypedValue.COMPLEX_UNIT_SP);
+            caption.setGravity(Gravity.CENTER); caption.setMaxLines(1); caption.setPadding(ui.dp(3), 0, ui.dp(3), 0); // the words stay apart when the phone's letters are large
+            caption.setAutoSizeTextTypeUniformWithConfiguration(ui.dp(11), Math.round(14 * getResources().getDisplayMetrics().scaledDensity), 1, android.util.TypedValue.COMPLEX_UNIT_PX);
             Runnable open = () -> { if (tab == to && sub == null) return; getSystemService(InputMethodManager.class).hideSoftInputFromWindow(stage.getWindowToken(), 0); tab = to; sub = null; show(); };
             item.setContentDescription(TABS[i]); item.setSelected(selected); item.setFocusable(true); item.setOnClickListener(v -> open.run());
             caption.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO); caption.setOnClickListener(v -> open.run());

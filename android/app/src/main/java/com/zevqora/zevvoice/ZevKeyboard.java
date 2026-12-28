@@ -357,7 +357,7 @@ public final class ZevKeyboard extends InputMethodService implements KeyboardVie
 
     // ---- voice panel ----
 
-    private LinearLayout row() { LinearLayout row = new LinearLayout(this); panel.addView(row); return row; }
+    private LinearLayout row() { LinearLayout row = new LinearLayout(this); row.setBaselineAligned(false); panel.addView(row); return row; }
     private void action(LinearLayout row, String text, String hint, float weight, boolean main, Runnable click) {
         Button view=new Button(this); view.setText(text); view.setContentDescription(hint);
         view.setAllCaps(false); view.setMinWidth(0); view.setMinimumWidth(0); view.setMinHeight(0); view.setMinimumHeight(0);

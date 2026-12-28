@@ -5,12 +5,13 @@
   <img id="face" src="gen/temuge_listen.webp" alt="">
   <canvas class="wave" id="wave" aria-hidden="true"></canvas>
   <div class="words"><b id="title" role="status"></b><small id="text"></small></div>
+  <div class="mends"><button class="undo" data-what="proofread">Алдаа засах</button><button class="undo quiet" data-what="polite">Эелдэг болгох</button><button class="undo quiet" data-what="translate">Орчуулах</button></div>
   <textarea id="line" rows="1" maxlength="500" placeholder="Зэвээс асуу" aria-label="Зэвээс асуу" autocomplete="off" spellcheck="false"></textarea>
   <span class="clock" id="clock"></span>
   <button class="undo" id="undo">Устгах</button>
   <button class="undo" id="again" hidden>Дахин</button>
   <button class="undo" id="more" hidden></button>
-  <div class="answer" id="answer" hidden><p id="answertext" tabindex="0"></p><div><button class="undo" id="putin">Оруулах</button><button class="undo quiet" id="close">Хаах</button></div></div>
+  <div class="answer" id="answer" hidden><p id="answertext" tabindex="0"></p><div class="choices" id="choices" hidden></div><div><button class="undo" id="putin">Оруулах</button><button class="undo quiet" id="close">Хаах</button></div></div>
   <button class="round speak" id="speak" aria-label="Ярих"><svg viewBox="0 0 24 24"><rect x="9" y="3.5" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/></svg></button>
   <button class="round stop" id="stop" aria-label="Дуусгах"><svg viewBox="0 0 14 14"><rect x="1" y="1" width="12" height="12" rx="3" fill="#022259"/></svg></button>
   <button class="round" id="cancel" aria-label="Болих"><svg viewBox="0 0 14 14"><path d="M2 2l10 10M12 2L2 12" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/></svg></button>

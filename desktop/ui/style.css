@@ -205,7 +205,14 @@ button:disabled { opacity: .5; cursor: default; }
 .pill[data-phase=ask] img { width: 48px; height: 48px; }
 .pill[data-phase=ask] textarea { display: block; flex: 1; min-width: 0; height: 22px; max-height: 66px; margin: 14px 0; padding: 0 0 0 4px; border: 0; border-radius: 0; outline: 0; background: none; color: #fff; caret-color: #fff; font-size: 15px; line-height: 22px; font-weight: 400; } .pill textarea::placeholder { color: #cfe0f8; opacity: 1; }
 .pill .speak { background: var(--blue); } .speak svg { width: 20px; height: 20px; fill: none; stroke: #fff; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-.bubble :focus-visible { outline-color: var(--sky); }
+/* What can be done with the text in the field, over the empty line. */
+.mends { display: none; }
+.pill.blank[data-phase=ask] { flex-wrap: wrap; padding-top: 12px; border-radius: 30px; } .pill.blank[data-phase=ask] .mends { display: flex; order: -1; flex: 0 0 100%; gap: 6px; padding-left: 4px; }
+.mends .undo { display: block; flex: 1 1 auto; padding-inline: 10px; } .mends .quiet { background: rgba(255, 255, 255, .16); color: #fff; }
+.answer .choices { flex: 1; min-height: 0; flex-direction: column; gap: 6px; margin: 2px 0 10px; overflow: auto; } .answer .choices[hidden], .answer p[hidden], .answer .undo[hidden] { display: none; }
+.choices button { flex: none; width: 100%; min-height: 44px; padding: 10px 14px; border: 0; border-radius: 14px; background: rgba(255, 255, 255, .12); color: #fff; font: inherit; font-size: 15px; line-height: 1.35; text-align: left; cursor: pointer; }
+.choices button:hover { background: rgba(255, 255, 255, .2); }
+.bubble :focus-visible { outline-color: var(--sky); } .choices :focus-visible { outline-offset: -2px; }
 @media (prefers-reduced-motion: reduce) { *, *::after { animation: none !important; transition: none !important; } }
 
 /* ---------- a Mac: no title bar, the sky goes to the edge ---------- */

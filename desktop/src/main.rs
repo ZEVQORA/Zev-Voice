@@ -101,6 +101,8 @@ struct App {
     account: Mutex<Account>,
     phase: Mutex<(u64, Phase)>,
     last: Mutex<String>,
+    /// The other replies beside `last`, while they are on the screen.
+    others: Mutex<Vec<String>>,
     /// The window the last text went into, while it can be taken back.
     pasted: Mutex<Option<u64>>,
     /// From the end of speaking to the text in place, in milliseconds.
@@ -152,7 +154,7 @@ fn bubble(app: &AppHandle, phase: &str, text: &str) {
     let took = *lock(&app.state::<App>().took);
     let usage = lock(&app.state::<App>().usage).clone();
     let panel = lock(&app.state::<App>().panel).is_some();
-    let _ = app.emit("bubble", json!({"panel": panel, "phase": phase, "text": text, "sounds": sounds, "took": took, "usage": usage, "again": phase == "error" && lock(&app.state::<App>().kept).is_some()}));
+    let _ = app.emit("bubble", json!({"panel": panel, "phase": phase, "text": text, "others": if phase == "answer" { lock(&app.state::<App>().others).clone() } else { Vec::new() }, "sounds": sounds, "took": took, "usage": usage, "again": phase == "error" && lock(&app.state::<App>().kept).is_some()}));
 }
 
 fn pill(app: &AppHandle) -> (f64, f64) {
@@ -453,6 +455,66 @@ fn typed(app: &AppHandle, text: &str) {
 #[tauri::command(async)]
 fn ask_send(app: AppHandle, text: &str) {
     typed(&app, text);
+}
+
+/// One of the buttons over the empty line: what is selected, or else all that is in the field, is changed in its place.
+#[tauri::command(async)]
+fn ask_mend(app: AppHandle, what: &str) {
+    let state = app.state::<App>();
+    let Some(panel) = lock(&state.panel).clone() else { return };
+    let id = {
+        let mut phase = lock(&state.phase);
+        if !matches!(phase.1, Phase::Idle) {
+            return;
+        }
+        phase.0 += 1;
+        phase.1 = Phase::Writing;
+        phase.0
+    };
+    *lock(&state.kept) = None;
+    listen_for_escape(&app, true);
+    bubble(&app, "writing", "");
+    let since = Instant::now();
+    let chosen = panel.chosen.filter(|t| !t.trim().is_empty());
+    let whole = chosen.is_none();
+    let old = chosen.or_else(|| back(&app).then(|| insert::selected(panel.window).or_else(|| insert::field(panel.window))).flatten()).unwrap_or_default();
+    let bare = old.trim();
+    let latin = letters::mongolian(bare);
+    let result = if bare.is_empty() {
+        Err("nothing_to_mend".to_string())
+    } else if bare.chars().count() > insert::LONGEST {
+        Err("selection_long".into())
+    } else {
+        let text = latin.as_deref().unwrap_or(bare);
+        with_token(&state, |token| match what {
+            "polite" => net::edit(text, "Илүү эелдэг болго", None, None, &[], token),
+            "translate" => net::rewrite(if text.chars().any(|c| ('\u{400}'..='\u{52f}').contains(&c)) { "translate" } else { "mongolian" }, text, token),
+            _ => net::rewrite("proofread", text, token),
+        })
+        .and_then(|mut new| {
+            if new.text == text {
+                return Err(if what == "proofread" { "no_mistakes" } else { "nothing_changed" }.into());
+            }
+            if latin.is_some() && what != "translate" {
+                new.text = letters::to_latin(&new.text); // in the letters it was written in
+            }
+            Ok(new)
+        })
+    };
+    if whole && result.is_err() && !bare.is_empty() {
+        insert::let_go();
+    }
+    settle(&app, id, |app| match result {
+        Err(code) => fail(app, id, &code),
+        Ok(new) => {
+            if new.usage.is_some() {
+                *lock(&state.usage) = new.usage;
+            }
+            let text = if insert::terminal(panel.window) { insert::one_line(&new.text) } else { insert::in_place_of(&old, &new.text) };
+            let window = if whole { panel.window } else { still(app, panel.window, &old) };
+            put(app, id, &text, window, true, since, if new.look { "look" } else { "changed" });
+        }
+    })
 }
 
 /// The voice button beside the line: the same request, spoken.
@@ -770,7 +832,7 @@ fn change(app: &AppHandle, id: u64, speech: Kept, how: &str, chosen: Option<Stri
                 *lock(&state.usage) = new.usage;
             }
             if new.answer {
-                return answered(app, id, talk, how, new.text);
+                return answered(app, id, talk, how, new.text, Vec::new());
             }
             // A reply to a selected chat: the cursor may be in the chat, so the user chooses where it goes.
             if new.new && !old.is_empty() {
@@ -823,15 +885,16 @@ fn reply(app: &AppHandle) {
             if new.usage.is_some() {
                 *lock(&state.usage) = new.usage;
             }
-            answered(app, id, Vec::new(), if text.is_empty() { "(зураг)" } else { text }, new.text)
+            answered(app, id, Vec::new(), if text.is_empty() { "(зураг)" } else { text }, new.text, new.others)
         }
     })
 }
 
 /// Zev answers the person. It stays on the screen until they close it or put it into the field.
-fn answered(app: &AppHandle, id: u64, mut talk: Vec<(String, String)>, asked: &str, text: String) {
+fn answered(app: &AppHandle, id: u64, mut talk: Vec<(String, String)>, asked: &str, text: String, others: Vec<String>) {
     let state = app.state::<App>();
     *lock(&state.last) = text.clone();
+    *lock(&state.others) = others;
     talk.push((asked.chars().take(500).collect(), text.clone()));
     let old = talk.len().saturating_sub(4);
     talk.drain(..old);
@@ -851,13 +914,16 @@ fn answered(app: &AppHandle, id: u64, mut talk: Vec<(String, String)>, asked: &s
     });
 }
 
-/// "Оруулах" and "Хаах" under an answer.
+/// "Оруулах" and "Хаах" under an answer. `other`: one of the other replies was picked.
 #[tauri::command(async)]
-fn answer_click(app: AppHandle, put_in: bool) {
+fn answer_click(app: AppHandle, put_in: bool, other: Option<usize>) {
     let state = app.state::<App>();
     let panel = lock(&state.panel).clone();
     if panel.is_some() && !put_in {
         return shut(&app);
+    }
+    if let Some(picked) = other.and_then(|i| lock(&state.others).get(i).cloned()) {
+        *lock(&state.last) = picked;
     }
     let text = lock(&state.last).clone();
     let id = lock(&state.phase).0;
@@ -1509,7 +1575,7 @@ fn main() {
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, Some(vec!["--hidden"])))
-        .invoke_handler(tauri::generate_handler![state, account, restore, connect, web, plans, prices, buy, paid, has_google, google, plan, set_look, set_style, learn, set_sync, pet, set_pet, bubble_drag, set_key, set_shortcut, set_script, mics, set_mic, set_options, update, bubble_again, bubble_click, answer_click, take_back, ask_send, ask_speak, ask_close, ask_room])
+        .invoke_handler(tauri::generate_handler![state, account, restore, connect, web, plans, prices, buy, paid, has_google, google, plan, set_look, set_style, learn, set_sync, pet, set_pet, bubble_drag, set_key, set_shortcut, set_script, mics, set_mic, set_options, update, bubble_again, bubble_click, answer_click, take_back, ask_send, ask_mend, ask_speak, ask_close, ask_room])
         .setup(|app| {
             let handle = app.handle().clone();
             let mut config: Config = app
@@ -1527,6 +1593,7 @@ fn main() {
                 account: Mutex::new(Account::new(key)),
                 phase: Mutex::new((0, Phase::Idle)),
                 last: Mutex::default(),
+                others: Mutex::default(),
                 took: Mutex::default(),
                 usage: Mutex::default(),
                 pasted: Mutex::default(),

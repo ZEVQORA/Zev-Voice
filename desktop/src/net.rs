@@ -218,6 +218,8 @@ pub struct Edited {
     pub new: bool,
     /// Zev's own answer to the person: shown, never put into the field by itself.
     pub answer: bool,
+    /// Only for a reply to a message: other replies the person can pick instead.
+    pub others: Vec<String>,
     pub usage: Option<Value>,
 }
 
@@ -266,6 +268,12 @@ pub fn edit(text: &str, instruction: &str, picture: Option<&str>, manner: Option
     edited(status, &body)
 }
 
+/// A ready-made change of a whole text: "proofread", "translate" or "mongolian".
+pub fn rewrite(task: &str, text: &str, token: &str) -> Result<Edited, String> {
+    let (status, body) = post_json(&format!("{}/v1/text", api()), &[("Authorization", &format!("Bearer {token}"))], &serde_json::json!({"task": task, "text": text}))?;
+    edited(status, &body)
+}
+
 fn edited(status: u16, body: &Value) -> Result<Edited, String> {
     if status != 200 {
         return parse(status, body).map(|_| unreachable!("only 200 is an answer"));
@@ -275,7 +283,7 @@ fn edited(status: u16, body: &Value) -> Result<Edited, String> {
         return Err("no_selection".into());
     }
     let text = body["final_text"].as_str().map(str::trim).filter(|t| !t.is_empty()).ok_or("edit_failed")?;
-    Ok(Edited { text: text.into(), look: told("check_meaning"), new: body["new_text"] == true, answer: body["answer"] == true, usage: body.get("usage").filter(|u| u.is_object()).cloned() })
+    Ok(Edited { text: text.into(), look: told("check_meaning"), new: body["new_text"] == true, answer: body["answer"] == true, others: body["others"].as_array().into_iter().flatten().filter_map(|o| o.as_str().map(String::from)).take(2).collect(), usage: body.get("usage").filter(|u| u.is_object()).cloned() })
 }
 
 /// Sound on its way to the server while the user still speaks, so that almost nothing is left to send after
@@ -404,6 +412,8 @@ mod tests {
         assert_eq!(tidy_lines(" нэг  хоёр\nгурав \n\n\n\nдөрөв "), "нэг хоёр\nгурав\n\nдөрөв");
         assert_eq!(parse(403, &json!({"error":{"code":"forbidden"}})), Err("unauthorized".into()));
         assert_eq!(parse(502, &Value::Null), Err("engine_error".into()));
+        let e = edited(200, &json!({"final_text": "а", "new_text": true, "others": ["б", "в", "г"]})).ok().unwrap();
+        assert_eq!(e.others, ["б", "в"]);
         let e = edited(200, &json!({"final_text": "б", "warnings": [{"code": "check_meaning"}]})).ok().unwrap();
         assert_eq!((e.text.as_str(), e.look), ("б", true));
         assert_eq!(edited(200, &json!({"final_text": null, "warnings": []})).err(), Some("edit_failed".into()));

@@ -326,6 +326,15 @@ public class KeyboardServiceTest {
     private void pause() { Shadows.shadowOf(Looper.getMainLooper()).idleFor(1300, TimeUnit.MILLISECONDS); }
     @Test @Config(qualifiers = "+night") public void mendDark() throws Exception { open("http://127.0.0.1:9"); type("маргааш уулзъя найз аа"); pause(); face(); shoot("mend-open-dark"); set(ZevKeyboard.class, "others", java.util.Arrays.asList("Тэгье", "Амжихгүй нь ээ, уучлаарай")); set(ZevKeyboard.class, "asking", false); set(ZevKeyboard.class, "answering", "?"); set(ZevKeyboard.class, "answer", "Хараад хэлье"); draw(); shoot("reply-choices-dark"); }
     @Test @Config(qualifiers = "w320dp-h568dp-320dpi") public void mendSmall() throws Exception { open("http://127.0.0.1:9"); type("маргааш уулзъя найз аа"); pause(); face(); shoot("mend-open-small"); }
+    /** The usual Galaxy phones, with the letters as the owner set them: all of it has to fit and look the same. */
+    @Test @Config(qualifiers = "w360dp-h780dp-480dpi", fontScale = 1.3f) public void galaxy() throws Exception { galaxy(""); }
+    @Test @Config(qualifiers = "w384dp-h832dp-night-560dpi", fontScale = 1.1f) public void galaxyUltra() throws Exception { galaxy("-ultra"); }
+    @Test @Config(qualifiers = "w673dp-h841dp-420dpi") public void galaxyFold() throws Exception { galaxy("-fold"); }
+    private void galaxy(String how) throws Exception {
+        open("http://127.0.0.1:9"); shoot("galaxy-tools" + how); type("маргааш уулзъя найз аа"); pause(); shoot("galaxy-beside" + how); face(); shoot("galaxy-mend" + how); for (String b : new String[]{"Алдаа засах", "Эелдэг болгох", "Англиар"}) { View v = named(root, b); assertNotNull(b, v); assertEquals("in one line " + b, named(root, "Алдаа засах").getTop(), v.getTop()); assertTrue("whole " + b, v.getBottom() <= ((View) v.getParent()).getHeight()); }
+        set(ZevKeyboard.class, "others", java.util.Arrays.asList("Тэгье", "Амжихгүй нь ээ, уучлаарай")); set(ZevKeyboard.class, "answer", "Хараад хэлье"); draw(); shoot("galaxy-replies" + how);
+        SetupActivity a = Robolectric.buildActivity(SetupActivity.class).setup().get(); app(a, "galaxy-welcome" + how); a.step = SetupActivity.Step.SELECT; call(a, "show"); app(a, "galaxy-select" + how); a.step = null; a.tab = 0; call(a, "show"); app(a, "galaxy-home" + how); a.tab = 1; call(a, "show"); app(a, "galaxy-keyboard" + how);
+    }
     /** One answer of Zev, sent to us as wrong. Without an account nothing can be sent, and it says so. */
     @Test public void reportsAnAnswer() throws Exception {
         java.util.List<Asked> asked = java.util.Collections.synchronizedList(new java.util.ArrayList<>()); java.net.ServerSocket s = serve(asked, q -> "{}");
