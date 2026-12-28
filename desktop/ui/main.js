@@ -226,7 +226,7 @@ function usage(u) {
 $("more").onclick = () => go("plans");
 for (const b of document.querySelectorAll("[data-web]")) b.onclick = () => invoke("web", { page: b.dataset.web });
 const plan = async () => usage(now.ready && (await invoke("plan").catch(() => null)));
-$("reset").onclick = () => $("email").reportValidity() && act("sign", () => account("reset"), "Нууц үг солих холбоосыг имэйлээр явууллаа");
+$("reset").onclick = () => $("email").reportValidity() && act("sign", () => { note("sign", "Түр хүлээнэ үү…"); return account("reset"); }, "Нууц үг солих холбоосыг имэйлээр явууллаа");
 $("confirm").onclick = () => act("wait", () => account("confirm"));
 $("resend").onclick = () => act("wait", () => account("resend"), "Дахин явууллаа");
 $("out").onclick = () => { localStorage.removeItem("paying"); act("leave", () => account("sign_out")); };

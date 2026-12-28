@@ -178,6 +178,8 @@ final class Recorder {
     enum Entry { case signIn, create, reset }
     /// The page that says where speech and text go is open over the others.
     @Published var asksConsent = false
+    /// The email for a new password is on its way: our server takes a few seconds.
+    @Published private(set) var sending = false
     /// Once after signing in. Whoever said no is asked again only when they come from the keyboard for it.
     func askConsent() { if email != nil, shared.agreed == 0, Channel.store { asksConsent = true } }
     private func look() async { email = await backend.email; pending = await backend.waiting; viaGoogle = await backend.google }
@@ -185,12 +187,15 @@ final class Recorder {
         let a = address.trimmingCharacters(in: .whitespaces)
         guard a.range(of: "^[^@\\s]+@[^@\\s]+[.][^@\\s]+$", options: .regularExpression) != nil else { problem = BackendError("bad_email").message; return }
         if how == .create && password.count < 8 { problem = BackendError("weak_password").message; return }
+        if how == .reset { if sending { return }; sending = true }
         run { [self] in
             do {
                 switch how {
                 case .signIn: try await backend.signIn(a, password)
                 case .create: try await backend.create(a, password)
-                case .reset: try await backend.resetPassword(a); problem = "Бүртгэлтэй бол нууц үг солих холбоос имэйлд очно"
+                case .reset:
+                    defer { sending = false }
+                    problem = "Түр хүлээнэ үү…"; try await backend.resetPassword(a); problem = "Бүртгэлтэй бол нууц үг солих холбоос имэйлд очно"
                 }
             } catch { await look(); throw error }
             await look(); refreshUsage()

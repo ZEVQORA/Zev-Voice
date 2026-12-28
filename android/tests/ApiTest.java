@@ -321,7 +321,7 @@ public class ApiTest {
             String out = refuse[0] != null ? "{\"error\":{\"code\":400,\"message\":\"" + refuse[0] + "\"}}" : path.equals("/v1/text") ? "{\"raw_text\":\"а\",\"final_text\":\"А.\",\"warnings\":[]}"
                     : path.equals("/v1/token") ? "{\"id_token\":\"" + t + "\",\"refresh_token\":\"ref\",\"expires_in\":\"" + life[0] + "\"}"
                     : path.endsWith("createAuthUri") ? "{\"authUri\":\"https://accounts.google.com/o/oauth2/auth?x=1\",\"sessionId\":\"ses\"}" : path.endsWith("signInWithIdp") ? "{\"email\":\"g@x.mn\",\"idToken\":\"" + t + "\",\"refreshToken\":\"ref\",\"expiresIn\":\"3600\"}"
-                    : path.endsWith("sendOobCode") || path.equals("/v1/confirm-email") ? "{\"email\":\"me@x.mn\"}" : "{\"idToken\":\"" + t + "\",\"refreshToken\":\"ref\",\"expiresIn\":\"" + life[0] + "\"}";
+                    : path.endsWith("sendOobCode") || path.equals("/v1/confirm-email") || path.equals("/v1/reset-password") ? "{\"email\":\"me@x.mn\"}" : "{\"idToken\":\"" + t + "\",\"refreshToken\":\"ref\",\"expiresIn\":\"" + life[0] + "\"}";
             byte[] b = out.getBytes(StandardCharsets.UTF_8); x.sendResponseHeaders(refuse[0] != null ? 400 : 200, b.length); x.getResponseBody().write(b); x.close();
         });
         s.start();
@@ -335,6 +335,16 @@ public class ApiTest {
             check(a.waiting() && !a.signedIn() && !vault.saved.contains("w0rd"), "waits for the link, password is not stored");
             int asked = seen.size(); check(new Account(url, url, "AIzaTest", vault).at(url + "/").sendLink() == null && seen.size() == asked + 1 && seen.get(asked).startsWith("/v1/confirm-email ") && seen.get(asked).contains("Bearer ") && seen.get(asked).endsWith("null"), "our own email first, without Google's key: " + seen);
             refuse[0] = "MAIL"; check(new Account(url, url, "AIzaTest", vault).at(url).sendLink() != null && seen.get(asked + 2).contains("VERIFY_EMAIL"), "then Firebase's"); refuse[0] = null;
+            java.io.PrintStream out = System.out, err = System.err; java.io.ByteArrayOutputStream said = new java.io.ByteArrayOutputStream(); System.setOut(new java.io.PrintStream(said, true)); System.setErr(System.out);
+            String[] answers = new String[4]; int first = seen.size(); Account nobody = new Account(url, url, "AIzaTest", new Memory()).at(url + "/");
+            try {
+                answers[0] = nobody.resetPassword(" me@x.mn "); refuse[0] = "MAIL"; answers[1] = nobody.resetPassword("me@x.mn");
+                refuse[0] = null; answers[2] = new Account(url, url, "AIzaTest", new Memory()).at("http://127.0.0.1:1").resetPassword("me@x.mn"); answers[3] = a.resetPassword("me@x.mn");
+            } finally { System.setOut(out); System.setErr(err); refuse[0] = null; }
+            check(answers[0] == null && seen.get(first).equals("/v1/reset-password {\"email\":\"me@x.mn\"} null null") && seen.get(first + 1).startsWith("/v1/reset-password "), "new password: our own email, without a sign-in or Google's key, and Firebase is not asked: " + seen);
+            check(answers[1] != null && seen.get(first + 2).startsWith("/v1/accounts:sendOobCode {\"requestType\":\"PASSWORD_RESET\",\"email\":\"me@x.mn\"}"), "refused by ours: Firebase is asked");
+            check(answers[2] == null && answers[3] == null && seen.size() == first + 5 && seen.get(first + 3).contains("PASSWORD_RESET") && seen.get(first + 4).contains("PASSWORD_RESET"), "ours out of reach or not known: Firebase");
+            check(!said.toString().contains("me@x.mn"), "no address is printed");
             check("unconfirmed".equals(a.confirm()), "link not opened yet"); confirmed[0] = true;
             check(a.confirm() == null && a.signedIn(), "link opened"); seen.clear();
             life[0] = 30; check(a.signIn("me@x.mn", "p") == null, "password accepted");

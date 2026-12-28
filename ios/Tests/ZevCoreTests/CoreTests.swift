@@ -319,6 +319,25 @@ final class CoreTests: XCTestCase {
         let first = try await b.paid(77), then = try await b.paid(77); XCTAssertNil(first); XCTAssertEqual(then, "plus")
         await b.warm(); let u = await b.month(), end = await b.until; XCTAssertEqual(u?.plan, "plus"); XCTAssertEqual(end, 1_800_000_000) // only the new token has the plan
     }
+    /// Against `ios/Tests/plans_server.py` too: our own email first, Firebase's when ours cannot go out. No email is sent.
+    func testNewPassword() async throws {
+        guard let port = ProcessInfo.processInfo.environment["ZEV_PLANS_PORT"] else { throw XCTSkip("needs plans_server.py") }
+        let base = "http://127.0.0.1:" + port
+        func letters() async throws -> [[Any]] {
+            let (d, _) = try await URLSession.shared.data(from: URL(string: base + "/letters")!)
+            return try XCTUnwrap(JSONSerialization.jsonObject(with: d) as? [[Any]])
+        }
+        func reset(_ api: String, _ address: String) async throws -> [String] {
+            let before = try await letters().count
+            try await Backend(.init(api: api, key: "AIzaTest", users: base, tokens: base), Memory()).resetPassword(address)
+            return try await letters().dropFirst(before).map { l in
+                XCTAssertEqual((l[1] as? [String: Any])?["email"] as? String, address.trimmingCharacters(in: .whitespaces)); XCTAssertTrue(l[2] is NSNull, "nobody is signed in")
+                return l[0] as? String ?? ""
+            }
+        }
+        let ours = try await reset(base, " me@x.mn "), late = try await reset(base, "late@x.mn"), away = try await reset("http://127.0.0.1:1", "me@x.mn")
+        XCTAssertEqual(ours, ["/v1/reset-password"]); XCTAssertEqual(late, ["/v1/reset-password", "/v1/accounts:sendOobCode"]); XCTAssertEqual(away, ["/v1/accounts:sendOobCode"])
+    }
     func testMonthInWords() throws {
         func usage(_ share: Double, _ left: Int, _ today: Int) throws -> Usage {
             try JSONDecoder().decode(Usage.self, from: Data("{\"plan\":\"plus\",\"share\":\(share),\"left_seconds\":\(left),\"today_seconds\":\(today),\"resets\":\"2027-01-01\"}".utf8))

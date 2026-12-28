@@ -171,8 +171,16 @@ impl Account {
         let token = self.token()?;
         self.users("delete", json!({"idToken": token})).map(|_| ()).map_err(|e| if ["no_network", "sign_in_again"].contains(&e) { e } else { "not_deleted" })
     }
-    /// Unknown addresses get the same answer, so nobody can find out who has an account.
+    /// The same key with nobody signed in, for work that must not hold up the real one.
+    pub fn nobody(&self) -> Self {
+        Self::new(self.key.clone())
+    }
+    /// Our own email if the server can send it, otherwise Firebase's. Unknown addresses get the same answer, so nobody can
+    /// find out who has an account.
     pub fn reset_password(&self, email: &str) -> Result<(), &'static str> {
+        if matches!(net::reset_password(email.trim()), Ok((200, _))) {
+            return Ok(());
+        }
         match self.users("sendOobCode", json!({"requestType": "PASSWORD_RESET", "email": email.trim()})) {
             Ok(_) | Err("wrong_password") => Ok(()),
             Err(e) => Err(e),
@@ -231,6 +239,47 @@ mod tests {
         assert_eq!(e("CREDENTIAL_TOO_OLD_LOGIN_AGAIN"), "sign_in_again");
         assert_eq!(e("SOMETHING_NEW"), "engine_error");
         assert_eq!(error_code(429, &Value::Null), "rate_limited");
+    }
+
+    #[test]
+    fn a_new_password_comes_from_us_first() {
+        use std::io::{BufRead, BufReader, Read, Write};
+        let _one = net::ADDRESSES.lock();
+        // Ours and Google's in one; ours answers with `ours`.
+        let ask = |ours: u16, reachable: bool| {
+            let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+            let address = format!("http://{}", listener.local_addr().unwrap());
+            std::env::set_var("ZEV_API_BASE_URL", if reachable { &address } else { "http://127.0.0.1:1" });
+            std::env::set_var("ZEV_AUTH_BASE_URL", &address);
+            let (tell, told) = std::sync::mpsc::channel();
+            std::thread::spawn(move || {
+                for socket in listener.incoming().flatten() {
+                    let (mut r, mut w) = (BufReader::new(socket.try_clone().unwrap()), socket);
+                    let mut head = String::new();
+                    while !head.ends_with("\r\n\r\n") && r.read_line(&mut head).unwrap_or(0) > 0 {}
+                    let head = head.to_lowercase();
+                    let size = head.split("content-length: ").nth(1).and_then(|s| s.lines().next()?.parse().ok()).unwrap_or(0);
+                    let mut body = vec![0; size];
+                    r.read_exact(&mut body).unwrap();
+                    let own = head.starts_with("post /v1/reset-password ");
+                    let _ = write!(w, "HTTP/1.1 {} X\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{{}}", if own { ours } else { 200 });
+                    let _ = tell.send((own, head, serde_json::from_slice::<Value>(&body).unwrap()));
+                }
+            });
+            assert_eq!(Account::new("AIzaTest".into()).reset_password(" me@x.mn "), Ok(()));
+            told.try_iter().collect::<Vec<_>>()
+        };
+        let firebase = json!({"requestType": "PASSWORD_RESET", "email": "me@x.mn"});
+        let seen = ask(200, true);
+        assert_eq!(seen.len(), 1, "Firebase is not asked");
+        assert!(seen[0].0 && seen[0].2 == json!({"email": "me@x.mn"}));
+        assert!(seen[0].1.contains("x-zev-app: ") && !seen[0].1.contains("authorization: ") && !seen[0].1.contains("aiza"));
+        let seen = ask(503, true);
+        assert!(seen.len() == 2 && seen[0].0 && !seen[1].0 && seen[1].1.starts_with("post /v1/accounts:sendoobcode ") && seen[1].2 == firebase);
+        let seen = ask(200, false);
+        assert!(seen.len() == 1 && !seen[0].0 && seen[0].2 == firebase);
+        std::env::remove_var("ZEV_API_BASE_URL");
+        std::env::remove_var("ZEV_AUTH_BASE_URL");
     }
 
     #[test]

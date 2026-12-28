@@ -414,7 +414,7 @@ private struct SignIn: View {
             }
             note
             if page == .reset {
-                Button("Холбоос авах") { go(.reset) }.buttonStyle(Press())
+                Button("Холбоос авах") { go(.reset) }.buttonStyle(Press()).disabled(m.sending)
             } else if page == .register {
                 Button("Бүртгүүлэх") { go(.create) }.buttonStyle(Press())
                 link("Бүртгэлтэй юу?  Нэвтрэх") { change(.login) }

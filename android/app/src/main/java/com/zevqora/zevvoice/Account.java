@@ -78,9 +78,12 @@ final class Account {
         if (r.status != 200) return r.error(); String address = r.either("email", "email");
         return address == null || !keep(r, address) ? "engine_error" : signedIn() ? null : "engine_error";
     }
-    /** Firebase answers the same for unknown addresses, so nobody can find out who has an account. */
+    /** Our own email if the server can send it, otherwise Firebase's. Both answer the same for unknown addresses, so nobody
+     *  can find out who has an account. */
     String resetPassword(String address) {
-        Reply r = post(users + "/v1/accounts:sendOobCode", "{\"requestType\":\"PASSWORD_RESET\",\"email\":" + quote(address.trim()) + "}");
+        String email = "\"email\":" + quote(address.trim()) + "}";
+        if (!server.isEmpty() && post(server + "/v1/reset-password", "{" + email, "").status == 200) return null;
+        Reply r = post(users + "/v1/accounts:sendOobCode", "{\"requestType\":\"PASSWORD_RESET\"," + email);
         return r.status == 200 || "wrong_password".equals(r.error()) ? null : r.error();
     }
     /** After the link was opened: only a new token says so. */
@@ -135,13 +138,13 @@ final class Account {
         }
     }
     private Reply post(String url, String json) { return post(url, json, null); }
-    /** With a token it goes to our own server, otherwise to Google. */
+    /** With a token it goes to our own server, "" when nobody is signed in; without one to Google. Ours takes its time over a letter. */
     private Reply post(String url, String json, String token) {
         HttpURLConnection c = null;
         try {
             c = (HttpURLConnection) new URL(url).openConnection();
-            c.setConnectTimeout(8000); c.setReadTimeout(12000); c.setInstanceFollowRedirects(false); c.setDoOutput(true); c.setRequestMethod("POST");
-            c.setRequestProperty("Content-Type", "application/json"); c.setRequestProperty(token == null ? "X-Goog-Api-Key" : "Authorization", token == null ? key : "Bearer " + token); if (token != null && !AsrClient.app.isEmpty()) c.setRequestProperty("X-Zev-App", AsrClient.app);
+            c.setConnectTimeout(8000); c.setReadTimeout(token == null ? 12000 : 28000); c.setInstanceFollowRedirects(false); c.setDoOutput(true); c.setRequestMethod("POST");
+            c.setRequestProperty("Content-Type", "application/json"); if (token == null) c.setRequestProperty("X-Goog-Api-Key", key); else if (!token.isEmpty()) c.setRequestProperty("Authorization", "Bearer " + token); if (token != null && !AsrClient.app.isEmpty()) c.setRequestProperty("X-Zev-App", AsrClient.app);
             try (OutputStream o = c.getOutputStream()) { o.write(json.getBytes(StandardCharsets.UTF_8)); }
             int status = c.getResponseCode(); InputStream in = status >= 400 ? c.getErrorStream() : c.getInputStream();
             ByteArrayOutputStream b = new ByteArrayOutputStream(); byte[] buf = new byte[4096];

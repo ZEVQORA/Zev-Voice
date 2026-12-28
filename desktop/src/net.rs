@@ -33,6 +33,10 @@ static AGENT: LazyLock<ureq::Agent> = LazyLock::new(|| {
 });
 
 /// A server on this computer, for tests. Released builds always use the real addresses.
+/// The addresses for tests are environment variables, which all threads share: one test at a time.
+#[cfg(test)]
+pub static ADDRESSES: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 pub fn test_address(name: &str) -> Option<String> {
     if !cfg!(debug_assertions) {
         return None;
@@ -124,6 +128,11 @@ pub fn post_json(url: &str, headers: &[(&str, &str)], body: &Value) -> Result<(u
 
 pub fn confirm_email(token: &str) -> Result<(u16, Value), &'static str> {
     post_json(&format!("{}/v1/confirm-email", api()), &[("Authorization", &format!("Bearer {token}"))], &serde_json::json!({}))
+}
+
+/// Without a sign-in: who forgot the password has none.
+pub fn reset_password(email: &str) -> Result<(u16, Value), &'static str> {
+    post_json(&format!("{}/v1/reset-password", api()), &[], &serde_json::json!({"email": email}))
 }
 
 /// How the text should come out.
@@ -495,7 +504,7 @@ mod tests {
 
     #[test]
     fn sound_leaves_while_the_user_speaks() {
-        // One test: the address is an environment variable, which all threads share.
+        let _one = ADDRESSES.lock();
         let speak = |stream: bool, cancel: bool| {
             let (address, work) = server(stream);
             std::env::set_var("ZEV_API_BASE_URL", &address);

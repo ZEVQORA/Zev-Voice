@@ -122,8 +122,11 @@ public actor Backend {
         let (s, d) = try await auth(config.users + "/v1/accounts:sendOobCode", ["requestType": "VERIFY_EMAIL", "idToken": token])
         if s != 200 { throw Self.refusal(s, d) }
     }
-    /// The answer is the same for an unknown address, so nobody can find out who has an account.
-    public func resetPassword(_ email: String) async throws {
+    /// Our own email if the server can send it, otherwise Firebase's. The answer is the same for an unknown address, so nobody
+    /// can find out who has an account.
+    public func resetPassword(_ address: String) async throws {
+        let email = address.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let (s, _) = try? await post(config.api + "/v1/reset-password", JSONSerialization.data(withJSONObject: ["email": email]), ["Content-Type": "application/json", "X-Zev-App": config.app]), s == 200 { return }
         let (s, d) = try await auth(config.users + "/v1/accounts:sendOobCode", ["requestType": "PASSWORD_RESET", "email": email])
         if s != 200 { let e = Self.refusal(s, d); if e.code != "wrong_password" { throw e } }
     }
