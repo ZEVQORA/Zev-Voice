@@ -16,6 +16,24 @@ extension Animation {
     static let settle = Animation.timingCurve(0.16, 1, 0.3, 1, duration: 0.6)
 }
 
+/// Things arrive one after another, from a little below. Still when the phone says so.
+private struct Arrive: ViewModifier {
+    let n: Int
+    @Environment(\.accessibilityReduceMotion) private var still
+    @State private var here = false
+    func body(content: Content) -> some View {
+        content.opacity(here || still ? 1 : 0).offset(y: here || still ? 0 : CGFloat(22 + 8 * n))
+            .onAppear { withAnimation(.settle.delay(0.05 * Double(n))) { here = true } }
+    }
+}
+private extension View { func arrive(_ n: Int) -> some View { modifier(Arrive(n: n)) } }
+extension AnyTransition {
+    /// One page gives way to the next, on the side it lies on.
+    static func turn(back: Bool) -> AnyTransition {
+        .asymmetric(insertion: .offset(x: back ? -34 : 34).combined(with: .opacity), removal: .offset(x: back ? 22 : -22).combined(with: .opacity))
+    }
+}
+
 private struct Art: View {
     let name: String
     var body: some View {
@@ -57,11 +75,8 @@ private struct Palm: View {
     var body: some View {
         GeometryReader { g in
             let side: CGFloat = g.size.height * 0.2
-            ZStack {
-                Circle().fill(RadialGradient(colors: [Color(red: 0.75, green: 0.94, blue: 1).opacity(0.9), Color(red: 0.37, green: 0.8, blue: 1).opacity(0)], center: .center, startRadius: 0, endRadius: side * 0.85)).frame(width: side * 1.7, height: side * 1.7).scaleEffect(CGFloat(beat))
-                ZevMark().stroke(.white, style: StrokeStyle(lineWidth: side * 0.1, lineJoin: .round)).frame(width: side, height: side)
-                ZevMark().fill(LinearGradient(colors: [Color(red: 0.21, green: 0.67, blue: 1), Color(red: 0.04, green: 0.45, blue: 0.88)], startPoint: .top, endPoint: .bottom)).frame(width: side, height: side)
-            }.position(x: g.size.width * 0.886, y: g.size.height * 0.445)
+            ZevMark().fill(Brand.blue).frame(width: side, height: side)
+                .scaleEffect(x: 1, y: CGFloat(beat)).position(x: g.size.width * 0.886, y: g.size.height * 0.445)
         }.allowsHitTesting(false)
     }
 }
@@ -75,13 +90,15 @@ private struct Land: View {
     }
 }
 
+/// Two corners, everywhere: what holds things, and what is pressed or written in. As on Android.
+enum Round { static let card: CGFloat = 22, control: CGFloat = 15 }
 private struct Press: ButtonStyle {
     var main = true
     @Environment(\.isEnabled) private var enabled
     func makeBody(configuration: Configuration) -> some View {
         configuration.label.font(.zev(17, "Medium")).foregroundStyle(main ? Color.white : Brand.ink)
             .frame(maxWidth: .infinity, minHeight: main ? 56 : 50)
-            .background(main ? Brand.navy : Brand.field, in: RoundedRectangle(cornerRadius: 19, style: .continuous))
+            .background(main ? Brand.navy : Brand.field, in: RoundedRectangle(cornerRadius: Round.control, style: .continuous))
             .opacity(enabled ? 1 : 0.5).scaleEffect(configuration.isPressed ? 0.955 : 1).animation(.voice, value: configuration.isPressed)
     }
 }
@@ -93,18 +110,16 @@ private struct Card<Content: View>: View {
             .modifier(Glass())
     }
 }
-/// Clear glass over the land, with light on its upper edge. Text on it keeps the contrast it has on a plain card.
+/// Clear glass over the land: one even sheet with one thin edge. Text on it keeps the contrast it has on a plain card.
 struct Glass: ViewModifier {
-    var round: CGFloat = 28
+    var round: CGFloat = Round.card
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceTransparency) private var plain
     func body(content: Content) -> some View {
         let shape = RoundedRectangle(cornerRadius: round, style: .continuous), night = scheme == .dark
-        let edge = LinearGradient(colors: night ? [.white.opacity(0.24), .white.opacity(0.07)] : [.white, .white.opacity(0.4)], startPoint: .topLeading, endPoint: .bottomTrailing)
         return content
             .background { if plain { shape.fill(Brand.card) } else { shape.fill(.ultraThinMaterial).overlay { shape.fill(Brand.card.opacity(night ? 0.5 : 0.62)) } } }
-            .overlay { shape.strokeBorder(edge, lineWidth: 1) }
-            .shadow(color: Color(red: 0.01, green: 0.08, blue: 0.2).opacity(night ? 0.25 : 0.08), radius: 16, y: 6)
+            .overlay { shape.strokeBorder(Color.white.opacity(night ? 0.12 : 0.55), lineWidth: 1) }
     }
 }
 /// The land behind every page. The pictures are out of focus already, so nothing is blurred while the user scrolls.
@@ -203,10 +218,10 @@ private struct Welcome: View {
             }
             // The screen that comes next, before it comes.
             if step == 2 || step == 5 {
-                Film(scene: step == 5 ? 2 : film).frame(maxWidth: .infinity, maxHeight: .infinity).id(step)
+                Film(scene: step == 5 ? 2 : film).frame(maxWidth: .infinity, maxHeight: .infinity).id(step).transition(.opacity)
                     .task { while !Task.isCancelled, step == 2 { try? await Task.sleep(for: .seconds(5.4)); film = 1 - film } }
-            } else { Temuge(pose: ["wink", "wink", "think", "listen", "wink", "happy"][step]).frame(maxWidth: .infinity, maxHeight: .infinity) }
-            if step == 0 { Button("Эхлэх", action: next).buttonStyle(Press()) } else { Card { content }.id(step).transition(.move(edge: .bottom).combined(with: .opacity)) }
+            } else { Temuge(pose: ["wink", "wink", "think", "listen", "wink", "happy"][step]).frame(maxWidth: .infinity, maxHeight: .infinity).id(step).transition(.scale(scale: 0.9).combined(with: .opacity)) }
+            if step == 0 { Button("Эхлэх", action: next).buttonStyle(Press()) } else { Card { content }.id(step).transition(.turn(back: false)) }
         }.padding(.horizontal, 16).padding(.bottom, 10)
             .onChange(of: scene) { _, now in if now == .active, step == 2, Boards.on == true { next() } }
         }
@@ -233,7 +248,7 @@ private struct Welcome: View {
         default:
             title("Zev гараа сонгоё", 27)
             Steps(["Доорх талбар дээр дар", "🌐 дээр удаан дараад «Zev Voice»-ыг сонго"])
-            TextField("Энд дар…", text: $trial).font(.zev(18)).padding(15).background(Brand.field.opacity(0.85), in: RoundedRectangle(cornerRadius: 18))
+            TextField("Энд дар…", text: $trial).font(.zev(18)).padding(15).background(Brand.field.opacity(0.85), in: RoundedRectangle(cornerRadius: Round.control, style: .continuous))
             // Asked where it is needed next: the keyboard cannot ask by itself.
             Button("Бэлэн боллоо") { Task { if m.shared.maySend { _ = await AVAudioApplication.requestRecordPermission() }; next() } }.buttonStyle(Press())
         }
@@ -318,13 +333,18 @@ private struct SignInPage: View {
     }
 }
 
-private struct AccountButton: ButtonStyle {
-    @Environment(\.isEnabled) private var enabled
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label.font(.zev(17, "Bold")).foregroundStyle(.white)
-            .padding(.horizontal, 8).frame(maxWidth: .infinity, minHeight: 56)
-            .background(Color(red: 0.031, green: 0.4, blue: 0.839), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-            .opacity(enabled ? 1 : 0.55).scaleEffect(configuration.isPressed ? 0.97 : 1)
+/// Google's own sign, as its rules ask of a button that signs in with it.
+private struct GoogleMark: View {
+    var body: some View {
+        Canvas { c, size in
+            let s = min(size.width, size.height), wide = s * 0.21, r = (s - wide) / 2, middle = CGPoint(x: s / 2, y: s / 2)
+            func arc(_ from: Double, _ to: Double, _ color: Color) {
+                var p = Path(); p.addArc(center: middle, radius: r, startAngle: .degrees(from), endAngle: .degrees(to), clockwise: false); c.stroke(p, with: .color(color), lineWidth: wide)
+            }
+            arc(208, 318, Color(red: 0.918, green: 0.263, blue: 0.208)); arc(152, 208, Color(red: 0.984, green: 0.737, blue: 0.02))
+            arc(48, 152, Color(red: 0.204, green: 0.659, blue: 0.325)); arc(0, 48, Color(red: 0.259, green: 0.522, blue: 0.957))
+            c.fill(Path(CGRect(x: s / 2, y: s / 2 - wide / 2, width: s / 2 - wide * 0.1, height: wide)), with: .color(Color(red: 0.259, green: 0.522, blue: 0.957)))
+        }.accessibilityHidden(true)
     }
 }
 
@@ -336,8 +356,11 @@ private struct SignIn: View {
     @State private var address = ""
     @State private var password = ""
     @State private var visible = false
+    @State private var back = false
+    @Environment(\.accessibilityReduceMotion) private var still
     private func change(_ to: Page) {
-        password = ""; visible = false; m.problem = ""; page = to
+        password = ""; visible = false; m.problem = ""; back = to == .welcome || page == .reset
+        withAnimation(still ? nil : .settle) { page = to }
     }
     private func go(_ how: Model.Entry) { m.enter(how, address, password); password = ""; visible = false }
     var body: some View {
@@ -348,18 +371,18 @@ private struct SignIn: View {
                 Text(verbatim: p).font(.zev(16, "Bold")).foregroundStyle(Brand.ink)
                 words("Имэйл дэх холбоосыг нээгээд энд буцаж ирээрэй. Захидал ирээгүй бол спам хавтсаа шалгаарай.", 15)
                 note
-                Button("Баталгаажуулсан") { m.confirm() }.buttonStyle(AccountButton())
+                Button("Баталгаажуулсан") { m.confirm() }.buttonStyle(Press())
                 Button("Дахин илгээх", action: m.sendLink).buttonStyle(Press(main: false))
                 link("Өөр имэйл ашиглах") { change(.register); m.signOut() }
             } else if page == .welcome {
                 title("Тавтай морил!", 30)
                 words("Дуугаар бичихийн тулд нэвтэрнэ үү.", 15).padding(.bottom, 8)
                 note
-                if m.google { Button { m.enterGoogle() } label: { HStack(spacing: 10) { Text("G").font(.zev(19, "Bold")).foregroundStyle(Color(red: 0.26, green: 0.52, blue: 0.96)); Text("Google-ээр үргэлжлүүлэх") } }.buttonStyle(Press(main: false)) }
-                Button { change(.register) } label: { Label("Имэйлээр бүртгүүлэх", systemImage: "envelope") }.buttonStyle(AccountButton())
+                if m.google { Button { m.enterGoogle() } label: { HStack(spacing: 10) { GoogleMark().frame(width: 19, height: 19); Text("Google-ээр үргэлжлүүлэх") } }.buttonStyle(Press(main: false)) }
+                Button { change(.register) } label: { Label("Имэйлээр бүртгүүлэх", systemImage: "envelope") }.buttonStyle(Press())
                 HStack { line; words("эсвэл", 13); line }
                 Button("Нэвтрэх") { change(.login) }.buttonStyle(Press(main: false))
-            } else { form }
+            } else { form.id(page).transition(.turn(back: back)) }
         }.multilineTextAlignment(.center).frame(maxWidth: .infinity)
         .task { await m.lookForGoogle() }
         .onChange(of: scene) { _, now in if now == .active { m.confirm(quietly: true) } }
@@ -367,7 +390,7 @@ private struct SignIn: View {
     private var line: some View { Rectangle().fill(Brand.soft.opacity(0.2)).frame(height: 1) }
     private var form: some View {
         VStack(alignment: .leading, spacing: 10) {
-            link("‹   Буцах") { change(page == .reset ? .login : .welcome) }
+            Button { change(page == .reset ? .login : .welcome) } label: { HStack(spacing: 5) { Image(systemName: "chevron.left").font(.system(size: 14, weight: .semibold)); Text("Буцах") } }.font(.zev(15, "Medium")).foregroundStyle(Brand.link).frame(minHeight: 44)
             title(page == .register ? "Бүртгэл үүсгэх" : page == .login ? "Имэйлээр нэвтрэх" : "Нууц үг сэргээх", 24)
             if page == .reset { words("Нууц үг солих холбоос авах имэйл хаягаа оруулна уу.", 15) }
             words("Имэйл хаяг", 14)
@@ -391,12 +414,12 @@ private struct SignIn: View {
             }
             note
             if page == .reset {
-                Button("Холбоос авах") { go(.reset) }.buttonStyle(AccountButton())
+                Button("Холбоос авах") { go(.reset) }.buttonStyle(Press())
             } else if page == .register {
-                Button("Бүртгүүлэх") { go(.create) }.buttonStyle(AccountButton())
+                Button("Бүртгүүлэх") { go(.create) }.buttonStyle(Press())
                 link("Бүртгэлтэй юу?  Нэвтрэх") { change(.login) }
             } else {
-                Button("Нэвтрэх") { go(.signIn) }.buttonStyle(AccountButton()).disabled(password.isEmpty)
+                Button("Нэвтрэх") { go(.signIn) }.buttonStyle(Press()).disabled(password.isEmpty)
                 link("Шинээр бүртгүүлэх") { change(.register) }
             }
         }.multilineTextAlignment(.leading)
@@ -406,14 +429,14 @@ private struct SignIn: View {
     }
     @ViewBuilder private var note: some View { if !m.problem.isEmpty { Text(m.problem).font(.zev(14, "Medium")).foregroundStyle(Brand.link) } }
     private func box(_ field: some View) -> some View {
-        field.font(.zev(16)).padding(.horizontal, 14).frame(minHeight: 54).background(Brand.field, in: RoundedRectangle(cornerRadius: 16))
+        field.font(.zev(16)).padding(.horizontal, 14).frame(minHeight: 54).background(Brand.field, in: RoundedRectangle(cornerRadius: Round.control, style: .continuous))
     }
 }
 
 private enum SectionPage: Int, CaseIterable {
     case home, keyboard, style, settings
     var label: String { ["Нүүр", "Гар", "Хэв маяг", "Тохиргоо"][rawValue] }
-    var symbol: String { ["house", "keyboard", "wand.and.stars", "gearshape"][rawValue] }
+    var symbol: String { ["house", "keyboard", "pencil", "gearshape"][rawValue] }
 }
 
 private struct Main: View {
@@ -427,7 +450,7 @@ private struct Main: View {
             NavigationStack { StyleTab() }.tabItem { Label(SectionPage.style.label, systemImage: SectionPage.style.symbol) }.tag(SectionPage.style)
             NavigationStack { SettingsTab { tour = .init(scene: 0) } }.tabItem { Label(SectionPage.settings.label, systemImage: SectionPage.settings.symbol) }.tag(SectionPage.settings)
         }
-        .tint(Brand.link)
+        .tint(Brand.link).sensoryFeedback(.selection, trigger: tab)
         .onChange(of: m.showPlans, initial: true) { _, show in if show { tour = nil; tab = .settings } }
         .onChange(of: m.lending) { _, active in if active { tour = nil; tab = .home } }
         .sheet(item: $tour) { Tour(at: $0.scene) }
@@ -452,20 +475,22 @@ private struct Main: View {
 struct Tour: View {
     struct Start: Identifiable { let scene: Int; var id: Int { scene } }
     @State var at: Int
+    @State private var back = false
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var still
+    private func go(_ by: Int) { back = by < 0; withAnimation(still ? nil : .settle) { at += by } }
     var body: some View {
         let last = at == Film.scenes.count - 1
         VStack(spacing: 14) {
             HStack { title("Заавар", 24); Spacer(); Button("Хаах") { dismiss() }.font(.zev(16, "Medium")).frame(minHeight: 44) }
             Film(scene: at).frame(maxWidth: .infinity, maxHeight: .infinity)
             Card {
-                Text("\(at + 1) / \(Film.scenes.count)").font(.zev(14, "Medium")).foregroundStyle(Brand.link)
-                title(Film.scenes[at].title, 24)
-                words(Film.scenes[at].text)
+                Text("\(at + 1) / \(Film.scenes.count)").font(.zev(14, "Medium")).foregroundStyle(Brand.link).contentTransition(.numericText())
+                VStack(alignment: .leading, spacing: 12) { title(Film.scenes[at].title, 24); words(Film.scenes[at].text) }.id(at).transition(.turn(back: back))
                 if at < 2 { Button("Тохиргоо нээх") { if let u = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(u) } }.font(.zev(16, "Medium")).foregroundStyle(Brand.link).frame(minHeight: 40) }
                 HStack(spacing: 8) {
-                    if at > 0 { Button("Өмнөх") { at -= 1 }.buttonStyle(Press(main: false)) }
-                    Button(last ? "Ойлголоо" : "Дараах") { if last { dismiss() } else { at += 1 } }.buttonStyle(Press())
+                    if at > 0 { Button("Өмнөх") { go(-1) }.buttonStyle(Press(main: false)) }
+                    Button(last ? "Ойлголоо" : "Дараах") { if last { dismiss() } else { go(1) } }.buttonStyle(Press())
                 }
             }
         }.padding(18).background(Backdrop()).presentationDragIndicator(.visible)
@@ -479,10 +504,10 @@ private struct FaceView: View {
     var body: some View {
         ZStack {
             if let f = m.face { Image(uiImage: f).resizable().scaledToFill() } else {
-                LinearGradient(colors: [Color(red: 0.23, green: 0.73, blue: 1), Color(red: 0, green: 0.39, blue: 0.96)], startPoint: .top, endPoint: .bottom)
-                if let e = m.email?.first { Text(String(e).uppercased()).font(.zev(side * 0.45, "Bold")).foregroundStyle(.white) } else { Image(systemName: "person.fill").font(.system(size: side * 0.45)).foregroundStyle(.white) }
+                Brand.face
+                if let e = m.email?.first { Text(String(e).uppercased()).font(.zev(side * 0.42, "Bold")).foregroundStyle(Brand.ink) } else { Image(systemName: "person.fill").font(.system(size: side * 0.42)).foregroundStyle(Brand.ink) }
             }
-        }.frame(width: side, height: side).clipShape(Circle()).overlay { Circle().strokeBorder(.white.opacity(0.8), lineWidth: 2) }
+        }.frame(width: side, height: side).clipShape(Circle())
             .accessibilityHidden(true)
     }
 }
@@ -507,7 +532,7 @@ private struct Left: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                title(m.usage?.amount ?? "–", 32).contentTransition(.numericText()); Spacer()
+                title(m.usage?.amount ?? "–", 32).contentTransition(.numericText()).animation(.settle, value: m.usage); Spacer()
                 if let u = m.usage { Text(u.name).font(.zev(14, "Bold")).foregroundStyle(.white).padding(.horizontal, 14).padding(.vertical, 6).background(Brand.navy, in: Capsule()) }
             }
             Amount(usage: m.usage)
@@ -529,21 +554,21 @@ private struct Home: View {
     @State private var login = false
     @State private var asksAge = false
     var body: some View {
-        if m.lending { Lending() } else { Temuge(pose: m.email == nil ? "wink" : "happy").frame(height: 150) }
+        if m.lending { Lending() } else { Temuge(pose: m.email == nil ? "wink" : "happy").frame(height: 150).arrive(0) }
         if m.configured {
             Card {
                 if m.email != nil { Button { open(.settings) } label: { Person() }.buttonStyle(.plain); Left() }
                 else { Person(); Button("Нэвтрэх") { login = true }.buttonStyle(Press()) }
                 if !m.problem.isEmpty { words(m.problem, 14) }
-            }.sheet(isPresented: $login) { SignInPage() }.onChange(of: m.email) { _, now in if now != nil { login = false } }
+            }.arrive(1).sheet(isPresented: $login) { SignInPage() }.onChange(of: m.email) { _, now in if now != nil { login = false } }
         }
         NewVersion()
-        Showing(open: tour)
+        Showing(open: tour).arrive(2)
         Card {
             title("Гараа шалгах", 20)
-            TextField("Энд дараад бич, эсвэл ярь…", text: $trial, axis: .vertical).font(.zev(18)).lineLimit(2...6).padding(15).background(Brand.field.opacity(0.85), in: RoundedRectangle(cornerRadius: 18))
+            TextField("Энд дараад бич, эсвэл ярь…", text: $trial, axis: .vertical).font(.zev(18)).lineLimit(2...6).padding(15).background(Brand.field.opacity(0.85), in: RoundedRectangle(cornerRadius: Round.control, style: .continuous))
             Button("Zev гар гарахгүй байна уу?") { tour(Boards.on == false ? 0 : 2) }.font(.zev(16, "Medium")).foregroundStyle(Brand.link).frame(minHeight: 44)
-        }
+        }.arrive(3)
         Color.clear.frame(height: 0).onAppear { asksAge = m.shared.age == 0 }
         if asksAge { Card { title("Чи хэдэн настай вэ?", 20); words("Эможи, тэмдэг насанд чинь таарна. Зөвхөн энэ утсанд үлдэнэ.", 14); Ages {} } }
     }
@@ -552,6 +577,7 @@ private struct Home: View {
 private struct Showing: View {
     let open: (Int) -> Void
     @State private var at = 0
+    @Environment(\.accessibilityReduceMotion) private var still
     private static let daily = [4, 5, 6, 3]
     var body: some View {
         let scene = Self.daily[at]
@@ -559,11 +585,13 @@ private struct Showing: View {
             Card {
                 title("Яаж ашиглах вэ?", 20)
                 Film(scene: scene).frame(height: 240)
-                title(Film.scenes[scene].title, 18)
-                words(Film.scenes[scene].text).frame(maxWidth: .infinity, minHeight: 88, alignment: .topLeading)
+                VStack(alignment: .leading, spacing: 12) {
+                    title(Film.scenes[scene].title, 18)
+                    words(Film.scenes[scene].text).frame(maxWidth: .infinity, minHeight: 88, alignment: .topLeading)
+                }.id(scene).transition(.turn(back: false))
             }.contentShape(Rectangle())
         }.buttonStyle(.plain).accessibilityElement(children: .combine).accessibilityAddTraits(.isButton)
-            .task { while !Task.isCancelled { try? await Task.sleep(for: .seconds(5.4)); if !Task.isCancelled { at = (at + 1) % Self.daily.count } } }
+            .task { while !Task.isCancelled { try? await Task.sleep(for: .seconds(5.4)); if !Task.isCancelled { withAnimation(still ? nil : .settle) { at = (at + 1) % Self.daily.count } } } }
     }
 }
 /// Another tap takes it back.
@@ -579,9 +607,9 @@ private struct Ages: View {
         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: large ? 2 : 5 - Self.youngest), spacing: 8) {
             ForEach(Self.youngest..<5, id: \.self) { n in
                 let on = now == n
-                Button { now = on && !large ? 0 : n; m.shared.age = now; then() } label: {
+                Button { withAnimation(.settle) { now = on && !large ? 0 : n }; m.shared.age = now; then() } label: {
                     Text(Self.names[n - 1]).font(.zev(large ? 18 : 15, "Medium")).frame(maxWidth: .infinity, minHeight: large ? 58 : 46)
-                        .foregroundStyle(on ? Color.white : Brand.ink).background(on ? Brand.navy : Brand.field, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                        .foregroundStyle(on ? Color.white : Brand.ink).background(on ? Brand.navy : Brand.field, in: RoundedRectangle(cornerRadius: Round.control, style: .continuous))
                 }.buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : [])
             }
         }.onAppear { now = m.shared.age }
@@ -631,8 +659,8 @@ private struct StyleTab: View {
         Page("Хэв маяг") {
             Section {
                 ForEach(0..<3, id: \.self) { n in
-                    Button { tone = n; m.shared.tone = n } label: {
-                        HStack { Text(Self.tones[n]).foregroundStyle(Brand.ink); Spacer(); if tone == n { Image(systemName: "checkmark").fontWeight(.semibold) } }.contentShape(Rectangle())
+                    Button { withAnimation(.voice) { tone = n }; m.shared.tone = n } label: {
+                        HStack { Text(Self.tones[n]).foregroundStyle(Brand.ink); Spacer(); if tone == n { Image(systemName: "checkmark").fontWeight(.semibold).transition(.scale(scale: 0.4).combined(with: .opacity)) } }.contentShape(Rectangle())
                     }.accessibilityAddTraits(tone == n ? .isSelected : [])
                 }
             } header: { head("Таны яриаг яаж бичих вэ?") } footer: { note("Жишээ: " + Self.samples[tone]) }
@@ -907,6 +935,9 @@ private struct PlansPage: View {
         }.background(Backdrop()).navigationTitle("Багц").navigationBarTitleDisplayMode(.inline)
             .onAppear { m.askPrices(); m.refreshUsage() }.onDisappear { m.paidFor = nil }
     }
+    private func ticked(_ s: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 9) { Image(systemName: "checkmark").font(.system(size: 13, weight: .semibold)).foregroundStyle(Brand.link).accessibilityHidden(true); words(s) }
+    }
     private func card(_ i: Int) -> some View {
         let price = (m.prices ?? Plans.usual)[i]
         return Card {
@@ -915,7 +946,7 @@ private struct PlansPage: View {
                 if i == mine { Text("Одоогийн багц").font(.zev(13, "Bold")).foregroundStyle(.white).padding(.horizontal, 12).padding(.vertical, 6).background(Brand.navy, in: Capsule()) }
             }
             HStack(alignment: .firstTextBaseline, spacing: 5) { title(Plans.money(price), 20); if price > 0 { words("/ 30 хоног", 14) } }
-            words("✓  " + Plans.time[i]); words("✓  " + Plans.zev[i])
+            ticked(Plans.time[i]); ticked(Plans.zev[i])
             if i == mine, i > 0, let end = m.until { words(Plans.until(end), 14) }
             if m.prices != nil, m.email != nil, let caption = Plans.button(i, mine: max(0, mine)) {
                 Button(m.paying ? "Нээж байна…" : caption) { m.buy(Plans.ids[i]) }.buttonStyle(Press(main: i == max(1, mine))).disabled(m.paying).padding(.top, 4)
@@ -1052,7 +1083,7 @@ private struct LookFace<Face: View>: View {
     var body: some View {
         VStack(spacing: 7) {
             face.frame(width: 60, height: 60).clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                .padding(4).overlay { RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(on ? Brand.blue : .clear, lineWidth: 2.5) }
+                .padding(4).overlay { RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(Brand.blue, lineWidth: 2.5).opacity(on ? 1 : 0).scaleEffect(on ? 1 : 0.9) }.animation(.voice, value: on)
             Text(name).font(.zev(12, "Medium")).lineLimit(1)
         }.frame(width: 80).accessibilityElement(children: .combine).accessibilityAddTraits(on ? .isSelected : [])
     }

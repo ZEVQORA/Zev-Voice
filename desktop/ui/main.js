@@ -67,6 +67,7 @@ async function draw() {
   $("took").textContent = now.took ? seconds(now.took) : "–";
   $("tryout").placeholder = now.words ? "Энд дараад туршаад үзээрэй" : "Энд дар. Дараа нь товчоо дараад «Сайн уу, Тэмүгэ» гэж хэлээрэй";
   if ($("stage").dataset.phase === "idle") $("say").textContent = signed ? "Хаана ч дараад ярь" : "Ярь. Бичвэр болно.";
+  slides();
   renew(now.update);
   if (now.problem) for (const card of ["keys", "speakkeys"]) note(card, say(now.problem) + ". Өөр товч сонгоно уу", true);
   if (now.wayland) for (const card of ["keys", "speakkeys"]) note(card, "Wayland дээр товчоо системийн тохиргоондоо «zev-voice --toggle» командад, Зэвээс асуухыг «zev-voice --ask» командад холбоно. Бичвэр хуулагдана, Ctrl+V дарж оруулна.");
@@ -92,14 +93,34 @@ $("look4").onclick = () => update(now.update.version ? "install" : "look");
 $("itself").onchange = (e) => update(e.target.checked ? "by_itself" : "by_hand");
 listen("update", () => draw());
 
+/** Puts the mark under what is chosen in a menu or a row of choices. The first time it is simply there. */
+function slide(box) {
+  const on = box.querySelector(":scope > [aria-current=page]:not(.month), :scope > [aria-pressed=true]");
+  box.classList.add("slides");
+  if (!on || !on.offsetWidth) return void (on || box.style.setProperty("--w", "0px"));
+  const first = !box.style.getPropertyValue("--h");
+  for (const [k, v] of [["--x", on.offsetLeft], ["--y", on.offsetTop], ["--w", on.offsetWidth], ["--h", on.offsetHeight]]) box.style.setProperty(k, `${v}px`);
+  if (first) requestAnimationFrame(() => requestAnimationFrame(() => box.classList.add("moves")));
+}
+const slides = () => document.querySelectorAll(".modes, #nav").forEach(slide);
+addEventListener("resize", slides);
+document.fonts?.ready.then(slides);
+
+const PAGES = [...document.querySelectorAll("#nav button[value]:not(.month)")].map((b) => b.value);
+/** The menu a page belongs to, and how deep it lies there. */
+function place(page) { let menu = page, deep = 0; for (let back; (back = $(menu).querySelector(".back")); deep++) menu = back.value; return [PAGES.indexOf(menu), deep]; }
+
 /** Opens one page of the menu. */
 function go(page) {
+  const [a, b] = [place(document.body.dataset.page), place(page)];
+  if (document.body.dataset.page !== page) document.body.dataset.way = a[0] === b[0] ? Math.sign(b[1] - a[1]) : 0;
   document.body.dataset.page = page;
   for (const s of document.querySelectorAll(".page")) s.classList.toggle("now", s.id === page);
   let menu = page;
   for (let back; (back = $(menu).querySelector(".back")); ) menu = back.value; // a page behind a row belongs to that menu
   for (const b of $("nav").querySelectorAll("button[value]")) b.setAttribute("aria-current", b.value === menu ? "page" : "false");
   document.querySelector("main").scrollTop = 0;
+  slides();
   if (page === "me" && now?.ready) plan();
   if (page === "mics") microphones();
   if (page === "plans") { note("plans", ""); offers(); invoke("prices").catch(() => null).then((p) => { prices = p; asked = true; offers(); }); plan(); }
@@ -136,6 +157,7 @@ let side = "create";
 function turn(to) {
   side = to;
   for (const b of $("side").children) b.setAttribute("aria-pressed", b.value === side);
+  slide($("side"));
   const fresh = side === "create";
   $("enter").textContent = fresh ? "Үнэгүй бүртгүүлэх" : "Нэвтрэх";
   $("hint").textContent = fresh ? "Имэйлээр тань баталгаажуулах холбоос явуулна. Утсан дээрх Zev Voice-д мөн энэ бүртгэлээр орно." : "";
@@ -339,7 +361,7 @@ listen("bubble", ({ payload: { phase, usage: now } }) => {
   $("stage").dataset.phase = title ? phase : "idle";
   $("temuge").src = face(pose);
   wave.mode(kind);
-  if (title) $("say").textContent = title;
+  if (title && title !== $("say").textContent) { $("say").textContent = title; $("say").classList.remove("new"); void $("say").offsetWidth; $("say").classList.add("new"); }
   if (kind === "idle") draw();
 });
 listen("level", ({ payload }) => $("stage").dataset.phase === "listening" && wave.push(payload));

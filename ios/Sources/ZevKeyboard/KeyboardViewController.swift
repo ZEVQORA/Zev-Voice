@@ -713,10 +713,18 @@ final class KeyboardViewController: UIInputViewController, @preconcurrency Edito
         NSLayoutConstraint.activate([host.view.leadingAnchor.constraint(equalTo: view.leadingAnchor), host.view.trailingAnchor.constraint(equalTo: view.trailingAnchor),
                                      host.view.topAnchor.constraint(equalTo: view.topAnchor, constant: top), host.view.bottomAnchor.constraint(equalTo: view.bottomAnchor)])
         UIAccessibility.post(notification: .screenChanged, argument: host.view)
+        guard !UIAccessibility.isReduceMotionEnabled else { return }
+        // The page comes up over the keys. It can be touched from the first moment.
+        host.view.alpha = 0; host.view.transform = CGAffineTransform(translationX: 0, y: 26)
+        UIView.animate(withDuration: 0.42, delay: 0, usingSpringWithDamping: 0.86, initialSpringVelocity: 0.4, options: [.allowUserInteraction, .beginFromCurrentState]) { host.view.alpha = 1; host.view.transform = .identity }
     }
     private func closeAnswer() {
         guard let host = reply else { return }
-        host.willMove(toParent: nil); host.view.removeFromSuperview(); host.removeFromParent(); reply = nil
+        host.willMove(toParent: nil); host.removeFromParent(); reply = nil
+        guard !UIAccessibility.isReduceMotionEnabled, view.window != nil else { host.view.removeFromSuperview(); return }
+        // The keys are back at once: what fades out over them takes no finger.
+        host.view.isUserInteractionEnabled = false; host.view.accessibilityElementsHidden = true
+        UIView.animate(withDuration: 0.16, delay: 0, options: [.curveEaseOut, .allowUserInteraction]) { host.view.alpha = 0; host.view.transform = CGAffineTransform(translationX: 0, y: 14) } completion: { _ in host.view.removeFromSuperview() }
     }
     /// What needs no server: "Зэв ээ, буцаа". About the selected text, what was said last, or everything in the field.
     private func obey(_ order: Order, _ about: About, _ all: String) async {

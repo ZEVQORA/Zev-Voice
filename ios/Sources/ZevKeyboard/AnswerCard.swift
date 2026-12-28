@@ -4,6 +4,23 @@ import UIKit
 import ZevCore
 
 /// Zev's answer to the person, over the keys. It goes into the field only when they say so.
+/// Pressed, a thing gives way a little and springs back.
+struct Springy: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.scaleEffect(configuration.isPressed ? 0.95 : 1).animation(.timingCurve(0.2, 1.25, 0.35, 1, duration: 0.4), value: configuration.isPressed)
+    }
+}
+/// Replies come up one after another.
+private struct Arrive: ViewModifier {
+    let n: Int
+    @Environment(\.accessibilityReduceMotion) private var still
+    @State private var here = false
+    func body(content: Content) -> some View {
+        content.opacity(here || still ? 1 : 0).offset(y: here || still ? 0 : 14)
+            .onAppear { withAnimation(.timingCurve(0.16, 1, 0.3, 1, duration: 0.45).delay(0.06 * Double(n))) { here = true } }
+    }
+}
+
 struct AnswerCard: View {
     let text: String
     /// Other replies to the same message: the person picks one with a tap.
@@ -54,12 +71,12 @@ struct AnswerCard: View {
     }
     private var choices: some View {
         VStack(spacing: 8) {
-            ForEach([text] + others, id: \.self) { one in
+            ForEach(Array(([text] + others).enumerated()), id: \.element) { n, one in
                 Button { put(one) } label: {
                     Text(one).font(.system(size: 17)).lineLimit(3).multilineTextAlignment(.leading).foregroundStyle(Color(uiColor: paint.text))
                         .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).padding(.horizontal, 14)
                         .background(Color(uiColor: paint.text).opacity(0.07), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                }.buttonStyle(.plain).accessibilityHint("Бичих талбарт оруулна")
+                }.buttonStyle(Springy()).accessibilityHint("Бичих талбарт оруулна").modifier(Arrive(n: n))
             }
         }
     }
@@ -71,7 +88,7 @@ struct AnswerCard: View {
             Text(name).font(.system(size: 16, weight: .medium)).lineLimit(1).minimumScaleFactor(0.8).foregroundStyle(ink)
                 .frame(maxWidth: .infinity, minHeight: 44)
                 .background(back, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-        }.buttonStyle(.plain)
+        }.buttonStyle(Springy())
     }
 }
 #endif

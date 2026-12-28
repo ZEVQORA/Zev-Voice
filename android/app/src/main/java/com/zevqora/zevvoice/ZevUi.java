@@ -19,6 +19,8 @@ final class ZevUi {
     static final int BLUE=0xff179bfc;
     /** The site's two curves: OUT settles softly, VOICE overshoots a little and springs back. */
     static final android.view.animation.Interpolator OUT=new android.view.animation.PathInterpolator(.16f,1f,.3f,1f), VOICE=new android.view.animation.PathInterpolator(.2f,1.25f,.35f,1f);
+    /** Two corners, everywhere: what holds things, and what is pressed or written in. */
+    static final int CARD=22, CONTROL=15;
     private static Typeface[] onest;
     /** The site's font. */
     final Typeface regular, medium, bold;

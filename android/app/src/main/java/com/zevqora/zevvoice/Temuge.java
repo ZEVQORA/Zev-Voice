@@ -3,9 +3,7 @@ package com.zevqora.zevvoice;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
-import android.graphics.LinearGradient;
 import android.graphics.Paint;
-import android.graphics.RadialGradient;
 import android.graphics.RectF;
 import android.graphics.Shader;
 import android.os.SystemClock;
@@ -19,12 +17,12 @@ final class Temuge extends View {
     }
     private final ZevUi ui; private final Mark mark = new Mark();
     private final Bitmap[] art = new Bitmap[Pose.values().length];
-    private final Paint image = new Paint(Paint.FILTER_BITMAP_FLAG | Paint.ANTI_ALIAS_FLAG), glow = new Paint(Paint.ANTI_ALIAS_FLAG), blue = new Paint(Paint.ANTI_ALIAS_FLAG), edge = new Paint(Paint.ANTI_ALIAS_FLAG), spark = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint image = new Paint(Paint.FILTER_BITMAP_FLAG | Paint.ANTI_ALIAS_FLAG), blue = new Paint(Paint.ANTI_ALIAS_FLAG), spark = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final RectF box = new RectF();
     private Pose pose = Pose.WINK, old; private long changed = SystemClock.uptimeMillis() - 5000, burst, smileUntil;
 
     Temuge(ZevUi ui) {
-        super(ui.c); this.ui = ui; edge.setColor(0xffffffff); edge.setStyle(Paint.Style.STROKE); edge.setStrokeWidth(14); edge.setStrokeJoin(Paint.Join.ROUND);
+        super(ui.c); this.ui = ui; blue.setColor(ZevUi.BLUE);
         setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
         setOnClickListener(v -> cheer());
     }
@@ -52,16 +50,10 @@ final class Temuge extends View {
         if (motion && now - burst < 900) burst(c, x, y, h, (now - burst) / 900f);
         if (motion && isShown()) postInvalidateOnAnimation(); else if (smiling) postInvalidateDelayed(smileUntil - now + 1);
     }
-    /** The glowing mark above the open hand. Its bars talk gently. */
+    /** The mark above the open hand. Its bars talk gently. */
     private void palm(Canvas c, float x, float y, float h, long now) {
-        if (glow.getShader() == null) {
-            glow.setShader(new RadialGradient(0, 0, 1, new int[]{0xf0bef0ff, 0x805ecdff, 0x005ecdff}, new float[]{0, .42f, 1}, Shader.TileMode.CLAMP));
-            blue.setShader(new LinearGradient(0, 0, 0, Mark.HEIGHT, 0xff35abff, 0xff0a72e0, Shader.TileMode.CLAMP));
-        }
-        float g = h * .85f * (1 + (now == 0 ? 0 : .06f * (float) Math.sin(now / 600.0)));
-        c.save(); c.translate(x, y); c.scale(g, g); c.drawCircle(0, 0, 1, glow); c.restore();
         float a = now == 0 ? 1 : 1 + .09f * (float) Math.sin(now / 310.0), b = now == 0 ? 1 : 1 + .07f * (float) Math.sin(now / 270.0 + 1.3), d = now == 0 ? 1 : 1 + .1f * (float) Math.sin(now / 350.0 + 2.4);
-        mark.draw(c, edge, x, y, h, a, b, d); mark.draw(c, blue, x, y, h, a, b, d);
+        mark.draw(c, blue, x, y, h, a, b, d);
     }
     private void burst(Canvas c, float x, float y, float h, float f) {
         float e = ZevUi.OUT.getInterpolation(f), fade = f < .6f ? 1 : (1 - f) / .4f;

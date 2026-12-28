@@ -20,7 +20,7 @@ extension Brand {
         return Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? c(dark) : c(light) })
     }
     static let navy = pair(0x022259, 0x0A6FD8), link = pair(0x0759C4, 0x76C8FC), ink = pair(0x022259, 0xF2F7FF), soft = pair(0x33507F, 0xA9C3E8)
-    static let page = pair(0xD3E2F6, 0x031636), card = pair(0xFFFFFF, 0x0A2550), blue = pair(0x179BFC, 0x179BFC), field = pair(0xE8F1FE, 0x0F3266)
+    static let page = pair(0xD3E2F6, 0x031636), card = pair(0xFFFFFF, 0x0A2550), blue = pair(0x179BFC, 0x179BFC), face = pair(0xCFE3FB, 0x18407A), field = pair(0xE8F1FE, 0x0F3266)
 }
 
 /// Voice cues from shared/sfx. The ring/silent switch mutes them.

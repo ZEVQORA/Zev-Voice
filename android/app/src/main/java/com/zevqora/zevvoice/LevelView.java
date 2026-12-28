@@ -1,10 +1,8 @@
 package com.zevqora.zevvoice;
 
 import android.graphics.Canvas;
-import android.graphics.LinearGradient;
 import android.graphics.Paint;
 import android.graphics.RectF;
-import android.graphics.Shader;
 import android.os.SystemClock;
 import android.view.View;
 
@@ -14,22 +12,18 @@ final class LevelView extends View {
     private final float[] target = new float[HALF], shown = new float[HALF];
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final RectF bar = new RectF();
-    private final boolean thinking; private final int color;
+    private final boolean thinking;
     private final long born = SystemClock.uptimeMillis();
     private long last;
 
     LevelView(ZevUi ui, boolean thinking) {
-        super(ui.c); this.thinking = thinking; this.color = ui.voice;
+        super(ui.c); this.thinking = thinking; paint.setColor(ui.voice);
         setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
     }
     /** The newest sound is in the middle and travels outwards. */
     void push(float level) {
         System.arraycopy(target, 0, target, 1, HALF - 1);
         target[0] = Math.max(0f, Math.min(1f, level)); invalidate();
-    }
-    @Override protected void onSizeChanged(int w, int h, int a, int b) {
-        if (color != ZevUi.BLUE) { paint.setColor(color); return; } // a theme with its own colour
-        paint.setShader(new LinearGradient(0, 0, w, 0, new int[]{0xff5bb9fb, 0xff179bfc, 0xff0b74db}, null, Shader.TileMode.CLAMP));
     }
     @Override protected void onDraw(Canvas c) {
         float w = getWidth(), h = getHeight(), d = getResources().getDisplayMetrics().density, mid = h / 2; if (w <= 0 || h <= 0) return;

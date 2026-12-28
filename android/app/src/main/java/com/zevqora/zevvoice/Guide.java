@@ -31,7 +31,7 @@ final class Guide extends View {
     private void say(Canvas c, String s, float x, float y, float size, int color, boolean strong) { t.setColor(color); t.setTypeface(strong ? ui.bold : ui.medium); t.setTextSize(size * u); c.drawText(s, x * u, y * u, t); }
     private void finger(Canvas c, float x, float y, float press) {
         p.setStyle(Paint.Style.FILL); p.setColor(0x33179bfc); if (press > 0) c.drawCircle(x * u, y * u, (5 + 6 * press) * u, p);
-        p.setColor(0xddffffff); c.drawCircle(x * u, y * u, 4.4f * u, p); p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(1.1f * u); p.setColor(0xff022259); c.drawCircle(x * u, y * u, 4.4f * u, p);
+        p.setColor(press > 0 ? 0x73022259 : 0x4d022259); c.drawCircle(x * u, y * u, (5 - .6f * press) * u, p); // see-through: what it points at stays in sight
     }
     /** A switch that turns on as `on` goes to 1. */
     private void toggle(Canvas c, float x, float y, float on) { box(c, x, y, 13, 7.4f, 3.7f, on > .5f ? ZevUi.BLUE : 0xffb8c6db); p.setColor(0xffffffff); c.drawCircle((x + 3.7f + 5.6f * on) * u, (y + 3.7f) * u, 2.8f * u, p); }

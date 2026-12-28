@@ -5,7 +5,6 @@ import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.BitmapShader;
 import android.graphics.Canvas;
-import android.graphics.LinearGradient;
 import android.graphics.Matrix;
 import android.graphics.Paint;
 import android.graphics.Shader;
@@ -44,7 +43,7 @@ final class Face extends View {
     @Override protected void onDraw(Canvas c) {
         float r = Math.min(getWidth(), getHeight()) / 2f, x = getWidth() / 2f, y = getHeight() / 2f;
         if (photo != null) { Matrix m = new Matrix(); float k = 2 * r / photo.getWidth(); m.setScale(k, k); m.postTranslate(x - r, y - r); BitmapShader s = new BitmapShader(photo, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP); s.setLocalMatrix(m); p.setShader(s); c.drawCircle(x, y, r, p); p.setShader(null); return; }
-        p.setShader(new LinearGradient(0, y - r, 0, y + r, 0xff3bbbff, 0xff0063f6, Shader.TileMode.CLAMP)); c.drawCircle(x, y, r, p); p.setShader(null); p.setColor(0xffffffff);
+        p.setColor(ui.dark ? 0xff18407a : 0xffcfe3fb); c.drawCircle(x, y, r, p); p.setColor(ui.fg);
         if (letter.isEmpty()) { c.drawCircle(x, y - r * .22f, r * .3f, p); c.save(); c.clipRect(0, 0, getWidth(), y + r * .62f); c.drawOval(x - r * .52f, y + r * .2f, x + r * .52f, y + r * 1.15f, p); c.restore(); return; }
         p.setTypeface(ui.bold); p.setTextSize(r * .95f); p.setTextAlign(Paint.Align.CENTER); c.drawText(letter, x, y - (p.ascent() + p.descent()) / 2, p);
     }

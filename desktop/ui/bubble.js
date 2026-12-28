@@ -93,6 +93,7 @@ function show({ phase, text, others = [], sounds, took, usage, again, panel }) {
   if (!["listening", "writing"].includes(phase)) wave.stop();
   $("cancel").ariaLabel = phase === "ask" ? "Хаах" : "Болих";
   requestAnimationFrame(() => $("pill").classList.add("on"));
+  if (phase === "answer" && !open) invoke("ask_room", { height: $("pill").offsetHeight + 24 });
   if (open) {
     fit();
     if (phase === "ask") line.focus();

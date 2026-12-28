@@ -51,7 +51,7 @@ private struct Stage {
     private func dot(_ x: Double, _ y: Double, _ r: Double, _ color: Color) { c.fill(Path(ellipseIn: rect(x - r, y - r, 2 * r, 2 * r)), with: .color(color)) }
     private func finger(_ x: Double, _ y: Double, _ press: Bool) {
         if press { dot(x, y, 10, blue.opacity(0.25)) }
-        dot(x, y, 4.6, .white.opacity(0.9)); c.stroke(Path(ellipseIn: rect(x - 4.6, y - 4.6, 9.2, 9.2)), with: .color(ink), lineWidth: 1.1 * u)
+        dot(x, y, press ? 4.4 : 5, ink.opacity(press ? 0.45 : 0.3)) // see-through: what it points at stays in sight
     }
     private func toggle(_ x: Double, _ y: Double, _ on: Double) { box(x, y, 13, 7.6, 3.8, on > 0.5 ? Color(red: 0.2, green: 0.78, blue: 0.35) : Color(red: 0.85, green: 0.86, blue: 0.89)); dot(x + 3.8 + 5.4 * on, y + 3.8, 3.1, .white) }
 

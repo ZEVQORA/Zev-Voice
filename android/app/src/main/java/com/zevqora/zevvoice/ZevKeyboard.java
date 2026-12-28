@@ -374,6 +374,8 @@ public final class ZevKeyboard extends InputMethodService implements KeyboardVie
         LinearLayout.LayoutParams size=new LinearLayout.LayoutParams(0,dp(48),weight);
         size.setMargins(dp(2),dp(2),dp(2),dp(4)); row.addView(view,size);
     }
+    /** What the panel last showed: only something new moves in. */
+    private String seen = "";
     private void draw() {
         if (root == null) return;
         generation++;
@@ -445,6 +447,8 @@ public final class ZevKeyboard extends InputMethodService implements KeyboardVie
             }
         }
         boolean stage = panel.getVisibility() == View.VISIBLE && (orb != null || listing);
+        String now = panel.getVisibility() != View.VISIBLE ? "" : orb != null ? "voice" : listing ? "clips" : (asking ? "ask" : "") + (offered && asking ? "+" : "") + (reading != null ? "reading" : answer != null ? "answer" + flagging : said != null ? "said" + rewriting + said.whole().isEmpty() : flow.state + (selection.isEmpty() ? "" : "selection" + rewriting));
+        if (!now.equals(seen)) { if (!now.isEmpty()) Moves.rows(ui, panel); if (board != null && (seen.equals("voice") || seen.equals("clips")) && !stage) board.back(); seen = now; }
         ViewGroup.LayoutParams room = panel.getLayoutParams(); room.height = stage && board != null ? board.fullHeight() : ViewGroup.LayoutParams.WRAP_CONTENT; panel.setLayoutParams(room);
         if (board != null) board.setVisibility(stage ? View.GONE : View.VISIBLE);
         refresh();
@@ -557,7 +561,7 @@ public final class ZevKeyboard extends InputMethodService implements KeyboardVie
         if (!beginAllowed()) return; String no = refusal(); if (no != null) { flow.refuse(getCurrentInputConnection(), no); draw(); return; }
         if (reading != null || rewriting) stopWork(); asking = true; listing = false; if (board.page != Keys.Page.MN && board.page != Keys.Page.EN) board.page = letters(); board.capsLock = false; aim();
         if (SystemClock.elapsedRealtime() - warmed > 60_000) { warmed = SystemClock.elapsedRealtime(); new Thread(client()::warm, "zev-warm").start(); }
-        draw(); if (ZevUi.motion()) { panel.setAlpha(0); panel.animate().alpha(1).setDuration(160).setInterpolator(ZevUi.OUT); }
+        draw();
     }
     /** The keys write into the field again. What was written to Zev waits until the keyboard is hidden. */
     private void closeLine() { stopWork(); flow.cancel(); asking = false; aim(); draw(); }
@@ -606,7 +610,7 @@ public final class ZevKeyboard extends InputMethodService implements KeyboardVie
         if (flow.state == DraftFlow.State.READY && !flow.doubtful && !demoRun && store.flag("direct", true)) {
             InputConnection ic = getCurrentInputConnection(); CharSequence b = ic.getTextBeforeCursor(1,0);
             DraftFlow.Said now = new DraftFlow.Said(b != null && b.length() == 1 && !Character.isWhitespace(b.charAt(0)) ? " " : "", flow.draft, flow.original, flow.styled);
-            if (flow.insert(ic, value -> ic.commitText(now.whole(),1))) { said = now; dropSpeech(); typist.forget(); }
+            if (flow.insert(ic, value -> ic.commitText(now.whole(),1))) { said = now; board.heard(); dropSpeech(); typist.forget(); }
         }
         draw(); // an error, or a text to look at first
     }
@@ -745,7 +749,7 @@ public final class ZevKeyboard extends InputMethodService implements KeyboardVie
         else if (before != null && about.equals(before.text) && before.stands(ic.getTextBeforeCursor(before.whole().length(),0))) { drop = before.whole().length(); now = new DraftFlow.Said(before.gap, text, text, "", before.text); }
         else { CharSequence b = ic.getTextBeforeCursor(1,0); now = new DraftFlow.Said(b != null && b.length() == 1 && !Character.isWhitespace(b.charAt(0)) ? " " : "", text, text, ""); }
         ic.beginBatchEdit(); if (drop > 0) ic.deleteSurroundingText(drop,0); boolean done = ic.commitText(now.whole(),1); ic.endBatchEdit();
-        if (done) { said = now; typist.forget(); } return done;
+        if (done) { said = now; board.heard(); typist.forget(); } return done;
     }
     private void rewriteSelection(String text, String task) {
         if (rewriting) return;
@@ -875,7 +879,7 @@ public final class ZevKeyboard extends InputMethodService implements KeyboardVie
         if (!was.equals(field())) { toast("Болсонгүй. Бичвэр хэвээр"); return true; }
         CharSequence b = ic.getTextBeforeCursor(2100, 0); int before = b == null ? 0 : b.length();
         ic.beginBatchEdit(); ic.deleteSurroundingText(before, was.length() - before); boolean done = ic.commitText(text, 1); ic.endBatchEdit();
-        if (done) { said = new DraftFlow.Said("", text, text, "", was); typist.forget(); } return done;
+        if (done) { said = new DraftFlow.Said("", text, text, "", was); board.heard(); typist.forget(); } return done;
     }
     /** Latin Mongolian goes as Cyrillic and comes back in its own letters. */
     private AsrClient.Result edit(AsrClient client, String text, String told) {
