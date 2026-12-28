@@ -197,6 +197,24 @@ RESET_RESPONSES = {
     **{k: TRANSCRIBE_RESPONSES[k] for k in ("422", "429", "503") if k in TRANSCRIBE_RESPONSES},
 }
 
+PEOPLE_RESPONSES = {
+    "200": {"description": "How many accounts there are, and the newest 200",
+            "content": {"application/json": {"schema": {
+                "type": "object", "required": ["request_id", "all", "confirmed", "people"],
+                "properties": {"request_id": {"type": "string"}, "all": {"type": "integer"}, "confirmed": {"type": "integer"},
+                               "people": {"type": "array", "items": {"type": "object", "required": ["uid", "email", "confirmed", "since", "last"], "properties": {
+                                   "uid": {"type": "string"}, "email": {"type": "string"}, "confirmed": {"type": "boolean"}, "since": {"type": "integer"}, "last": {"type": "integer"}}}}}}}}},
+    **{k: TRANSCRIBE_RESPONSES[k] for k in ("401", "403", "429", "503")},
+}
+
+WAITLIST_RESPONSES = {
+    "200": {"description": "How many it reached now, addresses that do not exist, and how many still wait (null for a test)",
+            "content": {"application/json": {"schema": {
+                "type": "object", "required": ["request_id", "sent", "bad", "left"],
+                "properties": {"request_id": {"type": "string"}, "sent": {"type": "integer"}, "bad": {"type": "integer"}, "left": {"type": ["integer", "null"]}}}}}},
+    **{k: TRANSCRIBE_RESPONSES[k] for k in ("401", "403", "422", "429", "503") if k in TRANSCRIBE_RESPONSES},
+}
+
 CHECKOUT_RESPONSES = {
     "200": {"description": "Open url in the browser, keep id",
             "content": {"application/json": {"schema": {

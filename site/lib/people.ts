@@ -28,3 +28,8 @@ export const CEILING = { requests: 20000, ms: 36e6 }, MOST = { requests: 200000,
 export const MINUTE = 0.0064;
 /** Tögrög for a dollar, and what somebody costs who speaks every minute of a plan, with the minute a day (docs/payments.md). */
 export const DOLLAR = 3625, most = (minutes: number) => (minutes + 31) * MINUTE * DOLLAR;
+/** The two lists an admin can write to: who waits for the opening (one email ever) and who tests on Android (each email once). */
+export const LISTS = { waitlist: "waitlist", testers: "voice_testers" } as const;
+export type Listed = { id: string; email: string; language: string; phone: string; joined_utc: string; notified_utc: string | null; mailed_utc: string | null; /** The last day they used the app, for testers. */ last: number | null };
+/** Everybody with an account (GET /v1/people): Google's sign-in service knows also who never spoke. */
+export type Accounts = { all: number; confirmed: number; people: { uid: string; email: string; confirmed: boolean; since: number; last: number }[] };

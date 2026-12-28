@@ -150,6 +150,14 @@ class FirebaseAuth(SupabaseAuth):
         self._admit(claims)
         return claims["sub"], claims.get("email")
 
+    def admin(self, authorization: str | None) -> tuple[str, str]:
+        """One of the founders: (short hash of the user, address). `admin` is a claim only the project's owner can set."""
+        claims = self._claims(authorization)
+        self._admit(claims)
+        if claims.get("admin") is not True or not isinstance(claims.get("email"), str):
+            raise ApiError(403, errors.FORBIDDEN, "Only for an admin")
+        return self._hash(claims), claims["email"]
+
     def unconfirmed(self, authorization: str | None) -> tuple[str, str]:
         """Whose address waits to be confirmed: (short hash of the user, address). Good for nothing but sending that email."""
         claims = self._claims(authorization)

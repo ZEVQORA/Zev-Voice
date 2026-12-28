@@ -1,7 +1,7 @@
 import { API } from "@/lib/auth";
 import { dayOf } from "@/lib/counts";
 import { ask, DOCS, plain, type Doc, type Value } from "@/lib/firestore";
-import { CEILING, MOST, type Code, type Codes, type Grant, type Person, type Report, type System } from "@/lib/people";
+import { CEILING, LISTS, MOST, type Code, type Codes, type Grant, type Listed, type Person, type Report, type System } from "@/lib/people";
 
 /**
  * The founders' controls. Everything is asked with the visitor's own sign-in, so firebase/firestore.rules decide who may see
@@ -29,8 +29,8 @@ async function query(bearer: string, structuredQuery: object): Promise<Doc[]> {
   const r = await ask("runQuery", bearer, { structuredQuery }); if (!r.ok) throw r;
   return ((await r.json()) as { document?: Doc }[]).flatMap((x) => x.document ?? []);
 }
-async function count(bearer: string, filter?: object): Promise<number | null> {
-  const r = await ask("runAggregationQuery", bearer, { structuredAggregationQuery: { structuredQuery: { from: [{ collectionId: "voice_users" }], ...(filter ? { where: filter } : {}) }, aggregations: [{ alias: "n", count: {} }] } });
+async function count(bearer: string, filter?: object, collectionId = "voice_users"): Promise<number | null> {
+  const r = await ask("runAggregationQuery", bearer, { structuredAggregationQuery: { structuredQuery: { from: [{ collectionId }], ...(filter ? { where: filter } : {}) }, aggregations: [{ alias: "n", count: {} }] } });
   return r.ok ? Number((await r.json())[0]?.result?.aggregateFields?.n?.integerValue ?? 0) : null;
 }
 async function read(bearer: string, paths: string[]): Promise<Map<string, Record<string, unknown>>> {
@@ -75,6 +75,21 @@ export async function GET(request: Request) {
       ]);
       return yes({ codes: docs.map((d) => ({ ...plain(d), code: idOf(d) }) as Code), sale: got.get("voice_settings/sale") ?? null, selling: !!config?.prices } as Codes);
     }
+    if (what === "list") { // the waiting list or the testers, the newest first
+      const of = q.get("of") as keyof typeof LISTS; if (!Object.hasOwn(LISTS, of)) return no(400);
+      const from = { from: [{ collectionId: LISTS[of] }] };
+      const [docs, all] = await Promise.all([query(bearer, { ...from, orderBy: [{ field: field("joined_utc"), direction: "DESCENDING" }], limit: 500 }), count(bearer, undefined, LISTS[of])]);
+      const people = docs.map((d) => ({ email: "", language: "mn", phone: "", notified_utc: null, mailed_utc: null, ...plain(d), id: idOf(d), last: null }) as unknown as Listed);
+      if (of === "testers") for (let i = 0; i < Math.min(people.length, 300); i += 30) { // who of them has used the app, and when
+        const some = await query(bearer, { ...users, where: { fieldFilter: { field: field("email"), op: "IN", value: { arrayValue: { values: people.slice(i, i + 30).map((p) => str(p.email)) } } } } });
+        for (const u of some.map(plain)) for (const p of people) if (p.email === u.email) p.last = Number(u.last);
+      }
+      return yes({ people, all });
+    }
+    if (what === "used") { // of these accounts, who has used the app
+      const ids = (q.get("ids") ?? "").split(",").filter((id) => UID.test(id)).slice(0, 200);
+      return yes([...(await read(bearer, ids.map((id) => `voice_users/${id}`))).keys()].map((k) => k.split("/")[1]));
+    }
     if (what === "system") {
       const got = await read(bearer, [`voice_totals/${today}`, `voice_people/${today}`, "voice_settings/limits"]), t = got.get(`voice_totals/${today}`), limit = got.get("voice_settings/limits") as { requests: number; ms: number; by: string } | undefined;
       const reports = await query(bearer, { from: [{ collectionId: "voice_reports" }], orderBy: [{ field: field("at"), direction: "DESCENDING" }], limit: 30 }).then((all) => all.map((d) => ({ ...plain(d), id: idOf(d) }) as Report), () => []);
@@ -93,10 +108,14 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   const who = bearerOf(request); if (!who) return no(401);
   if (request.headers.get("sec-fetch-site") && request.headers.get("sec-fetch-site") !== "same-origin") return no(403);
-  const b = (await request.json().catch(() => null)) as { uid?: string; plan?: string; until?: number; blocked?: boolean; requests?: number; ms?: number; code?: string; days?: number; percent?: number; uses?: number; report?: string } | null;
+  const b = (await request.json().catch(() => null)) as { uid?: string; plan?: string; until?: number; blocked?: boolean; requests?: number; ms?: number; code?: string; days?: number; percent?: number; uses?: number; report?: string; list?: string; id?: string } | null;
   if (b && typeof b.report === "string") { // it was read: it goes
     if (!/^[A-Za-z0-9]{1,128}_\d{1,9}$/.test(b.report)) return no(400);
     try { const r = await ask("commit", who.bearer, { writes: [{ delete: `${DOCS}/voice_reports/${b.report}` }] }); return r.ok ? no(204) : refused(r); } catch { return no(503); }
+  }
+  if (b && typeof b.list === "string") { // somebody is taken off a list
+    if (!Object.hasOwn(LISTS, b.list) || !/^[a-f0-9]{64}$/.test(b.id ?? "")) return no(400);
+    try { const r = await ask("commit", who.bearer, { writes: [{ delete: `${DOCS}/${LISTS[b.list as keyof typeof LISTS]}/${b.id}` }] }); return r.ok ? no(204) : refused(r); } catch { return no(503); }
   }
   let path = "", fields: Record<string, Value> = {}, more: object = {}; const whole = (...v: unknown[]) => v.every((x) => Number.isSafeInteger(x) && (x as number) >= 0);
   if (b && typeof b.uid === "string" && UID.test(b.uid) && ["free", "plus", "pro"].includes(b.plan ?? "") && Number.isSafeInteger(b.until) && b.until! >= 0 && typeof b.blocked === "boolean") {

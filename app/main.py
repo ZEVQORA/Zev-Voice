@@ -14,6 +14,7 @@ from contextlib import asynccontextmanager
 from functools import partial
 from typing import Annotated, Literal
 
+import httpx
 from fastapi import Depends, FastAPI, Path as PathParam, Request, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 from starlette.concurrency import run_in_threadpool
@@ -38,6 +39,7 @@ from .numbers import write_digits
 from .spoken import signs
 from .quota import FirestoreQuota, SupabaseQuota
 from .ratelimit import RateLimiter
+from .waitlist import Waitlist
 from .service import MOCK_SCENARIOS, OUTPUT_LANGUAGES, STYLES, TEXT_TASKS, TranscriptionService
 
 log = logging.getLogger("zev.http")
@@ -94,6 +96,16 @@ class ReportRequest(BaseModel):
 class ResetRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", hide_input_in_errors=True)
     email: str = Field(max_length=254, pattern=r"^[^\s,;<>@\"\\]+@[^\s,;<>@\"\\]+$")
+
+
+class NoticeRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", hide_input_in_errors=True)
+    subject: str = Field(min_length=3, max_length=120, pattern=r"^[^\r\n]+$")
+    text: str = Field(min_length=3, max_length=3000)
+    language: Literal["mn", "en"]
+    to: Literal["waitlist", "testers"] = "waitlist"
+    #: Only to the admin who asks, to see it first.
+    test: bool = False
 
 
 class CodeRequest(BaseModel):
@@ -173,6 +185,7 @@ def create_app(
     auth=None,
     quota=None,
     mail=None,
+    waiting=None,
     pay=None,
     live=None,
     lists=None,
@@ -215,6 +228,9 @@ def create_app(
     if mail is None and settings.mail_user:
         mail = OwnMail(settings.firebase_project_id, settings.google_account, settings.mail_user, settings.mail_password)
     mail_limiter, reset_limiter = RateLimiter(2, 1), RateLimiter(5, 2)
+    if waiting is None and mail is not None and settings.quota_mode == "firebase":
+        waiting = Waitlist(settings.firebase_project_id, mail)
+    admin_limiter = RateLimiter(40, 10)
     if pay is None and settings.byl:
         pay = Payments(settings.firebase_project_id, settings.google_account, *settings.byl)
     pay_limiter, code_limiter = RateLimiter(6, 3), RateLimiter(6, 4)
@@ -395,6 +411,37 @@ def create_app(
         mail_limiter.check("to:" + hashlib.sha256(body.email.lower().encode()).hexdigest())
         await asyncio.gather(run_in_threadpool(mail.reset, body.email), asyncio.sleep(mail.LEAST))
         return {"request_id": errors.request_id_of(request), "sent": True}
+
+    async def chief(request: Request) -> str:
+        """The address of the admin who asks. For everybody else these routes are closed."""
+        await check_in(request, admin_limiter)
+        if mail is None or not hasattr(auth, "admin"):
+            raise ApiError(503, errors.MAIL_UNAVAILABLE, "Our own email is not set up")
+        return (await run_in_threadpool(auth.admin, request.headers.get("authorization")))[1]
+
+    @app.get("/v1/people", summary="For the dashboard: who has an account and whether their address is confirmed", responses=openapi_spec.PEOPLE_RESPONSES)
+    async def people(request: Request, email: str = Depends(chief)) -> dict:
+        """Admins only. From Google's sign-in service, so it also has those who never spoke. Nothing is kept or logged."""
+        try:
+            return {"request_id": errors.request_id_of(request), **await run_in_threadpool(mail.everybody)}
+        except (httpx.HTTPError, KeyError, ValueError) as exc:
+            logging.getLogger("zev.people").warning("people_unreadable type=%s", type(exc).__name__)
+            raise ApiError(503, errors.BUSY, "The accounts could not be read", {"Retry-After": "5"}) from None
+
+    @app.post("/v1/waitlist", summary="For the dashboard: write to the waiting list or to the testers", responses=openapi_spec.WAITLIST_RESPONSES)
+    async def waitlist(request: Request, body: NoticeRequest, email: str = Depends(chief)) -> dict:
+        """Admins only. One call reaches the next ten people who have not got it yet; `left` says how many still wait. The waiting list gets one email ever, testers each text once."""
+        words = body.subject.strip(), body.text.strip(), body.language
+        if body.test:
+            try:
+                await run_in_threadpool(mail.notice, email, *words, "0" * 64 if body.to == "testers" else None)
+            except Exception as exc:
+                logging.getLogger("zev.waitlist").warning("waitlist_test_failed type=%s", type(exc).__name__)
+                raise ApiError(503, errors.MAIL_UNAVAILABLE, "The email could not be sent") from None
+            return {"request_id": errors.request_id_of(request), "sent": 1, "bad": 0, "left": None}
+        if waiting is None:
+            raise ApiError(503, errors.MAIL_UNAVAILABLE, "There is no waiting list here")
+        return {"request_id": errors.request_id_of(request), **await run_in_threadpool(waiting.send, request.headers["authorization"], *words, body.to)}
 
     async def buyer(request: Request) -> tuple[str, str | None]:
         authorization = await check_in(request, warm_limiter)

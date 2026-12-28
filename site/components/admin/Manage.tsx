@@ -1,14 +1,15 @@
 "use client";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import type { Day } from "@/lib/counts";
-import { FEATURES, MINUTE, MOST, PLAN, PLATFORMS, planOf, type Grant, type Month, type People as Found, type Person, type System as State } from "@/lib/people";
+import { API } from "@/lib/auth";
+import { FEATURES, MINUTE, MOST, PLAN, PLATFORMS, planOf, type Accounts, type Grant, type Month, type People as Found, type Person, type System as State } from "@/lib/people";
 import { PLANS } from "@/lib/plans";
 import { n } from "./Admin";
 
 export type Props = { token: string; onLeave: (why?: string) => void };
 export const OUT = "Нэвтрэх хугацаа дууслаа. Дахин нэвтэрнэ үү.", BAD = "Болсонгүй. Дахин оролдоно уу.";
 export const day = (d: number) => new Date(d * 864e5).toISOString().slice(0, 10).replace(/-/g, "."), dayAt = (s: number) => day(Math.floor((s + 8 * 3600) / 86400));
-const ago = (d: number) => { const k = Math.floor((Date.now() + 288e5) / 864e5) - d; return k <= 0 ? "өнөөдөр" : k === 1 ? "өчигдөр" : k < 30 ? `${k} хоногийн өмнө` : day(d); };
+export const ago = (d: number) => { const k = Math.floor((Date.now() + 288e5) / 864e5) - d; return k <= 0 ? "өнөөдөр" : k === 1 ? "өчигдөр" : k < 30 ? `${k} хоногийн өмнө` : day(d); };
 const mins = (ms: number) => (ms < 6e4 && ms ? "<1" : n(ms / 6e4));
 
 /** Asks the site's own route as this admin. Null: it did not work, and the page says so. */
@@ -24,11 +25,32 @@ export function useAsk({ token, onLeave }: Props) {
 }
 
 export const Again = ({ on, busy }: { on: () => void; busy: boolean }) => <button type="button" className="tl" onClick={on} disabled={busy}>{busy ? "Уншиж байна…" : "Шинэчлэх"}</button>;
-const Card = ({ name, value, note }: { name: string; value: string; note?: string }) => <div className="ad-card ad-tile"><span>{name}</span><b data-word={/^[^\d–]/.test(value) ? "" : undefined}>{value}</b>{note && <small>{note}</small>}</div>;
+export const Card = ({ name, value, note }: { name: string; value: string; note?: string }) => <div className="ad-card ad-tile"><span>{name}</span><b data-word={/^[^\d–]/.test(value) ? "" : undefined}>{value}</b>{note && <small>{note}</small>}</div>;
 const Bars = ({ title, rows, unit = "" }: { title: string; rows: [string, number][]; unit?: string }) => {
   const shown = rows.filter(([, v]) => v).sort((a, b) => b[1] - a[1]), top = shown[0]?.[1] ?? 1;
   return <section className="ad-card"><h3>{title}</h3>{shown.length ? <ul className="ad-rows">{shown.map(([k, v]) => <li key={k}><span>{k}</span><b>{n(v)}{unit}</b><i style={{ width: `${(v / top) * 100}%` }} /></li>)}</ul> : <p className="ad-none">Одоогоор тоо алга</p>}</section>;
 };
+/** Asks our own server as this admin. The status when it did not work. */
+export async function server<V>(token: string, path: string, body?: object): Promise<V | number> {
+  try {
+    const r = await fetch(API + path, { method: body ? "POST" : "GET", headers: { Authorization: "Bearer " + token, ...(body ? { "Content-Type": "application/json" } : {}) }, body: body && JSON.stringify(body), signal: AbortSignal.timeout(58000) });
+    return r.ok ? await r.json() : r.status;
+  } catch { return 0; }
+}
+/** Who made an account, from Google's sign-in service, and who of them never used the app: our own list starts with the first use. */
+function Registered({ token, ask }: { token: string; ask: ReturnType<typeof useAsk> }) {
+  const [a, setA] = useState<Accounts | null>(null), [used, setUsed] = useState<Set<string> | null>(null), [bad, setBad] = useState(false);
+  useEffect(() => { void (async () => {
+    const r = await server<Accounts>(token, "/v1/people"); if (typeof r === "number") return setBad(true);
+    setA(r); const u = await ask<string[]>(`?what=used&ids=${r.people.map((p) => p.uid).join(",")}`); if (Array.isArray(u)) setUsed(new Set(u));
+  })(); }, [token, ask]);
+  const idle = a && used ? a.people.filter((p) => !used.has(p.uid)) : [];
+  return <>
+    <div className="ad-tiles"><Card name="Бүртгүүлсэн" value={a ? n(a.all) : "–"} /><Card name="Имэйлээ баталгаажуулсан" value={a ? n(a.confirmed) : "–"} /><Card name="Хараахан ашиглаагүй" value={a && used ? n(idle.length) : "–"} /></div>
+    {bad && <p className="ad-bad" role="alert">Бүртгэлийн тоог уншиж чадсангүй. Доорх жагсаалт хэвийн.</p>}
+    {idle.length > 0 && <details className="ad-idle"><summary>Бүртгүүлсэн ч аппаа ашиглаагүй {n(idle.length)} хүн</summary><ul className="ad-folk">{idle.map((p) => <li key={p.uid} className="ad-card ad-line"><span className="ad-who">{p.email}</span><span className="ad-tag">{p.confirmed ? "Баталгаажсан" : "Баталгаажаагүй"}</span><small>Бүртгүүлсэн {dayAt(p.since)}</small></li>)}</ul></details>}
+  </>;
+}
 /** "android_speech" amounts, added up by the device or by the function. */
 const by = (use: Record<string, number>, names: Record<string, string>, part: 0 | 1): [string, number][] =>
   Object.entries(names).map(([k, name]) => [name, Object.entries(use).reduce((a, [u, v]) => a + (u.split("_")[part] === k ? v : 0), 0)]);
@@ -49,7 +71,9 @@ export function People(props: Props) {
     <main className="ad-main" aria-busy={busy}>
       <div className="ad-head"><h1>Хэрэглэгчид</h1><Again on={() => void load()} busy={busy} /></div>
       {bad && <p className="ad-bad" role="alert">{bad}</p>}
-      <div className="ad-tiles" style={{ marginTop: 18 }}><Card name="Нийт" value={found?.all == null ? "–" : n(found.all)} /><Card name="Сүүлийн 7 хоногт ашигласан" value={found?.week == null ? "–" : n(found.week)} /></div>
+      <div style={{ marginTop: 18 }}><Registered token={props.token} ask={ask} /></div>
+      <h2>Апп ашигласан хүмүүс</h2>
+      <div className="ad-tiles"><Card name="Нийт" value={found?.all == null ? "–" : n(found.all)} /><Card name="Сүүлийн 7 хоногт ашигласан" value={found?.week == null ? "–" : n(found.week)} /></div>
       <form className="ad-find" onSubmit={look} role="search"><input name="q" type="search" placeholder="Имэйлээр хайх" aria-label="Имэйлээр хайх" autoCapitalize="none" /><button>Хайх</button></form>
       <Folk people={found?.people ?? []} open={open} onOpen={setOpen} ask={ask} onChange={change} empty={busy ? "Уншиж байна…" : "Хүн олдсонгүй"} />
       {found?.next && <button type="button" className="ad-more" disabled={busy} onClick={() => void load(found.next!)}>{busy ? "Уншиж байна…" : "Дараагийн 50"}</button>}

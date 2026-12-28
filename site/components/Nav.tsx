@@ -11,7 +11,7 @@ import { Mark, Wordmark } from "./Logo";
 import { T } from "./Type";
 
 const slide = { duration: TIME.tab, ease: EASE.out };
-const LINKS = [["features", "/#features"], ["price", "/pricing"], ["faq", "/faq"]] as const;
+const LINKS = [["features", "/features"], ["price", "/pricing"], ["faq", "/faq"]] as const;
 /** The account page stands outside the shell with the sky, so it is an ordinary page load. */
 const To = ({ href, ...rest }: ComponentProps<typeof Go>) => (isAccount(href) ? <a href={href} {...rest} /> : <Go href={href} {...rest} />);
 
