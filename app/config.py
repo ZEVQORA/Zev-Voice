@@ -137,6 +137,14 @@ def _web_key(env: Mapping[str, str]) -> str | None:
     return key or None
 
 
+def _claude_key(key: str | None) -> str | None:
+    """A wrong key must not stop the server: everything but Zev works without it, and Zev then asks Gemini."""
+    if key and not re.fullmatch(r"sk-ant-api[\w-]{20,}", key, re.ASCII):
+        log.warning("claude_key_unusable: ZEV_CLAUDE_API_KEY must be an API key of the Claude Console (sk-ant-api...)")
+        return None
+    return key
+
+
 @dataclass(frozen=True)
 class Settings:
     env: str = "production"
@@ -159,6 +167,9 @@ class Settings:
     # Tidy, translate, Latin to Cyrillic. Google shuts this model down on 2027-05-07; move to gemini-3.5-flash-lite
     # before then (slower and worse at Mongolian when compared on 2026-12-22, docs/gemini-provider.md).
     gemini_text_model: str = "gemini-3.1-flash-lite"
+    #: Zev's answers and edits by Claude (app/engines/claude_text.py). None: Gemini does them too.
+    claude_api_key: str | None = field(default=None, repr=False)
+    claude_model: str = "claude-opus-5-6"
     # Auth: "none" (development only), "firebase" or "supabase".
     auth_mode: str = "none"
     firebase_project_id: str | None = None
@@ -306,6 +317,8 @@ class Settings:
             gemini_languages=_get_list(env, "ZEV_GEMINI_LANGUAGES") or cls.gemini_languages,
             gemini_vocabulary=_get_list(env, "ZEV_GEMINI_VOCABULARY"),
             gemini_text_model=opt("ZEV_GEMINI_TEXT_MODEL") or cls.gemini_text_model,
+            claude_api_key=_claude_key(opt("ZEV_CLAUDE_API_KEY")),
+            claude_model=opt("ZEV_CLAUDE_MODEL") or cls.claude_model,
             quota_mode=quota_mode,
             firebase_project_id=firebase_project,
             firebase_web_key=_web_key(env),

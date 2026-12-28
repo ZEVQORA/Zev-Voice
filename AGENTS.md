@@ -19,6 +19,7 @@ Mongolian-first keyboard with voice typing. Speak or type, check the text, inser
 
 Voice: phone → `wss /v1/live` (sound while speaking; nothing is written in the field before it is finished) → `gemini-transcribe-live-1`; if anything fails, the same sound goes `POST /v1/transcribe` (WAV + Firebase ID token) → `gemini-transcribe-1` → text → straight into the field at the cursor, with a button that takes exactly that back.
 Tidy, translate, hard Latin text: `POST /v1/text` → `gemini-3.1-flash-lite`, checked by `gemini_text.check`.
+"Зэв ээ" (`task=edit`, `reply`): Claude when `ZEV_CLAUDE_API_KEY` is set, with the same prompts and checks; without credit or an answer, Gemini (`app/engines/claude_text.py`, `docs/claude.md`).
 Typing, Latin ↔ Cyrillic and the learned style run on the phone, offline and free.
 
 ## Rules that must not break
@@ -28,9 +29,9 @@ Typing, Latin ↔ Cyrillic and the learned style run on the phone, offline and f
 3. No audio or text in logs, databases, telemetry or files. One exception, off until the user turns it on: their own words and short phrases, `voice_words/{uid}`, which no other user can read. ZEVQORA gets model, latency, tokens, cost, status only.
 4. Style learning is off by default, stays encrypted on the device, never reads other people's messages, skips password and incognito fields.
 5. Never weaken sign-in, TLS, rate or daily limits. `index.py` refuses to start without sign-in and the shared limit.
-6. The Gemini key lives only on the server. Apps get the Firebase Web API key, restricted to sign-in, from `/v1/config` or `app/web-key.txt`; nobody types it. Never the Gemini key or a service account.
+6. The Gemini and Claude keys live only on the server. Apps get the Firebase Web API key, restricted to sign-in, from `/v1/config` or `app/web-key.txt`; nobody types it. Never one of those keys or a service account.
 7. Free Gemini tier: public or team test clips only, because Google may read them. Real users need the paid tier.
-8. Gemini output must not become training labels for our own model (Google's terms).
+8. Gemini and Claude output must not become training labels for our own model (Google's and Anthropic's terms).
 9. A rewrite may not change numbers, names, negation or certainty. If a check fails, keep the original text. When the user says how to change a selected text (`task=edit`), only that may change; a number nobody said is refused. With nothing selected, "it" is the field the user is writing in, and it is read only when they ask to change it. Zev reads what the user selected, never a chat by itself. What they copied and pictures leave the device only after a tap or when they ask about it (`Order.copied`), and never from a password or incognito field. When the user asks Zev something, the answer (`answer=true`) is shown apart and goes into the field only by «Оруулах»; the last four are kept in memory only and used for five minutes. Of their style only `manner` goes along (counts, single short forms, emoji), never a message and never their age.
 10. State what was measured and what was not. A mock or stub result is never reported as quality.
 

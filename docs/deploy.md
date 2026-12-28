@@ -23,6 +23,7 @@ Root Directory **хоосон** (repo-гийн үндэс), framework FastAPI, `
 | `ZEV_ENV`, `ZEV_GEMINI_TIER` | Багийн тест: `development`, `free`. Жинхэнэ хэрэглэгч: `production`, `paid` |
 | `ZEV_ZEVQORA_TOKEN` | Заавал биш |
 | `ZEV_GEMINI_LIVE` | `false` бол ярьж байхад үг гарахгүй, минут нь хоёр дахин хямд. Өгөөгүй бол `true` |
+| `ZEV_CLAUDE_API_KEY`, `ZEV_CLAUDE_MODEL` | Заавал биш. «Зэв ээ»-д Claude хариулна: [claude.md](claude.md). Түлхүүр нь Sensitive |
 | `ZEV_GOOGLE_SIGN_IN` | Заавал биш. `true` бол апп «Google-ээр нэвтрэх» товч гаргана. «Google нэвтрэлт» хэсгийг дуусгасны дараа л |
 | `ZEV_MAIL_USER`, `ZEV_MAIL_PASSWORD`, `ZEV_MAIL_GOOGLE_ACCOUNT` | Заавал биш, гурвуулаа хамт. «Имэйл» хэсгийг үз. Sensitive |
 | `ZEV_BYL_PROJECT`, `ZEV_BYL_TOKEN`, `ZEV_BYL_SECRET` | Заавал биш. `ZEV_MAIL_GOOGLE_ACCOUNT`-тай хамт байвал апп дотор Plus, Pro авна: [payments.md](payments.md). Sensitive |
@@ -146,7 +147,9 @@ gcloud auth print-access-token | python scripts/set_plan.py someone@example.com 
 | Firebase-ийн үнэгүй 20'000 бичилт, 50'000 уншилт өдөрт | Хүсэлт бүр 3 бичилт: өдөрт ойролцоогоор 4'000–6'600 хүсэлт | Firebase → Blaze |
 | Өдрийн 10 цаг, 20'000 хүсэлт | Өөрсдийн тавьсан | Админ самбар → Систем |
 | Vercel Hobby | Арилжаанд зориулаагүй | Pro, $20/сар |
-Vercel-ийн үнэгүй Hobby багцыг арилжааны зорилгоор ашиглаж болох эсэхийг [нөхцлөөс](https://vercel.com/legal/terms) шалга.
+Vercel-ийн үнэгүй Hobby багц зөвхөн хувийн, арилжааны бус хэрэглээнд ([нөхцөл](https://vercel.com/legal/terms), 2026-12-28-нд уншсан). Багц зарж эхлэхээс өмнө Pro болно.
+
+**Нээхээс өмнө шийдэх: нас.** Gemini API-ийн [нөхцөл](https://aistudio.google.com/docs/terms) (2026-03-23-наас) хоёр зүйл шаарддаг: түүнийг ашиглагч нь 18 хүрсэн байх, мөн 18 хүрээгүй хүмүүст зориулсан эсвэл тэд хэрэглэх магадлалтай аппад ашиглахгүй байх. Google Cloud-ийн [генератив үйлчилгээний нөхцөл](https://cloud.google.com/terms/service-terms) мөн ижил. Яриа таних нь Gemini дээр байгаа тул төлбөртэй болгоход энэ өөрөө арилахгүй. Google-ээс бичгээр асуух, 18+ болгох, эсвэл өөр таних загвар сонгох гурвын нэгийг том хүн, хуульчтай шийднэ.
 
 ## Имэйл (Firebase)
 
