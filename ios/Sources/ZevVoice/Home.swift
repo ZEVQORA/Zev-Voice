@@ -358,7 +358,8 @@ private struct SignInPage: View {
                     .background(Brand.card, in: UnevenRoundedRectangle(topLeadingRadius: 34, topTrailingRadius: 34))
                 }.background(alignment: .top) {
                     Art(name: scheme == .dark ? "sky_night" : "steppe").scaledToFill()
-                        .frame(width: size.size.width, height: hero + 45).clipped().accessibilityHidden(true)
+                        .frame(width: size.size.width, height: hero + 45 + size.safeAreaInsets.top).clipped()
+                        .offset(y: -size.safeAreaInsets.top).accessibilityHidden(true) // the sky reaches the top edge
                 }
             }.scrollDismissesKeyboard(.interactively).background(Brand.card)
         }

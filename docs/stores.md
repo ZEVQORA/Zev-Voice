@@ -87,7 +87,7 @@ Zev never sends a message for you, and we do not keep what you say or type. Spee
 For people aged 18 and over.
 ```
 
-**Зураг, `docs/store/`:** `icon-512.png`, `feature-1024x500.png`, `phone-1…4.png`. Дахин гаргах: `node tools/store/pictures.js`. App Store-ийн 6.9 инчийн зургийг (1320×2868) `ios.yml` симулятороос авч, `iphone` файлд хийнэ.
+**Зураг, `docs/store/`:** `icon-512.png`, `feature-1024x500.png`, `phone-1…4.png`. Дахин гаргах: `node tools/store/pictures.js`. App Store-ийн 6.9 инчийн зургийг (1320×2868) `ios.yml` симулятороос авч, `iphone-store` файлд хийнэ.
 
 **Холбоос:** нууцлал `https://zev-voice.vercel.app/legal/privacy` · нөхцөл `/legal/terms` · бүртгэл устгах `/legal/delete` · тусламж `/`
 

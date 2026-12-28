@@ -56,6 +56,39 @@ jobs:
           xcrun simctl ui "$id" appearance light
           for tab in 0 1 2 3 4; do xcrun simctl terminate "$id" com.zevqora.zevvoice || true; xcrun simctl launch "$id" com.zevqora.zevvoice -welcomed 1 -openTab $tab; shot shots/tab$tab.png; done
           xcrun simctl spawn "$id" "$PWD/build/pictures" "$PWD/shots" "$PWD/../android/app/src/main/res/drawable-nodpi/sky_day.webp" && ls shots
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: iphone, path: "ios/shots\nios/build.log", if-no-files-found: ignore }
+      # For testing with a free Apple ID, see docs/iphone-free.md. The signature only carries the entitlements;
+      # the installing tool replaces it with the tester's own.
+      - name: Build the file for a real iPhone
+        run: |
+          xcodebuild -project ZevVoice.xcodeproj -scheme ZevVoice -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' \
+            -derivedDataPath build CODE_SIGNING_ALLOWED=NO build > device.log 2>&1 || {
+            grep -E 'error:' device.log | sort -u | head -40 | sed 's/^/::error::/'; tail -40 device.log; exit 1; }
+          rm -rf Payload && mkdir Payload && cp -R build/Build/Products/Release-iphoneos/ZevVoice.app Payload/
+          app=Payload/ZevVoice.app
+          codesign -f -s - --entitlements Support/App.entitlements "$app/PlugIns/ZevKeyboard.appex"
+          codesign -f -s - --entitlements Support/App.entitlements "$app"
+          codesign --verify --deep --strict "$app"
+          for x in "$app" "$app/PlugIns/ZevKeyboard.appex"; do codesign -d --entitlements - "$x" 2>/dev/null | grep -q group.com.zevqora.zevvoice; lipo -archs "$x/$(defaults read "$PWD/$x/Info" CFBundleExecutable)"; done
+          zip -qry ZevVoice.ipa Payload && ls -la ZevVoice.ipa
+      - uses: actions/upload-artifact@v4
+        with: { name: ZevVoice-ipa, path: ios/ZevVoice.ipa, if-no-files-found: error }
+
+  # Beside the first job, not after it: together they are longer than an hour.
+  store:
+    runs-on: macos-15-intel
+    timeout-minutes: 60
+    defaults: { run: { working-directory: ios } }
+    steps:
+      - uses: actions/checkout@v5
+      # Homebrew builds it from source on Intel, six minutes. This is the project's own release, pinned.
+      - name: Make the Xcode project
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/xcodegen.zip" https://github.com/yonaskolb/XcodeGen/releases/download/2.44.1/xcodegen.zip
+          echo "a2e905fb68446e9bb4008cdfe2e13e3f176d0cbcca828b71770f8e53fca91b73  $RUNNER_TEMP/xcodegen.zip" | shasum -a 256 -c
+          unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP" && "$RUNNER_TEMP/xcodegen/bin/xcodegen" && xcodebuild -version
       # Apple takes only what its newest tools built. The same code for the App Store: no buying, no updating itself (docs/stores.md).
       - name: The App Store build, with Xcode 26
         run: |
@@ -77,13 +110,16 @@ jobs:
           xcrun simctl list devices | grep "$id"; xcrun simctl boot "$id" && xcrun simctl bootstatus "$id" -b
           xcrun simctl status_bar "$id" override --time 9:41 --batteryState charged --batteryLevel 100 --cellularBars 4 --wifiBars 3
           xcrun simctl install "$id" store/Build/Products/Release-iphonesimulator/ZevVoice.app; mkdir -p shots/store
-          shot() { for _ in $(seq 12); do sleep 5; xcrun simctl io "$id" screenshot "$1"; [ "$(stat -f %z "$1")" -gt 60000 ] && return; done; echo "::error::$1 stayed empty"; exit 1; }
+          # A page that is still opening is one colour in the middle. Two minutes without a picture is a real problem.
+          python3 -m venv "$RUNNER_TEMP/v" && "$RUNNER_TEMP/v/bin/pip" -q install pillow==12.0.0
+          drawn() { "$RUNNER_TEMP/v/bin/python" -c "import sys; from PIL import Image; i=Image.open(sys.argv[1]).convert('RGB'); w,h=i.size; c=i.crop((w//4,h//5,w*3//4,h*4//5)).getcolors(200); sys.exit(c is not None and len(c)<30)" "$1"; }
+          shot() { for n in $(seq 24); do sleep 5; xcrun simctl io "$id" screenshot "$1" 2>/dev/null; if drawn "$1"; then sleep 3; xcrun simctl io "$id" screenshot "$1" 2>/dev/null; echo "$1 after $((n * 5)) s"; return; fi; done; echo "::error::$1 stayed empty"; exit 1; }
           xcrun simctl launch "$id" com.zevqora.zevvoice; sleep 8; shot shots/store/welcome.png
-          for n in 1 2 3 5; do xcrun simctl terminate "$id" com.zevqora.zevvoice || true; xcrun simctl launch "$id" com.zevqora.zevvoice -openStep $n; shot shots/store/step$n.png; done
+          for n in 1 2 3 4 5; do xcrun simctl terminate "$id" com.zevqora.zevvoice || true; xcrun simctl launch "$id" com.zevqora.zevvoice -openStep $n; shot shots/store/step$n.png; done
           for tab in 0 1 2 3; do xcrun simctl terminate "$id" com.zevqora.zevvoice || true; xcrun simctl launch "$id" com.zevqora.zevvoice -welcomed 1 -openTab $tab; shot shots/store/tab$tab.png; done
           # The largest letters: every button must still be reachable.
           xcrun simctl ui "$id" content_size accessibility-extra-large
-          for n in 2 3; do xcrun simctl terminate "$id" com.zevqora.zevvoice || true; xcrun simctl launch "$id" com.zevqora.zevvoice -openStep $n; shot shots/store/large-step$n.png; done
+          for n in 2 3 4; do xcrun simctl terminate "$id" com.zevqora.zevvoice || true; xcrun simctl launch "$id" com.zevqora.zevvoice -openStep $n; shot shots/store/large-step$n.png; done
           xcrun simctl ui "$id" content_size large
           # Apple also opens iPhone apps on an iPad.
           xcrun simctl shutdown all
@@ -93,27 +129,11 @@ jobs:
           xcrun simctl terminate "$id" com.zevqora.zevvoice || true; xcrun simctl launch "$id" com.zevqora.zevvoice -welcomed 1; shot shots/store/ipad-home.png
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: iphone, path: "ios/shots\nios/build.log\nios/store.log", if-no-files-found: ignore }
-      # For testing with a free Apple ID, see docs/iphone-free.md. The signature only carries the entitlements;
-      # the installing tool replaces it with the tester's own.
-      - name: Build the file for a real iPhone
-        run: |
-          xcodebuild -project ZevVoice.xcodeproj -scheme ZevVoice -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' \
-            -derivedDataPath build CODE_SIGNING_ALLOWED=NO build > device.log 2>&1 || {
-            grep -E 'error:' device.log | sort -u | head -40 | sed 's/^/::error::/'; tail -40 device.log; exit 1; }
-          rm -rf Payload && mkdir Payload && cp -R build/Build/Products/Release-iphoneos/ZevVoice.app Payload/
-          app=Payload/ZevVoice.app
-          codesign -f -s - --entitlements Support/App.entitlements "$app/PlugIns/ZevKeyboard.appex"
-          codesign -f -s - --entitlements Support/App.entitlements "$app"
-          codesign --verify --deep --strict "$app"
-          for x in "$app" "$app/PlugIns/ZevKeyboard.appex"; do codesign -d --entitlements - "$x" 2>/dev/null | grep -q group.com.zevqora.zevvoice; lipo -archs "$x/$(defaults read "$PWD/$x/Info" CFBundleExecutable)"; done
-          zip -qry ZevVoice.ipa Payload && ls -la ZevVoice.ipa
-      - uses: actions/upload-artifact@v4
-        with: { name: ZevVoice-ipa, path: ios/ZevVoice.ipa, if-no-files-found: error }
+        with: { name: iphone-store, path: "ios/shots\nios/store.log", if-no-files-found: ignore }
 
   testflight:
     if: github.event_name == 'workflow_dispatch' && inputs.testflight
-    needs: build
+    needs: [build, store]
     runs-on: macos-26  # Apple takes only builds of Xcode 26 and newer since April 2026
     timeout-minutes: 40
     defaults: { run: { working-directory: ios } }
