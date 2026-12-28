@@ -13,6 +13,7 @@ from fastapi.testclient import TestClient
 
 from app.auth import FirebaseAuth
 from app.config import Settings
+from app.errors import ApiError
 from app.google import TOKEN
 from app.mail import PAGE, Allowance, OwnMail
 from app.main import create_app
@@ -227,3 +228,16 @@ def test_everybody_who_has_an_account(chief):
     r = chief(box).get("/v1/people").json()
     assert (r["all"], r["confirmed"]) == (2, 1)
     assert r["people"] == [{"uid": "b", "email": "b@b.mn", "confirmed": False, "since": 1798417430, "last": 1798417751}, {"uid": "a", "email": "a@b.mn", "confirmed": True, "since": 1798127643, "last": 0}]
+
+
+def test_confirmations_have_a_day_of_their_own():
+    box = Outbox()
+    for _ in range(5):
+        box.send("a@b.mn")
+    with pytest.raises(ApiError):
+        box.send("A@b.mn")  # a stranger's inbox is not filled
+    box.reset("a@b.mn")
+    for i in range(195):
+        box.send(f"p{i}@b.mn")
+    with pytest.raises(ApiError):
+        box.send("new@b.mn")

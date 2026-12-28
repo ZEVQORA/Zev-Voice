@@ -33,3 +33,24 @@ export const LISTS = { waitlist: "waitlist", testers: "voice_testers" } as const
 export type Listed = { id: string; email: string; language: string; phone: string; joined_utc: string; notified_utc: string | null; mailed_utc: string | null; /** The last day they used the app, for testers. */ last: number | null };
 /** Everybody with an account (GET /v1/people): Google's sign-in service knows also who never spoke. */
 export type Accounts = { all: number; confirmed: number; people: { uid: string; email: string; confirmed: boolean; since: number; last: number }[] };
+/** One day of what our API refused (app/guard.py): amounts by kind, by hour ("h09") and by country ("from_MN"). Never who. */
+export type Refused = { day: number; all: Record<string, number> };
+export type Security = { days: Refused[] | null; checks: { name: string; ok: boolean | null }[]; stopped: boolean };
+/** What each kind means and what an admin does about it. `expired` and `crash` are no attacks. */
+export const ATTACKS: [string, string, string][] = [
+  ["token", "Хуурамч нэвтрэлт", "Манай олгоогүй эрхээр орох гэсэн. Хаагдсан, хийх зүйл алга."],
+  ["scan", "Нууц хуудас хайсан", "Робот байхгүй хаяг тандсан. Интернэтэд байнга тохиолддог."],
+  ["limit", "Хэт хурдан хандсан", "Нэг бүртгэл эсвэл хаяг минутын хязгаараас хэтэрсэн. Түр хаагдсан."],
+  ["odd", "Эвдэрхий хүсэлт", "Манай апп ийм хүсэлт явуулдаггүй. Уншилгүй буцаасан."],
+  ["code", "Промо код таасан", "Байхгүй код оруулсан. Ганц нэг нь ердийн андуурал."],
+  ["role", "Админ руу орох гэсэн", "Админ биш бүртгэл админы хэсэгт хандсан. Хаагдсан."],
+  ["pay", "Хуурамч төлбөрийн мэдэгдэл", "Гарын үсэг нь таараагүй. Ийм мэдэгдлээр багц нээгддэггүй."],
+];
+const attacks = (all: Record<string, number>) => ATTACKS.reduce((a, [k]) => a + (all[k] ?? 0), 0);
+export const refused = (d?: Refused) => (d ? attacks(d.all) : 0);
+/** Is this hour out of the ordinary? Set against the hours of the week before, and never alarmed by a handful. */
+export function alarm(days: Refused[], hour: number): "calm" | "more" | "attack" {
+  const today = days.at(-1), at = (h: number) => today?.all[`h${String(h).padStart(2, "0")}`] ?? 0, now = Math.max(at(hour), hour ? at(hour - 1) : 0);
+  const usual = days.slice(-8, -1).reduce((a, d) => a + refused(d), 0) / (7 * 24);
+  return now > Math.max(1000, usual * 20) ? "attack" : now > Math.max(100, usual * 5) ? "more" : "calm";
+}

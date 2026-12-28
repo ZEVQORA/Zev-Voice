@@ -1,7 +1,7 @@
 import { API } from "@/lib/auth";
 import { dayOf } from "@/lib/counts";
 import { ask, DOCS, plain, type Doc, type Value } from "@/lib/firestore";
-import { CEILING, LISTS, MOST, type Code, type Codes, type Grant, type Listed, type Person, type Report, type System } from "@/lib/people";
+import { CEILING, LISTS, MOST, type Code, type Codes, type Grant, type Listed, type Person, type Refused, type Report, type Security, type System } from "@/lib/people";
 
 /**
  * The founders' controls. Everything is asked with the visitor's own sign-in, so firebase/firestore.rules decide who may see
@@ -89,6 +89,23 @@ export async function GET(request: Request) {
     if (what === "used") { // of these accounts, who has used the app
       const ids = (q.get("ids") ?? "").split(",").filter((id) => UID.test(id)).slice(0, 200);
       return yes([...(await read(bearer, ids.map((id) => `voice_users/${id}`))).keys()].map((k) => k.split("/")[1]));
+    }
+    if (what === "security") {
+      const limit = (await read(bearer, ["voice_settings/limits"])).get("voice_settings/limits") as { requests: number; ms: number } | undefined; // refused here: not an admin
+      const last = Array.from({ length: 30 }, (_, i) => today - 29 + i), names = last.map((d) => `voice_guard/${d}`);
+      const days: Refused[] | null = await read(bearer, names).then((got) => last.map((day) => ({ day, all: (got.get(`voice_guard/${day}`) ?? {}) as Record<string, number> })), () => null); // the rules are not published yet
+      // Tried now, as a stranger would. Null: no answer, so nobody knows.
+      const stranger = (url: string, good: (r: Response) => boolean, init?: RequestInit) => fetch(url, { cache: "no-store", redirect: "manual", signal: AbortSignal.timeout(6000), ...init }).then((r) => (r.status >= 500 ? null : good(r)), () => null);
+      const shut = (r: Response) => r.status === 401 || r.status === 403, has = (r: Response, ...names: string[]) => names.every((k) => r.headers.has(k));
+      const [api, chief, data, page] = await Promise.all([
+        stranger(API + "/v1/account", shut), stranger(API + "/v1/people", shut),
+        stranger(`https://firestore.googleapis.com/v1/${DOCS}/voice_users?pageSize=1`, shut),
+        stranger(new URL("/admin", request.url).href, (r) => has(r, "content-security-policy", "x-frame-options", "x-content-type-options", "referrer-policy") && /no-store/.test(r.headers.get("cache-control") ?? "")),
+      ]);
+      return yes({ days, stopped: limit?.requests === 0 || limit?.ms === 0, checks: [
+        { name: "Нэвтрээгүй хүн серверийг ашиглаж чадахгүй", ok: api }, { name: "Админы мэдээлэл хаалттай", ok: chief },
+        { name: "Хэрэглэгчдийн мэдээллийн сан хаалттай", ok: data }, { name: "Хуудас өөр сайт дотор нээгдэхгүй, хөтчид хадгалагдахгүй", ok: page },
+      ] } as Security);
     }
     if (what === "system") {
       const got = await read(bearer, [`voice_totals/${today}`, `voice_people/${today}`, "voice_settings/limits"]), t = got.get(`voice_totals/${today}`), limit = got.get("voice_settings/limits") as { requests: number; ms: number; by: string } | undefined;

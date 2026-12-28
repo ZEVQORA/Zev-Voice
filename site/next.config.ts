@@ -1,4 +1,5 @@
 import type { NextConfig } from "next";
+import { policy } from "./lib/policy";
 
 const config: NextConfig = {
   reactStrictMode: true,
@@ -18,9 +19,11 @@ const config: NextConfig = {
     const safe = {
       source: "/:path*",
       headers: [
-        { key: "Content-Security-Policy", value: `default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://identitytoolkit.googleapis.com https://securetoken.googleapis.com ${process.env.NEXT_PUBLIC_ZEV_API ?? "https://zev-voice-api-lovat.vercel.app"}; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'` },
+        { key: "Content-Security-Policy", value: policy("'unsafe-inline'") },
         { key: "X-Frame-Options", value: "DENY" },
         { key: "X-Content-Type-Options", value: "nosniff" },
+        { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+        { key: "Cross-Origin-Opener-Policy", value: "same-origin" },
         { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=(), payment=()" },
       ],
     };

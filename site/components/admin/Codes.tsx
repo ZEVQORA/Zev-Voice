@@ -7,7 +7,7 @@ import { Again, BAD, dayAt, useAsk, type Props } from "./Manage";
 
 /** Promo codes and the sale for everybody. Who may do this and how much a code can give is decided by firebase/firestore.rules. */
 const LETTERS = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"; // without the ones that look alike
-const fresh = () => "ZEV" + [...crypto.getRandomValues(new Uint8Array(7))].map((x) => LETTERS[x % LETTERS.length]).join("");
+const tail = () => [...crypto.getRandomValues(new Uint8Array(6))].map((x) => LETTERS[x % LETTERS.length]).join("");
 const now = () => Math.floor(Date.now() / 1000), PAID = PLANS.filter((p) => p.price);
 const less = (price: number, percent: number) => Math.round((price * (100 - percent)) / 1000) * 10; // as app/codes.py
 const PERCENTS = [10, 15, 20, 25, 30, 40, 50, 70, 90], SPAN = [7, 14, 30, 90, 365];
@@ -23,10 +23,10 @@ const Pick = ({ name, label, of, unit, value, on }: { name: string; label: strin
 
 export default function Codes(props: Props) {
   const ask = useAsk(props), [s, setS] = useState<State | null>(null), [busy, setBusy] = useState(true), [bad, setBad] = useState("");
-  const [note, setNote] = useState<{ at: "sale" | "code" | "list"; text: string } | null>(null), [code, setCode] = useState(""), [kind, setKind] = useState<"days" | "percent">("days");
+  const [note, setNote] = useState<{ at: "sale" | "code" | "list"; text: string } | null>(null), [word, setWord] = useState("ZEV"), [end, setEnd] = useState(""), code = word + end, [kind, setKind] = useState<"days" | "percent">("days");
   const [plan, setPlan] = useState("plus"), [percent, setPercent] = useState(20), [off, setOff] = useState(20);
   const load = useCallback(async () => { setBusy(true); setBad(""); const r = await ask<State>("?what=codes"); if (r) setS(r); else setBad(BAD); setBusy(false); }, [ask]);
-  useEffect(() => { setCode(fresh()); void load(); }, [load]);
+  useEffect(() => { setEnd(tail()); void load(); }, [load]);
   const save = async (at: "sale" | "code" | "list", body: object, said: string) => {
     if (busy) return false; setBusy(true); setNote(null);
     const ok = await ask<true | "taken">("", body);
@@ -39,7 +39,7 @@ export default function Codes(props: Props) {
   };
   const make = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault(); const f = new FormData(e.currentTarget), get = (k: string) => Number(f.get(k));
-    if (await save("code", { code, plan, days: kind === "days" ? get("days") : 0, percent: kind === "percent" ? percent : 0, uses: get("uses"), until: now() + get("span") * 86400 }, `${code} бэлэн. Сайтын «Миний бүртгэл» дээр оруулна.`)) setCode(fresh());
+    if (await save("code", { code, plan, days: kind === "days" ? get("days") : 0, percent: kind === "percent" ? percent : 0, uses: get("uses"), until: now() + get("span") * 86400 }, `${code} бэлэн. Сайтын «Миний бүртгэл» дээр оруулна.`)) setEnd(tail());
   };
   const copy = async (c: string) => { try { await navigator.clipboard.writeText(c); setNote({ at: "list", text: `${c} хуулагдлаа.` }); } catch { setNote({ at: "list", text: BAD }); } };
   const said = (at: string) => <p className="ad-said" role="status">{note?.at === at ? note.text : ""}</p>;
@@ -53,13 +53,14 @@ export default function Codes(props: Props) {
         <section className="ad-card" style={{ marginTop: 18 }}><h3>Шинэ код</h3>
           <div className="ad-pick ad-kind" role="group" aria-label="Юу өгөх вэ"><button type="button" aria-pressed={kind === "days"} onClick={() => { setKind("days"); if (plan === "any") setPlan("plus"); }}>Үнэгүй хоног</button><button type="button" aria-pressed={kind === "percent"} onClick={() => setKind("percent")}>Хямдрал</button></div>
           <form className="ad-form" onSubmit={make}>
-            <label>Код<input value={code} onChange={(e) => setCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ""))} minLength={6} maxLength={20} pattern="[A-Z0-9]{6,20}" title="6–20 латин үсэг, тоо" required autoComplete="off" autoCapitalize="characters" spellCheck={false} /></label>
+            <label>Кодын эхлэл<input value={word} onChange={(e) => setWord(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ""))} maxLength={14} title="14 хүртэл латин үсэг, тоо" autoComplete="off" autoCapitalize="characters" spellCheck={false} /></label>
             <label>Багц<select value={plan} onChange={(e) => setPlan(e.target.value)}><option value="plus">Plus</option><option value="pro">Pro</option>{kind === "percent" && <option value="any">Аль нь ч</option>}</select></label>
             {kind === "days" ? <Pick key="days" name="days" label="Үнэгүй хугацаа" of={[7, 14, 30, 60, 90, 365]} unit=" хоног" value={30} /> : <Pick key="percent" name="percent" label="Хямдрал" of={PERCENTS} unit="%" value={percent} on={setPercent} />}
             <label>Хэдэн хүн<input name="uses" type="number" min={1} max={100000} step={1} defaultValue={50} required inputMode="numeric" /></label>
             <Pick name="span" label="Код хүчинтэй" of={SPAN} unit=" хоног" value={30} />
             <button disabled={busy}>Код үүсгэх</button>
           </form>
+          <p className="ad-note">Код: <b>{code}</b>. Хэн ч таахгүйн тулд сүүлийн 6 тэмдэгт санамсаргүй.</p>
           {kind === "percent" && <Price percent={percent} plan={plan} />}{said("code")}
         </section>
         <section className="ad-card" style={{ marginTop: 12 }}><h3>Бүх хүнд хямдрал</h3>

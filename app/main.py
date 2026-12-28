@@ -22,7 +22,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 from starlette.background import BackgroundTask
 
-from . import __version__, devices, errors, openapi_spec, plans, telemetry
+from . import __version__, devices, errors, guard as guard_of, openapi_spec, plans, telemetry
 from . import words as words_of
 from .audio import AudioClip, decode_audio, tighten
 from .auth import FirebaseAuth, NoAuth, SupabaseAuth
@@ -130,8 +130,8 @@ class RequestContextMiddleware:
     Never logs bodies, query strings, audio or text.
     """
 
-    def __init__(self, app, hsts: bool = False) -> None:
-        self.app = app
+    def __init__(self, app, hsts: bool = False, guard: guard_of.Guard | None = None) -> None:
+        self.app, self.guard = app, guard
         self.extra_headers = [
             (b"cache-control", b"no-store"),
             (b"x-content-type-options", b"nosniff"),
@@ -173,6 +173,17 @@ class RequestContextMiddleware:
                 rid, scope.get("method"), scope.get("path"), status_holder["status"],
                 int((time.perf_counter() - started) * 1000),
             )
+            if self.guard is not None:
+                refused = scope["state"].get("refused") or ((500, "", "") if status_holder["status"] == 500 else None)
+                if refused and (what := guard_of.kind(*refused, scope.get("path", ""))):
+                    self.guard.note(what, country_of(scope))
+                if self.guard.due():
+                    await run_in_threadpool(self.guard.send)
+
+
+def country_of(scope) -> str:
+    """Two letters that Vercel puts there itself."""
+    return next((v.decode("latin-1") for k, v in scope.get("headers", []) if k == b"x-vercel-ip-country"), "")
 
 
 def create_app(
@@ -191,8 +202,11 @@ def create_app(
     live=None,
     lists=None,
     codes=None,
+    guard=None,
 ) -> FastAPI:
     settings = settings or Settings.from_env()
+    #: Until when somebody ("" is everybody) speaks the ordinary way, which is counted before Google hears it.
+    live_off: dict[str, float] = {}
     if auth is None:
         if settings.auth_mode == "firebase":
             auth = FirebaseAuth(settings.firebase_project_id)
@@ -239,6 +253,9 @@ def create_app(
     if codes is None and settings.quota_mode == "firebase":
         codes = FirestoreCodes(settings.firebase_project_id)
 
+    if guard is None and settings.quota_mode == "firebase" and settings.google_account and settings.firebase_web_key:
+        guard = guard_of.Guard(settings.firebase_project_id, json.loads(settings.google_account), settings.firebase_web_key)
+
     def prices(percent: int = 0) -> dict[str, int]:
         return codes.prices(percent) if codes is not None else plans.PRICES
 
@@ -259,7 +276,7 @@ def create_app(
                 ip_limiter.check(address)
             raise
         limiter.check(("sub:" + principal.subject_hash) if principal else address)
-        request.state.signed_in = principal is not None
+        request.state.signed_in, request.state.who = principal is not None, principal.subject_hash if principal else address
         settle(request, principal.plan if principal else "free", principal.until if principal else None)
         return authorization
 
@@ -324,7 +341,7 @@ def create_app(
     app.state.settings = settings
     app.state.service = service
     install_error_handlers(app)
-    app.add_middleware(RequestContextMiddleware, hsts=settings.tls_mode != "off")
+    app.add_middleware(RequestContextMiddleware, hsts=settings.tls_mode != "off", guard=guard)
     if settings.cors_origins:
         # Outermost, so preflight and error responses carry CORS headers for allowed origins only.
         app.add_middleware(
@@ -482,7 +499,7 @@ def create_app(
         authorization = await check_in(request, warm_limiter)
         if codes is None or not authorization:
             raise ApiError(503, errors.ENGINE_NOT_READY, "There are no codes here")
-        code_limiter.check(authorization)  # few enough that nobody finds a code by trying
+        code_limiter.check("sub:" + request.state.who)  # few enough that nobody finds a code by trying
         code = await run_in_threadpool(codes.look, authorization, body.code)
         out = {"code": code["code"], "plan": code["plan"], "percent": code["percent"], "until": None, "prices": None}
         if code["percent"]:
@@ -616,16 +633,35 @@ def create_app(
                 pass  # nobody waits for it any more
 
         sound, pcm = asyncio.Queue(), bytearray()
-        hearing = authorization = None
+        hearing = authorization = before = None
         counted = True  # nothing to count yet
+
+        def heard_seconds(clip: AudioClip) -> float:
+            """Google hears the pauses too. Most of them are free, but noise that looks like one is not free without end."""
+            return min(max(clip.duration_seconds, len(pcm) / 32_000 / 3), settings.max_audio_seconds)
+
+        def unpaid(seconds: float) -> None:
+            """Google has heard it and it could not be counted: the next ones are counted first. When this person still had
+            room, it was the ceiling for everybody."""
+            if len(live_off) > 5_000:
+                live_off.clear()
+            live_off[ws.state.who] = time.monotonic() + 600
+            now = plans.usage(ws.state.plan, *before) if before else None
+            if now and (now["left_seconds"] > 0 or now["today_seconds"] >= seconds):
+                live_off[""] = time.monotonic() + 60
         try:
             if live is None:
                 raise ApiError(503, errors.ENGINE_NOT_READY, "Live recognition is not set up")
             authorization = await check_in(ws, user_limiter)
+            if max(live_off.get(ws.state.who, 0), live_off.get("", 0)) > time.monotonic():
+                raise ApiError(503, errors.ENGINE_NOT_READY, "The ordinary way this time")
             before = await left(ws, authorization, just_now=True)  # the app has just asked /v1/warm
+            room = settings.max_audio_seconds
             if before:
                 now = plans.usage(ws.state.plan, *before)
-                if now["left_seconds"] <= 0 and now["today_seconds"] <= 0:
+                if now["left_seconds"] <= 0:  # the last words of a month go in whole, those of a day do not
+                    room = now["today_seconds"]
+                if room <= 0:
                     raise ApiError(429, errors.QUOTA_EXCEEDED, "Usage limit reached")
             ask = await asyncio.wait_for(ws.receive_json(), 10)
             if not isinstance(ask, dict):
@@ -657,7 +693,11 @@ def create_app(
                 pcm += piece
                 if len(pcm) > most:
                     raise ApiError(413, errors.AUDIO_TOO_LONG, "Speech is too long for one piece")
-                sound.put_nowait(bytes(piece))
+                if len(pcm) <= room * 32_000:
+                    sound.put_nowait(bytes(piece))
+                elif hearing:  # more than is left: counted first, then heard the ordinary way
+                    hearing.cancel()
+                    hearing = None
             sound.put_nowait(None)
             ended = time.perf_counter()
             clip = tighten(AudioClip(bytes(pcm[:len(pcm) // 2 * 2]), 16_000, 1, len(pcm) / 32_000))
@@ -665,9 +705,15 @@ def create_app(
                 raise ApiError(400, errors.AUDIO_EMPTY, "No audio")
             counted = True
             with service.place():  # full: not counted here, the app sends the same sound again the ordinary way
-                usage = await spend(ws, authorization, clip.duration_seconds)
+                seconds = heard_seconds(clip)
                 try:
-                    heard = await asyncio.wait_for(hearing, 4)  # it gives up by itself sooner, unless Google was never reached
+                    usage = await spend(ws, authorization, seconds)
+                except ApiError as exc:
+                    if exc.code == errors.QUOTA_EXCEEDED:
+                        unpaid(seconds)
+                    raise
+                try:
+                    heard = await asyncio.wait_for(hearing, 4) if hearing else None  # it gives up by itself sooner, unless Google was never reached
                 except Exception as exc:  # whatever it was, the ordinary way still works with the same sound
                     log.warning("live_failed type=%s after_ms=%d", type(exc).__name__, int((time.perf_counter() - ended) * 1000))
                     heard = None
@@ -679,6 +725,8 @@ def create_app(
             if zevqora and calls:
                 await run_in_threadpool(zevqora.send, calls, rid)
         except ApiError as exc:
+            if guard is not None and (what := guard_of.kind(exc.status_code, exc.code, exc.message, "/v1/live")):
+                guard.note(what, country_of(ws.scope))
             await answer(exc.status_code, {"error": {"code": exc.code, "message": exc.message}})
         except (WebSocketDisconnect, asyncio.TimeoutError, KeyError, ValueError):
             await answer(400, {"error": {"code": errors.INVALID_REQUEST, "message": "The connection was not used as described"}})
@@ -689,12 +737,13 @@ def create_app(
             if hearing:
                 hearing.cancel()
             if not counted and len(pcm) > 32_000:  # cancelled, but Google has heard it: it counts like any other
-                spoken = tighten(AudioClip(bytes(pcm[:len(pcm) // 2 * 2]), 16_000, 1, len(pcm) / 32_000)).duration_seconds
+                spoken = heard_seconds(tighten(AudioClip(bytes(pcm[:len(pcm) // 2 * 2]), 16_000, 1, len(pcm) / 32_000)))
                 try:
                     if quota is not None:  # goes on in its own thread even if this connection is torn down now
-                        await asyncio.get_running_loop().run_in_executor(None, partial(quota.consume, authorization, min(spoken, settings.max_audio_seconds),
+                        await asyncio.get_running_loop().run_in_executor(None, partial(quota.consume, authorization, spoken,
                             **({"app": devices.app_of(ws.headers)} if isinstance(quota, FirestoreQuota) else {})))
                 except Exception as exc:
+                    unpaid(spoken)
                     log.info("live_uncounted type=%s", type(exc).__name__)
 
     @app.post("/v1/text", summary="Tidy, translate, convert or edit a text the user chose",

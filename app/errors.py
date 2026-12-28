@@ -71,6 +71,7 @@ def envelope(request_id: str, code: str, message: str) -> dict:
 def error_response(request: Request, status_code: int, code: str, message: str,
                    headers: dict[str, str] | None = None) -> JSONResponse:
     rid = request_id_of(request)
+    request.state.refused = (status_code, code, message)  # counted by app/guard.py
     all_headers = {"X-Request-ID": rid, **(headers or {})}
     return JSONResponse(envelope(rid, code, message), status_code=status_code, headers=all_headers)
 
