@@ -113,9 +113,18 @@ jobs:
           # A page that is still opening is one colour in the middle. Two minutes without a picture is a real problem.
           python3 -m venv "$RUNNER_TEMP/v" && "$RUNNER_TEMP/v/bin/pip" -q install pillow==12.0.0
           drawn() { "$RUNNER_TEMP/v/bin/python" -c "import sys; from PIL import Image; i=Image.open(sys.argv[1]).convert('RGB'); w,h=i.size; c=i.crop((w//4,h//5,w*3//4,h*4//5)).getcolors(200); sys.exit(c is not None and len(c)<30)" "$1"; }
-          shot() { for n in $(seq 24); do sleep 5; xcrun simctl io "$id" screenshot "$1" 2>/dev/null; if drawn "$1"; then sleep 3; xcrun simctl io "$id" screenshot "$1" 2>/dev/null; echo "$1 after $((n * 5)) s"; return; fi; done; echo "::error::$1 stayed empty"; exit 1; }
+          # Twice in a row, because the first may be the home screen that the last app left behind. If it hangs, store.log says where.
+          shot() {
+            local seen=0
+            for n in $(seq 40); do
+              sleep 3; xcrun simctl io "$id" screenshot "$1" 2>/dev/null
+              if drawn "$1"; then seen=$((seen + 1)); else seen=0; fi
+              if [ $seen = 2 ]; then echo "$1 after $((n * 3)) s"; return; fi
+            done
+            { echo "=== $1"; sample ZevVoice 3 -mayDie; } >> store.log 2>&1 || true
+            echo "::error::$1 stayed empty"; exit 1; }
           xcrun simctl launch "$id" com.zevqora.zevvoice; sleep 8; shot shots/store/welcome.png
-          for n in 1 2 3 4 5; do xcrun simctl terminate "$id" com.zevqora.zevvoice || true; xcrun simctl launch "$id" com.zevqora.zevvoice -openStep $n; shot shots/store/step$n.png; done
+          for n in 5 1 2 3 4; do xcrun simctl terminate "$id" com.zevqora.zevvoice || true; xcrun simctl launch "$id" com.zevqora.zevvoice -openStep $n; shot shots/store/step$n.png; done
           for tab in 0 1 2 3; do xcrun simctl terminate "$id" com.zevqora.zevvoice || true; xcrun simctl launch "$id" com.zevqora.zevvoice -welcomed 1 -openTab $tab; shot shots/store/tab$tab.png; done
           # The largest letters: every button must still be reachable.
           xcrun simctl ui "$id" content_size accessibility-extra-large
