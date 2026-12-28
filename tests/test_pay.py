@@ -161,6 +161,17 @@ def test_when_the_database_is_down_and_retry(shop, caplog):
     assert "bat@" not in caplog.text and "user123" not in caplog.text and "byl-token" not in caplog.text
 
 
+def test_paid_but_not_opened_is_told_again_and_opens_at_once(shop):
+    world = World()
+    api, head = shop(world)
+    n = api.post("/v1/checkout", json={"plan": "plus"}, headers=head).json()["id"]
+    world.down = "identitytoolkit"  # the payment is written down, the plan cannot be opened
+    assert tell(api, world, n) == 503 and not world.writes
+    world.down = None
+    assert tell(api, world, n) == 200 and world.claims["plan"] == "plus" and world.writes == 1  # no minute to wait for the lock
+    assert tell(api, world, n) == 200 and world.writes == 1
+
+
 def test_nobody_elses_payment(shop):
     world = World()
     api, head = shop(world)
@@ -180,6 +191,7 @@ def test_an_account_that_was_deleted_after_paying(shop, caplog):
     n = api.post("/v1/checkout", json={"plan": "plus"}, headers=head).json()["id"]
     world.pages[n]["status"], world.gone = "complete", True
     assert tell(api, world, n) == 200 and world.writes == 0 and f"paid_account_gone checkout={n}" in caplog.text
+    assert tell(api, world, n) == 200 and caplog.text.count("paid_account_gone") == 1
 
 
 def test_days_that_are_left_stay():

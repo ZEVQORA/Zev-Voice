@@ -22,7 +22,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /srv/app
 
-COPY requirements.txt requirements.lock requirements-asr.lock ./
+COPY requirements.txt requirements-asr.lock ./
 RUN pip install --extra-index-url "${TORCH_INDEX_URL}" -r requirements-asr.lock
 
 COPY app ./app

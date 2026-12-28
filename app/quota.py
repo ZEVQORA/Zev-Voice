@@ -47,7 +47,7 @@ class SupabaseQuota:
         if allowed is False:
             raise ApiError(429, errors.QUOTA_EXCEEDED, "Daily limit reached", {"Retry-After": "3600"})
         log.error("quota_unavailable")
-        raise ApiError(503, errors.AUTH_UNAVAILABLE, "Usage limit could not be checked")
+        raise ApiError(503, errors.BUSY, "Usage limit could not be checked", {"Retry-After": "5"})
 
 
 class FirestoreQuota:
@@ -61,6 +61,7 @@ class FirestoreQuota:
         self._http = httpx.Client(base_url=base_url, timeout=httpx.Timeout(4.0, connect=1.5), transport=transport or httpx.HTTPTransport(retries=2, limits=OPEN))
         self._grants: dict[str, tuple[float, dict]] = {}
         self._seen: set[tuple] = set()
+        self._gone: dict[str, float] = {}  # deleted accounts: another device's sign-in is good for up to an hour more
         self._used: dict[str, tuple[float, tuple[dict, dict]]] = {}
 
     def grant(self, authorization: str) -> dict:
@@ -135,6 +136,8 @@ class FirestoreQuota:
     def _note(self, headers: dict, app: tuple[str, str], first: bool) -> None:
         """For the dashboard, after the answer is on its way: one more person today, and who it is with which app."""
         claims, today = _claims(headers["Authorization"]), _today()
+        if time.monotonic() < self._gone.get(claims["sub"], 0):
+            return
         writes = [{"update": {"name": f"{self._root}/voice_people/{today}", "fields": {}}, "updateMask": {"fieldPaths": []},
                    "updateTransforms": [{"fieldPath": "n", "increment": {"integerValue": "1"}}]}] if first else []
         paid = claims.get("paid")
@@ -157,10 +160,19 @@ class FirestoreQuota:
         """Before an account is deleted: the address and the devices go."""
         user = _subject(authorization)
         self._seen = {s for s in self._seen if s[0] != user}
+        now = time.monotonic()
+        self._gone = {u: until for u, until in self._gone.items() if until > now} | {user: now + 3700}
         answer = self._http.delete(f"/v1/{self._root}/voice_users/{user}", headers={"Authorization": authorization})
         if answer.status_code not in (200, 404):
             log.error("person_undeleted status=%d", answer.status_code)
             raise ApiError(503, errors.BUSY, "The account's entry could not be deleted", {"Retry-After": "5"})
+
+    def _room(self, authorization: str, month: dict, day: dict, seconds: float) -> bool:
+        """The same question as room() in firebase/firestore.rules."""
+        claims, grant = _claims(authorization), self.grant(authorization)
+        limit = plans.LIMITS[plans.better((plans.of(claims), claims.get("until")), (grant.get("plan"), grant.get("until")))[0]]
+        return not grant.get("blocked") and (all(month[k] < limit[k] for k in limit)
+                                             or day["requests"] < plans.DAILY["requests"] and day["seconds"] + seconds <= plans.DAILY["seconds"])
 
     def _mine(self, user: str) -> tuple[str, str]:
         at = plans.local()
@@ -192,18 +204,21 @@ class FirestoreQuota:
                     self._seen.add(seen)
                     threading.Thread(target=self._note, args=(headers, app, first), daemon=True).start()
                 return _count(*counts[0][:2]) | ({} if zev is None else {"zev": _whole(*counts[0][2:3])}), _count(*counts[1])
-            # The rules say only "refused". If they let the user read the counter, they are installed: it is the limit.
-            month = self._http.get(f"/v1/{mine[0]}", headers=headers) if status == 403 else None
-            if month is not None and month.status_code in (200, 404):
-                if zev and _whole(month.json().get("fields", {}).get("zev")) >= plans.TASTE:
+            # The rules say only "refused". What this person has used tells whose limit it was.
+            now = self.used(authorization) if status == 403 else None
+            if now is not None:
+                if zev and now[0]["zev"] >= plans.TASTE:
                     raise ApiError(402, errors.PLAN_REQUIRED, "This month's free uses of Zev are gone")
+                if self._room(authorization, *now, seconds):
+                    log.error("day_full")  # everybody's day is full, or an admin stopped it: nobody's own time is gone
+                    raise ApiError(503, errors.BUSY, "Everybody together has used today's amount", {"Retry-After": "60"})
                 raise ApiError(429, errors.QUOTA_EXCEEDED, "Usage limit reached", {"Retry-After": "3600"})
             log.error("quota_unavailable status=%d", status)
             if status == 409:  # too many at once, nothing else: the apps offer to try again, with the sound they still have
                 raise ApiError(503, errors.BUSY, "Too many people at once, retry shortly", {"Retry-After": "2"})
         except httpx.HTTPError as exc:
             log.error("quota_unreachable type=%s", type(exc).__name__)
-        raise ApiError(503, errors.AUTH_UNAVAILABLE, "Usage limit could not be checked")
+        raise ApiError(503, errors.BUSY, "Usage limit could not be checked", {"Retry-After": "5"})  # the apps keep the sound
 
 
 def _count(requests: dict | None = None, ms: dict | None = None) -> dict:

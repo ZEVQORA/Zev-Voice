@@ -74,7 +74,7 @@ def test_jwks_down_is_503_never_allowed(monkeypatch):
                         lambda self, t: (_ for _ in ()).throw(jwt.PyJWKClientConnectionError("down")))
     with TestClient(app) as c:
         _err(c.post("/v1/transcribe", files=_files(), headers=_hdr(token(secret=key, alg="ES256"))),
-             503, "auth_unavailable")
+             503, "busy")
     assert rec.calls == 0
 
 

@@ -36,7 +36,7 @@ export type Accounts = { all: number; confirmed: number; people: { uid: string; 
 /** One day of what our API refused (app/guard.py): amounts by kind, by hour ("h09") and by country ("from_MN"). Never who. */
 export type Refused = { day: number; all: Record<string, number> };
 export type Security = { days: Refused[] | null; checks: { name: string; ok: boolean | null }[]; stopped: boolean };
-/** What each kind means and what an admin does about it. `expired` and `crash` are no attacks. */
+/** What each kind means and what an admin does about it. `expired`, `crash` and `down` are no attacks. */
 export const ATTACKS: [string, string, string][] = [
   ["token", "Хуурамч нэвтрэлт", "Манай олгоогүй эрхээр орох гэсэн. Хаагдсан, хийх зүйл алга."],
   ["scan", "Нууц хуудас хайсан", "Робот байхгүй хаяг тандсан. Интернэтэд байнга тохиолддог."],

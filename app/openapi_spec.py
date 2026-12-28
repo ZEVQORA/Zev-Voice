@@ -16,7 +16,7 @@ ERROR_CODES = [
     errors.AUDIO_TOO_LONG, errors.UNSUPPORTED_AUDIO_FORMAT, errors.ENGINE_NOT_READY,
     errors.ENGINE_ERROR, errors.BUSY, errors.TIMEOUT, errors.NOT_FOUND,
     errors.METHOD_NOT_ALLOWED, errors.INTERNAL_ERROR,
-    errors.UNAUTHORIZED, errors.FORBIDDEN, errors.RATE_LIMITED, errors.QUOTA_EXCEEDED, errors.AUTH_UNAVAILABLE,
+    errors.UNAUTHORIZED, errors.FORBIDDEN, errors.RATE_LIMITED, errors.QUOTA_EXCEEDED,
     errors.PAYMENT_UNAVAILABLE,
 ]
 
@@ -123,7 +123,7 @@ TRANSCRIBE_RESPONSES = {
     "415": _err("unsupported_audio_format, or invalid_request when Content-Type is not multipart/form-data"),
     "422": _err("audio_empty / audio_too_long / invalid_request (bad enum value)"),
     "500": _err("engine_error / internal_error"),
-    "503": _err("engine_not_ready / busy (with Retry-After) / auth_unavailable (signing keys unreachable; never fails open)"),
+    "503": _err("engine_not_ready / busy (with Retry-After; also when the sign-in keys or the counter cannot be reached: it never fails open)"),
     "504": _err("timeout (ZEV_REQUEST_TIMEOUT_SECONDS, default 20 s)"),
 }
 

@@ -643,7 +643,6 @@
                             "forbidden",
                             "rate_limited",
                             "quota_exceeded",
-                            "auth_unavailable",
                             "payment_unavailable"
                           ],
                           "type": "string"
@@ -699,7 +698,6 @@
                             "forbidden",
                             "rate_limited",
                             "quota_exceeded",
-                            "auth_unavailable",
                             "payment_unavailable"
                           ],
                           "type": "string"
@@ -755,7 +753,6 @@
                             "forbidden",
                             "rate_limited",
                             "quota_exceeded",
-                            "auth_unavailable",
                             "payment_unavailable"
                           ],
                           "type": "string"
@@ -811,7 +808,6 @@
                             "forbidden",
                             "rate_limited",
                             "quota_exceeded",
-                            "auth_unavailable",
                             "payment_unavailable"
                           ],
                           "type": "string"
@@ -839,7 +835,7 @@
                 }
               }
             },
-            "description": "engine_not_ready / busy (with Retry-After) / auth_unavailable (signing keys unreachable; never fails open)"
+            "description": "engine_not_ready / busy (with Retry-After; also when the sign-in keys or the counter cannot be reached: it never fails open)"
           }
         },
         "security": [
@@ -919,7 +915,6 @@
                             "forbidden",
                             "rate_limited",
                             "quota_exceeded",
-                            "auth_unavailable",
                             "payment_unavailable"
                           ],
                           "type": "string"
@@ -975,7 +970,6 @@
                             "forbidden",
                             "rate_limited",
                             "quota_exceeded",
-                            "auth_unavailable",
                             "payment_unavailable"
                           ],
                           "type": "string"
@@ -1041,7 +1035,6 @@
                             "forbidden",
                             "rate_limited",
                             "quota_exceeded",
-                            "auth_unavailable",
                             "payment_unavailable"
                           ],
                           "type": "string"
@@ -1097,7 +1090,6 @@
                             "forbidden",
                             "rate_limited",
                             "quota_exceeded",
-                            "auth_unavailable",
                             "payment_unavailable"
                           ],
                           "type": "string"
@@ -1125,7 +1117,7 @@
                 }
               }
             },
-            "description": "engine_not_ready / busy (with Retry-After) / auth_unavailable (signing keys unreachable; never fails open)"
+            "description": "engine_not_ready / busy (with Retry-After; also when the sign-in keys or the counter cannot be reached: it never fails open)"
           }
         },
         "security": [
@@ -1215,7 +1207,6 @@
                             "forbidden",
                             "rate_limited",
                             "quota_exceeded",
-                            "auth_unavailable",
                             "payment_unavailable"
                           ],
                           "type": "string"
@@ -1271,7 +1262,6 @@
                             "forbidden",
                             "rate_limited",
                             "quota_exceeded",
-                            "auth_unavailable",
                             "payment_unavailable"
                           ],
                           "type": "string"
@@ -1337,7 +1327,6 @@
                             "forbidden",
                             "rate_limited",
                             "quota_exceeded",
-                            "auth_unavailable",
                             "payment_unavailable"
                           ],
                           "type": "string"
@@ -1393,7 +1382,6 @@
                             "forbidden",
                             "rate_limited",
                             "quota_exceeded",
-                            "auth_unavailable",
                             "payment_unavailable"
                           ],
                           "type": "string"
@@ -1421,7 +1409,7 @@
                 }
               }
             },
-            "description": "engine_not_ready / busy (with Retry-After) / auth_unavailable (signing keys unreachable; never fails open)"
+            "description": "engine_not_ready / busy (with Retry-After; also when the sign-in keys or the counter cannot be reached: it never fails open)"
           }
         },
         "security": [
@@ -1527,7 +1515,6 @@
                             "forbidden",
                             "rate_limited",
                             "quota_exceeded",
-                            "auth_unavailable",
                             "payment_unavailable"
                           ],
                           "type": "string"
@@ -1583,7 +1570,6 @@
                             "forbidden",
                             "rate_limited",
                             "quota_exceeded",
-                            "auth_unavailable",
                             "payment_unavailable"
                           ],
                           "type": "string"
@@ -1649,7 +1635,6 @@
                             "forbidden",
                             "rate_limited",
                             "quota_exceeded",
-                            "auth_unavailable",
                             "payment_unavailable"
                           ],
                           "type": "string"
@@ -1705,7 +1690,6 @@
                             "forbidden",
                             "rate_limited",
                             "quota_exceeded",
-                            "auth_unavailable",
                             "payment_unavailable"
                           ],
                           "type": "string"
@@ -1733,7 +1717,7 @@
                 }
               }
             },
-            "description": "engine_not_ready / busy (with Retry-After) / auth_unavailable (signing keys unreachable; never fails open)"
+            "description": "engine_not_ready / busy (with Retry-After; also when the sign-in keys or the counter cannot be reached: it never fails open)"
           }
         },
         "summary": "What a promo code gives; free days open at once"
@@ -1820,7 +1804,6 @@
                             "forbidden",
                             "rate_limited",
                             "quota_exceeded",
-                            "auth_unavailable",
                             "payment_unavailable"
                           ],
                           "type": "string"
@@ -1909,7 +1892,6 @@
                             "forbidden",
                             "rate_limited",
                             "quota_exceeded",
-                            "auth_unavailable",
                             "payment_unavailable"
                           ],
                           "type": "string"
@@ -1965,7 +1947,6 @@
                             "forbidden",
                             "rate_limited",
                             "quota_exceeded",
-                            "auth_unavailable",
                             "payment_unavailable"
                           ],
                           "type": "string"
@@ -2021,7 +2002,6 @@
                             "forbidden",
                             "rate_limited",
                             "quota_exceeded",
-                            "auth_unavailable",
                             "payment_unavailable"
                           ],
                           "type": "string"
@@ -2077,7 +2057,6 @@
                             "forbidden",
                             "rate_limited",
                             "quota_exceeded",
-                            "auth_unavailable",
                             "payment_unavailable"
                           ],
                           "type": "string"
@@ -2105,7 +2084,7 @@
                 }
               }
             },
-            "description": "engine_not_ready / busy (with Retry-After) / auth_unavailable (signing keys unreachable; never fails open)"
+            "description": "engine_not_ready / busy (with Retry-After; also when the sign-in keys or the counter cannot be reached: it never fails open)"
           }
         },
         "summary": "Send the confirmation email in our own design"
@@ -2201,7 +2180,6 @@
                             "forbidden",
                             "rate_limited",
                             "quota_exceeded",
-                            "auth_unavailable",
                             "payment_unavailable"
                           ],
                           "type": "string"
@@ -2257,7 +2235,6 @@
                             "forbidden",
                             "rate_limited",
                             "quota_exceeded",
-                            "auth_unavailable",
                             "payment_unavailable"
                           ],
                           "type": "string"
@@ -2313,7 +2290,6 @@
                             "forbidden",
                             "rate_limited",
                             "quota_exceeded",
-                            "auth_unavailable",
                             "payment_unavailable"
                           ],
                           "type": "string"
@@ -2369,7 +2345,6 @@
                             "forbidden",
                             "rate_limited",
                             "quota_exceeded",
-                            "auth_unavailable",
                             "payment_unavailable"
                           ],
                           "type": "string"
@@ -2397,7 +2372,7 @@
                 }
               }
             },
-            "description": "engine_not_ready / busy (with Retry-After) / auth_unavailable (signing keys unreachable; never fails open)"
+            "description": "engine_not_ready / busy (with Retry-After; also when the sign-in keys or the counter cannot be reached: it never fails open)"
           }
         },
         "summary": "For the dashboard: who has an account and whether their address is confirmed"
@@ -2456,7 +2431,6 @@
                             "forbidden",
                             "rate_limited",
                             "quota_exceeded",
-                            "auth_unavailable",
                             "payment_unavailable"
                           ],
                           "type": "string"
@@ -2512,7 +2486,6 @@
                             "forbidden",
                             "rate_limited",
                             "quota_exceeded",
-                            "auth_unavailable",
                             "payment_unavailable"
                           ],
                           "type": "string"
@@ -2578,7 +2551,6 @@
                             "forbidden",
                             "rate_limited",
                             "quota_exceeded",
-                            "auth_unavailable",
                             "payment_unavailable"
                           ],
                           "type": "string"
@@ -2634,7 +2606,6 @@
                             "forbidden",
                             "rate_limited",
                             "quota_exceeded",
-                            "auth_unavailable",
                             "payment_unavailable"
                           ],
                           "type": "string"
@@ -2662,7 +2633,7 @@
                 }
               }
             },
-            "description": "engine_not_ready / busy (with Retry-After) / auth_unavailable (signing keys unreachable; never fails open)"
+            "description": "engine_not_ready / busy (with Retry-After; also when the sign-in keys or the counter cannot be reached: it never fails open)"
           }
         },
         "summary": "An answer of Zev the user found wrong or offensive"
@@ -2733,7 +2704,6 @@
                             "forbidden",
                             "rate_limited",
                             "quota_exceeded",
-                            "auth_unavailable",
                             "payment_unavailable"
                           ],
                           "type": "string"
@@ -2789,7 +2759,6 @@
                             "forbidden",
                             "rate_limited",
                             "quota_exceeded",
-                            "auth_unavailable",
                             "payment_unavailable"
                           ],
                           "type": "string"
@@ -2845,7 +2814,6 @@
                             "forbidden",
                             "rate_limited",
                             "quota_exceeded",
-                            "auth_unavailable",
                             "payment_unavailable"
                           ],
                           "type": "string"
@@ -2873,7 +2841,7 @@
                 }
               }
             },
-            "description": "engine_not_ready / busy (with Retry-After) / auth_unavailable (signing keys unreachable; never fails open)"
+            "description": "engine_not_ready / busy (with Retry-After; also when the sign-in keys or the counter cannot be reached: it never fails open)"
           }
         },
         "summary": "Send the email for a new password in our own design"
@@ -3069,7 +3037,6 @@
                             "forbidden",
                             "rate_limited",
                             "quota_exceeded",
-                            "auth_unavailable",
                             "payment_unavailable"
                           ],
                           "type": "string"
@@ -3125,7 +3092,6 @@
                             "forbidden",
                             "rate_limited",
                             "quota_exceeded",
-                            "auth_unavailable",
                             "payment_unavailable"
                           ],
                           "type": "string"
@@ -3181,7 +3147,6 @@
                             "forbidden",
                             "rate_limited",
                             "quota_exceeded",
-                            "auth_unavailable",
                             "payment_unavailable"
                           ],
                           "type": "string"
@@ -3237,7 +3202,6 @@
                             "forbidden",
                             "rate_limited",
                             "quota_exceeded",
-                            "auth_unavailable",
                             "payment_unavailable"
                           ],
                           "type": "string"
@@ -3293,7 +3257,6 @@
                             "forbidden",
                             "rate_limited",
                             "quota_exceeded",
-                            "auth_unavailable",
                             "payment_unavailable"
                           ],
                           "type": "string"
@@ -3349,7 +3312,6 @@
                             "forbidden",
                             "rate_limited",
                             "quota_exceeded",
-                            "auth_unavailable",
                             "payment_unavailable"
                           ],
                           "type": "string"
@@ -3377,7 +3339,7 @@
                 }
               }
             },
-            "description": "engine_not_ready / busy (with Retry-After) / auth_unavailable (signing keys unreachable; never fails open)"
+            "description": "engine_not_ready / busy (with Retry-After; also when the sign-in keys or the counter cannot be reached: it never fails open)"
           }
         },
         "security": [
@@ -3633,7 +3595,6 @@
                             "forbidden",
                             "rate_limited",
                             "quota_exceeded",
-                            "auth_unavailable",
                             "payment_unavailable"
                           ],
                           "type": "string"
@@ -3689,7 +3650,6 @@
                             "forbidden",
                             "rate_limited",
                             "quota_exceeded",
-                            "auth_unavailable",
                             "payment_unavailable"
                           ],
                           "type": "string"
@@ -3745,7 +3705,6 @@
                             "forbidden",
                             "rate_limited",
                             "quota_exceeded",
-                            "auth_unavailable",
                             "payment_unavailable"
                           ],
                           "type": "string"
@@ -3801,7 +3760,6 @@
                             "forbidden",
                             "rate_limited",
                             "quota_exceeded",
-                            "auth_unavailable",
                             "payment_unavailable"
                           ],
                           "type": "string"
@@ -3857,7 +3815,6 @@
                             "forbidden",
                             "rate_limited",
                             "quota_exceeded",
-                            "auth_unavailable",
                             "payment_unavailable"
                           ],
                           "type": "string"
@@ -3913,7 +3870,6 @@
                             "forbidden",
                             "rate_limited",
                             "quota_exceeded",
-                            "auth_unavailable",
                             "payment_unavailable"
                           ],
                           "type": "string"
@@ -3969,7 +3925,6 @@
                             "forbidden",
                             "rate_limited",
                             "quota_exceeded",
-                            "auth_unavailable",
                             "payment_unavailable"
                           ],
                           "type": "string"
@@ -4025,7 +3980,6 @@
                             "forbidden",
                             "rate_limited",
                             "quota_exceeded",
-                            "auth_unavailable",
                             "payment_unavailable"
                           ],
                           "type": "string"
@@ -4081,7 +4035,6 @@
                             "forbidden",
                             "rate_limited",
                             "quota_exceeded",
-                            "auth_unavailable",
                             "payment_unavailable"
                           ],
                           "type": "string"
@@ -4109,7 +4062,7 @@
                 }
               }
             },
-            "description": "engine_not_ready / busy (with Retry-After) / auth_unavailable (signing keys unreachable; never fails open)"
+            "description": "engine_not_ready / busy (with Retry-After; also when the sign-in keys or the counter cannot be reached: it never fails open)"
           },
           "504": {
             "content": {
@@ -4137,7 +4090,6 @@
                             "forbidden",
                             "rate_limited",
                             "quota_exceeded",
-                            "auth_unavailable",
                             "payment_unavailable"
                           ],
                           "type": "string"
@@ -4252,7 +4204,6 @@
                             "forbidden",
                             "rate_limited",
                             "quota_exceeded",
-                            "auth_unavailable",
                             "payment_unavailable"
                           ],
                           "type": "string"
@@ -4308,7 +4259,6 @@
                             "forbidden",
                             "rate_limited",
                             "quota_exceeded",
-                            "auth_unavailable",
                             "payment_unavailable"
                           ],
                           "type": "string"
@@ -4364,7 +4314,6 @@
                             "forbidden",
                             "rate_limited",
                             "quota_exceeded",
-                            "auth_unavailable",
                             "payment_unavailable"
                           ],
                           "type": "string"
@@ -4420,7 +4369,6 @@
                             "forbidden",
                             "rate_limited",
                             "quota_exceeded",
-                            "auth_unavailable",
                             "payment_unavailable"
                           ],
                           "type": "string"
@@ -4476,7 +4424,6 @@
                             "forbidden",
                             "rate_limited",
                             "quota_exceeded",
-                            "auth_unavailable",
                             "payment_unavailable"
                           ],
                           "type": "string"
@@ -4532,7 +4479,6 @@
                             "forbidden",
                             "rate_limited",
                             "quota_exceeded",
-                            "auth_unavailable",
                             "payment_unavailable"
                           ],
                           "type": "string"
@@ -4560,7 +4506,7 @@
                 }
               }
             },
-            "description": "engine_not_ready / busy (with Retry-After) / auth_unavailable (signing keys unreachable; never fails open)"
+            "description": "engine_not_ready / busy (with Retry-After; also when the sign-in keys or the counter cannot be reached: it never fails open)"
           }
         },
         "summary": "For the dashboard: write to the waiting list or to the testers"
@@ -4677,7 +4623,6 @@
                             "forbidden",
                             "rate_limited",
                             "quota_exceeded",
-                            "auth_unavailable",
                             "payment_unavailable"
                           ],
                           "type": "string"
@@ -4733,7 +4678,6 @@
                             "forbidden",
                             "rate_limited",
                             "quota_exceeded",
-                            "auth_unavailable",
                             "payment_unavailable"
                           ],
                           "type": "string"
@@ -4789,7 +4733,6 @@
                             "forbidden",
                             "rate_limited",
                             "quota_exceeded",
-                            "auth_unavailable",
                             "payment_unavailable"
                           ],
                           "type": "string"
@@ -4845,7 +4788,6 @@
                             "forbidden",
                             "rate_limited",
                             "quota_exceeded",
-                            "auth_unavailable",
                             "payment_unavailable"
                           ],
                           "type": "string"
@@ -4873,7 +4815,7 @@
                 }
               }
             },
-            "description": "engine_not_ready / busy (with Retry-After) / auth_unavailable (signing keys unreachable; never fails open)"
+            "description": "engine_not_ready / busy (with Retry-After; also when the sign-in keys or the counter cannot be reached: it never fails open)"
           }
         },
         "security": [
@@ -4959,7 +4901,6 @@
                             "forbidden",
                             "rate_limited",
                             "quota_exceeded",
-                            "auth_unavailable",
                             "payment_unavailable"
                           ],
                           "type": "string"
@@ -5015,7 +4956,6 @@
                             "forbidden",
                             "rate_limited",
                             "quota_exceeded",
-                            "auth_unavailable",
                             "payment_unavailable"
                           ],
                           "type": "string"
@@ -5071,7 +5011,6 @@
                             "forbidden",
                             "rate_limited",
                             "quota_exceeded",
-                            "auth_unavailable",
                             "payment_unavailable"
                           ],
                           "type": "string"
@@ -5127,7 +5066,6 @@
                             "forbidden",
                             "rate_limited",
                             "quota_exceeded",
-                            "auth_unavailable",
                             "payment_unavailable"
                           ],
                           "type": "string"
@@ -5155,7 +5093,7 @@
                 }
               }
             },
-            "description": "engine_not_ready / busy (with Retry-After) / auth_unavailable (signing keys unreachable; never fails open)"
+            "description": "engine_not_ready / busy (with Retry-After; also when the sign-in keys or the counter cannot be reached: it never fails open)"
           }
         },
         "summary": "Delete the list from the server"
@@ -5244,7 +5182,6 @@
                             "forbidden",
                             "rate_limited",
                             "quota_exceeded",
-                            "auth_unavailable",
                             "payment_unavailable"
                           ],
                           "type": "string"
@@ -5300,7 +5237,6 @@
                             "forbidden",
                             "rate_limited",
                             "quota_exceeded",
-                            "auth_unavailable",
                             "payment_unavailable"
                           ],
                           "type": "string"
@@ -5366,7 +5302,6 @@
                             "forbidden",
                             "rate_limited",
                             "quota_exceeded",
-                            "auth_unavailable",
                             "payment_unavailable"
                           ],
                           "type": "string"
@@ -5422,7 +5357,6 @@
                             "forbidden",
                             "rate_limited",
                             "quota_exceeded",
-                            "auth_unavailable",
                             "payment_unavailable"
                           ],
                           "type": "string"
@@ -5450,7 +5384,7 @@
                 }
               }
             },
-            "description": "engine_not_ready / busy (with Retry-After) / auth_unavailable (signing keys unreachable; never fails open)"
+            "description": "engine_not_ready / busy (with Retry-After; also when the sign-in keys or the counter cannot be reached: it never fails open)"
           }
         },
         "summary": "The user's own words and short phrases, the same on all of their devices"

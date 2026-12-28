@@ -15,7 +15,7 @@ from functools import partial
 from typing import Annotated, Literal
 
 import httpx
-from fastapi import BackgroundTasks, Depends, FastAPI, Path as PathParam, Request, WebSocket, WebSocketDisconnect
+from fastapi import Depends, FastAPI, Path as PathParam, Request, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 from starlette.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse
@@ -130,8 +130,8 @@ class RequestContextMiddleware:
     Never logs bodies, query strings, audio or text.
     """
 
-    def __init__(self, app, hsts: bool = False, guard: guard_of.Guard | None = None) -> None:
-        self.app, self.guard = app, guard
+    def __init__(self, app, hsts: bool = False, guard: guard_of.Guard | None = None, zevqora: telemetry.Zevqora | None = None) -> None:
+        self.app, self.guard, self.zevqora = app, guard, zevqora
         self.extra_headers = [
             (b"cache-control", b"no-store"),
             (b"x-content-type-options", b"nosniff"),
@@ -173,6 +173,8 @@ class RequestContextMiddleware:
                 rid, scope.get("method"), scope.get("path"), status_holder["status"],
                 int((time.perf_counter() - started) * 1000),
             )
+            if self.zevqora is not None and (calls := scope["state"].get("unanswered")):
+                await run_in_threadpool(self.zevqora.send, calls, rid)
             if self.guard is not None:
                 refused = scope["state"].get("refused") or ((500, "", "") if status_holder["status"] == 500 else None)
                 if refused and (what := guard_of.kind(*refused, scope.get("path", ""))):
@@ -207,6 +209,8 @@ def create_app(
     settings = settings or Settings.from_env()
     #: Until when somebody ("" is everybody) speaks the ordinary way, which is counted before Google hears it.
     live_off: dict[str, float] = {}
+    #: Counted, but nobody at Google answered: the next ones of this person are paid with it. The database's counters only go up.
+    owed: dict[str, dict] = {}
     if auth is None:
         if settings.auth_mode == "firebase":
             auth = FirebaseAuth(settings.firebase_project_id)
@@ -300,8 +304,26 @@ def create_app(
             given(request, await run_in_threadpool(quota.grant, authorization))
             use = {"app": devices.app_of(request.headers), "feature": devices.feature(task)}
         taste = {"zev": int(zev)} if request.state.tastes else {}
+        request.state.spent, mine = (seconds, int(zev)), owed.get(request.state.who)
+        if mine and mine["until"] > time.monotonic() and mine["requests"] and mine["seconds"] >= seconds and mine["zev"] >= int(zev):
+            mine["requests"], mine["seconds"], mine["zev"] = mine["requests"] - 1, mine["seconds"] - seconds, mine["zev"] - int(zev)
+            return mine["usage"]
         counts = await run_in_threadpool(partial(quota.consume, authorization, seconds, **taste, **use)) if quota is not None else None
-        return plans.usage(request.state.plan, *counts) if counts else None
+        request.state.usage = plans.usage(request.state.plan, *counts) if counts else None
+        return request.state.usage
+
+    def give_back(request: Request, calls: list[dict]) -> None:
+        """Nothing was answered: this request is not paid again. An answer that our own check refused was paid to Google."""
+        if quota is None or any(c["status"] == "ok" for c in calls):
+            return
+        if len(owed) > 5_000:
+            owed.clear()
+        mine = owed.get(request.state.who)
+        if not mine or mine["until"] < time.monotonic():
+            mine = {"requests": 0, "seconds": 0.0, "zev": 0, "usage": None}
+        seconds, zev = request.state.spent
+        owed[request.state.who] = {"requests": mine["requests"] + 1, "seconds": mine["seconds"] + seconds, "zev": mine["zev"] + zev,
+                                   "usage": getattr(request.state, "usage", None) or mine["usage"], "until": time.monotonic() + 3600}
 
     async def left(request: Request, authorization: str | None, just_now: bool = False) -> tuple[dict, dict] | None:
         if not hasattr(quota, "used"):
@@ -341,7 +363,7 @@ def create_app(
     app.state.settings = settings
     app.state.service = service
     install_error_handlers(app)
-    app.add_middleware(RequestContextMiddleware, hsts=settings.tls_mode != "off", guard=guard)
+    app.add_middleware(RequestContextMiddleware, hsts=settings.tls_mode != "off", guard=guard, zevqora=zevqora)
     if settings.cors_origins:
         # Outermost, so preflight and error responses carry CORS headers for allowed origins only.
         app.add_middleware(
@@ -517,7 +539,7 @@ def create_app(
         return {"request_id": errors.request_id_of(request), **await run_in_threadpool(pay.status, checkout_id, who[0])}
 
     @app.post("/v1/byl", include_in_schema=False)
-    async def byl(request: Request, background: BackgroundTasks) -> dict:
+    async def byl(request: Request) -> dict:
         body = await request.body()
         if pay is None or len(body) > 100_000 or not pay.signed(body, request.headers.get("byl-signature")):
             raise ApiError(401, errors.UNAUTHORIZED, "Unknown sender")
@@ -529,8 +551,12 @@ def create_app(
             key = await asyncio.wait_for(run_in_threadpool(pay.receive, event), timeout=4)
         except TimeoutError:
             raise ApiError(503, errors.PAYMENT_UNAVAILABLE, "Please retry delivery") from None
-        if key:
-            background.add_task(pay.fulfil, key)
+        try:
+            done = True if not key else await asyncio.wait_for(run_in_threadpool(pay.fulfil, key), timeout=4)
+        except TimeoutError:
+            done = False
+        if done is False:  # Byl tells us again, and then it opens
+            raise ApiError(503, errors.PAYMENT_UNAVAILABLE, "Please retry delivery")
         return {"request_id": errors.request_id_of(request)}
 
     @app.get("/v1/warm", summary="Get ready while the user is still speaking", responses=openapi_spec.WARM_RESPONSES)
@@ -598,8 +624,13 @@ def create_app(
         with service.place():
             usage = await spend(request, authorization, clip.duration_seconds)
         calls = telemetry.begin()
-        result = await service.transcribe(clip, output_language=output_language,
-                                          style=style, scenario=scenario, words=words)
+        try:
+            result = await service.transcribe(clip, output_language=output_language,
+                                              style=style, scenario=scenario, words=words)
+        except ApiError:
+            give_back(request, calls)
+            request.state.unanswered = calls
+            raise
         return reply(request, {
             "raw_text": result.raw_text,
             "final_text": result.final_text,
@@ -634,6 +665,7 @@ def create_app(
 
         sound, pcm = asyncio.Queue(), bytearray()
         hearing = authorization = before = None
+        calls: list[dict] = []
         counted = True  # nothing to count yet
 
         def heard_seconds(clip: AudioClip) -> float:
@@ -654,8 +686,10 @@ def create_app(
                 raise ApiError(503, errors.ENGINE_NOT_READY, "Live recognition is not set up")
             authorization = await check_in(ws, user_limiter)
             if max(live_off.get(ws.state.who, 0), live_off.get("", 0)) > time.monotonic():
-                raise ApiError(503, errors.ENGINE_NOT_READY, "The ordinary way this time")
+                raise ApiError(503, errors.ENGINE_NOT_READY, guard_of.ORDINARY_WAY)
             before = await left(ws, authorization, just_now=True)  # the app has just asked /v1/warm
+            if before is None and isinstance(quota, FirestoreQuota):  # the counter cannot be read: counted first, then heard
+                raise ApiError(503, errors.ENGINE_NOT_READY, guard_of.ORDINARY_WAY)
             room = settings.max_audio_seconds
             if before:
                 now = plans.usage(ws.state.plan, *before)
@@ -708,16 +742,19 @@ def create_app(
                 seconds = heard_seconds(clip)
                 try:
                     usage = await spend(ws, authorization, seconds)
-                except ApiError as exc:
-                    if exc.code == errors.QUOTA_EXCEEDED:
-                        unpaid(seconds)
+                except ApiError:
+                    unpaid(seconds)
                     raise
                 try:
                     heard = await asyncio.wait_for(hearing, 4) if hearing else None  # it gives up by itself sooner, unless Google was never reached
                 except Exception as exc:  # whatever it was, the ordinary way still works with the same sound
                     log.warning("live_failed type=%s after_ms=%d", type(exc).__name__, int((time.perf_counter() - ended) * 1000))
                     heard = None
-            result = await service.transcribe(clip, output_language=language, style=style, words=words, heard=heard)
+            try:
+                result = await service.transcribe(clip, output_language=language, style=style, words=words, heard=heard)
+            except ApiError:
+                give_back(ws, calls)
+                raise
             log.info("live request_id=%s spoken_ms=%d first_words_ms=%d wait_ms=%d ordinary=%s style=%s", rid, int((ended - begun) * 1000),
                      int((first - begun) * 1000) if first else -1, int((time.perf_counter() - ended) * 1000), not heard, style)
             await answer(200, {"raw_text": result.raw_text, "final_text": result.final_text, "output_language": language,
@@ -728,6 +765,8 @@ def create_app(
             if guard is not None and (what := guard_of.kind(exc.status_code, exc.code, exc.message, "/v1/live")):
                 guard.note(what, country_of(ws.scope))
             await answer(exc.status_code, {"error": {"code": exc.code, "message": exc.message}})
+            if zevqora and calls:
+                await run_in_threadpool(zevqora.send, calls, rid)
         except (WebSocketDisconnect, asyncio.TimeoutError, KeyError, ValueError):
             await answer(400, {"error": {"code": errors.INVALID_REQUEST, "message": "The connection was not used as described"}})
         except Exception as exc:
@@ -768,6 +807,8 @@ def create_app(
         calls = telemetry.begin()
         result = await (service.edit(source, told or None, body.manner.model_dump() if body.manner else None,
                                       [t.model_dump() for t in body.talk] if body.talk is not None else None, body.image) if zev else service.rewrite(source, body.task))
+        if result.final_text is None and any(w["code"].endswith("_failed") for w in result.warnings):
+            give_back(request, calls)
         return reply(request, {
             "raw_text": source, "final_text": result.final_text, "task": body.task,
             "new_text": result.new_text, "answer": result.answer, "others": result.others,

@@ -94,8 +94,10 @@ class Payments(Accounts):
         key, receipt = "order_" + ref, f"event_{self.project}_{event_id}"
         try:
             order, version = self.orders.get(key)
-            if order.get("checkout") != checkout or order.get("project") != self.project or order["paid"]:
+            if order.get("checkout") != checkout or order.get("project") != self.project:
                 return None
+            if order["paid"]:  # told again: the plan may not have been opened the first time
+                return key if self.live and not order["test"] and not order["applied"] and not order.get("gone") else None
             if order["test"] and self.live:
                 if not self.orders.commit((key, order | {"cancelled": True}, version)):
                     raise ValueError("transition")
@@ -128,11 +130,12 @@ class Payments(Accounts):
         except FAILURES as exc:
             raise _down("status", exc) from None
 
-    def fulfil(self, key: str) -> bool:
-        """After the response. A buyer can also resume a verified order after an outage.
+    def fulfil(self, key: str) -> bool | None:
+        """False: try again. None: there is nobody to give it to. Byl then tells us once more, and a buyer can also resume a verified order.
         Serialize claim changes per user. A failed write can be retried with the same checkout."""
         if not self.live:
             return False
+        lock = stamp = None
         try:
             order, _ = self.orders.get(key)
             if not order.get("paid") or order["test"] or order["project"] != self.project:
@@ -140,29 +143,35 @@ class Payments(Accounts):
             if order["applied"]:
                 return True
             uid, checkout = order["uid"], order["checkout"]
-            lock = "lock_" + hashlib.sha256(uid.encode()).hexdigest()
-            held, version = self.orders.get(lock)
+            name = "lock_" + hashlib.sha256(uid.encode()).hexdigest()
+            held, version = self.orders.get(name)
             if held.get("until", 0) > time.time():
                 return False
             lease = {"until": int(time.time()) + 60, "owner": uuid.uuid4().hex}
-            if not self.orders.commit((lock, lease, version)):
+            if not self.orders.commit((name, lease, version)):
                 return False
-            held, stamp = self.orders.get(lock)
+            held, stamp = self.orders.get(name)
             if held != lease:
                 return False
+            lock = name
             order, version = self.orders.get(key)
             if not order["applied"]:
                 claims = self._claims_of(uid)
                 if claims is None:
                     log.warning("paid_account_gone checkout=%d", checkout)
-                    self.orders.commit((lock, {"until": 0}, stamp))
-                    return False
+                    self.orders.commit((key, order | {"gone": True}, version), (lock, {"until": 0}, stamp))
+                    return None
                 after = extended(claims, order["plan"], checkout, code=order["code"] or None, amount=order["amount"])
                 if after is not claims:
                     self._google("update", {"localId": uid, "customAttributes": json.dumps(after)})
             return self.orders.commit((key, order | {"applied": True}, version), (lock, {"until": 0}, stamp))
         except FAILURES as exc:
             _down("fulfil", exc)
+            if lock:  # the next try does not have to wait a minute
+                try:
+                    self.orders.commit((lock, {"until": 0}, stamp))
+                except FAILURES:
+                    pass
             return False
 
     def _claims_of(self, uid: str) -> dict | None:

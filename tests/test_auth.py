@@ -98,7 +98,7 @@ def test_jwks_unreachable_is_503(monkeypatch):
             raise jwt.PyJWKClientConnectionError("down")
 
     monkeypatch.setattr(a, "_jwks", DownJwks())
-    assert code(lambda: a.verify("Bearer " + token(secret=key, alg="ES256"))) == (503, "auth_unavailable")
+    assert code(lambda: a.verify("Bearer " + token(secret=key, alg="ES256"))) == (503, "busy")
 
 
 # ---------- HTTP integration ----------

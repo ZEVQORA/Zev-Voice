@@ -14,7 +14,7 @@ from fastapi.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
 from websockets.sync.server import serve
 
-from app import errors
+from app import errors, telemetry
 from app.auth import FirebaseAuth
 from app.config import Settings
 from app.engines.base import ComponentStatus
@@ -249,6 +249,55 @@ def test_what_could_not_be_counted_is_not_heard_again_for_free(app, day, everybo
                 ws.send_json({"end": True}), ws.send_json({"end": True})
                 assert ws.receive_json()["error"]["code"] == "audio_empty"
     assert seen["sound"] == once
+
+
+def test_the_counter_cannot_be_read_so_google_hears_nothing_yet(app, monkeypatch):
+    from app.quota import FirestoreQuota
+    counter = FirestoreQuota(PROJECT)
+    monkeypatch.setattr(counter, "used", lambda *a, **k: None)
+    with google() as (live, seen):
+        api, head, *_ = app(live, counter)
+        with api.websocket_connect("/v1/live", headers=head) as ws:
+            assert ws.receive_json()["error"]["code"] == "engine_not_ready"
+    assert seen["sound"] == 0
+
+
+def test_the_ceiling_of_the_day_sends_everybody_the_ordinary_way(app):
+    class Full(Counter):
+        def consume(self, authorization, seconds, zev=None):
+            raise ApiError(503, errors.BUSY, "Everybody together has used today's amount")
+    with google() as (live, seen):
+        api, head, *_ = app(live, Full())
+        assert speak(api, head, tone(2))[1]["error"]["code"] == "busy"
+        with api.websocket_connect("/v1/live", headers=head) as ws:
+            assert ws.receive_json()["error"]["code"] == "engine_not_ready"
+
+
+def test_when_nobody_answers_the_second_try_is_not_paid_again(app):
+    """The counters in the database only go up, so what was paid for nothing is kept for the next request."""
+    def down(clip, words=()):
+        telemetry.record("m", "error", 1)
+        raise ApiError(503, errors.BUSY, "Speech provider limit reached")
+    with google(broken=True) as (live, seen):
+        api, head, ordinary, counter = app(live)
+        works, ordinary.transcribe = ordinary.transcribe, down
+        assert speak(api, head, tone(5))[1]["status"] == 503 and counter.spent == [5.0]
+        send = lambda s: api.post("/v1/transcribe", files={"audio": ("a.wav", wav(tone(s)))}, headers=head)  # noqa: E731
+        assert send(5).status_code == 503 and counter.spent == [5.0]
+        assert send(7).status_code == 503 and counter.spent == [5.0, 7.0]  # more than was left over: counted
+        ordinary.transcribe = works
+        one = send(7)
+        assert one.status_code == 200 and one.json()["usage"]["plan"] == "free" and counter.spent == [5.0, 7.0]
+        assert send(6).status_code == 200 and counter.spent == [5.0, 7.0, 6.0]  # only five were left over
+
+
+def wav(pcm):
+    import io
+    import wave
+    out = io.BytesIO()
+    with wave.open(out, "wb") as w:
+        w.setnchannels(1), w.setsampwidth(2), w.setframerate(16_000), w.writeframes(pcm)
+    return out.getvalue()
 
 
 def test_noise_that_looks_like_silence_is_not_free(app):
