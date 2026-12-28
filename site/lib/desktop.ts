@@ -1,16 +1,16 @@
 // Ships atomically with the site. Written by scripts/release_desktop.py.
 export const desktopBeta = {
-  version: "0.13.0",
+  version: "0.14.0",
   windows: {
-    url: "/downloads/Zev-Voice-0.13.0-Windows-Setup.exe",
-    sha256: "fc89b8704ae6ae0d4cef572f172eca011c61d2526cab4b57225db078fb09b311",
+    url: "/downloads/Zev-Voice-0.14.0-Windows-Setup.exe",
+    sha256: "1c5d6761ac6e861354f90d174a8d87930eda02a891382131cb487de433405352",
   },
   mac: {
-    url: "/downloads/Zev-Voice-0.13.0-Mac.dmg",
-    sha256: "3d1e4c5de164b8594b01942d509f1ea0d930d1e3d26f6be3f2c419e4a69aa324",
+    url: "/downloads/Zev-Voice-0.14.0-Mac.dmg",
+    sha256: "be4b4723fa2fe2505a86156f2a5ba1d5f5b60e1e653203aec48a716f6ca72fa1",
   },
   linux: {
-    url: "/downloads/Zev-Voice-0.13.0-Linux.deb",
-    sha256: "b9ba9b2e1f9138c50375cc3634d01ea7214abc173435c45cff7982a8888afa6a",
+    url: "/downloads/Zev-Voice-0.14.0-Linux.deb",
+    sha256: "418a2a256ed1b1dac7e3a7ee5f9e44472f5b430f28b3eb60a8ec86388a57bc2b",
   },
 };
