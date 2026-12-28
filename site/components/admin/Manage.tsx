@@ -5,24 +5,25 @@ import { FEATURES, MINUTE, MOST, PLAN, PLATFORMS, planOf, type Grant, type Month
 import { PLANS } from "@/lib/plans";
 import { n } from "./Admin";
 
-type Props = { token: string; onLeave: (why?: string) => void };
-const OUT = "Нэвтрэх хугацаа дууслаа. Дахин нэвтэрнэ үү.", BAD = "Болсонгүй. Дахин оролдоно уу.";
-const day = (d: number) => new Date(d * 864e5).toISOString().slice(0, 10).replace(/-/g, "."), dayAt = (s: number) => day(Math.floor((s + 8 * 3600) / 86400));
+export type Props = { token: string; onLeave: (why?: string) => void };
+export const OUT = "Нэвтрэх хугацаа дууслаа. Дахин нэвтэрнэ үү.", BAD = "Болсонгүй. Дахин оролдоно уу.";
+export const day = (d: number) => new Date(d * 864e5).toISOString().slice(0, 10).replace(/-/g, "."), dayAt = (s: number) => day(Math.floor((s + 8 * 3600) / 86400));
 const ago = (d: number) => { const k = Math.floor((Date.now() + 288e5) / 864e5) - d; return k <= 0 ? "өнөөдөр" : k === 1 ? "өчигдөр" : k < 30 ? `${k} хоногийн өмнө` : day(d); };
 const mins = (ms: number) => (ms < 6e4 && ms ? "<1" : n(ms / 6e4));
 
 /** Asks the site's own route as this admin. Null: it did not work, and the page says so. */
-function useAsk({ token, onLeave }: Props) {
+export function useAsk({ token, onLeave }: Props) {
   return useCallback(async <V,>(q: string, body?: object): Promise<V | null> => {
     try {
       const r = await fetch("/api/admin" + q, { method: body ? "POST" : "GET", headers: { Authorization: "Bearer " + token, ...(body ? { "Content-Type": "application/json" } : {}) }, body: body && JSON.stringify(body) });
       if (r.status === 401 || r.status === 403) { onLeave(OUT); return null; }
+      if (r.status === 409) return "taken" as V;
       return r.ok ? (r.status === 204 ? (true as V) : await r.json()) : null;
     } catch { return null; }
   }, [token, onLeave]);
 }
 
-const Again = ({ on, busy }: { on: () => void; busy: boolean }) => <button type="button" className="tl" onClick={on} disabled={busy}>{busy ? "Уншиж байна…" : "Шинэчлэх"}</button>;
+export const Again = ({ on, busy }: { on: () => void; busy: boolean }) => <button type="button" className="tl" onClick={on} disabled={busy}>{busy ? "Уншиж байна…" : "Шинэчлэх"}</button>;
 const Card = ({ name, value, note }: { name: string; value: string; note?: string }) => <div className="ad-card ad-tile"><span>{name}</span><b data-word={/^[^\d–]/.test(value) ? "" : undefined}>{value}</b>{note && <small>{note}</small>}</div>;
 const Bars = ({ title, rows, unit = "" }: { title: string; rows: [string, number][]; unit?: string }) => {
   const shown = rows.filter(([, v]) => v).sort((a, b) => b[1] - a[1]), top = shown[0]?.[1] ?? 1;

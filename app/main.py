@@ -24,6 +24,7 @@ from . import __version__, devices, errors, openapi_spec, plans, telemetry
 from . import words as words_of
 from .audio import AudioClip, decode_audio, tighten
 from .auth import FirebaseAuth, NoAuth, SupabaseAuth
+from .codes import FirestoreCodes
 from .config import Settings
 from .engines import build_editor, build_engines, build_latin_stage, build_live
 from .engines.base import Recognizer, TextStage
@@ -81,6 +82,12 @@ Pair = Annotated[list[Annotated[str, Field(min_length=1, max_length=1000)]], Fie
 class CheckoutRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     plan: Literal["plus", "pro"]
+    code: str | None = Field(default=None, max_length=40)
+
+
+class CodeRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    code: str = Field(min_length=1, max_length=40)
 
 
 class Lists(BaseModel):
@@ -158,6 +165,7 @@ def create_app(
     pay=None,
     live=None,
     lists=None,
+    codes=None,
 ) -> FastAPI:
     settings = settings or Settings.from_env()
     if auth is None:
@@ -198,7 +206,12 @@ def create_app(
     mail_limiter = RateLimiter(2, 1)
     if pay is None and settings.byl:
         pay = Payments(settings.firebase_project_id, settings.google_account, *settings.byl)
-    pay_limiter = RateLimiter(6, 3)
+    pay_limiter, code_limiter = RateLimiter(6, 3), RateLimiter(6, 4)
+    if codes is None and settings.quota_mode == "firebase":
+        codes = FirestoreCodes(settings.firebase_project_id)
+
+    def prices(percent: int = 0) -> dict[str, int]:
+        return codes.prices(percent) if codes is not None else plans.PRICES
 
     async def check_in(request: Request, limiter: RateLimiter) -> str | None:
         """Rate limits and sign-in. Returns the Authorization header for the quota check.
@@ -319,7 +332,7 @@ def create_app(
         """The Firebase web key is public by design; it only names the project. Apps fetch it here, so nobody types it."""
         open_limiter.check("ip:" + (request.client.host if request.client else "unknown"))
         return {"request_id": errors.request_id_of(request), "firebase_web_key": settings.firebase_web_key,
-                "google": settings.google_sign_in, "prices": plans.PRICES if pay is not None else None}
+                "google": settings.google_sign_in, "prices": await run_in_threadpool(prices) if pay is not None else None}
 
     @app.get("/v1/account", summary="The user's plan and this month's use", responses=openapi_spec.ACCOUNT_RESPONSES)
     async def account(request: Request) -> dict:
@@ -371,7 +384,32 @@ def create_app(
     async def checkout(request: Request, body: CheckoutRequest, who: tuple = Depends(buyer)) -> dict:
         """The app opens `url` in the browser and keeps `id` to ask about when the user is back."""
         pay_limiter.check("sub:" + who[0])
-        return {"request_id": errors.request_id_of(request), **await run_in_threadpool(pay.begin, *who, body.plan)}
+        authorization, code = request.headers.get("authorization"), None
+        if body.code and codes is not None:
+            code = await run_in_threadpool(codes.look, authorization, body.code)
+            if not code["percent"] or code["plan"] not in (body.plan, "any"):
+                raise ApiError(404, errors.CODE_UNKNOWN, "This code is not for this plan")
+            await run_in_threadpool(codes.reserve, authorization, code)
+        amount = (await run_in_threadpool(prices, code["percent"] if code else 0))[body.plan]
+        return {"request_id": errors.request_id_of(request), **await run_in_threadpool(pay.begin, *who, body.plan, amount, code and code["code"])}
+
+    @app.post("/v1/code", summary="What a promo code gives; free days open at once", responses=openapi_spec.CODE_RESPONSES)
+    async def promo(request: Request, body: CodeRequest) -> dict:
+        """`percent` 0: the plan is open until `until`. Otherwise the code goes along with /v1/checkout; `prices` says what it then costs."""
+        authorization = await check_in(request, warm_limiter)
+        if codes is None or not authorization:
+            raise ApiError(503, errors.ENGINE_NOT_READY, "There are no codes here")
+        code_limiter.check(authorization)  # few enough that nobody finds a code by trying
+        code = await run_in_threadpool(codes.look, authorization, body.code)
+        out = {"code": code["code"], "plan": code["plan"], "percent": code["percent"], "until": None, "prices": None}
+        if code["percent"]:
+            now = await run_in_threadpool(prices, code["percent"])
+            out["prices"] = {p: now[p] for p in now if code["plan"] in (p, "any")}
+        else:
+            out["plan"], out["until"] = await run_in_threadpool(codes.gift, authorization, code)
+            if isinstance(quota, FirestoreQuota):
+                quota.renew(authorization)
+        return {"request_id": errors.request_id_of(request), **out}
 
     @app.post("/v1/checkout/{checkout_id}", summary="Has it been paid?", responses=openapi_spec.PAID_RESPONSES)
     async def paid(request: Request, checkout_id: Annotated[int, PathParam(ge=1, le=10**15)], who: tuple = Depends(buyer)) -> dict:

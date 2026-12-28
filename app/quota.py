@@ -68,6 +68,10 @@ class FirestoreQuota:
             return {}
         return self._granted(user, r.json().get("fields")) if r.status_code in (200, 404) else {}
 
+    def renew(self, authorization: str) -> None:
+        """The account was just given something: ask again."""
+        self._grants.pop(_subject(authorization), None)
+
     def _granted(self, user: str, fields: dict | None) -> dict:
         f = fields or {}
         grant = {"plan": f.get("plan", {}).get("stringValue", "free"), "until": _whole(f.get("until")),
