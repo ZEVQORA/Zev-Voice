@@ -3,7 +3,6 @@ import { useEffect, useRef, useState } from "react";
 import type { Session, Trouble } from "@/lib/auth";
 import type { Entry, Letter } from "@/lib/entry";
 import { useLang } from "@/lib/i18n";
-import { Icon } from "./Field";
 import { Onward, Title } from "./Scene";
 
 /** Seconds until `until`, counted only while there is something to count. */
@@ -35,7 +34,7 @@ export default function Wait({ who, letter, jump, onCheck, onSend, onOut }: {
     <>
       <div className="ae-head">
         <Title view="wait" jump={jump}>{w.title}</Title>
-        <p className="ae-who"><Icon is="mail" /><span>{who.email}</span></p>
+        <p className="ae-who">{who.email}</p>
         <p role="status">{letter.made && lost && <><b>{w.made}</b> </>}<span data-bad={letter.is === "failed" ? "" : undefined}>{w[letter.is]}{(letter.why === "wait" || letter.why === "network") && letter.is === "failed" ? " " + a.error[letter.why] : ""}</span></p>
       </div>
       <p className="ae-trouble" role="alert">{over ? a.error.again : said === "not" ? w.not : said ? a.error[said] : ""}</p>
@@ -50,7 +49,7 @@ export function Proved({ email, onGo }: { email: string; onGo: () => void }) {
   const { t } = useLang(), [title, text, go] = t.account.proved;
   return (
     <div className="ae-mid">
-      <div className="ae-head"><Title view="proved" jump>{title}</Title><p className="ae-who"><Icon is="check" /><span>{email}</span></p><p>{text}</p></div>
+      <div className="ae-head"><Title view="proved" jump>{title}</Title><p className="ae-who">{email}</p><p>{text}</p></div>
       <button type="button" className="ae-go" onClick={onGo}>{go}<Onward /></button>
       <a href="/download" className="ae-go is-quiet">{t.account.get}</a>
     </div>

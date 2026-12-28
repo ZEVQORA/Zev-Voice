@@ -34,7 +34,7 @@ export default function Tester() {
   };
   const [title, text] = { ask: [t.title, t.text], done: [t.done, t.next], leave: [t.leave, t.leaveText], left: [t.left, t.leftText] }[state];
   return (
-    <Scene pose={state === "done" ? "happy" : state === "leave" ? "think" : "listen"} sign={state === "done" ? "check" : "mark"} next="happy" short={state !== "ask"}>
+    <Scene say={state === "done" ? "done" : state === "ask" ? "up" : "used"}>
       <div className="ae-head" key={state}>
         <Title view={state} jump={state === "done" || state === "left"}>{title}</Title>
         <p role={state === "ask" ? undefined : "status"}>{text}</p>
@@ -43,7 +43,7 @@ export default function Tester() {
         <form method="post" noValidate onSubmit={submit} aria-busy={busy}>
           {state === "ask" && <>
             <Field name="email" label={t.email} type="email" autoComplete="email" inputMode="email" maxLength={254} bad={bad === "email"} loud note={bad === "email" ? t.emailBad : t.emailNote} />
-            <Field name="phone" label={t.phone} icon="phone" autoComplete="off" maxLength={60} enterKeyHint="go" bad={bad === "phone"} loud note={bad === "phone" ? t.phoneBad : t.phoneNote} />
+            <Field name="phone" label={t.phone} autoComplete="off" maxLength={60} enterKeyHint="go" bad={bad === "phone"} loud note={bad === "phone" ? t.phoneBad : t.phoneNote} />
             <input name="website" tabIndex={-1} autoComplete="off" hidden />
           </>}
           <p className="ae-trouble" role="alert">{bad === "bad" || bad === "limited" ? t[bad] : ""}</p>

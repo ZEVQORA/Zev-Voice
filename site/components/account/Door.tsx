@@ -1,11 +1,12 @@
 "use client";
 import { useSearchParams } from "next/navigation";
-import { useEffect, useRef, useState, type FormEvent, type MouseEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type MouseEvent } from "react";
 import { askGoogle, enter, hasGoogle, sendReset, type Session } from "@/lib/auth";
 import { check, entryHref, entryOf, LEAST, place, type Bad, type Entry } from "@/lib/entry";
 import { useLang } from "@/lib/i18n";
 import Field from "./Field";
-import { Onward, Title } from "./Scene";
+import { useHum } from "./Clouds";
+import { Onward, Title, type Say } from "./Scene";
 
 type Now = { mode: Entry; busy?: boolean; away?: boolean; bad?: Bad; loud?: boolean; sent?: boolean };
 
@@ -13,12 +14,12 @@ type Now = { mode: Entry; busy?: boolean; away?: boolean; bad?: Bad; loud?: bool
  * Sign in, make an account, or ask for a new password. The address says which (lib/entry.ts), so a reload, Back and a
  * link from anywhere show the same form. The email stays when the form changes, a password never does.
  */
-export default function Door({ first, said, jump, onIn, onMail }: {
-  first: string; said: string; jump: boolean; onIn: (s: Session, made: boolean) => void; /** A letter may be on its way. */ onMail: (on: boolean) => void;
+export default function Door({ first, said, jump, onIn, onSay }: {
+  first: string; said: string; jump: boolean; onIn: (s: Session, made: boolean) => void; /** What the clouds are to say while this form is here. */ onSay: (say: Say | null) => void;
 }) {
   const { t } = useLang(), a = t.account, mode = entryOf(useSearchParams().toString()), words = a[mode];
   const [state, setState] = useState<Now>({ mode }), now: Now = state.mode === mode ? state : { mode };
-  const form = useRef<HTMLFormElement>(null), turn = useRef(0), flying = useRef(false), [google, setGoogle] = useState(false);
+  const form = useRef<HTMLFormElement>(null), turn = useRef(0), flying = useRef(false), [google, setGoogle] = useState<boolean | null>(null); // null: not known yet, and its place is kept so that nothing moves
   const { busy, bad, sent, away } = now;
   useEffect(() => { let here = true; void hasGoogle().then((on) => { if (here) setGoogle(on); }); return () => { here = false; }; }, []);
   // Back from Google's page without choosing: the browser may show this page as it was left.
@@ -26,7 +27,9 @@ export default function Door({ first, said, jump, onIn, onMail }: {
 
   // Each visit to a form starts clean, and whatever is still on its way when it is left belongs to nobody.
   useEffect(() => { setState({ mode }); return () => { turn.current++; flying.current = false; }; }, [mode]);
-  useEffect(() => { onMail(!!sent); return () => onMail(false); }, [sent, onMail]);
+  useLayoutEffect(() => { onSay(mode === "forgot" ? "mail" : mode); }, [mode, onSay]);
+  useLayoutEffect(() => () => onSay(null), [onSay]);
+  useHum(!!away);
   useEffect(() => { if (bad && bad.at !== "form") form.current?.querySelector<HTMLElement>(bad.at === "email" ? "#email" : "#password")?.focus(); }, [bad]);
 
   const tell = (b: Bad) => setState({ mode, bad: b, loud: document.activeElement?.id === (b.at === "email" ? "email" : "password") });
@@ -52,7 +55,8 @@ export default function Door({ first, said, jump, onIn, onMail }: {
   const way = (to: Entry, text: string, className = "ae-link") => (
     <a href={entryHref(to)} className={className} onClick={(e: MouseEvent) => {
       if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button) return;
-      e.preventDefault(); if (!flying.current) history.pushState(null, "", entryHref(to));
+      e.preventDefault(); if (flying.current) return;
+      history.pushState(null, "", entryHref(to));
     }}>{text}</a>
   );
   const clear = () => { if (bad) setState({ mode }); };
@@ -62,7 +66,7 @@ export default function Door({ first, said, jump, onIn, onMail }: {
     <div className={sent ? "ae-mid" : "ae-form"}>
       <div className="ae-head" key={mode + !!sent}>
         <Title view={mode + !!sent} jump={jump}>{sent ? a.sent[0] : words.title}</Title>
-        <p role={sent ? "status" : undefined}>{sent ? a.sent[1] : words.lead}</p>
+        {(sent || words.lead) && <p role={sent ? "status" : undefined}>{sent ? a.sent[1] : words.lead}</p>}
       </div>
       {said && !bad && !sent && mode === "in" && <p className="ae-said" role="status">{said}</p>}
       {/* It stays in the page when the letter is on its way, so that the address is still there to be put right. */}
@@ -74,8 +78,8 @@ export default function Door({ first, said, jump, onIn, onMail }: {
         {mode === "in" && <p className="ae-lost">{way("forgot", a.forgot.ask)}</p>}
         <p className="ae-trouble" role="alert">{bad?.at === "form" ? a.error[bad.say] : ""}</p>
         <button className="ae-go" aria-disabled={busy}>{busy ? words.busy : words.go}<Onward busy={busy} /></button>
-        {google && mode !== "forgot" && <button type="button" className="ae-go is-google" aria-disabled={away} onClick={() => void go()}><Google />{away ? a.google.busy : a.google.go}</button>}
-        {(mode === "up" || google && mode === "in") && <p className="ae-small">{a.agree.map((w, i) => (i % 2 ? <a key={i} href={i === 1 ? "/terms" : "/privacy"} target="_blank" rel="noopener">{w}<span className="sr-only"> ({a.tab})</span></a> : w))}</p>}
+        {google !== false && mode !== "forgot" && <button type="button" className="ae-go is-google" data-wait={google === null ? "" : undefined} aria-disabled={away} onClick={() => void go()}><i><Google /></i>{away ? a.google.busy : a.google.go}</button>}
+        {(mode === "up" || google !== false && mode === "in") && <p className="ae-small" data-wait={google === null && mode === "in" ? "" : undefined}>{a.agree.map((w, i) => (i % 2 ? <a key={i} href={i === 1 ? "/terms" : "/privacy"} target="_blank" rel="noopener">{w}<span className="sr-only"> ({a.tab})</span></a> : w))}</p>}
       </form>
       {sent ? <>
         {way("in", a.in.go, "ae-go")}

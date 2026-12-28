@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
 import Account from "@/components/account/Account";
+import FirstLight from "@/components/account/FirstLight";
 import { LangProvider } from "@/lib/i18n";
 
 export const metadata: Metadata = { title: "Миний бүртгэл · Zev Voice", robots: { index: false, follow: false }, referrer: "no-referrer" };
 
 export default function Page() {
-  return <LangProvider><Account /></LangProvider>;
+  return <><FirstLight /><LangProvider><Account /></LangProvider></>;
 }

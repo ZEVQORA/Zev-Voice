@@ -10,7 +10,7 @@ import { Mark, Wordmark } from "../Logo";
 import { LangSwitch } from "../Nav";
 import Zevqora from "../Zevqora";
 import Door from "./Door";
-import Scene, { Quiet } from "./Scene";
+import Scene, { Quiet, type Say } from "./Scene";
 import Wait, { Proved } from "./Wait";
 import "./account.css";
 
@@ -31,7 +31,7 @@ const PAUSE = 30_000, REST = 60_000, NONE: Letter = { is: "none" }; // between t
 export default function Account() {
   const { t } = useLang(), a = t.account;
   const [who, setWho] = useState<Session | null>(), [said, setSaid] = useState(""), [first, setFirst] = useState("");
-  const [letter, setLetter] = useState<Letter>(NONE), [proved, setProved] = useState(false), [mail, setMail] = useState(false);
+  const [letter, setLetter] = useState<Letter>(NONE), [proved, setProved] = useState(false), [say, setSay] = useState<Say | null>(null);
   const now = useRef<Session | null>(null), turn = useRef(0), sending = useRef(-1), moved = useRef(false);
 
   /** The same person with a newer token, or somebody else: kept in this tab, and told to the navigation of the other pages. */
@@ -85,11 +85,11 @@ export default function Account() {
         <footer className="lg-end"><Zevqora size={26} /><a href="/refund">{t.foot.refund}</a><a href="/terms">{t.foot.terms}</a><a href="/privacy">{t.foot.privacy}</a></footer>
       </div>
     ) : (
-      <Scene quiet={who === undefined} pose={proved ? "happy" : waiting || mail ? "listen" : "wink"} sign={proved ? "check" : waiting || mail ? "voice" : "mark"} next={waiting ? "happy" : "listen"}>
+      <Scene say={proved ? "done" : waiting ? "mail" : say}>
         <Suspense fallback={<Quiet />}>
           {who === undefined ? <Quiet /> : proved && who ? <Proved email={who.email} onGo={() => { setProved(false); scrollTo(0, 0); }} />
             : who ? <Wait who={who} letter={letter} jump={jump} onCheck={look} onSend={() => void send(!!letter.made)} onOut={(to) => be(null, "", to, who.email)} />
-            : <Door first={first} said={said} jump={jump} onMail={setMail} onIn={(s, made) => { be(s); if (made && !s.confirmed) void send(true); }} />}
+            : <Door first={first} said={said} jump={jump} onSay={setSay} onIn={(s, made) => { be(s); if (made && !s.confirmed) void send(true); }} />}
         </Suspense>
       </Scene>
     )}

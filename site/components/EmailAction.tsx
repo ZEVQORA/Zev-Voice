@@ -44,11 +44,11 @@ export default function EmailAction() {
   if (first.current === "wait" && state !== "wait") first.current = state; // the first thing said here takes nobody's place
   useEffect(() => { if (weak) document.getElementById("password")?.focus(); }, [weak]);
   return (
-    <Scene pose={done ? "happy" : state === "used" ? "think" : "listen"} sign={done && mode === "verifyEmail" ? "check" : state === "used" || reset ? "mark" : "voice"} next="happy" short>
+    <Scene say={state === "wait" && !reset ? null : done ? "done" : state === "used" ? "used" : reset ? "in" : "mail"}>
       {state === "wait" && !reset ? <Quiet /> : <>
         <div className="ae-head" key={done || state === "used" ? state : "ask"}>
           <Title view={done || state === "used" ? state : "ask"} jump={(done || state === "used") && first.current !== state}>{done ? a[mode].done : words.title}</Title>
-          {state === "ready" && reset && email ? <p>{a.whose.split("{email}")[0]}<b className="ae-who">{email}</b>{a.whose.split("{email}")[1]}</p> : <p role="status">{done ? a[mode].next : words.text}</p>}
+          {state === "ready" && reset && email ? <p>{a.whose.split("{email}")[0]}<b>{email}</b>{a.whose.split("{email}")[1]}</p> : <p role="status">{done ? a[mode].next : words.text}</p>}
         </div>
         {(state === "ready" || state === "busy") && (
           <form method="post" noValidate onSubmit={submit} aria-busy={state === "busy"}>
