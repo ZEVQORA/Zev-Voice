@@ -5,9 +5,9 @@
 | Хэсэг | Хавтас | Төлөв (2026-12-28) |
 |---|---|---|
 | API | `app/`, `index.py` | Байршсан: api.zev-voice.xyz (хуучин zev-voice-api-lovat.vercel.app ч ажиллана), `/readyz` ready. Багийн нэг хүн нэвтэрч, Windows аппаар ярьж ашигласан (2026-12-24) |
-| Сайт | [site/](site/README.md) | Ажиллаж байна: zev-voice.xyz. Android 0.26, iPhone 0.23, Windows, Mac, Linux 0.14.1 татагдана. Бүртгэл (`/account`), админ самбар (`/admin`) |
+| Сайт | [site/](site/README.md) | Ажиллаж байна: zev-voice.xyz. Android 0.26, iPhone 0.24, Windows, Mac, Linux 0.14.1 татагдана. Бүртгэл (`/account`), админ самбар (`/admin`) |
 | Android гар | [android/](android/README.md) | 0.26, Zev API-тай. Загварчилсан Android дээр шалгасан, бодит утсан дээр хараахан шалгаагүй |
-| iOS гар, апп | [ios/](ios/README.md) | 0.23. Гараасаа шууд ярих нь нэг бодит iPhone дээр ажилласан (0.10). Шинэ загвар симулятор дээр шалгагдсан, сайтаас IPA татна |
+| iOS гар, апп | [ios/](ios/README.md) | 0.24. Гараасаа шууд ярих нь нэг бодит iPhone дээр ажилласан (0.10). Шинэ загвар симулятор дээр шалгагдсан, сайтаас IPA татна |
 | Windows, Mac, Linux апп | [desktop/](desktop/README.md) | Нэг товч дараад ярина. Linux дээр бодит Gemini-ээр шалгасан, Windows дээр багийн нэг хүн ашигласан. Түлхүүр асуухгүй |
 | Нэвтрэлт, өдрийн хязгаар | [firebase/](firebase/firestore.rules) | Google-ийн emulator дээр шалгасан. Дүрэм `zev-voice` төсөлд нийтлэгдсэн (2026-12-22) |
 

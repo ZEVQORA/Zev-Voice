@@ -39,7 +39,7 @@ const config: NextConfig = {
       file("Zev-Voice-0.14.1-Mac.dmg", "application/x-apple-diskimage"),
       file("Zev-Voice-0.14.1-Linux.deb", "application/vnd.debian.binary-package"),
       file("Zev-Voice-0.14.1-Mac.app.tar.gz", "application/gzip"),
-      file("Zev-Voice-0.23-iPhone.ipa", "application/octet-stream"),
+      file("Zev-Voice-0.24-iPhone.ipa", "application/octet-stream"),
     ];
   },
 };
