@@ -1,5 +1,5 @@
 /** The founders and links as ZEVQORA's own site and the founder's own site list them. */
-export const CONTACT = "zevqora.ai@gmail.com";
+export const CONTACT = "info@zev-voice.xyz";
 /** Shown wherever the site says how to reach us. */
 export const PHONES = ["86195522", "89977271"] as const;
 export const TEAM = [
