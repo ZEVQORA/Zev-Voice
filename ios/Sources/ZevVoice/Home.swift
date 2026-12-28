@@ -118,8 +118,8 @@ struct Glass: ViewModifier {
     func body(content: Content) -> some View {
         let shape = RoundedRectangle(cornerRadius: round, style: .continuous), night = scheme == .dark
         return content
-            .background { if plain { shape.fill(Brand.card) } else { shape.fill(.ultraThinMaterial).overlay { shape.fill(Brand.card.opacity(night ? 0.5 : 0.62)) } } }
-            .overlay { shape.strokeBorder(Color.white.opacity(night ? 0.12 : 0.55), lineWidth: 1) }
+            .background { if plain { shape.fill(Brand.card) } else { shape.fill(.ultraThinMaterial).overlay { shape.fill(Brand.card.opacity(night ? 0.4 : 0.48)) } } }
+            .overlay { shape.strokeBorder(LinearGradient(colors: [.white.opacity(night ? 0.28 : 0.95), .white.opacity(night ? 0.08 : 0.35)], startPoint: .top, endPoint: .bottom), lineWidth: 1) } // light falls on the upper edge
     }
 }
 /// The land behind every page. The pictures are out of focus already, so nothing is blurred while the user scrolls.
@@ -135,13 +135,30 @@ private struct Page<Content: View>: View {
     let name: String
     @ViewBuilder let content: Content
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.accessibilityReduceTransparency) private var plain
     init(_ name: String, @ViewBuilder content: () -> Content) { self.name = name; self.content = content() }
     var body: some View {
-        Form { Group { content }.listRowBackground(Brand.card.opacity(scheme == .dark ? 0.7 : 0.76)) }
+        Form { Group { content }.listRowBackground(Brand.card.opacity(plain ? 1 : scheme == .dark ? 0.6 : 0.61)) }
             .font(.zev(17)).foregroundStyle(Brand.ink).tint(Brand.link)
             .scrollContentBackground(.hidden).scrollDismissesKeyboard(.interactively).background(Backdrop()).navigationTitle(name)
     }
 }
+/// A row that opens a page: what it is, what is behind it in a few words, and how it is set now. The same words as on Android.
+private struct Entry: View {
+    let symbol: String, name: String, about: String
+    var value = ""
+    var body: some View {
+        HStack(spacing: 13) {
+            Image(systemName: symbol).font(.system(size: 16, weight: .medium)).foregroundStyle(Brand.link).frame(width: 36, height: 36)
+                .background(Brand.link.opacity(0.1), in: RoundedRectangle(cornerRadius: 11, style: .continuous)).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 1) { Text(name).foregroundStyle(Brand.ink); Text(about).font(.zev(13)).foregroundStyle(Brand.soft) }
+            Spacer(minLength: 6)
+            if !value.isEmpty { Text(value).foregroundStyle(Brand.soft) }
+        }.padding(.vertical, 5).contentShape(Rectangle()).accessibilityElement(children: .combine)
+    }
+}
+/// The arrow a list draws by itself only for a link.
+private struct Onward: View { var body: some View { Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).foregroundStyle(.tertiary) } }
 private func head(_ s: String) -> some View { Text(s).font(.zev(14, "Medium")).foregroundStyle(Brand.soft).textCase(nil) }
 private func note(_ s: String) -> some View { Text(s).font(.zev(13)).foregroundStyle(Brand.soft) }
 /// A page of the site, opened in the browser.
@@ -665,9 +682,9 @@ private struct StyleTab: View {
                 }
             } header: { head("Таны яриаг яаж бичих вэ?") } footer: { note("Жишээ: " + Self.samples[tone]) }
             Section {
-                NavigationLink { OwnPage() } label: { LabeledContent("Таны бичдэгээр", value: learn ? "Сурч байна" : "") }
-                NavigationLink { SnippetsPage() } label: { LabeledContent("Товч үг", value: count(m.shared.snippets.all.count)) }
-                NavigationLink { WordsPage() } label: { LabeledContent("Миний үгс", value: count(m.shared.words.pairs.count)) }
+                NavigationLink { OwnPage() } label: { Entry(symbol: "pencil.line", name: "Бичдэгээс минь сур", about: "Чиний чатын хэв маягаар бичнэ", value: learn ? "Асаалттай" : "") }
+                NavigationLink { SnippetsPage() } label: { Entry(symbol: "text.bubble", name: "Товч үг", about: "Цөөн үг хэлэхэд бүтэн бичвэр орно", value: count(m.shared.snippets.all.count)) }
+                NavigationLink { WordsPage() } label: { Entry(symbol: "book.closed", name: "Миний үгс", about: "Нэр, нэр томьёог зөв бичнэ", value: count(m.shared.words.pairs.count)) }
             }
         }.onAppear { tone = min(2, max(0, m.shared.tone)); learn = m.shared.learn }
     }
@@ -678,7 +695,7 @@ private struct OwnPage: View {
     @State private var learn = false
     @State private var forgotten = false
     var body: some View {
-        Page("Таны бичдэгээр") {
+        Page("Бичдэгээс минь сур") {
             Section {
                 Toggle("Хэв маягийг минь сур", isOn: $learn).onChange(of: learn) { _, on in m.shared.learn = on }
                 VStack(alignment: .leading, spacing: 10) { Text("Нас"); Ages {} }.padding(.vertical, 4)
@@ -751,13 +768,13 @@ private struct KeyboardTab: View {
                     .listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
             }
             Section {
-                NavigationLink { LookPage() } label: { LabeledContent("Загвар", value: photo != nil ? "Зураг" : Theme.number(look)?.name ?? KeyForm.makes[form.make]) }
-                NavigationLink("Товч ба байрлал") { KeysPage() }
+                NavigationLink { LookPage() } label: { Entry(symbol: "drop", name: "Загвар", about: "Өнгө, өөрийн зураг", value: photo != nil ? "Зураг" : Theme.number(look)?.name ?? KeyForm.makes[form.make]) }
+                NavigationLink { KeysPage() } label: { Entry(symbol: "keyboard", name: "Товч ба байрлал", about: "Хэлбэр, нэг гарын байрлал") }
             }
             Section {
-                NavigationLink("Бичих") { TypingPage() }
-                NavigationLink("Ярих") { SpeakingPage() }
-                NavigationLink("Дуу, чичиргээ") { FeelPage() }
+                NavigationLink { TypingPage() } label: { Entry(symbol: "character.cursor.ibeam", name: "Бичих", about: "Автомат засвар, үгийн санал") }
+                NavigationLink { SpeakingPage() } label: { Entry(symbol: "mic", name: "Ярих", about: "Шууд оруулах, микрофон") }
+                NavigationLink { FeelPage() } label: { Entry(symbol: "speaker.wave.2", name: "Дуу, чичиргээ", about: "Товч дарах, ярих үед") }
             }
         }.onAppear { look = m.shared.look; solid = m.shared.solid; dim = m.shared.dim; form = m.shared.form; photo = m.shared.photo > 0 ? m.shared.photoFile.flatMap { UIImage(contentsOfFile: $0.path) } : nil }
     }
@@ -903,7 +920,7 @@ private struct SettingsTab: View {
             } else if m.configured { Section { SignIn().buttonStyle(.borderless).padding(.vertical, 8) } }
             if m.configured, !Channel.store {
                 Section {
-                    Button { m.showPlans = true } label: { HStack { Text("Багц").foregroundStyle(Brand.ink); Spacer(); Text(m.email == nil ? "" : m.usage?.name ?? "").foregroundStyle(Brand.soft); Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).foregroundStyle(.tertiary) }.contentShape(Rectangle()) }
+                    Button { m.showPlans = true } label: { HStack { Entry(symbol: "creditcard", name: "Багц", about: "Ярих хугацаа, үнэ", value: m.email == nil ? "" : m.usage?.name ?? ""); Onward() } }
                 }
             }
             Section {
@@ -911,8 +928,8 @@ private struct SettingsTab: View {
                     .onChange(of: theme) { _, now in m.shared.theme = now }
             } header: { head("Харагдац") }
             Section {
-                Button(action: help) { HStack { Text("Яаж ашиглах вэ?").foregroundStyle(Brand.ink); Spacer(); Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).foregroundStyle(.tertiary) }.contentShape(Rectangle()) }
-                NavigationLink("Нууцлал") { PrivacyPage() }
+                Button(action: help) { HStack { Entry(symbol: "questionmark.circle", name: "Яаж ашиглах вэ?", about: "Алхам алхмаар, хөдөлгөөнтэй"); Onward() } }
+                NavigationLink { PrivacyPage() } label: { Entry(symbol: "checkmark.shield", name: "Нууцлал", about: "Юу хадгалдаг, юу хадгалдаггүй") }
             }
             Section { MadeBy().listRowBackground(Color.clear) }
         }.navigationDestination(isPresented: $m.showPlans) { PlansPage() }

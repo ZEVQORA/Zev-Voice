@@ -5,13 +5,13 @@
 :root {
   --blue: #179bfc; --sky: #76c8fc; --ice: #e8f1fe; --navy: #022259; --soft: #33507f; --gold: #ecbf5c; --red: #a3261c;
   --out: cubic-bezier(.16, 1, .3, 1); --voice: cubic-bezier(.2, 1.25, .35, 1);
-  --ink: #022259; --panel: rgba(255, 255, 255, .92); --field: #fff; --edge: #c3d5ee; --lift: #a9c4e6; --main: #022259; --on: #fff; --chip: rgba(255, 255, 255, .72); --glass: rgba(255, 255, 255, .8); --rim: rgba(255, 255, 255, .6); --rule: rgba(2, 34, 89, .1); --hover: rgba(2, 34, 89, .07); --sky-art: url(gen/sky_day.webp);
+  --ink: #022259; --panel: rgba(255, 255, 255, .92); --field: #fff; --edge: #c3d5ee; --lift: #a9c4e6; --main: #022259; --on: #fff; --chip: rgba(255, 255, 255, .72); --glass: rgba(255, 255, 255, .6); --rim: rgba(255, 255, 255, .38); --lit: rgba(255, 255, 255, .95); --tint: rgba(2, 34, 89, .07); --pick: rgba(255, 255, 255, .86); --tile: rgba(7, 89, 196, .1); --link: #0759c4; --rule: rgba(2, 34, 89, .1); --hover: rgba(2, 34, 89, .07); --sky-art: url(gen/sky_day.webp);
   /* Two corners, everywhere: what holds things, and what is pressed or written in. As on the phones. */
   --card: 22px; --control: 15px; --face: #cfe3fb;
   color: var(--ink); font: 400 15px/1.45 Onest, system-ui, sans-serif;
 }
-[data-theme=night] { --face: #18407a; --ice: #0a2550; --soft: #a9c3e8; --red: #ffb3aa; --ink: #f2f7ff; --panel: rgba(10, 37, 80, .92); --field: #1d4680; --edge: #2a5596; --lift: #010b1f; --main: #76c8fc; --on: #022259; --chip: rgba(15, 50, 102, .8); --glass: rgba(10, 37, 80, .78); --rim: rgba(169, 195, 232, .16); --rule: rgba(169, 195, 232, .16); --hover: rgba(169, 195, 232, .12); --sky-art: url(gen/sky_night.webp); color-scheme: dark; }
-@media (prefers-color-scheme: dark) { [data-theme=auto] { --face: #18407a; --ice: #0a2550; --soft: #a9c3e8; --red: #ffb3aa; --ink: #f2f7ff; --panel: rgba(10, 37, 80, .92); --field: #1d4680; --edge: #2a5596; --lift: #010b1f; --main: #76c8fc; --on: #022259; --chip: rgba(15, 50, 102, .8); --glass: rgba(10, 37, 80, .78); --rim: rgba(169, 195, 232, .16); --rule: rgba(169, 195, 232, .16); --hover: rgba(169, 195, 232, .12); --sky-art: url(gen/sky_night.webp); color-scheme: dark; } }
+[data-theme=night] { --face: #18407a; --ice: #0a2550; --soft: #a9c3e8; --red: #ffb3aa; --ink: #f2f7ff; --panel: rgba(10, 37, 80, .92); --field: #1d4680; --edge: #2a5596; --lift: #010b1f; --main: #76c8fc; --on: #022259; --chip: rgba(15, 50, 102, .8); --glass: rgba(10, 37, 80, .58); --rim: rgba(169, 195, 232, .12); --lit: rgba(200, 222, 250, .3); --tint: rgba(169, 195, 232, .13); --pick: rgba(118, 200, 252, .2); --tile: rgba(118, 200, 252, .15); --link: #76c8fc; --rule: rgba(169, 195, 232, .16); --hover: rgba(169, 195, 232, .12); --sky-art: url(gen/sky_night.webp); color-scheme: dark; }
+@media (prefers-color-scheme: dark) { [data-theme=auto] { --face: #18407a; --ice: #0a2550; --soft: #a9c3e8; --red: #ffb3aa; --ink: #f2f7ff; --panel: rgba(10, 37, 80, .92); --field: #1d4680; --edge: #2a5596; --lift: #010b1f; --main: #76c8fc; --on: #022259; --chip: rgba(15, 50, 102, .8); --glass: rgba(10, 37, 80, .58); --rim: rgba(169, 195, 232, .12); --lit: rgba(200, 222, 250, .3); --tint: rgba(169, 195, 232, .13); --pick: rgba(118, 200, 252, .2); --tile: rgba(118, 200, 252, .15); --link: #76c8fc; --rule: rgba(169, 195, 232, .16); --hover: rgba(169, 195, 232, .12); --sky-art: url(gen/sky_night.webp); color-scheme: dark; } }
 * { box-sizing: border-box; margin: 0; }
 [hidden] { display: none !important; }
 button, input, textarea { font: inherit; color: inherit; }
@@ -31,20 +31,20 @@ button { cursor: pointer; border: 0; background: none; user-select: none; -webki
 .page > h1 { font-size: 38px; line-height: 1.1; letter-spacing: -.045em; font-weight: 700; }
 .lead { font-size: 17px; margin: 4px 0 22px; min-height: 1.45em; user-select: text; -webkit-user-select: text; }
 
-.side { flex: none; width: 216px; margin: 14px 0 14px 14px; padding: 18px 12px; border-radius: var(--card); display: flex; flex-direction: column; gap: 4px; background: var(--glass); -webkit-backdrop-filter: blur(30px) saturate(1.5); backdrop-filter: blur(30px) saturate(1.5); box-shadow: 0 20px 50px rgba(2, 34, 89, .14), inset 0 0 0 1px var(--rim); }
+.side { flex: none; width: 216px; margin: 14px 0 14px 14px; padding: 18px 12px; border-radius: var(--card); display: flex; flex-direction: column; gap: 4px; background: var(--glass); -webkit-backdrop-filter: blur(30px) saturate(1.5); backdrop-filter: blur(30px) saturate(1.5); box-shadow: 0 20px 50px rgba(2, 34, 89, .14), inset 0 1px 0 var(--lit), inset 0 0 0 1px var(--rim); }
 .brand { display: flex; align-items: center; gap: 10px; padding: 2px 8px 18px; font-size: 18px; letter-spacing: -.03em; }
 .brand img { width: 32px; }
 .side button { display: flex; align-items: center; gap: 12px; padding: 11px 12px; border-radius: var(--control); font-weight: 500; text-align: left; transition: background .2s, transform .25s var(--voice); }
 .side button:hover { background: var(--hover); }
 .side button:active { transform: scale(.97); }
-.side button[aria-current=page] { color: var(--on); }
+.side button[aria-current=page] { font-weight: 700; } .side button[aria-current=page] svg { color: var(--link); } .side.slides::before { background: var(--pick); box-shadow: 0 2px 10px rgba(2, 34, 89, .1); }
 /* The mark under what is chosen: one shape that slides from the old place to the new one (slide() in main.js). */
 .slides { position: relative; isolation: isolate; }
 .slides::before { content: ""; position: absolute; z-index: -1; top: 0; left: 0; width: var(--w, 0); height: var(--h, 0); transform: translate(var(--x, 0), var(--y, 0)); border-radius: var(--control); background: var(--main); }
 .slides.moves::before { transition: transform .42s var(--out), width .42s var(--out), height .42s var(--out); }
 .side svg { width: 22px; height: 22px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 
-.card { background: var(--glass); -webkit-backdrop-filter: blur(28px) saturate(1.5); backdrop-filter: blur(28px) saturate(1.5); border-radius: var(--card); padding: 22px; margin-bottom: 14px; box-shadow: inset 0 0 0 1px var(--rim); }
+.card { background: var(--glass); -webkit-backdrop-filter: blur(28px) saturate(1.5); backdrop-filter: blur(28px) saturate(1.5); border-radius: var(--card); padding: 22px; margin-bottom: 14px; box-shadow: 0 10px 30px rgba(2, 34, 89, .07), inset 0 1px 0 var(--lit), inset 0 0 0 1px var(--rim); }
 .card h2 { font-size: 18px; line-height: 1.25; letter-spacing: -.02em; font-weight: 700; margin-bottom: 4px; }
 .card p, small { color: var(--soft); }
 small { display: block; font-size: 13px; font-weight: 400; }
@@ -79,7 +79,7 @@ kbd { font: 700 21px/1 Onest; min-width: 62px; padding: 17px; text-align: center
 
 /* choices that show what they do */
 .choices { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-bottom: 14px; }
-.choices button { position: relative; display: flex; flex-direction: column; text-align: left; padding: 18px; border-radius: var(--card); background: var(--glass); -webkit-backdrop-filter: blur(28px); backdrop-filter: blur(28px); box-shadow: inset 0 0 0 1px var(--rim); transition: transform .3s var(--voice), box-shadow .2s; }
+.choices button { position: relative; display: flex; flex-direction: column; text-align: left; padding: 18px; border-radius: var(--card); background: var(--glass); -webkit-backdrop-filter: blur(28px); backdrop-filter: blur(28px); box-shadow: 0 10px 30px rgba(2, 34, 89, .07), inset 0 1px 0 var(--lit), inset 0 0 0 1px var(--rim); transition: transform .3s var(--voice), box-shadow .2s; }
 .choices button:hover { transform: translateY(-3px); }
 .choices button:active { transform: scale(.98); }
 .choices [aria-pressed=true] { box-shadow: inset 0 0 0 2.5px var(--blue); }
@@ -109,14 +109,14 @@ textarea { height: 92px; resize: none; font-size: 17px; margin: 0; }
 .row { display: flex; gap: 8px; margin-top: 14px; }
 .go, .plain { flex: 1; padding: 12px 14px; border-radius: var(--control); font-weight: 500; transition: transform .25s var(--voice), background .2s; }
 .go { background: var(--main); color: var(--on); }
-.plain { background: var(--ice); }
+.plain { background: var(--tint); }
 .go:active, .plain:active { transform: scale(.96); }
 button:disabled { opacity: .5; cursor: default; }
 .link { padding: 6px 0; margin-top: 8px; font-size: 14px; text-decoration: underline; text-underline-offset: 3px; }
 .note { margin-top: 10px; font-size: 14px; color: var(--soft); }
 .note:empty { display: none; }
 .note.bad { color: var(--red) !important; }
-.modes { display: flex; background: var(--ice); border-radius: var(--control); padding: 4px; margin: 0 0 4px; }
+.modes { display: flex; background: var(--tint); border-radius: var(--control); padding: 4px; margin: 0 0 4px; }
 .modes button { flex: 1; padding: 10px 4px; border-radius: 11px; font-weight: 500; font-size: 15px; transition: background .25s var(--out); }
 .modes.slides::before { border-radius: 11px; background: var(--field); box-shadow: 0 1px 4px rgba(2, 34, 89, .16); }
 .switch { cursor: pointer; }
@@ -147,7 +147,7 @@ button:disabled { opacity: .5; cursor: default; }
 #ages { margin-top: 8px; } #mine .note:not(:empty) + p, #mine .note + p { margin-top: 14px; }
 .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 .chips:empty { display: none; }
-.chips button { padding: 8px 14px; border-radius: 13px; background: var(--ice); font-size: 14px; font-weight: 500; }
+.chips button { padding: 8px 14px; border-radius: 13px; background: var(--tint); font-size: 14px; font-weight: 500; }
 
 @media (min-width: 1500px) { .page { max-width: 1040px; } .side { width: 250px; } }
 /* a narrow window: the menu goes under the page */
@@ -253,6 +253,9 @@ button:disabled { opacity: .5; cursor: default; }
 /* a row that opens a page, and the way back */
 .line.open, .line.act { display: flex; gap: 12px; width: 100%; text-align: left; font-weight: inherit; }
 .line.open > span, .line.act > span { flex: 1; }
+/* A row that opens a page: its picture, its name, what is behind it in a few words. As on the phones. */
+.line.open > .ic { flex: none; width: 38px; height: 38px; padding: 8px; border-radius: 12px; background: var(--tile); color: var(--link); fill: none; stroke: currentColor; stroke-width: 1.85; stroke-linecap: round; stroke-linejoin: round; transition: transform .3s var(--voice); }
+.line.open:hover > .ic { transform: scale(1.06); } .line.open:has(> .ic) { min-height: 66px; } .line.open:has(> .ic) + .line.open { border-top: 0; background: linear-gradient(var(--rule), var(--rule)) 50px 0 / 100% 1px no-repeat; }
 .line.open > i { flex: none; width: 9px; height: 9px; border: solid var(--soft); border-width: 2px 2px 0 0; border-radius: 1px; transform: rotate(45deg); transition: transform .25s var(--voice); }
 .pick { display: flex; justify-content: space-between; gap: 12px; width: 100%; text-align: left; } .pick::after { content: ""; flex: none; width: 14px; height: 7px; margin: 0 4px 4px 0; border: solid transparent; border-width: 0 0 2.5px 2.5px; border-radius: 1px; transform: rotate(-45deg) scale(.6); transition: transform .25s var(--voice); }
 .pick[aria-checked=true] { font-weight: 700; } .pick[aria-checked=true]::after { border-color: var(--blue); transform: rotate(-45deg); }
