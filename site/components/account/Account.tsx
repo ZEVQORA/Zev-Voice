@@ -3,15 +3,15 @@ import { Suspense, useCallback, useEffect, useRef, useState, type FormEvent } fr
 import { API, removeAccount, sendLink, type Session, type Trouble } from "@/lib/auth";
 import type { Dict } from "@/lib/dict";
 import { forget, refreshLogin, restore } from "@/lib/login";
-import { CHANGED, entryHref, letterAfter, loginId, type Entry, type Letter } from "@/lib/entry";
+import { CHANGED, entryHref, keep, kept, letterAfter, loginId, PAYING, WANTED, wantedOf, type Entry, type Letter } from "@/lib/entry";
 import { useLang } from "@/lib/i18n";
 import { PLANS } from "@/lib/plans";
-import { money, span } from "@/lib/price";
 import { Mark, Wordmark } from "../Logo";
 import { LangSwitch } from "../Nav";
 import Zevqora from "../Zevqora";
 import Door from "./Door";
 import Scene, { Quiet, type Say } from "./Scene";
+import Shop, { Thanks, type Bill, type Cut, type Paid } from "./Shop";
 import Wait, { Proved } from "./Wait";
 import "./account.css";
 
@@ -19,11 +19,11 @@ import "./account.css";
  * The same account as in the apps: what plan it has, how much is left, and paying for more. The plan stands in the
  * account itself, so what is bought here is open on the phone and the computer too.
  */
-const PAYING = "zev-paying", TRY_BYL = "zev-byl-test";
+const TRY_BYL = "zev-byl-test";
+/** When to ask whether it was paid, in seconds after the person is back. The word of the payment service takes a moment. */
+const ASK_AT = [0, 3, 6, 10, 15, 22, 30, 45];
 type Usage = { share: number; left_seconds: number; today_seconds: number; resets: string };
 type Mine = { test: boolean; plan: "free" | "plus" | "pro"; until: number | null; limit: { seconds: number }; usage: Usage | null; prices: Record<"plus" | "pro", number> | null };
-const kept = <V,>(k: string): V | null => { try { return JSON.parse(sessionStorage.getItem(k) ?? "null"); } catch { return null; } };
-const keep = (k: string, v: unknown) => { try { if (v === null) sessionStorage.removeItem(k); else sessionStorage.setItem(k, JSON.stringify(v)); } catch {} };
 
 const PAUSE = 30_000, REST = 60_000, NONE: Letter = { is: "none" }; // between two letters: a pause for the hand, not a limit (the servers keep their own)
 
@@ -33,7 +33,7 @@ export default function Account() {
   const [letter, setLetter] = useState<Letter>(NONE), [proved, setProved] = useState(false), [say, setSay] = useState<Say | null>(null);
   const now = useRef<Session | null>(null), turn = useRef(0), sending = useRef(-1), moved = useRef(false);
 
-  const [unavailable, setUnavailable] = useState(false);
+  const [unavailable, setUnavailable] = useState(false), [wanted, setWanted] = useState<Paid | null>(null);
   const hold = useCallback((s: Session | null) => { now.current = s; setWho(s); }, []);
   const be = useCallback((s: Session | null, why = "", to: Entry = "in", email = "") => {
     turn.current++; moved.current = true; // answers still on their way to the last person are not for this one
@@ -44,6 +44,8 @@ export default function Account() {
   }, [hold]);
   useEffect(() => {
     if (new URLSearchParams(location.search).get("byl") === "test") keep(TRY_BYL, true);
+    const wants = wantedOf(location.search); if (wants) keep(WANTED, wants); // kept through signing in, also with Google
+    setWanted(kept<Paid>(WANTED));
     let active = true;
     const mine = turn.current;
     void restore().then((s) => {
@@ -116,7 +118,7 @@ export default function Account() {
         <Suspense fallback={<Quiet />}>
           {who === undefined ? <Quiet /> : proved && who ? <Proved email={who.email} onGo={() => { setProved(false); scrollTo(0, 0); }} />
             : who ? <Wait who={who} letter={letter} jump={jump} onCheck={look} onSend={() => void send(!!letter.made)} onOut={(to) => be(null, "", to, who.email)} />
-            : <Door first={first} said={said} jump={jump} onSay={setSay} onIn={(s, made) => { be(s); if (made && !s.confirmed) void send(true); }} />}
+            : <Door first={first} said={said || (wanted ? a.shop.enter.replace("{plan}", PLANS.find((p) => p.id === wanted)!.name) : "")} jump={jump} onSay={setSay} onIn={(s, made) => { be(s); if (made && !s.confirmed) void send(true); }} />}
         </Suspense>
       </Scene>
     )}
@@ -139,8 +141,9 @@ const time = (seconds: number, t: Dict) => {
 
 function Mine({ who, onChange }: { who: Session; onChange: (s: Session | null, why?: string) => void }) {
   const { t, lang } = useLang(), a = t.account;
-  const now = useRef(who), [mine, setMine] = useState<Mine | null>(null), [busy, setBusy] = useState(""), [note, setNote] = useState<{ text: string; bad?: boolean } | null>(null), [paying, setPaying] = useState<number | null>(null);
-  const [gone, setGone] = useState(false), [sure, setSure] = useState(false), [typing, setTyping] = useState(false), [cut, setCut] = useState<{ code: string; prices: Partial<Record<"plus" | "pro", number>> } | null>(null);
+  const now = useRef(who), [mine, setMine] = useState<Mine | null>(null), [busy, setBusy] = useState(""), [note, setNote] = useState<{ text: string; bad?: boolean } | null>(null);
+  const [gone, setGone] = useState(false), [sure, setSure] = useState(false), [cut, setCut] = useState<Cut | null>(null), [bill, setBill] = useState<Bill>(null), [got, setGot] = useState<Paid | null>(null);
+  const [first] = useState(() => kept<Paid>(WANTED)), alive = useRef(true);
   const words = useRef(a); words.current = a;
   const leave = useCallback((why = "") => onChange(null, why), [onChange]);
 
@@ -161,53 +164,68 @@ function Mine({ who, onChange }: { who: Session; onChange: (s: Session | null, w
       setMine({ ...m, prices: c?.prices ?? null, test: c?.byl_test === true && kept(TRY_BYL) === true });
     } catch (x) { if (x === "again") leave(words.current.error.again); else setGone(true); }
   }, [ask, leave]);
-  /** The return URL is never proof of payment. Read the signed webhook result. */
-  const check = useCallback(async (id: number, asked: boolean) => {
-    setBusy("check"); if (asked) setNote(null);
+  /** The return URL is never proof of payment: the server is asked for what the payment service told it. True when there is nothing more to ask. */
+  const look = useCallback(async (id: number): Promise<boolean> => {
     try {
       const { plan, paid, test } = await ask<{ plan: string | null; paid: boolean; test: boolean }>("POST", `/v1/checkout/${id}`);
-      if (paid && test) {
-        keep(PAYING, null); setPaying(null); setNote({ text: words.current.testPaid });
-      } else if (paid && !plan) setNote({ text: words.current.applying });
-      else if (plan) { keep(PAYING, null); setPaying(null); await load(true); setNote({ text: words.current.paid.replace("{plan}", PLANS.find((p) => p.id === plan)?.name ?? "") }); }
-      else setNote({ text: words.current.unpaid });
-    } catch (x) { if (x === "again") leave(words.current.error.again); else setNote({ text: words.current.error[x as Trouble], bad: true }); }
-    setBusy("");
+      if (paid && test) { keep(PAYING, null); setBill(null); setNote({ text: words.current.testPaid }); return true; }
+      if (!plan) return false;
+      keep(PAYING, null); keep(WANTED, null); await load(true); setBill(null); setNote(null); setCut(null); setGot(plan as Paid); scrollTo({ top: 0 }); return true;
+    } catch (x) { if (x !== "again") return false; leave(words.current.error.again); return true; }
   }, [ask, load, leave]);
+  const check = async () => {
+    const id = kept<number>(PAYING); if (!id || busy) return; setBusy("check"); setNote(null);
+    if (!(await look(id))) setNote({ text: a.unpaid }); setBusy("");
+  };
   const begun = useRef(false);
   useEffect(() => {
-    if (begun.current) return; begun.current = true;
-    const id = kept<number>(PAYING); setPaying(id); void load().then(() => { if (id) void check(id, false); });
-  }, [load, check]);
+    alive.current = true;
+    if (!begun.current) {
+      begun.current = true;
+      const id = kept<number>(PAYING), no = new URLSearchParams(location.search).has("no"); if (id) setBill("looking");
+      void (async () => {
+        await load(); if (!id) return;
+        const since = Date.now();
+        for (const at of no ? [0] : ASK_AT) { // somebody who turned back is asked about once: they may have paid after all
+          await new Promise((r) => setTimeout(r, Math.max(0, since + at * 1000 - Date.now())));
+          if (!alive.current || kept<number>(PAYING) !== id || await look(id)) return;
+        }
+        if (no) { keep(PAYING, null); setBill(null); setNote({ text: `${words.current.shop.no}` }); } else setBill("waiting");
+      })();
+    }
+    return () => { alive.current = false; };
+  }, [load, look]);
   /** Free days open at once; a discount is kept here and goes along when the plan is bought. */
-  const redeem = async (e: FormEvent<HTMLFormElement>) => {
-    e.preventDefault(); if (busy) return; const typed = String(new FormData(e.currentTarget).get("code")).trim(); if (!typed) return; setBusy("code"); setNote(null);
+  const redeem = async (typed: string): Promise<boolean> => {
+    if (busy) return false; setBusy("code"); setNote(null); let good = false;
     try {
-      const c = await ask<{ code: string; plan: string; percent: number; until: number | null; prices: Partial<Record<"plus" | "pro", number>> | null }>("POST", "/v1/code", { code: typed });
-      setTyping(false);
+      const c = await ask<{ code: string; plan: string; percent: number; until: number | null; prices: Cut["prices"] | null }>("POST", "/v1/code", { code: typed }); good = true;
       if (c.percent) { setCut({ code: c.code, prices: c.prices ?? {} }); setNote({ text: (mine?.prices ? a.code.off : a.code.later).replace("{n}", String(c.percent)) }); }
       else { await load(); setNote({ text: a.code.open.replace("{plan}", PLANS.find((p) => p.id === c.plan)?.name ?? "").replace("{date}", day(new Date((c.until ?? 0) * 1000))) }); }
-    } catch (x) { if (x === "again") return leave(a.error.again); const why = x as keyof typeof a.code.bad; setNote({ text: a.code.bad[why] ?? a.error[x as Trouble] ?? a.error.failed, bad: true }); }
-    setBusy("");
+    } catch (x) { if (x === "again") { leave(a.error.again); return false; } const why = x as keyof typeof a.code.bad; setNote({ text: a.code.bad[why] ?? a.error[x as Trouble] ?? a.error.failed, bad: true }); }
+    setBusy(""); return good;
   };
   const buy = async (plan: string) => {
     if (busy) return; setBusy(plan); setNote(null);
     try {
       const page = await ask<{ id: number; url: string }>("POST", "/v1/checkout", { plan, test: !!mine?.test, ...(!mine?.test && cut?.prices[plan as "plus"] ? { code: cut.code } : {}) });
       if (!page.url.startsWith("https://byl.mn/")) throw "failed";
-      keep(PAYING, page.id); location.href = page.url; // the button stays busy until the payment page is there
+      keep(PAYING, page.id); keep(WANTED, plan); location.href = page.url; // the button stays busy until the payment page is there
     } catch (x) { if (x === "again") return leave(a.error.again); setNote({ text: x === "network" ? a.error.network : a.noPage, bad: true }); setBusy(""); }
   };
-  useEffect(() => { const back = (e: PageTransitionEvent) => { if (e.persisted) { setBusy(""); setPaying(kept<number>(PAYING)); } }; addEventListener("pageshow", back); return () => removeEventListener("pageshow", back); }, []);
+  useEffect(() => { const back = (e: PageTransitionEvent) => { if (e.persisted) { setBusy(""); if (kept<number>(PAYING)) setBill("waiting"); } }; addEventListener("pageshow", back); return () => removeEventListener("pageshow", back); }, []);
 
   const day = (d: Date, year = true) => (lang === "mn" ? `${year ? `${d.getFullYear()} оны ` : ""}${d.getMonth() + 1} сарын ${d.getDate()}` : d.toLocaleDateString("en-US", { month: "long", day: "numeric", ...(year ? { year: "numeric" } : {}) }));
   const plan = mine && PLANS.find((p) => p.id === mine.plan), u = mine?.usage;
+  const shop = mine && <Shop plan={mine.plan} until={mine.until} prices={mine.prices} cut={cut} busy={busy} bill={bill} first={first} day={day} onBuy={(p) => void buy(p)} onCheck={() => void check()} onCode={redeem} />;
   return (
     <main className="ac-main" aria-busy={!mine && !gone}>
       <div className="ac-head"><div><h1>{a.title}</h1><p>{who.email}</p></div><button type="button" className="tl" onClick={() => leave()}>{a.out}</button></div>
       {note && <p className="ac-said" role={note.bad ? "alert" : "status"}>{note.text}</p>}
       {gone && <section className="ac-card"><p>{a.down}</p><button type="button" className="ac-do" onClick={() => void load()}>{a.again}</button></section>}
-      {plan && mine && <>
+      {got && mine && <Thanks plan={got} till={day(new Date((mine.until ?? 0) * 1000))} onClose={() => setGot(null)} />}
+      {plan && mine && !got && <>
+        {(first || bill) && shop}
         <section className="ac-card">
           <div className="ac-plan"><b>{plan.name}</b><span>{mine.until && plan.id !== "free" ? a.till.replace("{date}", day(new Date(mine.until * 1000))) : a.free}</span></div>
           {u && <>
@@ -219,34 +237,14 @@ function Mine({ who, onChange }: { who: Session; onChange: (s: Session | null, w
         {mine.test && <section className="ac-card">
           <h2>{a.testTitle}</h2>
           <p className="ac-small">{a.testNotice}</p>
-          <button type="button" className="ac-do" disabled={!!busy} onClick={() => { if (!paying || confirm(a.testAgain)) void buy("plus"); }}>{busy === "plus" ? a.busy : a.testButton}</button>
+          <button type="button" className="ac-do" disabled={!!busy} onClick={() => { if (!kept<number>(PAYING) || confirm(a.testAgain)) void buy("plus"); }}>{busy === "plus" ? a.busy : a.testButton}</button>
         </section>}
-        <section className="ac-card">
-          <h2>{a.plans}</h2>
-          {paying && <button type="button" className="ac-do" disabled={!!busy} onClick={() => void check(paying, true)}>{busy === "check" ? a.busy : a.check}</button>}
-          <ul className="ac-list">
-            {PLANS.filter((p) => p.price).map((p) => (
-              <li key={p.id}>
-                <div><b>{p.name}</b><span>{a.time.replace("{time}", span(p.minutes, t))}</span></div>
-                <Cost now={(mine.prices && cut?.prices[p.id as "plus"]) || (mine.prices?.[p.id as "plus"] ?? p.price ?? 0)} full={p.price ?? 0} />
-                {mine.prices && <button type="button" className={paying ? "ac-do is-soft" : "ac-do"} disabled={!!busy} onClick={() => void buy(p.id)}>{busy === p.id ? a.busy : mine.plan === p.id ? a.more : a.pay.replace("{plan}", p.name)}</button>}
-              </li>
-            ))}
-          </ul>
-          {typing ? <form className="ac-code" onSubmit={redeem}><label htmlFor="code">{a.code.name}</label><div><input id="code" name="code" required maxLength={40} autoFocus autoComplete="off" autoCapitalize="characters" spellCheck={false} /><button className="ac-do" disabled={!!busy}>{busy === "code" ? a.busy : a.code.go}</button></div></form>
-            : <button type="button" className="tl" onClick={() => { setTyping(true); setNote(null); }}>{a.code.ask}</button>}
-          <p className="ac-small">{mine.prices ? a.once : a.shut} <a href="/refund">{a.rules}</a></p>
-        </section>
+        {!first && !bill && shop}
       </>}
       <div className="ac-ways"><a className="tl" href="/download">{a.get}</a>{!sure && <button type="button" className="tl" onClick={() => setSure(true)}>{a.remove}</button>}</div>
       {sure && <Remove who={now.current} onKeep={() => setSure(false)} onGone={() => leave(a.removed)} />}
     </main>
   );
-}
-
-function Cost({ now, full }: { now: number; full: number }) {
-  const { t } = useLang();
-  return <div className="ac-cost">{now < full && <s>{money(full)}</s>}<b>{money(now)}</b><span>{t.price.month}</span></div>;
 }
 
 /** For good, so it asks for the password again, or for a fresh sign-in with Google. */
