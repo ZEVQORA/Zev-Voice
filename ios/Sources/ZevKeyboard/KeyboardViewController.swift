@@ -71,7 +71,7 @@ final class KeyboardViewController: UIInputViewController, @preconcurrency Edito
     override func viewDidLoad() {
         super.viewDidLoad()
         typist.editor = self
-        typist.english = own.bool(forKey: "english"); typist.convert = own.bool(forKey: "convert"); typist.style = Style.decode(own.string(forKey: "style"))
+        typist.english = own.bool(forKey: "english"); typist.convert = own.bool(forKey: "convert"); typist.style = learnedStyle()
         board.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(board)
         NSLayoutConstraint.activate([board.leadingAnchor.constraint(equalTo: view.leadingAnchor), board.trailingAnchor.constraint(equalTo: view.trailingAnchor),
@@ -89,7 +89,11 @@ final class KeyboardViewController: UIInputViewController, @preconcurrency Edito
     }
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
-        if own.integer(forKey: "wipes") != shared.wipes { own.set(shared.wipes, forKey: "wipes"); own.removeObject(forKey: "style"); typist.style = Style() }
+        if own.integer(forKey: "wipes") != shared.wipes { own.set(shared.wipes, forKey: "wipes"); own.removeObject(forKey: "style"); unread = false; typist.style = Style() }
+        if own.integer(forKey: "leaves") != shared.leaves { // another person may have the phone now
+            own.set(shared.leaves, forKey: "leaves"); own.removeObject(forKey: "style"); own.removeObject(forKey: "clips"); unread = false
+            typist.style = Style(); Self.clips = nil; Self.waits = nil; shown = nil; lost = nil; said = nil; line.clear()
+        }
         typist.learning = shared.learn; typist.style.start = shared.age
         if let u = Bundle.main.url(forResource: "emoji", withExtension: "tsv"), let t = try? String(contentsOf: u, encoding: .utf8) { let pages = Keys.pages(t, age: shared.age); if !pages.isEmpty { Keys.emoji = pages } }
         typist.convert = shared.correct && own.bool(forKey: "convert"); board.convertible = shared.correct
@@ -110,8 +114,22 @@ final class KeyboardViewController: UIInputViewController, @preconcurrency Edito
     }
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated); if panel { asking?.cancel(); asking = nil; busy = false }; panel = false; board.line = nil; line.clear(); forZev = false; shown = nil; closeAnswer(); board.stop(); clock?.invalidate(); clock = nil; ear.unload(); if case .listening = here { here = .off; speech?.cancel(); speech = nil }; mayListen = false; lost = nil; wanted = nil; note = nil; mic.open = false; board.opens = false
-        if typist.learning { own.set(typist.style.encode(), forKey: "style") }
+        if typist.learning, !unread { safe.write(Data(typist.style.encode().utf8), "style", own) }
     }
+    /// The learned style and the pinned texts are the keyboard's alone, and so is their key.
+    private let safe = Safe(name: "zev-keyboard-own", group: nil)
+    /// The style is there but its key is out of reach: it is left alone.
+    private var unread = false
+    private func learnedStyle() -> Style {
+        if let old = own.string(forKey: "style") { safe.write(Data(old.utf8), "style", own); return Style.decode(old) } // before 0.24
+        let kept = own.data(forKey: "style"), open = safe.open(kept); unread = kept != nil && open == nil
+        return Style.decode(open.map { String(decoding: $0, as: UTF8.self) })
+    }
+    private func pinned() -> [String] {
+        if let old = own.stringArray(forKey: "clips") { keep(old); return old } // before 0.24
+        return safe.read("clips", own).flatMap { try? JSONDecoder().decode([String].self, from: $0) } ?? []
+    }
+    private func keep(_ pinned: [String]) { safe.write(try? JSONEncoder().encode(pinned), "clips", own) }
     override func viewWillLayoutSubviews() {
         super.viewWillLayoutSubviews()
         fit()
@@ -135,7 +153,9 @@ final class KeyboardViewController: UIInputViewController, @preconcurrency Edito
         if !panel, [.numberPad, .decimalPad, .asciiCapableNumberPad, .numbersAndPunctuation].contains(type), board.page == .mn || board.page == .en { board.page = .numbers }
         refresh()
     }
-    private var draft: Shared.Draft? { shared.draft.flatMap { $0.id == own.string(forKey: "used") ? nil : $0 } }
+    /// Spoken here, but the user went to another field meanwhile. In memory only.
+    private static var waits: Shared.Draft?
+    private var draft: Shared.Draft? { if let d = Self.waits, d.stands() { return d }; Self.waits = nil; return shared.draft.flatMap { $0.id == own.string(forKey: "used") ? nil : $0 } }
     private func refresh() {
         if !board.capsLock && !shiftHeld { board.shift = hand.capital }
         board.english = typist.english; board.convert = typist.convert
@@ -188,8 +208,8 @@ final class KeyboardViewController: UIInputViewController, @preconcurrency Edito
         if shared.copied { edit { $0.add(s) } }; return s
     }
     private func edit(_ change: (inout Clips) -> Void) {
-        var c = Self.clips ?? Clips(pinned: own.stringArray(forKey: "clips") ?? []); let before = c.pinned
-        change(&c); Self.clips = c; if c.pinned != before { own.set(c.pinned, forKey: "clips") }
+        var c = Self.clips ?? Clips(pinned: pinned()); let before = c.pinned
+        change(&c); Self.clips = c; if c.pinned != before { keep(c.pinned) }
     }
     /// Puts a copied text in, as it is.
     private func paste(_ text: String?) {
@@ -389,6 +409,7 @@ final class KeyboardViewController: UIInputViewController, @preconcurrency Edito
         case .failed?: face = .ready; if mine { forZev = false; finished = false; asked = nil; own.removeObject(forKey: "asked"); if let p = s?.problem { tell(p) } }
         case .done?:
             face = .ready
+            if mine, s?.draft != nil, shared.draft?.id == s?.draft { Self.waits = nil } // the newer one counts
             if mine, let d = draft, d.id == s?.draft {
                 asked = nil; own.removeObject(forKey: "asked")
                 if finished || forZev { insertDraft(); shared.voice.ask(.taken) } else { refresh() } // the time ran out by itself: the user puts it in
@@ -459,7 +480,7 @@ final class KeyboardViewController: UIInputViewController, @preconcurrency Edito
     func insertDraft() {
         if !forZev, let text = shown { shown = nil; enter(text); return }
         guard let d = draft else { return }
-        own.set(d.id, forKey: "used"); let now = About(text: selected, earlier: standing ? said : nil), called = forZev; forZev = false
+        own.set(d.id, forKey: "used"); if Self.waits == nil, hasFullAccess { shared.clearDraft() }; Self.waits = nil; let now = About(text: selected, earlier: standing ? said : nil), called = forZev; forZev = false
         if let told = Speech.told(d.text) ?? (called ? d.text : nil), mayListen { zev(told, now) } else { put(d.text) }
     }
     // MARK: the line to Zev
@@ -562,7 +583,7 @@ final class KeyboardViewController: UIInputViewController, @preconcurrency Edito
                 } else {
                     if heard.cut { tell("Хязгаар дууслаа. Энд хүртэл бичлээ") }
                     // The user went to another field meanwhile: nothing goes in by itself there.
-                    if here(field) { put(heard.text) } else { shared.offer(heard.text) }
+                    if here(field) { put(heard.text) } else { Self.waits = .init(heard.text) }
                 }
                 self.speech = nil
             } catch {
@@ -744,7 +765,7 @@ final class KeyboardViewController: UIInputViewController, @preconcurrency Edito
             if chosen || stands { place(new, about) } else { await replaceAround(all, with: new) }
         case .remember(let say, let write):
             var short = shared.snippets
-            if short.add(say, write) { shared.snippets = short; tell("Санлаа: \(say)") } else { tell("Санаж чадсангүй") }
+            if short.add(say, write) { shared.snippets = short; tell(shared.snippets == short ? "Санлаа: \(say)" : "Санаж чадсангүй") } else { tell("Санаж чадсангүй") }
         }
     }
     /// Takes away exactly what was put in, and gives back what stood there before. Anything else in the field stays.

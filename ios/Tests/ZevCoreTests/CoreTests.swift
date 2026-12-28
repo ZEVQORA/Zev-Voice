@@ -1,4 +1,7 @@
 import XCTest
+#if canImport(CryptoKit)
+import CryptoKit
+#endif
 #if canImport(FoundationNetworking)
 import FoundationNetworking
 #endif
@@ -361,5 +364,26 @@ final class CoreTests: XCTestCase {
         let s = Shared(isExtension: false), before = s.agreed; defer { s.agreed = before }
         s.agreed = 0; XCTAssertEqual(s.maySend, !Channel.store); s.agreed = 2; XCTAssertFalse(s.maySend); s.agreed = 1; XCTAssertTrue(s.maySend)
         let u = Usage(plan: "free", share: 1, left: 0, today: 0, resets: "2099-01-01", zev: 0); XCTAssertEqual(u.next, Channel.store ? nil : "Plus"); XCTAssertEqual(u.zevLine?.contains("Plus"), !Channel.store)
+    }
+    /// What is the user's own lies locked, and a key that is out of reach never costs them their words.
+    func testOwnThingsLieLocked() throws {
+        let words = Data("клауд → Claude".utf8), none = Safe(seal: { _ in nil }, open: { _ in nil })
+        #if canImport(CryptoKit)
+        let key = SymmetricKey(size: .bits256)
+        let safe = Safe(seal: { try? AES.GCM.seal($0, using: key).combined }, open: { d in (try? AES.GCM.SealedBox(combined: d)).flatMap { try? AES.GCM.open($0, using: key) } })
+        #else
+        let turn: (Data) -> Data? = { Data($0.map { $0 ^ 0x5a }) } // no CryptoKit here: only the way around it is tested
+        let safe = Safe(seal: turn, open: turn)
+        #endif
+        let locked = try XCTUnwrap(safe.lock(words, over: nil))
+        XCTAssertTrue(Safe.locked(locked)); XCTAssertNil(locked.range(of: Data("Claude".utf8))); XCTAssertEqual(safe.open(locked), words)
+        XCTAssertEqual(safe.open(words), words, "from an older version"); XCTAssertNil(safe.open(nil))
+        XCTAssertEqual(none.lock(words, over: nil), words, "no key on this phone: as before"); XCTAssertNil(none.open(locked)); XCTAssertNil(none.lock(words, over: locked))
+        let name = "zev-test-\(UUID().uuidString)", d = UserDefaults(suiteName: name); defer { d?.removePersistentDomain(forName: name) }
+        safe.write(words, "words", d); none.write(Data("[]".utf8), "words", d); XCTAssertEqual(safe.read("words", d), words)
+        safe.write(nil, "words", d); XCTAssertNil(d?.data(forKey: "words"))
+    }
+    func testADraftWaitsTenMinutes() {
+        let d = Shared.Draft("сайн уу", now: 1000); XCTAssertTrue(d.stands(1599)); XCTAssertFalse(d.stands(1601)); XCTAssertFalse(d.stands(300))
     }
 }

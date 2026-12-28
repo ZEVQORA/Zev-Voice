@@ -34,7 +34,7 @@ export default function Security({ onSystem, ...props }: Props & { onSystem: () 
           <Card name="Өнөөдөр хаасан" value={n(refused(today))} />
           <Card name="7 хоногт хаасан" value={n(week.reduce((a, d) => a + refused(d), 0))} />
           <Card name="Серверийн алдаа" value={n(total("crash"))} note="7 хоногт, халдлага биш" />
-          <Card name="Хариу өгч чадаагүй" value={n(total("down"))} note="7 хоногт: Google, сан, өдрийн хэмжээ" />
+          <Card name="Хариу өгч чадаагүй" value={n(total("down"))} note="7 хоногт, систем завгүй" />
         </div>}
 
         <h2>Одоо шалгалаа</h2>
