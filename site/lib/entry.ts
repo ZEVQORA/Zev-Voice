@@ -1,5 +1,5 @@
 /**
- * The ways into the account page, and the one thing the rest of the site may know about a session: whether this tab
+ * The ways into the account page, and the one thing the rest of the site may know about a session: whether this browser
  * has one. Small and free of the sign-in code on purpose, because the navigation of every page reads it.
  */
 export type Entry = "in" | "up" | "forgot";
@@ -15,14 +15,21 @@ export const entryOf = (search: string): Entry => {
 /** The account page stands outside the shell with the sky, so every link to it is an ordinary page load. */
 export const isAccount = (href: string) => href.split(/[?#]/)[0] === ACCOUNT;
 
-/** Where a tab keeps its session (components/account/Account.tsx). */
+/** A public marker for navigation, never a credential. KEEP is the legacy tab-only fallback. */
+export const MARKER = "__Host-zev-member", CHANGED = "zev-login-change";
+export function loginId(): string | null {
+  try { return document.cookie.split("; ").find((part) => part.startsWith(MARKER + "="))?.slice(MARKER.length + 1) || null; }
+  catch { return null; }
+}
 export const KEEP = "zev-account";
-/** On <html> while this tab has a session. Set before the first paint in app/layout.tsx; it says nothing about who. */
+/** On <html> while signed in. Set before the first paint in app/layout.tsx; it says nothing about who. */
 export const MEMBER = "data-member";
+export function hasMember() {
+  if (loginId()) return true;
+  try { return !!JSON.parse(sessionStorage.getItem(KEEP) ?? "null")?.refresh; } catch { return false; }
+}
 export function markMember() {
-  let has = false;
-  try { has = !!JSON.parse(sessionStorage.getItem(KEEP) ?? "null")?.refresh; } catch {}
-  document.documentElement.toggleAttribute(MEMBER, has);
+  document.documentElement.toggleAttribute(MEMBER, hasMember());
 }
 
 export const LEAST = 8; // characters in a new password, the same as in the apps

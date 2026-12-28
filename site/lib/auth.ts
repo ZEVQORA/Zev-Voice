@@ -27,7 +27,7 @@ export const saveReset = (oobCode: string, newPassword: string) => call("resetPa
 export const API = process.env.NEXT_PUBLIC_ZEV_API ?? "https://zev-voice-api-lovat.vercel.app";
 const GOOGLE = "https://identitytoolkit.googleapis.com/v1/accounts:";
 export type Trouble = "wrong" | "exists" | "weak" | "wait" | "again" | "network" | "failed";
-export type Session = { token: string; refresh: string; email: string; until: number; confirmed: boolean; /** Signed in with Google: there is no password to ask for. */ google?: boolean };
+export type Session = { login?: string; token: string; refresh: string; email: string; until: number; confirmed: boolean; /** Signed in with Google: there is no password to ask for. */ google?: boolean };
 
 async function post(url: string, body: object, token?: string): Promise<Record<string, string>> {
   let r: Response;
@@ -44,7 +44,7 @@ async function post(url: string, body: object, token?: string): Promise<Record<s
 function claims(token: string): Record<string, unknown> {
   try { return JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0)))); } catch { return {}; }
 }
-const session = (token: string, refresh: string): Session => {
+export const session = (token: string, refresh: string): Session => {
   const c = claims(token); return { token, refresh, email: String(c.email ?? ""), until: Number(c.exp ?? 0) * 1000, confirmed: c.email_verified === true, google: (c.firebase as { sign_in_provider?: string } | undefined)?.sign_in_provider === "google.com" };
 };
 
@@ -88,7 +88,7 @@ export const sendReset = (email: string) => post(`${API}/v1/reset-password`, { e
 export async function removeAccount(s: Session, password: string): Promise<void> {
   // Without a password it has to be a fresh sign-in, or Google refuses. Looked at first, so that nothing is deleted by halves.
   if (s.google && Date.now() / 1000 - Number(claims(s.token).auth_time ?? 0) > 240) throw "again" satisfies Trouble;
-  const now = s.google ? await renew(s) : await enter("signInWithPassword", s.email, password);
+  const now = s.google ? (s.login ? s : await renew(s)) : await enter("signInWithPassword", s.email, password);
   let r: Response;
   try { r = await fetch(`${API}/v1/words`, { method: "DELETE", headers: { Authorization: "Bearer " + now.token } }); } catch { throw "network" satisfies Trouble; }
   if (!r.ok && r.status !== 403) throw "failed" satisfies Trouble; // 403: the address was never confirmed, so nothing is kept

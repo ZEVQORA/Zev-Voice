@@ -2,6 +2,7 @@
 import { useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState, type FormEvent, type MouseEvent } from "react";
 import { askGoogle, enter, hasGoogle, sendReset, type Session } from "@/lib/auth";
+import { remember } from "@/lib/login";
 import { check, entryHref, entryOf, LEAST, place, type Bad, type Entry } from "@/lib/entry";
 import { useLang } from "@/lib/i18n";
 import Field from "./Field";
@@ -37,7 +38,12 @@ export default function Door({ first, said, jump, onIn, onMail }: {
     flying.current = true; const mine = turn.current; setState({ mode, busy: true });
     try {
       if (mode === "forgot") { await sendReset(email); if (mine === turn.current) setState({ mode, sent: true }); }
-      else { const s = await enter(mode === "up" ? "signUp" : "signInWithPassword", email, password); if (mine === turn.current) onIn(s, mode === "up"); }
+      else {
+        const s = await enter(mode === "up" ? "signUp" : "signInWithPassword", email, password);
+        if (mine !== turn.current) return;
+        const active = await remember(s);
+        if (mine === turn.current) onIn(active, mode === "up");
+      }
     } catch (x) { if (mine === turn.current) tell(place(mode, x)); }
     finally { if (mine === turn.current) flying.current = false; }
   };
