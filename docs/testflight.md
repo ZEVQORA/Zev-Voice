@@ -1,6 +1,6 @@
 # TestFlight
 
-MacBook хэрэггүй: GitHub-ийн Mac дээр build, гарын үсэг, илгээлт хийгдэнэ (`.github/workflows/ios.yml`). **Төлбөртэй [Apple Developer Program](https://developer.apple.com/programs/) ($99/жил) заавал хэрэгтэй.** Энэ илгээлтийг бодитоор туршаагүй.
+MacBook хэрэггүй: GitHub-ийн Mac дээр build, гарын үсэг, илгээлт хийгдэнэ (`.github/workflows/ios.yml`). **Компаниар данс нээх алхам: [stores.md](stores.md).** **Төлбөртэй [Apple Developer Program](https://developer.apple.com/programs/) ($99/жил) заавал хэрэгтэй.** Энэ илгээлтийг бодитоор туршаагүй.
 
 ## Нэг удаа хийх
 

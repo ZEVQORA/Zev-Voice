@@ -201,3 +201,12 @@ def test_a_missing_setting_only_closes_the_shop(bad, caplog):
     assert s.byl is None and "payments_off" in caplog.text and "byl-token" not in caplog.text
     api = TestClient(create_app(s))
     assert api.get("/v1/config").json()["prices"] is None and tell(api, World(), 1) == 401
+
+
+def test_one_code_is_one_cheap_month():
+    now, days = time.time(), lambda c: round((c["until"] - now) / DAY)
+    first = extended({}, "pro", 1, now=now, code="ZEV90", amount=1490)
+    assert days(first) == DAYS and first["codes"] == ["ZEV90"]
+    # another page, opened before the first was paid: what was paid for is a tenth of a month
+    assert days(extended(first, "pro", 2, now=now, code="ZEV90", amount=1490)) == DAYS + 3
+    assert days(extended(first, "pro", 3, now=now, amount=14900)) == 2 * DAYS

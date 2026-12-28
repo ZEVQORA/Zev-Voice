@@ -25,16 +25,19 @@ DAYS = 30
 FAILURES = (httpx.HTTPError, ValueError, KeyError, TypeError, AttributeError)
 
 
-def extended(claims: dict, plan: str, checkout: int, now: float | None = None, code: str | None = None) -> dict:
-    """The account's claims after a payment. Days that are left stay: on the same plan as they are, on another one as many
+def extended(claims: dict, plan: str, checkout: int, now: float | None = None, code: str | None = None, amount: int = 0) -> dict:
+    """The account's claims after a payment. A promo code is for one purchase: several pages opened with it before paying
+    give the whole month once, and after that as many days as was paid for. Days that are left stay: on the same plan as they are, on another one as many
     days as their money buys there. A payment that is already in changes nothing."""
     now, paid = time.time() if now is None else now, claims.get("paid") or []
     if checkout in paid:
         return claims
     old = plans.of(claims)
     left = max(0.0, claims["until"] - now) * plans.PRICES[old] / plans.PRICES[plan] if old != "free" else 0.0
+    again = code is not None and code in (claims.get("codes") or [])
+    days = max(1, DAYS * amount // plans.PRICES[plan]) if again else DAYS
     codes = {"codes": [*(claims.get("codes") or []), code][-10:]} if code else {}
-    return claims | {"plan": plan, "until": int(now + left) + DAYS * 86400, "paid": [*paid, checkout][-10:]} | codes
+    return claims | {"plan": plan, "until": int(now + left) + days * 86400, "paid": [*paid, checkout][-10:]} | codes
 
 
 class Payments(Accounts):
@@ -154,7 +157,7 @@ class Payments(Accounts):
                     log.warning("paid_account_gone checkout=%d", checkout)
                     self.orders.commit((lock, {"until": 0}, stamp))
                     return False
-                after = extended(claims, order["plan"], checkout, code=order["code"] or None)
+                after = extended(claims, order["plan"], checkout, code=order["code"] or None, amount=order["amount"])
                 if after is not claims:
                     self._google("update", {"localId": uid, "customAttributes": json.dumps(after)})
             return self.orders.commit((key, order | {"applied": True}, version), (lock, {"until": 0}, stamp))

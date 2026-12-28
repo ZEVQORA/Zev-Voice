@@ -7,11 +7,12 @@ import Zevqora from "../Zevqora";
 import { Devices, People, Plans, System } from "./Manage";
 import Codes from "./Codes";
 import Lists from "./Lists";
+import Security from "./Security";
 import "./admin.css";
 
 /** The founders' dashboard: how the site and the app are used, who uses them, what they bought, and the few things to steer. In Mongolian only. */
 const KEEP = "zev-admin"; // this tab only, gone when it is closed
-const PAGES = [["all", "Тойм"], ["people", "Хэрэглэгчид"], ["lists", "Хүлээлт, тест"], ["plans", "Багц"], ["codes", "Промо код"], ["devices", "Төхөөрөмж"], ["system", "Систем"]] as const;
+const PAGES = [["all", "Тойм"], ["people", "Хэрэглэгчид"], ["lists", "Хүлээлт, тест"], ["plans", "Багц"], ["codes", "Промо код"], ["devices", "Төхөөрөмж"], ["security", "Аюулгүй байдал"], ["system", "Систем"]] as const;
 const PERIODS = [[1, "Өнөөдөр"], [7, "7 хоног"], [30, "30 хоног"]] as const;
 const NAMES: Record<string, string> = {
   page_home: "Нүүр", page_features: "Боломжууд", page_download: "Татах", page_pricing: "Үнэ", page_faq: "Асуулт", page_team: "Баг", page_iphone: "iPhone заавар", page_terms: "Нөхцөл", page_privacy: "Нууцлал", page_refund: "Буцаалт",
@@ -20,7 +21,7 @@ const NAMES: Record<string, string> = {
   on_phone: "Утас", on_computer: "Компьютер",
 };
 export const n = (x: number) => Math.round(x).toLocaleString("en-US");
-const date = (day: number) => { const d = new Date(day * 864e5); return `${d.getUTCMonth() + 1}/${d.getUTCDate()}`; };
+export const date = (day: number) => { const d = new Date(day * 864e5); return `${d.getUTCMonth() + 1}/${d.getUTCDate()}`; };
 const sum = (days: Day[], of: (d: Day) => number) => days.reduce((a, d) => a + of(d), 0);
 const minutes = (d: Day) => d.app.ms / 6e4, visits = (d: Day) => d.site.visits ?? 0;
 
@@ -55,7 +56,7 @@ export default function Admin() {
       </header>
       {days && <nav className="ad-tabs" aria-label="Самбар">{PAGES.map(([id, name]) => <button key={id} type="button" aria-current={id === page ? "page" : undefined} onClick={() => setPage(id)}>{name}</button>)}</nav>}
       {token === undefined ? <main className="ea-main" /> : days && token ? (
-        page === "people" ? <People token={token} onLeave={leave} /> : page === "plans" ? <Plans token={token} onLeave={leave} /> : page === "lists" ? <Lists token={token} onLeave={leave} /> : page === "codes" ? <Codes token={token} onLeave={leave} /> : page === "system" ? <System token={token} onLeave={leave} />
+        page === "people" ? <People token={token} onLeave={leave} /> : page === "plans" ? <Plans token={token} onLeave={leave} /> : page === "lists" ? <Lists token={token} onLeave={leave} /> : page === "codes" ? <Codes token={token} onLeave={leave} /> : page === "security" ? <Security token={token} onLeave={leave} onSystem={() => setPage("system")} /> : page === "system" ? <System token={token} onLeave={leave} />
           : page === "devices" ? <Devices days={days} /> : <Board days={days} period={period} onPeriod={setPeriod} busy={busy} trouble={trouble} onAgain={() => void load(token)} />
       ) : (
         <main className="ea-main">
@@ -128,7 +129,7 @@ function Tile({ name, value, was, note }: { name: string; value: number; was: nu
 }
 
 /** One amount a day. Point at a day, or go through them with the keyboard, to read it; the table has them all. */
-function Columns({ title, unit, days, of }: { title: string; unit: string; days: Day[]; of: (d: Day) => number }) {
+export function Columns<D extends { day: number }>({ title, unit, days, of }: { title: string; unit: string; days: D[]; of: (d: D) => number }) {
   const [at, setAt] = useState<number | null>(null), values = days.map(of), top = Math.max(...values, 1), i = at !== null && at < days.length ? at : days.length - 1;
   return (
     <section className="ad-card">

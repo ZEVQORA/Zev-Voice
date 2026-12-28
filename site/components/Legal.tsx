@@ -7,6 +7,7 @@ import { CONTACT } from "@/lib/team";
 import Footer from "./Footer";
 import Go from "./Go";
 import { LangSwitch } from "./Nav";
+import Phones from "./Phones";
 import "./legal.css";
 
 /** An address inside a sentence becomes a link. */
@@ -36,7 +37,7 @@ export default function Legal({ page, plain = false }: { page: LegalPage | Store
         {(plain ? store(doc.parts) : doc.parts).map(([title, ...text]) => (
           <section key={title}><h2>{title}</h2>{text.map((p) => <p key={p}>{links(fill(p, t), plain ? null : LEGAL[lang].refund.title)}</p>)}</section>
         ))}
-        <section><h2>{doc.ask}</h2><p><a href={`mailto:${CONTACT}`}>{CONTACT}</a></p></section>
+        <section><h2>{doc.ask}</h2><p><a href={`mailto:${CONTACT}`}>{CONTACT}</a></p><p style={{ display: "flex", gap: 24 }}><Phones className="" /></p></section>
       </article>
       {!plain && <Footer on="sky" />}
     </main>

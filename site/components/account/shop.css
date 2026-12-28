@@ -1,0 +1,27 @@
+/* Buying a plan: two passes in the metals of the pricing page, the sum under them, one button. */
+.sh-two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 16px; }
+.sh-one { position: relative; display: grid; justify-items: center; align-content: start; gap: 12px; min-width: 0; margin: 0; padding: 20px 12px 18px; border-radius: 22px; cursor: pointer; text-align: center; box-shadow: inset 0 0 0 1.5px var(--rim); background: var(--card); color: var(--ink); transition: box-shadow 0.3s, transform 0.5s var(--ease-voice); -webkit-tap-highlight-color: transparent; }
+.ac-card .sh-one { margin: 0; font-weight: 500; }
+.is-plus { --card: #e4f0ff; --ink: #022259; --soft: #35558a; --rim: #b5d2f3; --on: #0759c4; } .is-pro { --card: #06225c; --ink: #fff; --soft: #b9cdf0; --rim: #1d3f83; --on: #d9a540; }
+.sh-one:active { transform: scale(0.985); } .sh-one:has(:checked) { box-shadow: inset 0 0 0 3px var(--on); } .sh-one:has(:focus-visible) { outline: 3px solid #179bfc; outline-offset: 3px; }
+.sh-one input { position: absolute; opacity: 0; pointer-events: none; }
+.sh-one img { height: 132px; width: auto; -webkit-mask: linear-gradient(90deg, #000 86%, transparent 99%); mask: linear-gradient(90deg, #000 86%, transparent 99%); transition: transform 0.6s var(--ease-voice); } .sh-one:has(:checked) img { transform: translateY(-3px) rotate(-3deg) scale(1.05); }
+.sh-say { display: grid; gap: 2px; } .sh-say b { font-size: 1.3rem; font-weight: 720; letter-spacing: -0.03em; } .sh-say span { font-size: 0.98rem; color: var(--soft); } .sh-say strong { margin-top: 6px; font-size: 1.5rem; font-weight: 760; letter-spacing: -0.045em; } .sh-say em { font-style: normal; font-size: 0.92rem; font-weight: 600; color: var(--soft); }
+.sh-tick { position: absolute; right: 12px; top: 12px; width: 26px; height: 26px; padding: 5px; border-radius: 50%; background: var(--on); fill: none; stroke: #fff; stroke-width: 3.4; stroke-linecap: round; stroke-linejoin: round; opacity: 0; transform: scale(0.5); transition: opacity 0.2s, transform 0.45s var(--ease-voice); } .is-pro .sh-tick { stroke: #06225c; } .sh-one:has(:checked) .sh-tick { opacity: 1; transform: none; }
+
+.sh-sum { margin-top: 18px; font-variant-numeric: tabular-nums; } .sh-sum > div { display: flex; justify-content: space-between; gap: 16px; padding: 7px 0; color: #24406f; } .sh-sum dt { min-width: 0; overflow-wrap: anywhere; } .sh-sum dd { margin: 0; white-space: nowrap; } .sh-sum .is-less { color: #0b6b3a; font-weight: 600; }
+.sh-sum .is-all { align-items: baseline; color: #022259; } .is-less + .is-all { margin-top: 7px; padding-top: 14px; border-top: 1px solid rgb(2 34 89 / 0.14); } .is-all dt { font-weight: 680; } .is-all dt span { display: block; font-size: 0.95rem; font-weight: 450; color: #33507f; } .is-all dd { font-size: 1.7rem; font-weight: 760; letter-spacing: -0.045em; }
+html:not([data-reduced]) .is-all dd { animation: sh-new 0.4s var(--ease-out); } @keyframes sh-new { from { opacity: 0; transform: translateY(8px); } }
+.sh .sh-sum + .ac-do { margin-top: 14px; min-height: 60px; font-size: 1.12rem; }
+.sh-how { margin-top: 12px; text-align: center; font-size: 0.97rem; line-height: 1.5; color: #33507f; } .sh-shut { margin-top: 16px; line-height: 1.55; color: #24406f; }
+.sh-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 24px; margin-top: 12px; padding-top: 8px; border-top: 1px solid rgb(2 34 89 / 0.1); } .sh-foot > .tl { min-height: 44px; display: inline-flex; align-items: center; font-weight: 600; } .sh-foot .ac-code { flex: 1 1 100%; margin: 8px 0 4px; }
+
+.sh-bill { display: grid; gap: 12px; margin-top: 14px; padding: 16px 18px; border-radius: 18px; background: #e4f0ff; } .sh-bill b { display: block; font-weight: 680; } .sh-bill span { display: block; margin-top: 4px; font-size: 0.97rem; line-height: 1.5; color: #33507f; }
+.sh-run { height: 4px; border-radius: 2px; overflow: hidden; background: rgb(2 34 89 / 0.12); } .sh-run::after { content: ""; display: block; width: 34%; height: 100%; border-radius: 2px; background: #0866d6; } html:not([data-reduced]) .sh-run::after { animation: sh-run 1.5s ease-in-out infinite alternate; } @keyframes sh-run { to { transform: translateX(194%); } }
+
+.ac-card.sh-thanks { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 22px; padding: 26px; border: 0; background: var(--card); color: var(--ink); } .sh-thanks img { height: 210px; width: auto; }
+.sh-thanks h2 { font-size: 1.7rem; font-weight: 740; letter-spacing: -0.035em; line-height: 1.12; } .sh-thanks p { margin-top: 8px; line-height: 1.5; color: var(--soft); } .sh-thanks .ac-do { display: grid; place-items: center; margin-top: 16px; min-height: 50px; } .sh-thanks .ac-do + .ac-do { margin-top: 8px; }
+.sh-thanks.is-pro .ac-do { background: #fff; color: #06225c; } .sh-thanks.is-pro .ac-do.is-soft { background: rgb(255 255 255 / 0.12); color: #fff; }
+html:not([data-reduced]) .sh-thanks img { animation: sh-got 1s var(--ease-voice) backwards; } @keyframes sh-got { from { opacity: 0; transform: translateY(40px) rotate(-14deg) scale(0.8); } }
+@media (max-width: 480px) { .ac-card.sh-thanks { grid-template-columns: minmax(0, 1fr); justify-items: center; text-align: center; } .sh-thanks > div { width: 100%; } .sh-thanks img { height: 180px; } }
+@media (max-width: 359px) { .sh-one { padding-inline: 6px; } .sh-say strong { font-size: 1.3rem; } }

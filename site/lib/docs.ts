@@ -1,0 +1,77 @@
+import type { Lang } from "./dict";
+
+/**
+ * How to use Zev Voice. One subject, one page, at most four steps, and a step is one sentence. The facts are those of
+ * desktop/README.md, android/README.md and lib/guide.ts: change them together. `keys` are shown as key caps.
+ */
+export const TOPICS = ["start", "speak", "zev", "fix", "reply", "words", "latin", "plan", "help"] as const;
+export type Topic = (typeof TOPICS)[number];
+export type Step = string | { text: string; keys: string[] };
+export type Doc = { name: string; short: string; steps: Step[] | { phone: Step[]; computer: Step[] }; try?: [string, string]; more?: [string, string] };
+type Docs = { title: string; lead: string; back: string; next: string; faq: string; on: { phone: string; computer: string }; topics: Record<Topic, Doc> };
+
+export const DOCS: Record<Lang, Docs> = {
+  mn: {
+    title: "Заавар", lead: "Юу хийхээ сонгоорой.", back: "Заавар", next: "Дараагийнх", faq: "Асуулт, хариулт", on: { phone: "Утас", computer: "Компьютер" },
+    topics: {
+      start: { name: "Эхлэх", short: "Татаад яриад эхэлнэ", steps: {
+        phone: ["Аппаа татаж суулгана.", "Бүртгүүлээд имэйлээ баталгаажуулна.", "Апп гараа асаахыг алхам алхмаар харуулна."],
+        computer: ["Аппаа татаж суулгана.", "Бүртгүүлээд имэйлээ баталгаажуулна.", "Бичих газраа дараад ярина."] }, more: ["Татах", "/download"] },
+      speak: { name: "Ярьж бичих", short: "Хэлснийг тань бичнэ", steps: {
+        phone: ["Бичих газраа дарж Zev гараа нээнэ.", "Цэнхэр товчийг дараад ярина.", "Дахин дарахад бичвэр орно."],
+        computer: [{ text: "Бичих газраа дараад энэ товчлолыг дарж ярина.", keys: ["Ctrl", "Alt", "Z"] }, "Дахин дарахад бичвэр орно."] },
+        try: ["Маргааш гурван цагт уулзъя, асуултын тэмдэг", "Маргааш 3 цагт уулзъя?"] },
+      zev: { name: "Зэвээс асуух", short: "Бичүүлэх, асуух", steps: {
+        phone: ["Ярихдаа «Зэв ээ» гэж эхэлнэ.", "Эсвэл гар дээрх Temuge-г дараад бичнэ.", "Хариу таалагдвал «Оруулах» дарна."],
+        computer: ["Ярихдаа «Зэв ээ» гэж эхэлнэ.", { text: "Эсвэл бичиж асууна.", keys: ["Ctrl", "Alt", "A"] }, "Хариу таалагдвал «Оруулах» дарна."] },
+        try: ["Зэв ээ, баярын мэндчилгээ бич", "Танд болон гэр бүлд тань баярын мэнд хүргэе!"] },
+      fix: { name: "Засах, орчуулах", short: "Бичсэнээ нэг товчоор", steps: {
+        phone: ["Бичээд түр хүлээхэд гар дээр Temuge гарна.", "Дараад «Алдаа засах», «Эелдэг болгох», «Орчуулах»-аас сонгоно.", "Таалагдахгүй бол «Буцаах» дарна."],
+        computer: [{ text: "Бичвэртэй талбар дээрээ энэ товчлолыг дарна.", keys: ["Ctrl", "Alt", "A"] }, "«Алдаа засах», «Эелдэг болгох», «Орчуулах»-аас сонгоно."] },
+        try: ["маргааш ирж чадахгүй нь бна", "Маргааш ирж чадахгүй нь байна."] },
+      reply: { name: "Хариу бичүүлэх", short: "Ирсэн мессежид", steps: {
+        phone: ["Мессежээ хуулна.", "Гар дээр гарсан «Хариулах»-ыг дарна.", "Гурван хариунаас нэгийг сонгоно."],
+        computer: [{ text: "Мессежээ хуулаад энэ товчлолыг дарна.", keys: ["Ctrl", "Alt", "V"] }, "Гурван хариунаас нэгийг сонгоно."] },
+        try: ["Маргааш кино үзэх үү?", "Тэгье"] },
+      words: { name: "Миний үгс, товч үг", short: "Нэр, хаягаа заах", steps: ["Апп дотор «Хэв маяг» нээнэ.", "«Миний үгс»-д нэр, нэр томьёогоо нэмнэ.", "«Товч үг»-д хаяг, дугаараа хадгална."], try: ["миний хаяг", "Сүхбаатар дүүрэг, 8-р хороо"] },
+      latin: { name: "Латин, кирилл", short: "sain bnuu → сайн байна уу", steps: {
+        phone: ["Гар дээрээ «Кирилл» горимыг сонгоно.", "Латинаар шивэхэд кирилл болно."],
+        computer: ["Латинаар бичнэ.", { text: "Энэ товчлол кирилл болгоно, дахин дарахад буцаана.", keys: ["Ctrl", "Alt", "C"] }] },
+        try: ["margaash uulzah uu", "маргааш уулзах уу"] },
+      plan: { name: "Багц, хугацаа", short: "Хэдэн минут үлдсэн бэ", steps: ["Үлдсэн хугацаагаа апп эсвэл «Миний бүртгэл» дээр харна.", "Дууссан ч өдөр бүр 1 минут үнэгүй ярина.", "Гараар шивэх нь үргэлж хязгааргүй."], more: ["Үнэ харах", "/pricing"] },
+      help: { name: "Ажиллахгүй бол", short: "Түгээмэл асуудал", steps: ["Бичвэр гарахгүй бол интернэтээ шалгана.", "Дуу сонсохгүй бол микрофоны зөвшөөрлөө асаана.", "Имэйл ирээгүй бол спам хавтсаа шалгана.", "Хуучин хувилбар бол аппаа шинэчилнэ."], more: ["Бидэнд бичих", "mail"] },
+    },
+  },
+  en: {
+    title: "Guide", lead: "What would you like to do?", back: "Guide", next: "Next", faq: "Questions, answered", on: { phone: "Phone", computer: "Computer" },
+    topics: {
+      start: { name: "Get started", short: "Download it and speak", steps: {
+        phone: ["Download and install the app.", "Sign up and confirm your email.", "The app shows you how to turn the keyboard on."],
+        computer: ["Download and install the app.", "Sign up and confirm your email.", "Click where you want to write, and speak."] }, more: ["Download", "/download"] },
+      speak: { name: "Speak to write", short: "It writes what you say", steps: {
+        phone: ["Tap where you write and open the Zev keyboard.", "Press the blue button and speak.", "Press again and the text goes in."],
+        computer: [{ text: "Click where you write, press these keys and speak.", keys: ["Ctrl", "Alt", "Z"] }, "Press again and the text goes in."] },
+        try: ["Маргааш гурван цагт уулзъя, асуултын тэмдэг", "Маргааш 3 цагт уулзъя?"] },
+      zev: { name: "Ask Zev", short: "Have it write or answer", steps: {
+        phone: ["Start with “Зэв ээ” when you speak.", "Or tap Temuge on the keyboard and type.", "Press “Оруулах” to put the answer in."],
+        computer: ["Start with “Зэв ээ” when you speak.", { text: "Or type your question.", keys: ["Ctrl", "Alt", "A"] }, "Press “Оруулах” to put the answer in."] },
+        try: ["Зэв ээ, баярын мэндчилгээ бич", "Танд болон гэр бүлд тань баярын мэнд хүргэе!"] },
+      fix: { name: "Fix and translate", short: "One button for your text", steps: {
+        phone: ["Write, wait a moment, and Temuge appears.", "Tap it and choose to fix, soften or translate.", "Press “Буцаах” to take it back."],
+        computer: [{ text: "Press these keys in the field with your text.", keys: ["Ctrl", "Alt", "A"] }, "Choose to fix, soften or translate."] },
+        try: ["маргааш ирж чадахгүй нь бна", "Маргааш ирж чадахгүй нь байна."] },
+      reply: { name: "Get a reply", short: "To a message you got", steps: {
+        phone: ["Copy the message.", "Tap “Хариулах” on the keyboard.", "Pick one of three replies."],
+        computer: [{ text: "Copy the message and press these keys.", keys: ["Ctrl", "Alt", "V"] }, "Pick one of three replies."] },
+        try: ["Маргааш кино үзэх үү?", "Тэгье"] },
+      words: { name: "Your words and phrases", short: "Names, addresses", steps: ["Open “Хэв маяг” in the app.", "Add names and terms to “Миний үгс”.", "Keep your address or number in “Товч үг”."], try: ["миний хаяг", "Сүхбаатар дүүрэг, 8-р хороо"] },
+      latin: { name: "Latin and Cyrillic", short: "sain bnuu → сайн байна уу", steps: {
+        phone: ["Choose “Кирилл” on the keyboard.", "Type in Latin letters and it turns into Cyrillic."],
+        computer: ["Type in Latin letters.", { text: "These keys turn it into Cyrillic, and back.", keys: ["Ctrl", "Alt", "C"] }] },
+        try: ["margaash uulzah uu", "маргааш уулзах уу"] },
+      plan: { name: "Plans and time", short: "How much is left", steps: ["See what is left in the app or in “My account”.", "When it runs out you still speak one minute a day, free.", "Typing by hand never has a limit."], more: ["See prices", "/pricing"] },
+      help: { name: "If it does not work", short: "Common problems", steps: ["No text? Check your internet connection.", "It does not hear you? Allow the microphone.", "No email? Look in the spam folder.", "An old version? Update the app."], more: ["Write to us", "mail"] },
+    },
+  },
+};
+export const isTopic = (s: string): s is Topic => (TOPICS as readonly string[]).includes(s);

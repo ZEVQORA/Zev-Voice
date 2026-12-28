@@ -22,6 +22,11 @@ export function loginId(): string | null {
   catch { return null; }
 }
 export const KEEP = "zev-account";
+/** What this tab remembers about buying, never on another: the payment that was begun, and the plan that was chosen before signing in. */
+export const PAYING = "zev-paying", WANTED = "zev-wanted";
+export const kept = <V>(k: string): V | null => { try { return JSON.parse(sessionStorage.getItem(k) ?? "null"); } catch { return null; } };
+export const keep = (k: string, v: unknown) => { try { if (v === null) sessionStorage.removeItem(k); else sessionStorage.setItem(k, JSON.stringify(v)); } catch {} };
+export const wantedOf = (search: string): "plus" | "pro" | null => { const p = new URLSearchParams(search).get("plan"); return p === "plus" || p === "pro" ? p : null; };
 /** On <html> while signed in. Set before the first paint in app/layout.tsx; it says nothing about who. */
 export const MEMBER = "data-member";
 export function hasMember() {

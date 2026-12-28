@@ -14,9 +14,11 @@ from fastapi.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
 from websockets.sync.server import serve
 
+from app import errors
 from app.auth import FirebaseAuth
 from app.config import Settings
 from app.engines.base import ComponentStatus
+from app.errors import ApiError
 from app.engines.gemini_live import MOST_WORDS, GeminiLive
 from app.main import create_app
 from tests.test_firebase import BASE, KEY, PROJECT, claims
@@ -211,3 +213,47 @@ def test_bad_use(app):
     assert api.get("/v1/warm", headers=head).json()["live"] is False
     with api.websocket_connect("/v1/live", headers=head) as ws:
         assert ws.receive_json()["error"]["code"] == "engine_not_ready"
+
+
+class Refusing(Counter):
+    """Counts nothing: the rules said no."""
+
+    def consume(self, authorization, seconds, zev=None):
+        raise ApiError(429, errors.QUOTA_EXCEEDED, "Usage limit reached")
+
+
+def test_the_last_second_of_a_day_does_not_open_half_a_minute(app):
+    with google() as (live, seen):
+        api, head, ordinary, counter = app(live, Counter(month=900, day=58))
+        shown, last = speak(api, head, tone(12))
+    assert seen["sound"] <= 2 * 32_000 and counter.spent == [12.0]  # counted whole, and only then heard the ordinary way
+    assert last["final_text"] == "энгийн замаар" and ordinary.heard[0][0] == 12.0
+
+
+@pytest.mark.parametrize("day, everybody", [(0, True), (58, False)])
+def test_what_could_not_be_counted_is_not_heard_again_for_free(app, day, everybody):
+    with google() as (live, seen):
+        api, head, *_ = app(live, Refusing(month=900 if day else 0, day=day))
+        assert speak(api, head, tone(4))[1]["error"]["code"] == "quota_exceeded"
+        once = -1
+        while once != seen["sound"]:  # the last of the first speech may still be on its way to the stand-in
+            once = seen["sound"]
+            time.sleep(0.2)
+        with api.websocket_connect("/v1/live", headers=head) as ws:
+            assert ws.receive_json()["error"]["code"] == "engine_not_ready"  # the app sends the same sound the ordinary way
+        other = {"Authorization": "Bearer " + jwt.encode(claims(sub="other"), KEY, algorithm="RS256")}
+        with api.websocket_connect("/v1/live", headers=other) as ws:
+            if everybody:  # the ceiling of the day: nobody
+                assert ws.receive_json()["status"] == 503
+            else:
+                ws.send_json({"end": True}), ws.send_json({"end": True})
+                assert ws.receive_json()["error"]["code"] == "audio_empty"
+    assert seen["sound"] == once
+
+
+def test_noise_that_looks_like_silence_is_not_free(app):
+    click, hum = tone(0.3, 0.9), tone(28, 0.1)
+    with google() as (live, seen):
+        api, head, _, counter = app(live)
+        speak(api, head, click + hum)
+    assert counter.spent == [round(28.3 / 3, 1)]

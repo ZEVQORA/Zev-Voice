@@ -636,6 +636,13 @@ class TestRules:
         assert self.refused(bearer()) == 429
         assert self.read(f"voice_totals/{self.day}") == {"requests": total[0], "ms": total[1]}
 
+    def test_free_accounts_cannot_close_the_door_on_who_pays(self):
+        self.spent(total=(50, 25_190_000))  # 70% of 600 minutes less ten seconds
+        self.quota.consume(bearer(), 10)
+        assert self.refused(bearer("another"), 1) == 429
+        self.quota.consume(bearer("payer", plan="plus", until=int(time.time()) + 600), 60)
+        assert self.read(f"voice_totals/{self.day}")["ms"] == 25_260_000
+
     @pytest.mark.parametrize("plan", ["plus", "pro"])
     def test_plans(self, plan):
         soon, limit, free = int(time.time()) + 600, plans.LIMITS[plan], plans.LIMITS["free"]
@@ -711,6 +718,18 @@ class TestRules:
         assert self.http.patch(f"/v1/{DOCS}/{day}", json={"fields": {"n": {"integerValue": "3"}}}).status_code == 403
         assert self.put(day, n=5000) == 200 and self.put(day, site, n=5001) == 403  # speech needs the database too
         assert self.put(f"voice_totals/{self.day}", site, requests=1, ms=0) == 403 and self.refused(site) == 429
+
+    def test_what_was_refused_is_written_by_the_api_and_read_by_an_admin(self):
+        day, api = f"voice_guard/{self.day}", bearer("zev-guard", firebase={"sign_in_provider": "custom"}, guard=True, email_verified=False)
+        adds = [{"fieldPath": k, "increment": {"integerValue": "2"}} for k in ("token", "h12", "from_MN")]
+        for _ in range(2):
+            assert self.http.post(f"/v1/{DOCS}:commit", headers={"Authorization": api}, json={"writes": [
+                {"update": {"name": f"{DOCS}/{day}", "fields": {}}, "updateMask": {"fieldPaths": []}, "updateTransforms": adds}]}).status_code == 200
+        assert self.read(day, ADMIN) == {"token": 4, "h12": 4, "from_MN": 4}
+        for who in (bearer(), bearer("zev-guard"), bearer("zev-guard", guard=True), bearer("other", firebase={"sign_in_provider": "custom"}, guard=True), ADMIN):
+            assert self.put(day, who, token=0) == 403
+        assert self.read(day, api) == self.read(day, bearer()) == self.read(day, None) == 403
+        assert self.put("voice_guard/other", api, token=1) == self.put("voice_settings/limits", api, requests=1) == self.put(f"voice_totals/{self.day}", api, requests=1, ms=0) == 403
 
     def test_releases(self):
         past, future = {"timestampValue": "2026-01-01T00:00:00Z"}, {"timestampValue": "2099-01-01T00:00:00Z"}

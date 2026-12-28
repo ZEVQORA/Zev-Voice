@@ -130,6 +130,17 @@ pub fn confirm_email(token: &str) -> Result<(u16, Value), &'static str> {
     post_json(&format!("{}/v1/confirm-email", api()), &[("Authorization", &format!("Bearer {token}"))], &serde_json::json!({}))
 }
 
+/// One answer of Zev that the person found wrong, after they said yes to sending it.
+pub fn report(text: &str, token: &str) -> Result<(), String> {
+    let text: String = text.chars().take(4000).collect();
+    let (status, _) = post_json(&format!("{}/v1/report", api()), &[("Authorization", &format!("Bearer {token}"))], &serde_json::json!({"text": text}))?;
+    match status {
+        200 => Ok(()),
+        401 => Err("unauthorized".into()),
+        _ => Err("report".into()),
+    }
+}
+
 /// Without a sign-in: who forgot the password has none.
 pub fn reset_password(email: &str) -> Result<(u16, Value), &'static str> {
     post_json(&format!("{}/v1/reset-password", api()), &[], &serde_json::json!({"email": email}))

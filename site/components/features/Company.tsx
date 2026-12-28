@@ -6,6 +6,7 @@ import { TEST } from "@/lib/test";
 import Go from "../Go";
 import { Head, T } from "../Type";
 import Zevqora from "../Zevqora";
+import Phones from "../Phones";
 import "./company.css";
 
 /** Who makes it: ZEVQORA signs in full, on a white morning. */
@@ -24,7 +25,7 @@ export default function Company() {
           <Head lines={[c.a, c.b]} className="h-m" />
           <T as="p" className="lead">{c.p}</T>
         </div>
-        <p className="co-act"><Go href="/team" className="tl"><T>{c.team}</T></Go><a href="/test" className="tl"><T>{TEST[lang].link}</T></a><a href={`mailto:${CONTACT}`} className="tl"><T>{c.write}</T></a></p>
+        <p className="co-act"><Go href="/team" className="tl"><T>{c.team}</T></Go><a href="/test" className="tl"><T>{TEST[lang].link}</T></a><a href={`mailto:${CONTACT}`} className="tl"><T>{c.write}</T></a><Phones /></p>
       </div>
     </section>
   );

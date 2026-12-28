@@ -26,7 +26,7 @@ export function useAsk({ token, onLeave }: Props) {
 
 export const Again = ({ on, busy }: { on: () => void; busy: boolean }) => <button type="button" className="tl" onClick={on} disabled={busy}>{busy ? "Уншиж байна…" : "Шинэчлэх"}</button>;
 export const Card = ({ name, value, note }: { name: string; value: string; note?: string }) => <div className="ad-card ad-tile"><span>{name}</span><b data-word={/^[^\d–]/.test(value) ? "" : undefined}>{value}</b>{note && <small>{note}</small>}</div>;
-const Bars = ({ title, rows, unit = "" }: { title: string; rows: [string, number][]; unit?: string }) => {
+export const Bars = ({ title, rows, unit = "" }: { title: string; rows: [string, number][]; unit?: string }) => {
   const shown = rows.filter(([, v]) => v).sort((a, b) => b[1] - a[1]), top = shown[0]?.[1] ?? 1;
   return <section className="ad-card"><h3>{title}</h3>{shown.length ? <ul className="ad-rows">{shown.map(([k, v]) => <li key={k}><span>{k}</span><b>{n(v)}{unit}</b><i style={{ width: `${(v / top) * 100}%` }} /></li>)}</ul> : <p className="ad-none">Одоогоор тоо алга</p>}</section>;
 };
@@ -199,7 +199,7 @@ export function System(props: Props) {
           <Card name="Худалдаа" value={s.api?.selling ? "Нээлттэй" : "Хаалттай"} note={s.api?.selling ? undefined : "төлбөрийн данс холбоогүй"} />
         </div>
         <section className="ad-card"><h3>Өнөөдөр</h3>
-          {meter("Ярьсан минут", s.today.ms / 6e4, s.limit.ms / 6e4, `Бүгд ашиглавал $${((s.limit.ms / 6e4) * MINUTE).toFixed(1)}, одоогоор $${((s.today.ms / 6e4) * MINUTE).toFixed(2)} орчим`)}
+          {meter("Ярьсан минут", s.today.ms / 6e4, s.limit.ms / 6e4, `Үнэгүй хэрэглэгчид 70%-ийг нь л эзэлж чадна, үлдсэн нь Plus, Pro-д. Бүгд ашиглавал $${((s.limit.ms / 6e4) * MINUTE).toFixed(1)}, одоогоор $${((s.today.ms / 6e4) * MINUTE).toFixed(2)} орчим`)}
           {meter("Хүсэлт", s.today.requests, s.limit.requests, `${n(s.today.people)} хүн`)}
           {meter("Firebase-ийн үнэгүй бичилт, ойролцоогоор", writes, FREE_WRITES, "Дүүрвэл Firebase төлбөртэй болтол дуу таних өдөртөө зогсоно")}
         </section>

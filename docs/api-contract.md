@@ -219,6 +219,8 @@ Warning code-ууд: `no_speech_recognized`, `polish_unavailable`, `polish_faile
 
 ## 5b. WSS /v1/live
 
+Эрх нь дуусахад ойртсон хүний үлдсэнээс илүү дуу Google руу явахгүй: эхлээд тоолоод ердийн замаар сонсоно. Тоолж чадаагүй бол дараагийнх нь 503 `engine_not_ready` авч, апп ижил дууг `POST /v1/transcribe`-ээр явуулна.
+
 Ярьж байх зуур. `GET /v1/warm` → `live=true` үед л ашиглана. `Authorization` header ижил.
 
 1. Апп → `{"style":"raw","output_language":"mn","words":"Нэг\nмөрөнд нэг"}`

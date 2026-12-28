@@ -36,7 +36,7 @@ KINDS = {
                        "Нууц үгээ солиё\n\nЭнэ холбоосоор орж шинэ нууц үгээ оруулна уу:\n{}\n\nТа хүсээгүй бол энэ захидлыг орхиход болно. Нууц үг хэвээрээ үлдэнэ.\n"),
 }
 #: Google's words for "there is nobody to write to". The one who asked is not told.
-NOBODY = ("EMAIL_NOT_FOUND", "USER_NOT_FOUND", "USER_DISABLED", "INVALID_EMAIL")
+NOBODY = ("EMAIL_NOT_FOUND", "USER_NOT_FOUND", "USER_DISABLED", "INVALID_EMAIL", "RESET_PASSWORD_EXCEED_LIMIT")  # the last: they have just got one
 
 
 def message(sender: str, to: str, link: str, kind: str = "VERIFY_EMAIL") -> EmailMessage:
@@ -80,8 +80,8 @@ def trouble(exc: Exception) -> ApiError:
 
 
 class Allowance:
-    """How many reset emails go out in a day: few to one address, and never so many that Gmail stops the confirmations too.
-    Counted in this process only. Above it the apps ask Firebase, which has limits of its own."""
+    """How many emails that anybody can ask for go out in a day: few to one address, and never so many that Gmail stops
+    the rest. Resets and confirmations each have their own, so that one cannot use up the other. Counted in this process only. Above it the apps ask Firebase, which has limits of its own."""
 
     def __init__(self, each: int = 5, all_: int = 150) -> None:
         self._each, self._all, self._salt, self._lock = each, all_, os.urandom(16), threading.Lock()
@@ -105,7 +105,7 @@ class OwnMail(Accounts):
 
     def __init__(self, project: str, account: str, user: str, password: str, *, client: httpx.Client | None = None) -> None:
         super().__init__(project, account, client=client)
-        self._user, self._password, self._allowance = user, password, Allowance()
+        self._user, self._password, self._allowance, self._confirming = user, password, Allowance(), Allowance(all_=200)
 
     def link(self, email: str, kind: str = "VERIFY_EMAIL") -> str:
         r = self._google("sendOobCode", {"requestType": kind, "email": email, "returnOobLink": True})
@@ -120,6 +120,8 @@ class OwnMail(Accounts):
             s.send_message(make())
 
     def send(self, email: str) -> None:
+        if not self._confirming.take(email):
+            raise ApiError(503, errors.MAIL_UNAVAILABLE, "Enough emails for today")
         try:
             self._deliver(lambda: message(self._user, email, self.link(email)))
         except Exception as exc:  # the type only: the text of an SMTP error can hold the address

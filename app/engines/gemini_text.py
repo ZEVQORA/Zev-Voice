@@ -280,23 +280,28 @@ class GeminiTextStage:
 
     def _post(self, payload: dict, hedge: float | None = None, limit: float | None = None, model: str | None = None) -> httpx.Response:
         """Usually 0.4-0.9 s, but now and then Google does not begin to answer at all: 6 of 32 calls in 9-12 s (2026-12-27),
-        while the same call sent again came back in 0.5 s. So a second one starts after 0.9 s and a third after 1.8 s, and
+        while the same call sent again came back in 0.5 s. So a second one starts after 0.9 s and a third after 1.8 s, to the
+        spare model: when two do not begin to answer it is the model that is stuck (2 of 17 requests on 2026-12-28), and
         the first good answer wins. It costs about $0.0001 and only on slow calls."""
-        def send() -> httpx.Response:
-            return self._http.post(f"/v1beta/models/{model or self.model}:generateContent", json=payload, **({"timeout": limit} if limit else {}))
+        def send(use: str) -> httpx.Response:
+            return self._http.post(f"/v1beta/models/{use}:generateContent", json=payload, **({"timeout": limit} if limit else {}))
 
         step, most, started = hedge or self._hedge, float(limit or self._http.timeout.read or 4), time.perf_counter()
         pending: set = set()
-        last, sent = None, 0
+        last, sent, third = None, 0, None
         while (spent := time.perf_counter() - started) < most:
             full = last is not None and not last.exception() and last.result().status_code == 429  # more calls would not help
             if sent < 3 and not full and (not pending or spent >= sent * step):
-                pending.add(self._pool.submit(send))
                 sent += 1
+                call = self._pool.submit(send, SPARE if sent == 3 else model or self.model)
+                third = call if sent == 3 else None
+                pending.add(call)
             elif not pending:
                 return last.result()
             done, pending = wait(pending, timeout=max(0.0, min(sent * step if sent < 3 and not full else most, most) - spent), return_when=FIRST_COMPLETED)
             for last in done:
+                if last is third and pending and (last.exception() or last.result().status_code >= 400):
+                    continue  # the spare says no: the usual one may still answer
                 if not last.exception() and last.result().status_code < 500 and (last.result().status_code != 429 or not pending or model != SPARE):
                     return last.result()
         raise httpx.ReadTimeout("no answer in time")

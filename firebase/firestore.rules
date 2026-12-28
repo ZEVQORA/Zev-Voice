@@ -92,6 +92,11 @@ service cloud.firestore {
     function limitDoc() { return /databases/$(database)/documents/voice_settings/limits; }
     function totalLimit() { return exists(limitDoc()) ? get(limitDoc()).data : {'requests': 20000, 'ms': 36000000}; }
 
+    // Accounts are free to make, so Free can fill 70% of the day's ceiling and never close the door on who pays.
+    function myTotal() {
+      return claimPlan() == 'free' && grantPlan() == 'free' ? {'requests': totalLimit().requests * 7 / 10, 'ms': totalLimit().ms * 7 / 10} : totalLimit();
+    }
+
     function today() { return string(int(math.floor((request.time.toMillis() + 28800000) / 86400000))); } // UTC+8
     function thisMonth() { return string((request.time + duration.value(8, 'h')).year() * 100 + (request.time + duration.value(8, 'h')).month()); }
     function member() {
@@ -168,7 +173,7 @@ service cloud.firestore {
       allow get: if admin();
       allow create, update: if member() && day == today()
         && request.resource.data.keys().hasOnly(['requests', 'ms', 'use']) && counts(old(), request.resource.data)
-        && uses(old(), request.resource.data) && within(request.resource.data, totalLimit()) && withTheDay();
+        && uses(old(), request.resource.data) && within(request.resource.data, myTotal()) && withTheDay();
     }
     // Who uses the app: address, plan, first and last day, and which app version on which kind of device. Everybody writes
     // their own, only as their token says, and it goes when they delete their account.
@@ -277,6 +282,13 @@ service cloud.firestore {
       allow create, update: if member() && day == today() && request.resource.data.keys().hasOnly(['n'])
         && request.resource.data.n == (resource == null ? 0 : resource.data.n) + 1
         && exists(userDoc()) && get(userDoc()).data.requests == 1;
+    }
+    // How often the API refused somebody: a kind, an hour, a country (app/guard.py). Only the API's own writer adds to it.
+    match /voice_guard/{day} {
+      allow get: if admin();
+      allow create, update: if request.auth != null && request.auth.uid == 'zev-guard'
+        && request.auth.token.firebase.sign_in_provider == 'custom' && request.auth.token.get('guard', false) == true
+        && day.matches('[0-9]{5}') && request.resource.data.size() <= 320;
     }
     // How often the site's pages and buttons are used: names from a closed list (site/lib/counts.ts), whole numbers.
     // Only the site's own small account adds to it. It stops at 5000 messages a day, so that it can never use up the

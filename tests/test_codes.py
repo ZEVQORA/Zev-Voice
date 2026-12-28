@@ -117,3 +117,9 @@ def test_when_the_database_is_away_the_price_is_the_ordinary_one(door):
     api, head = door(away, World())
     assert api.get("/v1/config").json()["prices"] == plans.PRICES
     assert api.post("/v1/code", json={"code": "ZEVGIFT1"}, headers=head).status_code == 503
+
+
+def test_guessing_stops_however_the_same_person_writes_the_header(door):
+    api, head = door(Store())
+    said = [api.post("/v1/code", json={"code": f"ZEVTRY{i}"}, headers={"Authorization": "Bearer" + " " * (i + 1) + head["Authorization"][7:]}).status_code for i in range(6)]
+    assert said == [404] * 4 + [429] * 2

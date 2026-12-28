@@ -9,8 +9,9 @@ import { ask, counter, DOCS } from "@/lib/firestore";
 export const runtime = "nodejs";
 export const maxDuration = 15;
 const TEN = 6e5, EACH = 20, ALL = 300; // per address of a network, and for one server instance, in ten minutes
+const DAY = 300; // new testers for one server instance in a day: a script must not fill the list or the database's free day
 const seen = new Map<string, number>();
-let slot = 0, taken = 0;
+let slot = 0, taken = 0, today = 0, joined = 0;
 const say = (status: number) => new Response(null, { status, headers: { "Cache-Control": "no-store" } });
 const secret = process.env.ZEV_COUNTER_PASSWORD;
 
@@ -35,6 +36,8 @@ export async function POST(request: Request) {
     const name = `${DOCS}/voice_testers/${createHmac("sha256", secret).update("tester:" + email).digest("hex")}`;
     const had = await ask("batchGet", bearer, { documents: [name] }); if (!had.ok) return say(503);
     if (((await had.json()) as { found?: object }[]).some((x) => x.found)) return say(204);
+    const day = Math.floor(Date.now() / 864e5); if (day !== today) { today = day; joined = 0; }
+    if (++joined > DAY) return say(429);
     const r = await ask("commit", bearer, { writes: [{
       update: { name, fields: { email: { stringValue: email }, phone: { stringValue: phone }, mail: { stringValue: "" }, mailed_utc: { nullValue: null } } },
       currentDocument: { exists: false }, updateTransforms: [{ fieldPath: "joined_utc", setToServerValue: "REQUEST_TIME" }],

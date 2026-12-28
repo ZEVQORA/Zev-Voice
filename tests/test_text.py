@@ -262,14 +262,14 @@ def test_a_slow_or_failed_first_answer_is_raced_by_a_second(first):
 
 
 @pytest.mark.parametrize("answers,calls_made,good", [
-    (["hang", "hang", "ok"], 3, True), (["hang", 429, "ok"], 3, True), ([429, "ok"], 2, True), ([429, 429], 2, False), ([503] * 6, 6, False), (["late", 429, "ok"], 3, True)])
+    (["hang", "hang", "ok"], 3, True), (["late2", "hang", 503], 3, True), (["late2", "hang", 429], 3, True), (["hang", 429, "ok"], 3, True), ([429, "ok"], 2, True), ([429, 429], 2, False), ([503] * 6, 6, False), (["late", 429, "ok"], 3, True)])
 def test_a_line_that_hangs_gets_a_third_try_and_a_full_one_the_spare_model(answers, calls_made, good):
     calls = []
 
     def handler(request):
         calls.append(request.url.path)
         how = answers[len(calls) - 1]
-        time.sleep({"hang": 1.5, "late": 0.3}.get(how, 0))
+        time.sleep({"hang": 1.5, "late": 0.3, "late2": 0.4}.get(how, 0))
         return httpx.Response(how) if isinstance(how, int) else httpx.Response(200, json=said("Маргааш уулзъя.")[1])
 
     stage = GeminiTextStage("natural", KEY, model="m", hedge_seconds=0.1)
@@ -280,7 +280,7 @@ def test_a_line_that_hangs_gets_a_third_try_and_a_full_one_the_spare_model(answe
         assert time.perf_counter() - started < 0.8
     except (ApiError, RuntimeError):
         assert not good
-    assert len(calls) == calls_made and (SPARE in calls[-1]) == (429 in answers or 503 in answers)
+    assert len(calls) == calls_made and SPARE in calls[-1] and SPARE not in calls[0]
 
 
 def test_no_second_request_when_the_first_is_quick():

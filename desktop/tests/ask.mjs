@@ -23,7 +23,7 @@ const serve = (q, r) => {
   let body = ""; q.setEncoding("latin1"); q.on("data", (d) => (body += d));
   q.on("end", async () => {
     const path = q.url.split("?")[0], say = (code, v) => { r.writeHead(code, { "Content-Type": "application/json" }); r.end(JSON.stringify(v)); };
-    asked.push({ path, app: q.headers["x-zev-app"], body: path === "/v1/text" ? JSON.parse(Buffer.from(body, "latin1").toString()) : null });
+    asked.push({ path, app: q.headers["x-zev-app"], body: path === "/v1/text" || path === "/v1/report" ? JSON.parse(Buffer.from(body, "latin1").toString()) : null });
     if (path.includes("accounts:")) return say(200, { idToken: token, refreshToken: "r", expiresIn: "3600" });
     if (path === "/v1/warm") return say(200, { stream: false });
     if (path === "/v1/transcribe") return say(200, { mode: "asr", raw_text: "Англиар орчуул.", final_text: "Англиар орчуул." });
@@ -141,6 +141,16 @@ try {
     answer = () => [200, { final_text: "speech", warnings: [] }];
     await fill("яриа", true); key("ctrl+alt+x"); await wait(1500); await shot("13-changing"); assert.ok(front().startsWith("Field"));
     key("ctrl+alt+x"); await until("changed by voice", async () => (await field()) === "speech");
+  });
+  await step("a wrong answer goes to the team only after a second tap, and nothing else goes along", async () => {
+    const reports = () => asked.filter((a) => a.path === "/v1/report");
+    answer = () => [200, { final_text: "Буруу хариу.", answer: true, new_text: true, warnings: [] }];
+    await fill("миний бичвэр"); await open(); x("type", "secret question"); key("Return"); await wait(1300); await shot("17-flag");
+    key("Tab", "Tab", "Tab"); key("space"); await shot("18-sure"); assert.equal(reports().length, 0);
+    key("Tab"); key("space"); await shot("19-kept"); assert.equal(reports().length, 0, "«Болих» sends nothing");
+    key("Tab", "Tab", "Tab"); key("space"); await wait(300); key("space"); await until("sent", () => reports().length === 1); await shot("20-sent");
+    assert.deepEqual(reports()[0].body, { text: "Буруу хариу." }); assert.equal(await field(), "миний бичвэр");
+    key("Escape"); await inField();
   });
   await step("the field is gone: the text is copied and nothing is typed anywhere", async () => {
     answer = () => [200, { final_text: "хариу", answer: true, warnings: [] }];

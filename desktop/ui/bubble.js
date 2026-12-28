@@ -64,6 +64,7 @@ addEventListener("focus", () => typing() && line.focus());
 const PUT = ["done", "raw", "copied", "cut", "changed", "look", "check", "cyrillic", "latin"];
 function show({ phase, text, others = [], sounds, took, usage, again, panel }) {
   clearInterval(clock); clearTimeout(forget); clearTimeout(back);
+  answered = phase === "answer" ? { phase, text, others, panel } : null;
   open = !!panel;
   // Done or answered: the line is free again. Closed by the user: what they typed waits five minutes, in memory only.
   if (!["ask", "gone", "error", "listening", "writing"].includes(phase)) line.value = "";
@@ -77,7 +78,7 @@ function show({ phase, text, others = [], sounds, took, usage, again, panel }) {
   $("title").textContent = phase === "error" ? say(text) : phase === "listening" && text === "edit" ? "Юу хийх вэ? Хэл" : text === "copied" && phase === "writing" ? "Хуулсныг уншиж байна" : open && phase === "writing" ? "Бодож байна…" : title + left;
   $("pill").classList.toggle("ask", phase === "listening" && text === "edit" && !open);
   $("pill").classList.toggle("said", phase === "writing" && $("pill").classList.contains("said"));
-  $("answer").hidden = phase !== "answer";
+  $("answer").hidden = phase !== "answer"; flagging = false; $("putin").textContent = "Оруулах"; $("close").textContent = "Хаах"; $("flag").hidden = false;
   if (phase === "answer") { $("answertext").textContent = text; $("answertext").scrollTop = 0; }
   // Replies to a message: the person picks one, and it goes into the field.
   const pick = phase === "answer" && others.length > 0;
@@ -125,8 +126,21 @@ listen("level", ({ payload }) => $("pill").dataset.phase === "listening" && wave
 $("stop").onclick = () => invoke("bubble_click", { stop: true });
 $("more").onclick = () => { invoke("plans"); open ? invoke("ask_close") : invoke("bubble_click", { stop: false }); };
 $("again").onclick = () => invoke("bubble_again");
-$("putin").onclick = () => invoke("answer_click", { putIn: true });
-$("close").onclick = () => invoke("answer_click", { putIn: false });
+/** A wrong or offensive answer goes to the team only after a second tap, and nothing else goes along. The same words as on the phones. */
+let flagging = false, answered = null;
+function beside(text, yes, no) { // the answer makes room for a question about it
+  $("choices").hidden = $("flag").hidden = true; $("answertext").hidden = false; $("answertext").textContent = text;
+  $("putin").hidden = !yes; $("putin").textContent = yes; $("close").textContent = no;
+  invoke("ask_room", { height: $("pill").offsetHeight + 24 }); $(yes ? "putin" : "close").focus();
+}
+$("flag").onclick = () => { flagging = true; beside("Энэ хариуг буруу, доромж гэж Zev-ийн багт илгээх үү? Зөвхөн энэ хариулт очно, хүн уншина.", "Илгээх", "Болих"); };
+$("putin").onclick = async () => {
+  if (!flagging) return invoke("answer_click", { putIn: true });
+  flagging = false; $("putin").hidden = true;
+  const now = answered, sent = await invoke("report").catch(() => false);
+  if (now === answered) beside(sent ? "Илгээлээ. Баярлалаа" : "Болсонгүй. Цагт нэг хариулт мэдэгдэж болно, дараа дахин оролдоорой", "", "Хаах");
+};
+$("close").onclick = () => (flagging ? show(answered) : invoke("answer_click", { putIn: false }));
 for (const b of document.querySelectorAll(".mends button")) b.onclick = () => invoke("ask_mend", { what: b.dataset.what });
 $("undo").onclick = () => invoke("take_back");
 $("cancel").onclick = () => (typing() ? invoke("ask_close") : invoke("bubble_click", { stop: false }));
