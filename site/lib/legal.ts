@@ -50,10 +50,9 @@ export const LEGAL: Record<Lang, Record<LegalPage | StorePage, Doc>> = {
     },
     refund: {
       title: "Төлбөр, цуцлалт, буцаалт",
-      date: "Шинэчилсэн: 2026 оны 12 сарын 28",
+      date: "Шинэчилсэн: 2026 оны 12 сарын 29",
       lead: "Товчдоо: нэг удаа төлөөд 30 хоног ашиглана. Дараа сард өөрөө мөнгө татахгүй. Санаснаар болоогүй бол 7 хоногийн дотор мөнгөө буцааж авах хүсэлт өгч болно.",
       parts: [
-        ["Одоо", "Plus, Pro-гийн төлбөр хараахан нээгдээгүй. Энэ журам төлбөр нээгдсэн өдрөөс үйлчилнэ."],
         ["Юу худалдаж авах вэ", "Plus {plus.price}: сард {plus.time} ярина. Pro {pro.price}: сард {pro.time} ярина. Хоёуланд нь «Зэв ээ» туслахыг хүссэнээрээ ашиглана. Багц төлсөн үеэс 30 хоног үргэлжилнэ. Ярих хэмжээ сар бүрийн 1-нд дахин дүүрнэ.", "Үнэ төгрөгөөр, дээр нь нэмэгдэх зүйлгүй."],
         ["Яаж төлөх вэ", "Энэ сайтын «Миний бүртгэл» эсвэл аппын «Багц» дотроос төлнө. Нэг бүртгэлд авсан багц утас, компьютер дээр бүгдэд нь нээгдэнэ.", "Төлбөрийг QPay-ээр, банкныхаа аппаар хийнэ. Картын болон банкны мэдээллийг тань бид харахгүй, хадгалахгүй."],
         ["Төлсөн ч багц нээгдээгүй бол", "Ихэвчлэн шууд нээгдэнэ. Нээгдээгүй бол «Төлбөрөө шалгах» дарна уу. Нэг цагийн дараа ч нээгдээгүй бол бидэнд бичээрэй: багцыг нээж өгнө, эсвэл мөнгийг бүтнээр буцаана."],
@@ -83,7 +82,7 @@ export const LEGAL: Record<Lang, Record<LegalPage | StorePage, Doc>> = {
     },
     terms: {
       title: "Үйлчилгээний нөхцөл",
-      date: "Шинэчилсэн: 2026 оны 12 сарын 28",
+      date: "Шинэчилсэн: 2026 оны 12 сарын 29",
       lead: "Zev Voice-ийг ZEVQORA стартап хөгжүүлдэг. Ашиглаж эхэлснээр та доорх нөхцөлийг зөвшөөрнө.",
       parts: [
         ["Үйлчилгээ", "Zev Voice яриаг бичвэр болгоно, монгол, англиар бичихэд тусална. Алдаа гарч, түр ажиллахгүй болж, боломж нь өөрчлөгдөж болно.", "App Store, Google Play-ийн хувилбар 18 ба түүнээс дээш насныханд."],
@@ -91,7 +90,7 @@ export const LEGAL: Record<Lang, Record<LegalPage | StorePage, Doc>> = {
         ["Таны бичвэр", "Таны ярьсан, бичсэн бүхэн таных. Бид түүнд эрх шаардахгүй."],
         ["Бүртгэл", "Өөрийн имэйлээр бүртгүүлж, нууц үгээ хамгаалаарай. Нэг бүртгэлийг олон хүнд бүү дамжуулаарай."],
         ["Хориотой зүйл", "Хууль зөрчих, бусдыг зөвшөөрөлгүй бичих, хязгаарыг тойрох, системд халдах, үйлчилгээг дахин зарахад ашиглаж болохгүй. Ингэвэл бүртгэлийг хааж болно."],
-        ["Төлөвлөгөө ба төлбөр", "Free үнэгүй, сарын хязгаартай. Plus, Pro-гийн төлбөр хараахан нээгдээгүй. Багцыг нэг удаа төлж 30 хоног ашиглана, өөрөө дахин мөнгө татахгүй. Таны зөвшөөрөлгүйгээр төлбөр авахгүй. Дэлгэрэнгүй: /refund"],
+        ["Төлөвлөгөө ба төлбөр", "Free үнэгүй, сарын хязгаартай. Plus, Pro төлбөртэй. Багцыг нэг удаа төлж 30 хоног ашиглана, өөрөө дахин мөнгө татахгүй. Таны зөвшөөрөлгүйгээр төлбөр авахгүй. Дэлгэрэнгүй: /refund"],
         ["Хариуцлага", "Үйлчилгээг байгаагаар нь үзүүлнэ. Тасралтгүй, алдаагүй ажиллана гэж амлахгүй. Эмнэлэг, хууль, аюулгүй байдлын зэрэг алдаа нь ноцтой үр дагавартай газар дангаар нь бүү ашиглаарай."],
         ["Зогсоох", "Та хүссэн үедээ аппаа, мөн апп эсвэл сайтаас бүртгэлээ устгаж болно. Бүртгэлээ устгавал үлдсэн хугацаа, багц сэргэхгүй."],
         ["Өөрчлөлт", "Нөхцөл өөрчлөгдвөл энэ хуудсанд шинэ огноотой нь тавина."],
@@ -139,10 +138,9 @@ export const LEGAL: Record<Lang, Record<LegalPage | StorePage, Doc>> = {
     },
     refund: {
       title: "Payment, cancelling and refunds",
-      date: "Updated December 28, 2026",
+      date: "Updated December 29, 2026",
       lead: "In short: you pay once and use it for 30 days. Nothing is charged by itself the next month. If it is not what you hoped for, you can ask for your money back within 7 days.",
       parts: [
-        ["Today", "Payment for Plus and Pro is not open yet. These rules apply from the day it opens."],
         ["What you buy", "Plus, {plus.price}: {plus.time} of speech a month. Pro, {pro.price}: {pro.time} a month. Both let you call “Zev ee” as often as you like. A plan lasts 30 days from the moment you pay. The time to speak is filled up again on the 1st of every month.", "Prices are in tögrög and nothing is added to them."],
         ["How to pay", "In “My account” on this site or under “Багц” in the app. A plan belongs to your account and opens on all of your phones and computers.", "You pay with QPay, in your bank’s app. We neither see nor keep your card or bank details."],
         ["Paid, but the plan did not open", "It usually opens at once. If not, press “Check my payment”. If it is still closed after an hour, write to us: we open the plan or give all of your money back."],
@@ -172,7 +170,7 @@ export const LEGAL: Record<Lang, Record<LegalPage | StorePage, Doc>> = {
     },
     terms: {
       title: "Terms of service",
-      date: "Updated December 28, 2026",
+      date: "Updated December 29, 2026",
       lead: "Zev Voice is made by ZEVQORA, a startup. By using it you agree to the terms below.",
       parts: [
         ["The service", "Zev Voice turns speech into text and helps you write in Mongolian and English. It can make mistakes, stop for a while, and change.", "The versions on the App Store and Google Play are for people aged 18 and over."],
@@ -180,7 +178,7 @@ export const LEGAL: Record<Lang, Record<LegalPage | StorePage, Doc>> = {
         ["Your text", "Everything you say and write is yours. We claim no rights to it."],
         ["Account", "Sign up with your own email and protect your password. Do not share one account among several people."],
         ["Not allowed", "Do not use it to break the law, record others without consent, get around limits, attack the system or resell the service. We may close accounts that do."],
-        ["Plans and payment", "Free costs nothing and has a monthly limit. Payment for Plus and Pro is not open yet. You pay once for 30 days and nothing is charged by itself after that. We never charge you without your consent. The details: /refund"],
+        ["Plans and payment", "Free costs nothing and has a monthly limit. Plus and Pro are paid. You pay once for 30 days and nothing is charged by itself after that. We never charge you without your consent. The details: /refund"],
         ["Responsibility", "The service is provided as it is. We do not promise that it always works or never errs. Do not rely on it alone where a mistake has serious consequences, such as medicine, law or safety."],
         ["Stopping", "You can delete the app at any time, and your account in the app or on this site. After that the remaining time and plan cannot be restored."],
         ["Changes", "When the terms change, we publish them here with a new date."],

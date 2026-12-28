@@ -18,11 +18,11 @@
 | `QPAY_HUB_URL` | `https://qpay.asuu.app` эсвэл `https://staging.qpay.asuu.app`. Өөр хаяг хүлээж авахгүй |
 | `QPAY_LIVE` | худалдаа нээхэд `true` |
 
-qpay.asuu.app-ийн самбарт бүртгэх webhook: `https://zev-voice-api-lovat.vercel.app/api/webhooks/qpay` (`https://api.zev-voice.xyz/api/webhooks/qpay` ч адилхан). Дараа нь «Webhook шалгах» дарна.
+qpay.asuu.app-ийн самбарт бүртгэх webhook: `https://api.zev-voice.xyz/api/webhooks/qpay` (`zev-voice-api-lovat.vercel.app` ч адилхан).
 
-**Нээхийн өмнө:** App Store-ийн 1.0 зөвшөөрөгдсөн байх; туршилтын төлбөр нэг удаа бүтэн явсан байх; `QPAY_LIVE=true`, `SELLING` (`site/lib/plans.ts`), «нээгдээгүй» гэсэн өгүүлбэрүүд; Vercel Pro (Hobby арилжаанд хориотой). Буцаалтыг гараар хийнэ, API-д нь байхгүй.
+**Худалдаа 2026-12-29-нд нээгдсэн** (Nero-гийн шийдвэр, App Store-ийн 1.0-ээс өмнө: эрсдэл нь [stores.md](stores.md)-д). Хаах бол `QPAY_LIVE`-г устгаад API-г дахин гаргана, `SELLING` (`site/lib/plans.ts`)-ийг `false` болгоно. Үлдсэн: Vercel Pro (Hobby арилжаанд хориотой), Gemini-ийн төлбөртэй багц. Буцаалтыг гараар хийнэ, API-д нь байхгүй.
 
-**Хэмжсэн, хэмжээгүй:** тестүүд үйлчилгээг орлуулж шалгасан (`tests/test_qpay.py`). Бодит төлбөр хараахан хийгээгүй.
+**Хэмжсэн, хэмжээгүй:** тестүүд үйлчилгээг орлуулж шалгасан (`tests/test_qpay.py`). 2026-12-28-нд 100₮-ийн туршилт бодитоор төлөгдөж, гарын үсэгтэй мэдэгдлээр 34 секундэд батлагдсан, багц нээгдээгүй (зөв). 3'900₮-ийн бодит худалдан авалт хараахан хийгээгүй.
 
 # Өмнөх судалгаа (2026-12-25)
 

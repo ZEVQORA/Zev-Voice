@@ -31,12 +31,12 @@ Build: Android `ZEV_KEYSTORE=… ZEV_KEYSTORE_PASSWORD_FILE=… gradle -p androi
 | Бүртгэлээ апп, вэбээс устгах ([Google](https://support.google.com/googleplay/android-developer/answer/13327111), Apple 5.1.1) | Бэлэн: «Бүртгэл», `/account`. Нэвтрэхгүйгээр уншигдах заавар: `/legal/delete` |
 | Гар интернэт, Full Access-гүй бичих, дараагийн гар руу шилжүүлэх (Apple 4.4.1) | Бэлэн |
 | Xcode 26 / iOS 26 SDK ([Apple](https://developer.apple.com/news/upcoming-requirements/)) | `ios.yml` түүгээр угсарна |
-| Дэлгүүрээр зарах | **Байхгүй.** Сайтаар зарж эхэлбэл Apple 3.1.3(b)-ийн дагуу StoreKit, Google-д Play Billing 8+ бичнэ |
+| Дэлгүүрээр зарах | **Байхгүй.** Сайтаар 2026-12-29-нөөс зарна. Apple 3.1.3(b)-ийн дагуу StoreKit, Google-д Play Billing 8+ бичнэ |
 
 ## Татгалзаж болох шалтгаанууд
 
 1. **Гарын микрофон.** Apple гарын процесст микрофон өгдөггүй, гар доторх веб харагч (`WebMic`) өөрийн процесст бичнэ. Зөвхөн нээлттэй API. App Store-д байгаа апп ингэж байна: [Raycast](https://www.raycast.com/changelog/ios) 1.5.5 (2026-11-19), [Hex](https://apps.apple.com/us/app/hex-voice-dictation-keyboard/id6836837368) (iOS 26-аас дээш). [Wispr Flow](https://docs.wisprflow.ai/articles/6269634092-adapting-to-ios-26-4) мөн апп нээхгүй бичдэг, яаж гэдгээ хэлээгүй. Apple үүнийг зөвшөөрсөн, хориглосон албан бичвэр олоогүй, [KeyboardKit](https://keyboardkit.com/blog/2026/11/20/raycast-has-solved-keyboard-dictation-without-main-app-round-trip) хожим хаагдаж магадгүй гэж анхааруулсан. Татгалзвал: 4e8f185 дэх «Ярихыг асаах» арга бэлэн.
-2. **Багц** (3.1.1, 3.1.3(b)). Дэлгүүрийн хувилбар юу ч зардаггүй. Сайтаар зарж эхэлбэл StoreKit нэмж байж дараагийн хувилбараа илгээнэ.
+2. **Багц** (3.1.1, 3.1.3(b)). Дэлгүүрийн хувилбар юу ч зардаггүй, үнэ, холбоос харуулахгүй. Сайт дээр 1.0-ээс өмнө зарж эхэлсэн тул Apple эхний удаад ч StoreKit шаардаж магадгүй. Тэгвэл StoreKit нэмж дахин илгээнэ, эсвэл `QPAY_LIVE`, `SELLING`-ийг түр унтраана. Үүнийг шалгагчаас нуухгүй.
 3. **Монгол хэл.** Шалгагч уншиж чадахгүй: доорх тайлбарт товч бүрийн орчуулга бий. Дэлгэцийн бичлэг хавсаргавал илүү найдвартай.
 4. **Gemini-ийн үнэгүй багц.** Google үнэгүй багцад ирсэн дуу, бичвэрийг ашиглаж болно, хувийн мэдээлэл явуулахыг хориглодог ([нөхцөл](https://ai.google.dev/gemini-api/terms)). Төлбөртэй багцад шилжээгүй бол бүү илгээ. Шилжсэний дараа аппын «Google … ашиглаж болно» өгүүлбэрийг хасаж, дэлгүүрийн файлыг **дахин угсарна**. Түүнээс өмнөх `.aab` зөвхөн Internal testing-д.
 5. **Нас.** [Gemini API-ийн нөхцөл](https://ai.google.dev/gemini-api/terms) 18 хүрээгүй хүмүүст зориулсан аппад хориглодог. Дансны эзэн том хүн байсан ч хамаарна.
@@ -111,7 +111,7 @@ For people aged 18 and over.
 - **Нас:** Target audience 18+. Apple-ийн асуулгад хиймэл оюуны чат байгаа гэж хариулаад 18+ сонгоно.
 - **Микрофоны эрх:** «The user taps the voice button to dictate text. Nothing is recorded before the tap.»
 - **Зар:** байхгүй. **Засгийн газар, санхүү, эрүүл мэнд:** үгүй.
-- **EU trader status (Apple):** мөнгө авахгүй байгаа үед non-trader. Зарж эхлэхэд өөрчилнө.
+- **EU trader status (Apple):** компани сайтаараа зарж байгаа тул Trader гэж хариулна, эсвэл ЕХ-ны орнуудыг жагсаалтаас хасна.
 
 ## Шалгагчид өгөх тайлбар
 
@@ -132,7 +132,7 @@ Microphone: it opens only when the user taps the blue button on the keyboard and
 The keyboard opens no other app (4.4.1). Without Full Access, network or an account everything about typing works.
 Delete account: Тохиргоо (Settings) → your email → "Бүртгэлээ устгах" (Delete account).
 The app's language is Mongolian.
-The app sells nothing.
+The app sells nothing and shows no prices or links to buy. Paid plans (more dictation time) are sold on our website; a person who has one signs in here with the same account.
 ```
 
 ## Хүний хийх алхам
