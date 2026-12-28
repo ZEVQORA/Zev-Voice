@@ -85,6 +85,11 @@ class CheckoutRequest(BaseModel):
     code: str | None = Field(default=None, max_length=40)
 
 
+class ReportRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    text: str = Field(min_length=1, max_length=4000)
+
+
 class CodeRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     code: str = Field(min_length=1, max_length=40)
@@ -392,6 +397,15 @@ def create_app(
             await run_in_threadpool(codes.reserve, authorization, code)
         amount = (await run_in_threadpool(prices, code["percent"] if code else 0))[body.plan]
         return {"request_id": errors.request_id_of(request), **await run_in_threadpool(pay.begin, *who, body.plan, amount, code and code["code"])}
+
+    @app.post("/v1/report", summary="An answer of Zev the user found wrong or offensive", responses=openapi_spec.REPORT_RESPONSES)
+    async def report(request: Request, body: ReportRequest) -> dict:
+        """Only after the user said yes to sending this one answer. An admin reads it in the dashboard and deletes it. Never logged."""
+        authorization = await check_in(request, warm_limiter)
+        if not isinstance(quota, FirestoreQuota) or not authorization:
+            raise ApiError(503, errors.ENGINE_NOT_READY, "Reports are not kept here")
+        await run_in_threadpool(quota.report, authorization, body.text)
+        return {"request_id": errors.request_id_of(request)}
 
     @app.post("/v1/code", summary="What a promo code gives; free days open at once", responses=openapi_spec.CODE_RESPONSES)
     async def promo(request: Request, body: CodeRequest) -> dict:

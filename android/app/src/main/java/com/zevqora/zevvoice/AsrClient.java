@@ -224,6 +224,8 @@ final class AsrClient {
 
     /** The user's own words with what their other devices changed. Null: it did not work. body null: delete them from the server. */
     Map<String, Object> lists(String body) { return send(body == null ? "DELETE" : "POST", "/v1/words", body); }
+    /** Sends one answer of Zev to the people who make it, after the user said so. */
+    boolean report(String text) { return send("POST", "/v1/report", "{\"text\":" + Account.quote(text.length() > 4000 ? text.substring(0, 4000) : text) + "}") != null; }
     private Map<String, Object> send(String method, String path, String body) {
         HttpURLConnection c = null; boolean whole = false;
         try {

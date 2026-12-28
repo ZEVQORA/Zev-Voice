@@ -55,9 +55,25 @@ jobs:
           xcrun simctl ui "$id" appearance light
           for tab in 0 1 2 3 4; do xcrun simctl terminate "$id" com.zevqora.zevvoice || true; xcrun simctl launch "$id" com.zevqora.zevvoice -welcomed 1 -openTab $tab; shot shots/tab$tab.png; done
           xcrun simctl spawn "$id" "$PWD/build/pictures" "$PWD/shots" "$PWD/../android/app/src/main/res/drawable-nodpi/sky_day.webp" && ls shots
+      # Apple takes only what its newest tools built. The same code for the App Store: no buying, no updating itself (docs/stores.md).
+      - name: The App Store build, with Xcode 26
+        run: |
+          x=$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1); [ -n "$x" ] || { echo "::error::No Xcode 26 here"; exit 1; }
+          export DEVELOPER_DIR="$x/Contents/Developer"; xcodebuild -version
+          xcodebuild -project ZevVoice.xcodeproj -scheme ZevVoice -configuration Release -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath store ARCHS="$(uname -m)" CODE_SIGNING_ALLOWED=NO SWIFT_ACTIVE_COMPILATION_CONDITIONS=STORE build > store.log 2>&1 || {
+            grep -E 'error:' store.log | sort -u | head -40 | sed 's/^/::error::/'; tail -40 store.log; exit 1; }
+          xcrun simctl shutdown all
+          id=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; v=lambda k: [int(n) for n in k.split('iOS-')[1].split('-')]; print([x['udid'] for k in sorted((k for k in d if 'iOS-' in k), key=v) for x in d[k] if 'Pro Max' in x['name']][-1])")
+          xcrun simctl list devices | grep "$id"; xcrun simctl boot "$id" && xcrun simctl bootstatus "$id" -b
+          xcrun simctl status_bar "$id" override --time 9:41 --batteryState charged --batteryLevel 100 --cellularBars 4 --wifiBars 3
+          xcrun simctl install "$id" store/Build/Products/Release-iphonesimulator/ZevVoice.app; mkdir -p shots/store
+          shot() { for _ in $(seq 12); do sleep 5; xcrun simctl io "$id" screenshot "$1"; [ "$(stat -f %z "$1")" -gt 60000 ] && return; done; echo "::error::$1 stayed empty"; exit 1; }
+          xcrun simctl launch "$id" com.zevqora.zevvoice; sleep 8; shot shots/store/welcome.png
+          for tab in 0 1 2 3; do xcrun simctl terminate "$id" com.zevqora.zevvoice || true; xcrun simctl launch "$id" com.zevqora.zevvoice -welcomed 1 -openTab $tab; shot shots/store/tab$tab.png; done
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: iphone, path: "ios/shots\nios/build.log", if-no-files-found: ignore }
+        with: { name: iphone, path: "ios/shots\nios/build.log\nios/store.log", if-no-files-found: ignore }
       # For testing with a free Apple ID, see docs/iphone-free.md. The signature only carries the entitlements;
       # the installing tool replaces it with the tester's own.
       - name: Build the file for a real iPhone
@@ -78,7 +94,7 @@ jobs:
   testflight:
     if: github.event_name == 'workflow_dispatch' && inputs.testflight
     needs: build
-    runs-on: macos-latest
+    runs-on: macos-26  # Apple takes only builds of Xcode 26 and newer since April 2026
     timeout-minutes: 40
     defaults: { run: { working-directory: ios } }
     env:
@@ -95,7 +111,7 @@ jobs:
           key="$RUNNER_TEMP/key.p8"; (umask 077; printf '%s' "$P8" > "$key"); trap 'rm -f "$key"' EXIT
           auth=(-allowProvisioningUpdates -authenticationKeyPath "$key" -authenticationKeyID "$KEY_ID" -authenticationKeyIssuerID "$ISSUER")
           xcodebuild -project ZevVoice.xcodeproj -scheme ZevVoice -configuration Release -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/Zev.xcarchive" \
-            DEVELOPMENT_TEAM="$TEAM" CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER" "${auth[@]}" archive
+            SWIFT_ACTIVE_COMPILATION_CONDITIONS=STORE DEVELOPMENT_TEAM="$TEAM" CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER" "${auth[@]}" archive
           cat > "$RUNNER_TEMP/export.plist" <<X
           <?xml version="1.0" encoding="UTF-8"?>
           <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">

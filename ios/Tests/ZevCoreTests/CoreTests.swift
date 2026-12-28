@@ -336,4 +336,10 @@ final class CoreTests: XCTestCase {
         // 2026-12-31 15:59 UTC is still December in Ulaanbaatar, a minute later it is January.
         XCTAssertTrue(u.stands(Date(timeIntervalSince1970: 1_798_732_740))); XCTAssertFalse(u.stands(Date(timeIntervalSince1970: 1_798_732_800)))
     }
+    /// Whoever said no stays no; the App Store build asks everybody and never points at a bigger plan.
+    func testAgreeing() {
+        let s = Shared(isExtension: false), before = s.agreed; defer { s.agreed = before }
+        s.agreed = 0; XCTAssertEqual(s.maySend, !Channel.store); s.agreed = 2; XCTAssertFalse(s.maySend); s.agreed = 1; XCTAssertTrue(s.maySend)
+        let u = Usage(plan: "free", share: 1, left: 0, today: 0, resets: "2099-01-01", zev: 0); XCTAssertEqual(u.next, Channel.store ? nil : "Plus"); XCTAssertEqual(u.zevLine?.contains("Plus"), !Channel.store)
+    }
 }

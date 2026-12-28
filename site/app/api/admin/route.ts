@@ -1,7 +1,7 @@
 import { API } from "@/lib/auth";
 import { dayOf } from "@/lib/counts";
 import { ask, DOCS, plain, type Doc, type Value } from "@/lib/firestore";
-import { CEILING, MOST, type Code, type Codes, type Grant, type Person, type System } from "@/lib/people";
+import { CEILING, MOST, type Code, type Codes, type Grant, type Person, type Report, type System } from "@/lib/people";
 
 /**
  * The founders' controls. Everything is asked with the visitor's own sign-in, so firebase/firestore.rules decide who may see
@@ -77,12 +77,13 @@ export async function GET(request: Request) {
     }
     if (what === "system") {
       const got = await read(bearer, [`voice_totals/${today}`, `voice_people/${today}`, "voice_settings/limits"]), t = got.get(`voice_totals/${today}`), limit = got.get("voice_settings/limits") as { requests: number; ms: number; by: string } | undefined;
+      const reports = await query(bearer, { from: [{ collectionId: "voice_reports" }], orderBy: [{ field: field("at"), direction: "DESCENDING" }], limit: 30 }).then((all) => all.map((d) => ({ ...plain(d), id: idOf(d) }) as Report), () => []);
       const start = Date.now(), get = (path: string) => fetch(API + path, { cache: "no-store", signal: AbortSignal.timeout(6000) });
       const api: System["api"] = await get("/healthz").then(async (h) => {
         const ms = Date.now() - start, [ready, config] = await Promise.all([get("/readyz").then((r) => r.ok, () => false), get("/v1/config").then((r) => r.json(), () => null)]);
         return { up: h.ok, ready, ms, version: String((await h.json()).version ?? ""), selling: !!config?.prices };
       }).catch(() => null);
-      return yes({ api, today: { requests: t?.requests ?? 0, ms: t?.ms ?? 0, people: got.get(`voice_people/${today}`)?.n ?? 0 }, limit: { ...CEILING, by: null, ...limit } } as System);
+      return yes({ api, today: { requests: t?.requests ?? 0, ms: t?.ms ?? 0, people: got.get(`voice_people/${today}`)?.n ?? 0 }, limit: { ...CEILING, by: null, ...limit }, reports } as System);
     }
     return no(400);
   } catch (e) { return e instanceof Response ? refused(e) : no(503); }
@@ -92,7 +93,11 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   const who = bearerOf(request); if (!who) return no(401);
   if (request.headers.get("sec-fetch-site") && request.headers.get("sec-fetch-site") !== "same-origin") return no(403);
-  const b = (await request.json().catch(() => null)) as { uid?: string; plan?: string; until?: number; blocked?: boolean; requests?: number; ms?: number; code?: string; days?: number; percent?: number; uses?: number } | null;
+  const b = (await request.json().catch(() => null)) as { uid?: string; plan?: string; until?: number; blocked?: boolean; requests?: number; ms?: number; code?: string; days?: number; percent?: number; uses?: number; report?: string } | null;
+  if (b && typeof b.report === "string") { // it was read: it goes
+    if (!/^[A-Za-z0-9]{1,128}_\d{1,9}$/.test(b.report)) return no(400);
+    try { const r = await ask("commit", who.bearer, { writes: [{ delete: `${DOCS}/voice_reports/${b.report}` }] }); return r.ok ? no(204) : refused(r); } catch { return no(503); }
+  }
   let path = "", fields: Record<string, Value> = {}, more: object = {}; const whole = (...v: unknown[]) => v.every((x) => Number.isSafeInteger(x) && (x as number) >= 0);
   if (b && typeof b.uid === "string" && UID.test(b.uid) && ["free", "plus", "pro"].includes(b.plan ?? "") && Number.isSafeInteger(b.until) && b.until! >= 0 && typeof b.blocked === "boolean") {
     path = `voice_grants/${b.uid}`; fields = { plan: str(b.plan!), until: int(b.until!), blocked: { booleanValue: b.blocked } };

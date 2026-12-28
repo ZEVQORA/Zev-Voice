@@ -210,6 +210,15 @@ service cloud.firestore {
         && request.resource.data.percent is int && request.resource.data.percent >= 0 && request.resource.data.percent <= 90
         && request.resource.data.until is int && request.resource.data.until <= nowSeconds() + 34560000 && request.resource.data.at == request.time;
     }
+    // An answer of Zev that somebody found wrong or offensive and sent to us, with that tap and no other text of theirs.
+    // One an hour for each person. Only an admin reads it, and deletes it after looking. app/quota.py `report`.
+    match /voice_reports/{id} {
+      allow create: if member() && id == request.auth.uid + '_' + string(nowSeconds() / 3600)
+        && request.resource.data.keys().hasAll(['text', 'at']) && request.resource.data.keys().hasOnly(['text', 'at'])
+        && request.resource.data.text is string && request.resource.data.text.size() >= 1 && request.resource.data.text.size() <= 4000
+        && request.resource.data.at == request.time;
+      allow list, delete: if admin();
+    }
     // The ceiling for everybody, which an admin can move: up to 6000 minutes a day, or down to nothing to stop at once.
     match /voice_settings/limits {
       allow get: if admin();

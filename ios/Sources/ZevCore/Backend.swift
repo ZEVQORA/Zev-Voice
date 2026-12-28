@@ -312,6 +312,8 @@ public actor Backend {
     }
     /// Deletes them from the server. They stay on this phone.
     public func forgetLists() async throws { _ = try await send("DELETE", "words", nil) }
+    /// One answer of Zev, to the people who make it, after the user said so.
+    public func report(_ text: String) async throws { _ = try await send("POST", "report", JSONEncoder().encode(["text": String(text.prefix(4000))])) }
     private func send(_ method: String, _ path: String, _ body: Data?) async throws -> Data {
         guard config.ready else { throw BackendError("not_configured") }
         let access = try await token()

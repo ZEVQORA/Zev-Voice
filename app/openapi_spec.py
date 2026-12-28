@@ -196,6 +196,7 @@ CHECKOUT_RESPONSES = {
                 "properties": {"request_id": {"type": "string"}, "id": {"type": "integer"}, "url": {"type": "string"}}}}}},
     **{k: TRANSCRIBE_RESPONSES[k] for k in ("401", "403", "429", "503")},
 }
+REPORT_RESPONSES = {"200": {"description": "Kept for an admin to read"}, **{k: TRANSCRIBE_RESPONSES[k] for k in ("401", "403", "429", "503")}}
 CODE_RESPONSES = {
     "200": {"description": "What the code gives. percent 0: the plan is open until `until`; otherwise `prices` with the code",
             "content": {"application/json": {"schema": {

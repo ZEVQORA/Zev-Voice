@@ -410,6 +410,22 @@ class TestRules:
         assert set(20) == 200 and codes().prices() == {"plus": 3120, "pro": 11920} and codes().prices(50) == {"plus": 1950, "pro": 7450} and codes().prices(10)["plus"] == 3120
         assert set(20, 5) == 200 and codes().sale() == {}
 
+    def test_a_wrong_answer_reaches_an_admin_and_nobody_else(self):
+        self.quota.report(bearer(), "Буруу хариу")
+        with pytest.raises(ApiError) as e:
+            self.quota.report(bearer(), "Дахиад нэг")
+        assert e.value.status_code == 429
+        self.quota.report(bearer("other"), "x" * 4000)
+        r = self.ask("GET", "voice_reports", ADMIN)
+        assert r.status_code == 200 and len(r.json()["documents"]) == 2 and self.ask("GET", "voice_reports", bearer()).status_code == 403
+        name = [d["name"].rsplit("/", 1)[1] for d in r.json()["documents"] if d["fields"]["text"]["stringValue"] == "Буруу хариу"][0]
+        assert name.startswith("user123_") and self.ask("GET", "voice_reports/" + name, bearer()).status_code == self.ask("DELETE", "voice_reports/" + name, bearer()).status_code == 403
+        for who, text in ((bearer("new"), "x" * 4001), (bearer("new", email_verified=False), "x")):
+            with pytest.raises(ApiError) as e:
+                self.quota.report(who, text)
+            assert e.value.status_code == 503
+        assert self.ask("DELETE", "voice_reports/" + name, ADMIN).status_code == 200
+
     def test_own_words_are_the_owners_only(self):
         phone = laptop = FirestoreWords(PROJECT, base_url=f"http://{HOST}")
         first = phone.sync(bearer(), {"words": [["клауд", "Claude"]], "snippets": [["миний хаяг", "Дархан\n5-р баг"]]}, None)

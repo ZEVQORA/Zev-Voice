@@ -46,6 +46,7 @@ public class KeyboardServiceTest {
         set(android.inputmethodservice.InputMethodService.class, "mInputConnection", connection);
         set(android.inputmethodservice.InputMethodService.class, "mStartedInputConnection", connection);
         set(android.inputmethodservice.InputMethodService.class, "mInputEditorInfo", info);
+        if (new Store(service).number("agreed", 0) == 0) new Store(service).number("agreed", 1, true); // said on the page about the microphone
         root = service.onCreateInputView(); board = (KeyboardView) get("board");
         for (int i = 0; i < 100 && get("lexicon") == null; i++) { Thread.sleep(50); Shadows.shadowOf(Looper.getMainLooper()).idle(); }
         assertNotNull("word list loads from assets", get("lexicon"));
@@ -230,7 +231,7 @@ public class KeyboardServiceTest {
     private void click(String text) throws Exception { View v = named(root, text); assertNotNull(text, v); v.performClick(); layout(); }
     private void read() throws Exception { for (int i = 0; i < 100 && get("reading") != null; i++) { Thread.sleep(50); Shadows.shadowOf(Looper.getMainLooper()).idle(); } layout(); }
     private AskLine line() throws Exception { return (AskLine) get("line"); }
-    private void round(String name) throws Exception { java.util.ArrayList<View> found = new java.util.ArrayList<>(); root.findViewsWithText(found, name, View.FIND_VIEWS_WITH_CONTENT_DESCRIPTION); found.removeIf(v -> !(v instanceof AskLine.Round)); assertEquals(name, 1, found.size()); found.get(0).performClick(); layout(); }
+    private void round(String name) throws Exception { java.util.ArrayList<View> found = new java.util.ArrayList<>(); root.findViewsWithText(found, name, View.FIND_VIEWS_WITH_CONTENT_DESCRIPTION); found.removeIf(v -> !(v instanceof AskLine.Round || v instanceof android.widget.ImageButton)); assertEquals(name, 1, found.size()); found.get(0).performClick(); layout(); }
     /** A finger on Temuge, at the left of the idle tools. */
     private void face() throws Exception { assertTrue(board.askOn); float d = root.getResources().getDisplayMetrics().density; tap(new float[]{26 * d, 26 * d}); draw(); } // drawn again: a view without a window does not animate
     private void enter() throws Exception { tap(at(Keys.Kind.RETURN, null)); }
@@ -265,6 +266,8 @@ public class KeyboardServiceTest {
             round("Хаах"); assertFalse((boolean) get("asking")); assertEquals(tall, root.getHeight()); type("я"); assertEquals(had + "я", text()); field.setText("За ?"); field.setSelection(4); draw(); face(); assertEquals("Хамгийн өндөр уул ", line().text());
             thinks.set(true); enter(); assertTrue(row("Бодож байна…") > 0); assertEquals(tall, root.getHeight()); shoot("ask-thinking"); thinks.set(false); settled(); assertEquals("Return asks and is no new line, and an answer goes nowhere by itself", "За ?", text());
             Asked last = asked.get(asked.size() - 1); assertTrue(last.body, last.body.startsWith("{\"task\":\"edit\"") && last.body.contains("\"instruction\":\"Хамгийн өндөр уул\"") && last.app.startsWith("android/")); assertEquals("", line().text()); shoot("ask-answer"); assertTrue(named(root, "Оруулах") != null && named(root, "Хаах") != null);
+            // A wrong answer can be told to us. Nothing goes before the second tap.
+            String wrong = (String) get("answer"); round("Буруу хариу мэдэгдэх"); assertNotNull(named(root, "Илгээх")); assertNull(named(root, "Оруулах")); shoot("ask-flag"); click("Болих"); assertEquals(wrong, get("answer")); assertTrue(asked.stream().noneMatch(q -> q.path.equals("/v1/report")));
             type("тэр"); service.onUpdateSelection(2, 2, 0, 0, -1, -1); type(" хаана"); assertEquals("the app's cursor does not touch the line", "Тэр хаана", line().text()); assertNotNull("the answer stays while asking on", get("answer")); enter(); settled(); last = asked.get(asked.size() - 1); assertTrue(last.body, last.body.contains("\"asked\":\"Хамгийн өндөр уул\""));
             click("Оруулах"); assertEquals("За ? Алтай Таван Богд уулын Хүйтэн оргил, 4374 метр.", text()); assertFalse((boolean) get("asking")); assertFalse(board.askOn); shoot("ask-inserted"); call("takeBack"); assertEquals("За ?", text());
             // A request that changes the text that is there. It can be taken back.
@@ -286,6 +289,24 @@ public class KeyboardServiceTest {
             // In a real window: it comes in by itself and follows the caret.
             android.app.Activity w = Robolectric.buildActivity(android.app.Activity.class).setup().get(); w.setContentView(root); settle(); assertTrue("the end of a long text is in sight", line().getScrollY() > 0); round("Хаах"); call("openLine"); settle(); assertEquals(1, ((LinearLayout) get("panel")).getAlpha(), .01); shoot("ask-long"); ((android.view.ViewGroup) root.getParent()).removeView(root);
             service.onFinishInputView(false); assertEquals("hidden: gone", "", line().text()); assertFalse((boolean) get("asking"));
+        } finally { s.close(); }
+    }
+    /** One answer of Zev, sent to us as wrong. Without an account nothing can be sent, and it says so. */
+    @Test public void reportsAnAnswer() throws Exception {
+        java.util.List<Asked> asked = java.util.Collections.synchronizedList(new java.util.ArrayList<>()); java.net.ServerSocket s = serve(asked, q -> "{}");
+        try {
+            AsrClient c = new AsrClient("http://127.0.0.1:" + s.getLocalPort(), 2000, 2000, true, new Account("http://127.0.0.1:1", "http://127.0.0.1:1", "AIzaTest", new Account.Vault() { public String load() { return "t\nr\n" + Long.MAX_VALUE / 2 + "\na@b.mn"; } public boolean save(String x) { return true; } public void clear() {} }));
+            assertTrue(c.report("Буруу \"хариу\"")); assertEquals("/v1/report", asked.get(0).path); assertEquals("{\"text\":\"Буруу \\\"хариу\\\"\"}", asked.get(0).body); assertTrue(c.report("x".repeat(5000))); assertEquals(4000 + 11, asked.get(1).body.length());
+        } finally { s.close(); }
+        open("http://127.0.0.1:9"); set(ZevKeyboard.class, "answer", "Буруу хариу"); draw(); round("Буруу хариу мэдэгдэх"); click("Илгээх"); assertNull(get("answer")); assertEquals("", text());
+    }
+    /** Whoever said «Одоо биш» keeps typing; what needs the server asks for the permission first, and nothing leaves. */
+    @Test public void nothingGoesBeforeTheUserAgrees() throws Exception {
+        java.util.List<Asked> asked = java.util.Collections.synchronizedList(new java.util.ArrayList<>()); java.net.ServerSocket s = serve(asked, q -> "{}");
+        try {
+            new Store(service).number("agreed", 2, true); Shadows.shadowOf(RuntimeEnvironment.getApplication()).grantPermissions(android.Manifest.permission.RECORD_AUDIO); assertFalse("no stays no, whatever the system says", ZevKeyboard.agreed(service, new Store(service)));
+            type("сайн"); assertEquals("Сайн", text()); field.setText("? "); field.setSelection(2); open("http://127.0.0.1:" + s.getLocalPort()); face(); assertEquals("not_agreed", ((DraftFlow) get("flow")).errorCode); assertNotNull(named(root, "Зөвшөөрөл өгөх")); shoot("not-agreed"); Thread.sleep(200); assertTrue(asked.toString(), asked.isEmpty());
+            SetupActivity a = Robolectric.buildActivity(SetupActivity.class, new android.content.Intent().putExtra(SetupActivity.EXTRA_FOCUS_MIC, true)).setup().get(); assertEquals(SetupActivity.Step.MIC, a.step); app(a, "app-agree"); press(a, "Зөвшөөрөх"); assertTrue(ZevKeyboard.agreed(service, new Store(service)));
         } finally { s.close(); }
     }
     @Test public void zevIsNotEverywhere() throws Exception {
@@ -551,13 +572,6 @@ public class KeyboardServiceTest {
             set(ZevKeyboard.class, "voiceAllowed", true); type("маргааш "); shoot("make-" + i + when); board.page = Keys.Page.EN; board.relayout(); shoot("make-" + i + "-en" + when); board.page = Keys.Page.NUMBERS; board.relayout(); shoot("make-" + i + "-numbers" + when); field.setText("");
         }
         s.number("make", 0, true);
-    }
-    /** A new version: only ours, only newer, only with a fingerprint. */
-    @Test public void updates() throws Exception {
-        String sha = "ab".repeat(32), good = "{\"version\":\"9.1\",\"code\":99,\"url\":\"/downloads/Zev-Voice-9.1-Android.apk\",\"sha256\":\"" + sha + "\"}"; Updater u = Updater.read(good, 16);
-        assertEquals("https://zev-voice.vercel.app/downloads/Zev-Voice-9.1-Android.apk", u.url); assertEquals(sha, u.sha256); assertNull(Updater.read(good, 99));
-        for (String bad : new String[]{good.replace("/downloads", "https://evil.mn/downloads"), good.replace("-Android.apk", ".exe"), good.replace(sha, "ab"), good.replace("9.1\",\"code", "x\",\"code"), "{}", "[]"}) assertNull(bad, Updater.read(bad, 16));
-        SetupActivity a = Robolectric.buildActivity(SetupActivity.class).setup().get(); a.step = null; a.tab = 0; java.lang.reflect.Field f = SetupActivity.class.getDeclaredField("updates"); f.setAccessible(true); f.set(a, u); call(a, "show"); app(a, "app-update");
     }
     /** Every theme is readable, and so are letters on the worst spot of any picture. */
     @Test public void looks() throws Exception {

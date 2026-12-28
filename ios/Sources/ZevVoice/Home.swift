@@ -204,7 +204,7 @@ private struct Welcome: View {
     }
     private func next() {
         var n = step + 1
-        if n == 3, AVAudioApplication.shared.recordPermission == .granted { n = 4 }
+        if n == 3, m.shared.agreed == 1 { n = 4 }
         if n == 4, !m.configured || m.email != nil { n = 5 }
         if n > 5 { done() } else { withAnimation(.settle) { step = n } }
     }
@@ -220,12 +220,34 @@ private struct Welcome: View {
             Button("Тохиргоо нээх") { if let u = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(u) } }.buttonStyle(Press())
             Button("Асаасан, үргэлжлүүлэх", action: next).buttonStyle(Press(main: false))
         case 3:
-            title("Микрофоноо асаая", 27); words("Гар дээрх цэнхэр товчийг дарсан үед л сонсоно. Дуу Zev серверээр дамжин Google Gemini-д бичвэр болгуулахаар очно. Zev хадгалахгүй, Google үйлчилгээгээ сайжруулахад ашиглаж болно. Нууц зүйл бүү ярь.")
-            Button("Үргэлжлүүлэх") { Task { _ = await AVAudioApplication.requestRecordPermission(); next() } }.buttonStyle(Press())
+            Consent { _ in next() }
         default:
             title("Бэлэн боллоо", 27); words("Гарын дээрх цэнхэр микрофон дээр дараад ярь. Чатаасаа гарахгүй.")
-            Button("Нээх", action: next).buttonStyle(Press())
+            // Asked where it is needed next: the keyboard cannot ask by itself.
+            Button("Нээх") { Task { if m.shared.maySend { _ = await AVAudioApplication.requestRecordPermission() }; next() } }.buttonStyle(Press())
         }
+    }
+}
+
+/// Where speech and text go, by name, and the user's own yes or no before anything goes. The same words as on Android.
+private struct Consent: View {
+    @EnvironmentObject private var m: Model
+    let then: (Bool) -> Void
+    var body: some View {
+        title("Дуу, бичвэрээ илгээхийг зөвшөөрөх үү?", 27)
+        words("Зөвхөн товч дарсан үед чинь: ярьсан дуу Google-ийн Gemini хиймэл оюунд, Зэвд өгсөн бичвэр, зураг Gemini эсвэл Anthropic-ийн Claude-д очно. Zev хадгалахгүй, Google үйлчилгээгээ сайжруулахад ашиглаж болно. Нууц зүйл бүү ярь.")
+        Button("Зөвшөөрөх") { m.shared.agreed = 1; then(true) }.buttonStyle(Press())
+        Button("Одоо биш") { m.shared.agreed = 2; then(false) }.font(.zev(16, "Medium")).foregroundStyle(Brand.link).frame(maxWidth: .infinity, minHeight: 44)
+    }
+}
+/// The same page by itself, for whoever comes from the keyboard or the settings.
+private struct ConsentPage: View {
+    @EnvironmentObject private var m: Model
+    var body: some View {
+        VStack(spacing: 12) {
+            Temuge(pose: "listen").frame(maxWidth: .infinity, maxHeight: .infinity)
+            Card { Consent { yes in Task { if yes { _ = await AVAudioApplication.requestRecordPermission() }; m.asksConsent = false } } }
+        }.padding(18).background(Backdrop()).presentationDragIndicator(.visible)
     }
 }
 
@@ -375,6 +397,8 @@ private struct Main: View {
         .onChange(of: m.showPlans, initial: true) { _, show in if show { tour = nil; tab = .settings } }
         .onChange(of: m.lending) { _, active in if active { tour = nil; tab = .home } }
         .sheet(item: $tour) { Tour(at: $0.scene) }
+        .sheet(isPresented: $m.asksConsent) { ConsentPage() }
+        .onChange(of: m.email, initial: true) { _, _ in m.askConsent() }
     }
     private var home: some View {
         ScrollView {
@@ -500,9 +524,11 @@ private struct Ages: View {
     let then: () -> Void
     @State private var now = 0
     private static let names = ["13–17", "18–24", "25–39", "40+"]
+    /// In the App Store the app is for people of 18 and more, as Google asks of an app that uses Gemini.
+    private static let youngest = Channel.store ? 2 : 1
     var body: some View {
-        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: large ? 2 : 4), spacing: 8) {
-            ForEach(1..<5) { n in
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: large ? 2 : 5 - Self.youngest), spacing: 8) {
+            ForEach(Self.youngest..<5, id: \.self) { n in
                 let on = now == n
                 Button { now = on && !large ? 0 : n; m.shared.age = now; then() } label: {
                     Text(Self.names[n - 1]).font(.zev(large ? 18 : 15, "Medium")).frame(maxWidth: .infinity, minHeight: large ? 58 : 46)
@@ -798,7 +824,7 @@ private struct SettingsTab: View {
             if m.email != nil {
                 Section { NavigationLink { AccountPage() } label: { Person().padding(.vertical, 6) }; Left().padding(.vertical, 8) }
             } else if m.configured { Section { SignIn().buttonStyle(.borderless).padding(.vertical, 8) } }
-            if m.configured {
+            if m.configured, !Channel.store {
                 Section {
                     Button { m.showPlans = true } label: { HStack { Text("Багц").foregroundStyle(Brand.ink); Spacer(); Text(m.email == nil ? "" : m.usage?.name ?? "").foregroundStyle(Brand.soft); Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).foregroundStyle(.tertiary) }.contentShape(Rectangle()) }
                 }
@@ -888,19 +914,24 @@ private struct AccountPage: View {
     }
 }
 private struct PrivacyPage: View {
+    @EnvironmentObject private var m: Model
+    @State private var may = false
     var body: some View {
         Page("Нууцлал") {
             Section {
-                Text("Дуу зөвхөн гар дээрх цэнхэр товчийг дарсан үед бичигдэж, Zev серверээр дамжин Google Gemini-д бичвэр болгуулахаар очно. «Цэгцлэх», «Англиар» дарах, Зэвээс асуухад зөвхөн тухайн бичвэр, асуулт мөн адил очно. Google үйлчилгээгээ сайжруулахад ашиглаж болох тул нууц зүйл бүү ярь. Чат руу өөрөө илгээхгүй.")
-                Text("Zev сервер имэйл, багц, төхөөрөмжийн төрөл, аппын хувилбар, функц бүрийг хэдэн удаа ашигласныг хадгална. Хэлсэн, бичсэнийг чинь хадгалахгүй. «Үгсээ бүх төхөөрөмж дээрээ» асаавал зөвхөн тэр үгс хадгалагдана.")
+                Text("Дуу зөвхөн гар дээрх цэнхэр товчийг дарсан үед бичигдэж, Zev серверээр дамжин Google Gemini-д бичвэр болгуулахаар очно. «Цэгцлэх», «Англиар» дарах, Зэвээс асуухад зөвхөн тухайн бичвэр, зураг, асуулт Gemini эсвэл Anthropic-ийн Claude-д очно. Google үйлчилгээгээ сайжруулахад ашиглаж болох тул нууц зүйл бүү ярь. Чат руу өөрөө илгээхгүй.")
+                Text("Zev сервер имэйл, багц, төхөөрөмжийн төрөл, аппын хувилбар, функц бүрийг хэдэн удаа ашигласныг хадгална. Хэлсэн, бичсэнийг чинь хадгалахгүй. Зэвийн буруу хариуг өөрөө мэдэгдвэл зөвхөн тэр хариултыг хүн уншаад устгана. «Үгсээ бүх төхөөрөмж дээрээ» асаавал зөвхөн тэр үгс хадгалагдана.")
                 Text("Нас, профайл зураг, сурсан хэв маяг чинь зөвхөн энэ утсанд үлдэнэ.")
             } footer: { note("Үгийн жагсаалт: FineWeb, FineWeb-2 (Hugging Face), ODC-BY 1.0. Фонт: Onest, SIL OFL 1.1.") }
             Section {
                 site("Нууцлалын бодлого", "privacy")
                 site("Үйлчилгээний нөхцөл", "terms")
-                site("Цуцлалт, буцаалт", "refund")
+                if !Channel.store { site("Цуцлалт, буцаалт", "refund") }
             }
-        }.navigationBarTitleDisplayMode(.inline)
+            Section {
+                Button { if may { m.shared.agreed = 2; may = false } else { m.asksConsent = true } } label: { HStack { Text("Дуу, бичвэр илгээх").foregroundStyle(Brand.ink); Spacer(); Text(may ? "Зөвшөөрсөн" : "Зөвшөөрөөгүй").foregroundStyle(Brand.soft) }.contentShape(Rectangle()) }
+            } footer: { note(may ? "Дарвал болино. Гараар бичих хэвээр ажиллана." : "Ярих, Зэвээс асуухад зөвшөөрөл хэрэгтэй.") }
+        }.onAppear { may = m.shared.maySend }.onChange(of: m.asksConsent) { _, _ in may = m.shared.maySend }.navigationBarTitleDisplayMode(.inline)
     }
 }
 

@@ -99,7 +99,7 @@ public final class SetupActivity extends Activity {
     }
     /** The keyboard sends people here for one thing: the microphone, signing in or the plans. */
     private boolean asked(Intent i) {
-        if (i.getBooleanExtra(EXTRA_FOCUS_PLANS, false)) { i.removeExtra(EXTRA_FOCUS_PLANS); step = null; single = false; tab = SETTINGS; sub = Sub.PLANS; return true; }
+        if (!Channel.STORE && i.getBooleanExtra(EXTRA_FOCUS_PLANS, false)) { i.removeExtra(EXTRA_FOCUS_PLANS); step = null; single = false; tab = SETTINGS; sub = Sub.PLANS; return true; }
         Step s = i.getBooleanExtra(EXTRA_FOCUS_MIC, false) ? Step.MIC : i.getBooleanExtra(EXTRA_FOCUS_ACCOUNT, false) ? Step.ACCOUNT : null;
         if (s == null || done(s)) return false;
         step = s; single = true; return true;
@@ -131,7 +131,7 @@ public final class SetupActivity extends Activity {
     private boolean microphone() { return (!systemVoice() || store.flag("systemVoiceConsent", false)) && checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED; }
     private boolean done(Step s) {
         switch (s) {
-            case AGE: return store.number("age", 0) > 0 || store.flag("ageAsked", false); case ENABLE: return enabled(); case SELECT: return selected(); case MIC: return microphone();
+            case AGE: return store.number("age", 0) > 0 || store.flag("ageAsked", false); case ENABLE: return enabled(); case SELECT: return selected(); case MIC: return microphone() && ZevKeyboard.agreed(this, store);
             case ACCOUNT: return TeamAuth.enabled(this) ? account.configured() && account.signedIn() : !account.configured() || account.signedIn(); default: return false;
         }
     }
@@ -273,7 +273,7 @@ public final class SetupActivity extends Activity {
         switch (step) {
             case AGE:
                 explain(sheet, "Чи хэдэн настай вэ?", "Эможи, тэмдэг, Зэвийн бичих өнгө насанд чинь таарна. Зөвхөн энэ утсанд үлдэнэ.");
-                for (int i = 0; i < AGES.length; i += 2) { LinearLayout row = new LinearLayout(this); add(sheet, row, i == 0 ? 18 : 8); for (int k = i; k < i + 2; k++) { int n = k + 1; Button b = button(AGES[k], false, () -> { store.number("age", n, true); next(); }); b.setTextSize(18); LinearLayout.LayoutParams at = new LinearLayout.LayoutParams(0, ui.dp(58), 1); if (k > i) at.leftMargin = ui.dp(8); row.addView(b, at); } }
+                for (int i = YOUNGEST; i < AGES.length; i += 2) { LinearLayout row = new LinearLayout(this); add(sheet, row, i == YOUNGEST ? 18 : 8); for (int k = i; k < Math.min(AGES.length, i + 2); k++) { int n = k + 1; Button b = button(AGES[k], false, () -> { store.number("age", n, true); next(); }); b.setTextSize(18); LinearLayout.LayoutParams at = new LinearLayout.LayoutParams(0, ui.dp(58), 1); if (k > i) at.leftMargin = ui.dp(8); row.addView(b, at); } }
                 add(sheet, quiet("Алгасах", () -> { store.set("ageAsked", true); next(); }), 4); break;
             case ENABLE:
                 explain(sheet, "Zev гараа асаая", "Нээгдэх жагсаалтаас «" + app + "»-ыг асаагаад буцаж ирээрэй. Android гар бүрт ижил анхааруулга гаргадаг. Zev бичсэнийг чинь хадгалахгүй.");
@@ -283,10 +283,10 @@ public final class SetupActivity extends Activity {
                 add(sheet, button("Гар сонгох", true, () -> getSystemService(InputMethodManager.class).showInputMethodPicker()), 18); break;
             case MIC:
                 boolean refused = askedMic && !shouldShowRequestPermissionRationale(Manifest.permission.RECORD_AUDIO);
-                explain(sheet, "Микрофоноо асаая", refused ? "Зөвшөөрөл хаалттай байна. Тохиргооны Permissions хэсгээс Microphone-ыг зөвшөөрнө үү."
+                explain(sheet, systemVoice() || refused ? "Микрофоноо асаая" : "Дуу, бичвэрээ илгээхийг зөвшөөрөх үү?", refused ? "Зөвшөөрөл хаалттай байна. Тохиргооны Permissions хэсгээс Microphone-ыг зөвшөөрнө үү."
                         : systemVoice() ? "Zev товчийг дарахад утасны яриа таних үйлчилгээ ажиллана. Үйлчилгээ үзүүлэгч дууг өөрийн серверт илгээж болно. Хэлний дэмжлэг нь утаснаас хамаарна. Зөвшөөрөхгүй бол шивж болно."
-                        : "Цэнхэр Zev товчийг дарсан үед л сонсоно. Дуу Zev серверээр дамжин Google Gemini-д бичвэр болгуулахаар очно. Zev хадгалахгүй, Google үйлчилгээгээ сайжруулахад ашиглаж болно. Нууц зүйл бүү ярь.");
-                add(sheet, button(refused ? "Тохиргоо нээх" : "Зөвшөөрөх", true, this::askMicrophone), 18); add(sheet, quiet("Одоо биш", this::next), 4); break;
+                        : "Зөвхөн товч дарсан үед чинь: ярьсан дуу Google-ийн Gemini хиймэл оюунд, Зэвд өгсөн бичвэр, зураг Gemini эсвэл Anthropic-ийн Claude-д очно. Zev хадгалахгүй, Google үйлчилгээгээ сайжруулахад ашиглаж болно. Нууц зүйл бүү ярь.");
+                add(sheet, button(refused ? "Тохиргоо нээх" : "Зөвшөөрөх", true, this::askMicrophone), 18); add(sheet, quiet("Одоо биш", () -> { if (!systemVoice()) store.number("agreed", 2, true); next(); }), 4); break;
             case ACCOUNT:
                 signIn(sheet); add(sheet, quiet("Нэвтрэхгүйгээр гар ашиглах", this::next), 4); break;
             case TRY:
@@ -301,6 +301,8 @@ public final class SetupActivity extends Activity {
     private static final int[] ICONS = {R.drawable.tab_home, R.drawable.tab_keyboard, R.drawable.tab_style, R.drawable.tab_settings};
     private static final int HOME = 0, KEYBOARD = 1, STYLE = 2, SETTINGS = 3;
     private static final String[] AGES = {"13–17", "18–24", "25–39", "40+"};
+    /** In Google Play the app is for people of 18 and more, as Google asks of an app that uses Gemini. */
+    private static final int YOUNGEST = Channel.STORE ? 1 : 0;
     private String trial = "";
     /** Each tab is a short menu; one subject is behind each row. */
     private enum Sub { LOOK("Загвар"), KEYS("Товч ба байрлал"), TYPE("Бичих"), VOICE("Ярих"), FEEL("Дуу, чичиргээ"), OWN("Таны бичдэгээр"), SNIPPETS("Товч үг"), WORDS("Миний үгс"), ACCOUNT("Бүртгэл"), PRIVACY("Нууцлал"), PLANS("Багц"); final String name; Sub(String name) { this.name = name; } }
@@ -441,7 +443,7 @@ public final class SetupActivity extends Activity {
         TextView zev = body("", 14); add(c, zev, 4); Button more = button("", false, () -> { tab = SETTINGS; sub = Sub.PLANS; show(); }); add(c, more, 14);
         java.util.function.Consumer<Usage> draw = u -> {
             plan.setText(u == null ? "" : u.name()); plan.setVisibility(u == null ? View.INVISIBLE : View.VISIBLE); left.setText(u == null ? "–" : u.brief()); line.setText(u == null ? "Интернэтэд холбогдоход харагдана." : u.rest()); wave.set(u);
-            String taste = u == null ? null : u.zevLine(), next = u == null ? null : u.next(); boolean offer = next != null && (taste != null || u.low());
+            String taste = u == null ? null : Channel.STORE && u.zev == 0 ? "Энэ сарын «Зэв ээ» дууссан." : u.zevLine(), next = u == null || Channel.STORE ? null : u.next(); boolean offer = next != null && (taste != null || u.low());
             zev.setText(taste); zev.setVisibility(taste == null ? View.GONE : View.VISIBLE); more.setText(next + " үзэх"); more.setVisibility(offer ? View.VISIBLE : View.GONE);
         };
         draw.accept(store.usage());
@@ -465,7 +467,7 @@ public final class SetupActivity extends Activity {
         ages(group(page, null)); foot(page, "Эможи, тэмдэг, Зэвийн бичих хариу насанд чинь тохирно.");
     }
     /** The user's age. Another tap takes it back. It stays on the phone. */
-    private void ages(LinearLayout group) { segments(group, "Нас", AGES, () -> store.number("age", 0) - 1, n -> store.number("age", store.number("age", 0) == n + 1 ? 0 : n + 1, false)); }
+    private void ages(LinearLayout group) { segments(group, "Нас", java.util.Arrays.copyOfRange(AGES, YOUNGEST, AGES.length), () -> store.number("age", 0) - 1 - YOUNGEST, n -> { int to = n + 1 + YOUNGEST; store.number("age", store.number("age", 0) == to ? 0 : to, false); }); }
     /** Own words and short phrases on the user's other devices. Off until they say so. */
     private void everywhere(LinearLayout group) {
         toggle(group, "Үгсээ бүх төхөөрөмж дээрээ", null, "sync", false, () -> {
@@ -513,7 +515,7 @@ public final class SetupActivity extends Activity {
         else if (TeamAuth.enabled(this) && !account.configured()) { LinearLayout a = card(24); add(page, a, 18); signIn(a); }
         else if (!account.configured()) foot(page, "Энэ хувилбарт нэвтрэлт тохируулаагүй.");
         else if (account.signedIn()) {
-            LinearLayout a = card(24); add(page, a, 18); a.addView(person(false)); month(a); Usage u = store.usage(); row(group(page, null), Sub.PLANS.name, (u == null ? "" : u.name()) + "  ›", () -> open(Sub.PLANS));
+            LinearLayout a = card(24); add(page, a, 18); a.addView(person(false)); month(a); Usage u = store.usage(); if (!Channel.STORE) row(group(page, null), Sub.PLANS.name, (u == null ? "" : u.name()) + "  ›", () -> open(Sub.PLANS));
         }
         else { LinearLayout a = card(24); add(page, a, 18); signIn(a); }
         int now = store.flag("day", false) ? 1 : store.flag("night", false) ? 2 : 0;
@@ -573,11 +575,16 @@ public final class SetupActivity extends Activity {
         });
     }
     /** A page of our own site, in the browser. */
-    private void site(String page) { try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(Updater.SITE + "/" + page))); } catch (android.content.ActivityNotFoundException e) { toast("Хөтөч олдсонгүй"); } }
+    private void site(String page) { try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://zev-voice.vercel.app/" + page))); } catch (android.content.ActivityNotFoundException e) { toast("Хөтөч олдсонгүй"); } }
     private void privacy(LinearLayout page) {
         LinearLayout p = card(24); add(page, p, 18);
-        p.addView(body(systemVoice() ? "Zev Voice Beta нь утасны яриа таних үйлчилгээг ашиглана. Таны дууг уг үйлчилгээ сервертээ боловсруулж болно. Zev-д бичлэг илгээхгүй. Бичвэрийг зөвхөн «Оруулах» дарахад оруулна." : "Дуу зөвхөн Zev товч дарсан үед бичигдэж, Zev серверээр дамжин Google Gemini-д бичвэр болгуулахаар очно. «Цэгцлэх», «Англиар» дарах, Зэвээс асуухад зөвхөн тухайн бичвэр, асуулт мөн адил очно. Google үйлчилгээгээ сайжруулахад ашиглаж болох тул нууц зүйл бүү ярь. Чат руу өөрөө илгээхгүй.\n\nZev сервер имэйл, багц, төхөөрөмжийн төрөл, аппын хувилбар, функц бүрийг хэдэн удаа ашигласныг хадгална. Хэлсэн, бичсэнийг чинь хадгалахгүй. «Үгсээ бүх төхөөрөмж дээрээ» асаавал зөвхөн тэр үгс хадгалагдана.\n\nНас, профайл зураг, сурсан хэв маяг чинь зөвхөн энэ утсанд үлдэнэ.", 16));
-        LinearLayout c = group(page, null); row(c, "Нууцлалын бодлого", "↗", () -> site("privacy")); row(c, "Үйлчилгээний нөхцөл", "↗", () -> site("terms")); row(c, "Цуцлалт, буцаалт", "↗", () -> site("refund"));
+        p.addView(body(systemVoice() ? "Zev Voice Beta нь утасны яриа таних үйлчилгээг ашиглана. Таны дууг уг үйлчилгээ сервертээ боловсруулж болно. Zev-д бичлэг илгээхгүй. Бичвэрийг зөвхөн «Оруулах» дарахад оруулна." : "Дуу зөвхөн Zev товч дарсан үед бичигдэж, Zev серверээр дамжин Google Gemini-д бичвэр болгуулахаар очно. «Цэгцлэх», «Англиар» дарах, Зэвээс асуухад зөвхөн тухайн бичвэр, зураг, асуулт Gemini эсвэл Anthropic-ийн Claude-д очно. Google үйлчилгээгээ сайжруулахад ашиглаж болох тул нууц зүйл бүү ярь. Чат руу өөрөө илгээхгүй.\n\nZev сервер имэйл, багц, төхөөрөмжийн төрөл, аппын хувилбар, функц бүрийг хэдэн удаа ашигласныг хадгална. Хэлсэн, бичсэнийг чинь хадгалахгүй. Зэвийн буруу хариуг өөрөө мэдэгдвэл зөвхөн тэр хариултыг хүн уншаад устгана. «Үгсээ бүх төхөөрөмж дээрээ» асаавал зөвхөн тэр үгс хадгалагдана.\n\nНас, профайл зураг, сурсан хэв маяг чинь зөвхөн энэ утсанд үлдэнэ.", 16));
+        LinearLayout c = group(page, null); row(c, "Нууцлалын бодлого", "↗", () -> site("privacy")); row(c, "Үйлчилгээний нөхцөл", "↗", () -> site("terms")); if (!Channel.STORE) row(c, "Цуцлалт, буцаалт", "↗", () -> site("refund"));
+        if (!systemVoice()) {
+            boolean may = ZevKeyboard.agreed(this, store); LinearLayout g = group(page, null);
+            row(g, "Дуу, бичвэр илгээх", may ? "Зөвшөөрсөн" : "Зөвшөөрөөгүй", () -> { if (may) { store.number("agreed", 2, true); show(); } else { step = Step.MIC; single = true; show(); } });
+            foot(page, may ? "Дарвал болино. Гараар бичих хэвээр ажиллана." : "Ярих, Зэвээс асуухад зөвшөөрөл хэрэгтэй.");
+        }
         foot(page, "Үгийн жагсаалт: FineWeb, FineWeb-2 (Hugging Face), ODC-BY 1.0. Фонт: Onest, SIL OFL 1.1.");
     }
     private void leave() { account.signOut(); trial = ""; store.remove("usage"); store.remove("paying"); store.set("sync", false); store.remove("common"); Face.forget(this); entry = EntryPage.WELCOME; sub = null; show(); }
@@ -661,6 +668,7 @@ public final class SetupActivity extends Activity {
     private void appSettings() { startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", getPackageName(), null))); }
     /** The system dialog appears only after this tap. After a permanent denial, open app settings instead. */
     private void askMicrophone() {
+        if (!systemVoice()) { store.number("agreed", 1, true); if (done(Step.MIC)) { check(); return; } }
         if (askedMic && !shouldShowRequestPermissionRationale(Manifest.permission.RECORD_AUDIO)) { appSettings(); return; }
         if (systemVoice()) {
             store.set("systemVoiceConsent", true);

@@ -17,15 +17,18 @@ gradle.taskGraph.whenReady { graph ->
 // A separately installed mobile test build. Never replace the signed production app.
 def preview = project.hasProperty('zevPreview')
 
+// For Google Play: -PzevStore. No installing of itself, no buying outside Play (docs/stores.md).
+def store = project.hasProperty('zevStore')
+
 android {
     namespace 'com.zevqora.zevvoice'
-    compileSdk 35
+    compileSdk 36
     defaultConfig {
         applicationId (preview ? 'com.zevqora.zevvoice.preview017' : 'com.zevqora.zevvoice')
         minSdk 26
-        targetSdk 35
-        versionCode 23
-        versionName '0.23'
+        targetSdk 36
+        versionCode 24
+        versionName '0.24'
         manifestPlaceholders = [zevFirebaseKey: firebaseKey, zevApiBaseUrl: releaseApi, appLabel: (preview ? 'Zev Voice Preview' : 'Zev Voice')]
     }
     buildTypes {
@@ -36,6 +39,9 @@ android {
     }
     // Word list and chat spellings, shared with the iOS keyboard.
     sourceSets.main.assets.srcDirs += '../../shared'
+    sourceSets.main.java.srcDirs += store ? 'src/store/java' : 'src/site/java'
+    sourceSets.test.java.srcDirs += store ? 'src/testStore/java' : 'src/testSite/java'
+    if (store) [sourceSets.debug, sourceSets.release].each { it.manifest.srcFile 'src/store/AndroidManifest.xml' }
     // Host-side rendering tests only; nothing from here reaches the APK.
     testOptions.unitTests.includeAndroidResources = true
     testOptions.unitTests.all {

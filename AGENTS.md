@@ -26,7 +26,7 @@ Typing, Latin ↔ Cyrillic and the learned style run on the phone, offline and f
 
 1. Never auto-send, press Enter for the user, or change text that is already sent.
 2. MN/EN typing works offline. Do not promise offline speech recognition.
-3. No audio or text in logs, databases, telemetry or files. One exception, off until the user turns it on: their own words and short phrases, `voice_words/{uid}`, which no other user can read. ZEVQORA gets model, latency, tokens, cost, status only.
+3. No audio or text in logs, databases, telemetry or files. One exception, off until the user turns it on: their own words and short phrases, `voice_words/{uid}`, which no other user can read. A second: one answer of Zev that the user reports as wrong with the flag and a second tap, `voice_reports`, which only an admin reads and then deletes. ZEVQORA gets model, latency, tokens, cost, status only.
 4. Style learning is off by default, stays encrypted on the device, never reads other people's messages, skips password and incognito fields.
 5. Never weaken sign-in, TLS, rate or daily limits. `index.py` refuses to start without sign-in and the shared limit.
 6. The Gemini and Claude keys live only on the server. Apps get the Firebase Web API key, restricted to sign-in, from `/v1/config` or `app/web-key.txt`; nobody types it. Never one of those keys or a service account.
@@ -58,7 +58,9 @@ cd desktop && cargo test
 - English words in speech: `app/vocabulary.txt`. Add a Cyrillic spelling only if it cannot mean anything else. Other English words are known by their sound: `tools/english/words.txt`, then `tools/english/build.py`, never `app/english.tsv` by hand.
 - Typing must stay as fast after much was learned: one key asks the app for its text once or twice (`Typist.stale`), and what `Style` knows is counted when it is learned, not when it is read. `TypingTest`, `oneQuestionForAKey`.
 - Changed the Latin ↔ Cyrillic code? Change Java (`Translit`, `Style`, `Lexicon`), Swift and the desktop's `letters.rs` together; `shared/translit.tsv` must pass in all three.
-- New phone versions: `scripts/release_phones.py <apk> <ipa>`. Android puts them in after a tap (`Updater.java`), the only place that may install, and only this app. Take it and its two permissions out before Google Play.
+- New phone versions: `scripts/release_phones.py <apk> <ipa>`. Android puts them in after a tap (`Updater.java`), the only place that may install, and only this app. It is in `src/site`; the Google Play build (`-PzevStore`, `src/store`) has neither it nor its two permissions.
+- The builds for the stores (`Channel.java`, `Channel.swift`): no updating itself, no prices, no buying, 18+. New code that sells or updates asks `Channel` first. `docs/stores.md`.
+- Nothing that was spoken, typed for Zev or copied goes to the server before the user said yes on the page that names Google and Anthropic (`ZevKeyboard.agreed`, `Shared.maySend`).
 - What Zev does without the server ("Зэв ээ, буцаа"): `orders.rs`, `Orders.java`, `Orders.swift` change together; `shared/orders.tsv` and `shared/copied.tsv` must pass in all three.
 - The name "Зэв ээ" when it is misheard ("Заве", "Zevee"): `called` in `app/spoken.py`. An ordinary sentence ("За, явъя", "Завтай юу") stays as heard; add both sides to `tests/test_spoken.py`.
 - Brand: the site leads. Colours come from `site/app/globals.css`, the mark from `site/app/icon.svg`; copies live in `ZevUi.java`, `res/drawable/`, `ios/Sources/ZevCore/Brand.swift` and the two Swift palettes. The name is written "Zev Voice", the character "Temuge". Sky and Temuge art (`res/drawable-nodpi/`) and `shared/fonts/` are cut from the site and used by both apps. Motion uses the site's two curves (`ZevUi.OUT`, `ZevUi.VOICE`) and stops when the phone says "no animations". `#179bfc` is for shapes only, never for text or under text.

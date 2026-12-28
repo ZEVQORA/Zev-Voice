@@ -217,7 +217,7 @@ public final class ZevKeyboard extends InputMethodService implements KeyboardVie
             pending.markCanceled();
             new Thread(pending::disconnectActive, "zev-cancel").start();
         }
-        ask = null; answer = null; reading = null; chosen = ""; earlier = null; demoRun = false; stopping = false; rewriting = false;
+        ask = null; answer = null; flagging = false; reading = null; chosen = ""; earlier = null; demoRun = false; stopping = false; rewriting = false;
     }
     private boolean valid() {
         return voiceAllowed && isInputViewShown() && editor == getCurrentInputEditorInfo()
@@ -445,11 +445,17 @@ public final class ZevKeyboard extends InputMethodService implements KeyboardVie
         if (board != null) { board.requestLayout(); board.relayout(); }
     }
     private void answerCard() {
-        TextView says = ui.text(reading != null ? reading : answer, 16, ui.fg, false); says.setPadding(dp(16),dp(12),dp(16),dp(12)); says.setLineSpacing(0, 1.15f); says.setMaxLines(Math.max(2, Math.min(7, (getResources().getConfiguration().screenHeightDp - 480) / 22))); // never the whole screen of a small phone
+        TextView says = ui.text(reading != null ? reading : flagging ? "Энэ хариуг буруу, доромж гэж Zev-ийн багт илгээх үү? Зөвхөн энэ хариулт очно, хүн уншина." : answer, 16, ui.fg, false); says.setPadding(dp(16),dp(12),dp(16),dp(12)); says.setLineSpacing(0, 1.15f); says.setMaxLines(Math.max(2, Math.min(7, (getResources().getConfiguration().screenHeightDp - 480) / 22))); // never the whole screen of a small phone
         says.setMovementMethod(new android.text.method.ScrollingMovementMethod());
-        says.setBackground(ui.shape(ui.panel,18,false)); says.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE); LinearLayout.LayoutParams room = new LinearLayout.LayoutParams(-1,-2); room.setMargins(0,0,0,dp(4)); panel.addView(says, room);
+        says.setBackground(ui.shape(ui.panel,18,false)); says.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE); LinearLayout.LayoutParams room = new LinearLayout.LayoutParams(-1,-2); room.setMargins(0,0,0,dp(4));
+        if (reading != null || flagging) panel.addView(says, room);
+        else { // the way to say that an answer is wrong or offensive stays in its corner
+            FrameLayout whole = new FrameLayout(this); says.setPadding(dp(16),dp(12),dp(48),dp(12)); whole.addView(says, new FrameLayout.LayoutParams(-1,-2)); android.widget.ImageButton flag = new android.widget.ImageButton(this); flag.setImageResource(R.drawable.flag); flag.setColorFilter(ui.muted); flag.setBackground(ui.touch(0,16,false)); flag.setContentDescription("Буруу хариу мэдэгдэх");
+            int drawn = generation; flag.setOnClickListener(v -> { if (drawn == generation) { flagging = true; draw(); } }); whole.addView(flag, new FrameLayout.LayoutParams(dp(44),dp(44),Gravity.TOP | Gravity.END)); panel.addView(whole, room);
+        }
         LinearLayout under = row();
         if (reading != null) action(under,"Цуцлах","Цуцлах",1,false,() -> { stopWork(); draw(); });
+        else if (flagging) { action(under,"Илгээх","Энэ хариуг Zev-ийн багт илгээх",1,true,this::report); action(under,"Болих","Илгээхгүй",1,false,() -> { flagging = false; draw(); }); }
         else {
             action(under,"Оруулах","Хариултыг талбарт оруулах",1,true,this::putAnswer); String about = answering;
             if (about != null) action(under,"Өөрөөр хэлэх","Яаж хариулахыг дуугаар хэлэх",1.15f,false,() -> startVoice(new Ask(about)));
@@ -458,8 +464,8 @@ public final class ZevKeyboard extends InputMethodService implements KeyboardVie
     }
     /** The one thing that helps after an error. */
     private void fix(LinearLayout row) {
-        if ("permission_denied".equals(flow.errorCode))
-            action(row,"Зөвшөөрөл өгөх","Микрофоны зөвшөөрлийн тохиргоо нээх",1.6f,true,() -> openSetup(SetupActivity.EXTRA_FOCUS_MIC));
+        if ("permission_denied".equals(flow.errorCode) || "not_agreed".equals(flow.errorCode))
+            action(row,"Зөвшөөрөл өгөх","Зөвшөөрлийн хуудсыг апп дотор нээх",1.6f,true,() -> openSetup(SetupActivity.EXTRA_FOCUS_MIC));
         else if ("unauthorized".equals(flow.errorCode))
             action(row,"Нэвтрэх","Zev Voice апп нээж нэвтрэх",1.6f,true,() -> openSetup(SetupActivity.EXTRA_FOCUS_ACCOUNT));
         else if (more() != null)
@@ -692,6 +698,7 @@ public final class ZevKeyboard extends InputMethodService implements KeyboardVie
     private void rewriteSelection(String text, String task) {
         if (rewriting) return;
         if (text.codePointCount(0, text.length()) > 2000) { toast("Хэт урт байна. 2000 тэмдэгт хүртэл сонгоорой"); return; }
+        if (!agreed(this, store)) { openSetup(SetupActivity.EXTRA_FOCUS_MIC); return; }
         AsrClient client = client(); request = client; rewriting = true; draw();
         network.execute(() -> {
             AsrClient.Result r = client.rewrite(text, task); store.usage(client.usage);
@@ -712,9 +719,12 @@ public final class ZevKeyboard extends InputMethodService implements KeyboardVie
         if (flow.state == DraftFlow.State.ERROR) { stopWork(); flow.cancel(); }
         return valid();
     }
+    /** The user said that what they speak and what they give Zev may go to the server and to Google. The microphone is asked for
+     *  only on the page that says so; whoever said no there is asked again when they want it. */
+    static boolean agreed(android.content.Context c, Store store) { int said = store.number("agreed", 0); return said == 1 || said == 0 && c.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED; }
     /** Why the server cannot be asked now, or null. */
     private String refusal() {
-        String config = AsrClient.check(baseUrl(), debuggable); return config == null && ((account != null && !account.signedIn()) || (TeamAuth.enabled(this) && (account == null || !account.configured()))) ? "unauthorized" : config;
+        String config = AsrClient.check(baseUrl(), debuggable); if (config == null && !agreed(this, store)) return "not_agreed"; return config == null && ((account != null && !account.signedIn()) || (TeamAuth.enabled(this) && (account == null || !account.configured()))) ? "unauthorized" : config;
     }
     /** Microphone starts only from this tap. Permission is never requested from the keyboard itself. */
     private void startVoice(Ask about) {
@@ -861,10 +871,15 @@ public final class ZevKeyboard extends InputMethodService implements KeyboardVie
     }
     /** Zev's answer, above the keys until the user closes it, puts it in or types on. The last few stay in memory for five
      *  minutes, so that "and how high is it?" works. */
-    private String answer; private long talked; private final List<String[]> talk = new ArrayList<>();
+    private String answer; private boolean flagging; private long talked; private final List<String[]> talk = new ArrayList<>();
     private void answered(String asked, String text) {
         if (SystemClock.elapsedRealtime() - talked > 300_000) talk.clear(); talk.add(new String[]{asked.length() > 500 ? asked.substring(0, 500) : asked, text}); while (talk.size() > 4) talk.remove(0);
-        talked = SystemClock.elapsedRealtime(); answer = text; answering = null; if (asking) { line.put(""); typist.forget(); } draw(); sfx.play(sfx.ready);
+        talked = SystemClock.elapsedRealtime(); flagging = false; answer = text; answering = null; if (asking) { line.put(""); typist.forget(); } draw(); sfx.play(sfx.ready);
+    }
+    /** The user has just said yes to sending this one answer. Nothing else goes along. */
+    private void report() {
+        String text = answer; flagging = false; answer = null; draw(); if (text == null) return; AsrClient client = client();
+        network.execute(() -> { boolean ok = client.report(text); handler.post(() -> toast(ok ? "Илгээлээ. Баярлалаа" : "Одоо болсонгүй. Дараа дахин оролдоорой")); });
     }
     private void putAnswer() {
         InputConnection ic = getCurrentInputConnection(); String text = answer; if (flow.state == DraftFlow.State.PROCESSING) { stopWork(); flow.cancel(); } answer = null; done(); if (ic == null || text == null || !valid()) { draw(); return; }
@@ -926,7 +941,7 @@ public final class ZevKeyboard extends InputMethodService implements KeyboardVie
     }
     /** What the user ran out of just now is what this plan gives more of. Null: nothing ran out, or there is no bigger plan. */
     private String more() {
-        boolean zev = "plan_required".equals(flow.errorCode); if (!zev && !"quota_exceeded".equals(flow.errorCode)) return null;
+        boolean zev = "plan_required".equals(flow.errorCode); if (Channel.STORE || !zev && !"quota_exceeded".equals(flow.errorCode)) return null;
         Usage u = store.usage(); return zev || u == null ? "Plus" : u.next();
     }
     private void openSetup(String focus) {

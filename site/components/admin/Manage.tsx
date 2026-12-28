@@ -189,6 +189,8 @@ export function System(props: Props) {
             : <button type="button" className="tl" disabled={busy} onClick={() => { if (confirm("Дуу таних, Зэв бүх хүнд зогсоно. Гараар шивэх нь ажиллана. Зогсоох уу?")) void save(0, 0, "Бүгдийг зогсоолоо."); }}>Бүгдийг түр зогсоох</button>}</div>
           <p className="ad-said" role="status">{note}</p>
         </section>
+        {s.reports.length > 0 && <><h2>Мэдэгдсэн хариулт</h2><p className="ad-note">Зэвийн буруу, доромж хариуг хүн өөрөө илгээсэн. Уншаад устгана.</p>
+          <ul className="ad-folk">{s.reports.map((r) => <li key={r.id} className="ad-card ad-report"><p>{r.text}</p><div className="ad-acts"><small>{r.at.slice(0, 10).replaceAll("-", ".")}</small><button type="button" className="tl" disabled={busy} onClick={() => void (async () => { setBusy(true); setNote(""); const ok = await ask<true>("", { report: r.id }); setBusy(false); if (ok) await load(); else setNote(BAD); })()}>Уншсан, устгах</button></div></li>)}</ul></>}
       </>}
     </main>
   );

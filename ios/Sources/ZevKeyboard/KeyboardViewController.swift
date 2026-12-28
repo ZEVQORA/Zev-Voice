@@ -311,9 +311,9 @@ final class KeyboardViewController: UIInputViewController, @preconcurrency Edito
         guard hasFullAccess else { need("Full Access-ийг асаа"); return }
         Task { [weak self] in
             guard let self else { return }
-            await backend.reload(); mayListen = await backend.email != nil
+            await backend.reload(); mayListen = await backend.email != nil && shared.maySend
             guard case .off = here, view.window != nil else { return } // tapped twice, or the keyboard has gone
-            guard mayListen else { need("Аппад нэг удаа нэвтэр"); return }
+            guard mayListen else { need(shared.maySend ? "Аппад нэг удаа нэвтэр" : "Аппад зөвшөөрлөө өг"); return }
             ear.load(in: view)
             if ear.ready { listenHere(about) } else { wanted = (about, Date() + 6); tell("Бэлдэж байна…", for: 6); watch() }
         }
@@ -434,9 +434,9 @@ final class KeyboardViewController: UIInputViewController, @preconcurrency Edito
         guard mayListen else {
             Task { [weak self] in
                 guard let self else { return }
-                await backend.reload(); mayListen = await backend.email != nil
+                await backend.reload(); mayListen = await backend.email != nil && shared.maySend
                 guard view.window != nil else { return }
-                if mayListen { openLine() } else { need("Аппад нэг удаа нэвтэр") }
+                if mayListen { openLine() } else { need(shared.maySend ? "Аппад нэг удаа нэвтэр" : "Аппад зөвшөөрлөө өг") }
             }
             return
         }
@@ -469,7 +469,7 @@ final class KeyboardViewController: UIInputViewController, @preconcurrency Edito
             try? await Task.sleep(for: .milliseconds(450))
             guard let self, view.window != nil else { return }
             ear.load(in: view)
-            await backend.reload(); mayListen = await backend.email != nil
+            await backend.reload(); mayListen = await backend.email != nil && shared.maySend
             refresh()
         }
     }
@@ -479,7 +479,7 @@ final class KeyboardViewController: UIInputViewController, @preconcurrency Edito
         tell(e.message, for: e.ranOut ? 12 : 4)
         if e.ranOut { offer(e.code == "plan_required" ? "Plus" : shared.usage.map(\.next) ?? "Plus") }
     }
-    private func offer(_ plan: String?) { if mic.more != plan { mic.more = plan }; board.opens = mic.open || plan != nil }
+    private func offer(_ plan: String?) { let plan = Channel.store ? nil : plan; if mic.more != plan { mic.more = plan }; board.opens = mic.open || plan != nil }
     private static func clock(_ s: Int) -> String { "\(s / 60):" + (s % 60 < 10 ? "0" : "") + "\(s % 60)" }
     private func listenHere(_ about: About) {
         guard mayListen, ear.ready else { begin(about); return }
@@ -655,7 +655,15 @@ final class KeyboardViewController: UIInputViewController, @preconcurrency Edito
         card(text, nil)
     }
     private func card(_ text: String, _ more: (name: String, go: () -> Void)?) {
-        over(UIHostingController(rootView: AnswerCard(text: text, paint: board.paint, more: more, put: { [weak self] in self?.closeAnswer(); self?.place(text, About()) }, close: { [weak self] in self?.closeAnswer(); self?.refresh() })), from: 46)
+        over(UIHostingController(rootView: AnswerCard(text: text, paint: board.paint, more: more, put: { [weak self] in self?.closeAnswer(); self?.place(text, About()) }, close: { [weak self] in self?.closeAnswer(); self?.refresh() }, report: { [weak self] in self?.report(text) })), from: 46)
+    }
+    /// The user has just said yes to sending this one answer. Nothing else goes along.
+    private func report(_ text: String) {
+        closeAnswer(); refresh()
+        Task { [weak self, backend] in
+            let done = (try? await backend.report(text)) != nil
+            self?.tell(done ? "Илгээлээ. Баярлалаа" : "Одоо болсонгүй. Дараа дахин оролдоорой")
+        }
     }
     /// A page of its own over the keys, one at a time.
     private func over(_ host: UIViewController, from top: CGFloat) {

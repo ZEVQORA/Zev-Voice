@@ -68,6 +68,21 @@ class FirestoreQuota:
             return {}
         return self._granted(user, r.json().get("fields")) if r.status_code in (200, 404) else {}
 
+    def report(self, authorization: str, text: str) -> None:
+        """An answer of Zev this person found wrong or offensive, for an admin to read. It stands nowhere else."""
+        user, hour = _subject(authorization), int(time.time() // 3600)
+        body = {"writes": [{"update": {"name": f"{self._root}/voice_reports/{user}_{hour}", "fields": {"text": {"stringValue": text}}},
+                            "currentDocument": {"exists": False}, "updateTransforms": [{"fieldPath": "at", "setToServerValue": "REQUEST_TIME"}]}]}
+        try:
+            status = self._http.post(f"/v1/{self._root}:commit", json=body, headers={"Authorization": authorization}).status_code
+        except httpx.HTTPError:
+            status = 0
+        if status == 409:
+            raise ApiError(429, errors.RATE_LIMITED, "One report an hour", {"Retry-After": "3600"})
+        if status != 200:
+            log.warning("report_failed status=%d", status)
+            raise ApiError(503, errors.BUSY, "Try again", {"Retry-After": "3"})
+
     def renew(self, authorization: str) -> None:
         """The account was just given something: ask again."""
         self._grants.pop(_subject(authorization), None)
