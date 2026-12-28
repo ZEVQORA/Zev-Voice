@@ -142,7 +142,7 @@ pub fn watch(app: &AppHandle) {
             let auto = BY_ITSELF && lock(&s.config).updates;
             // Held while installing, so that nobody starts to speak into a program that is about to close.
             let phase = lock(&s.phase);
-            if used || !matches!(phase.1, Phase::Idle) || phase.0 != last.0 {
+            if used || lock(&s.file).open() || !matches!(phase.1, Phase::Idle) || phase.0 != last.0 {
                 last = (phase.0, Instant::now());
             } else if auto && last.1.elapsed().as_secs() >= quiet() && !lock(&s.updates).failed {
                 install(&app, open, false);

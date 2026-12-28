@@ -57,6 +57,9 @@ public struct BackendError: Error, Equatable {
         case "selection_changed": return "Өөр талбарт шилжсэн байна. Юу ч өөрчлөөгүй"
         case "edit_failed": return "Болсонгүй. Өөрөөр хэлээд үзээрэй"
         case "busy": return "Сервер завгүй. Түр хүлээнэ үү"
+        case "file_unreadable": return "Энэ файлыг уншиж чадсангүй. Өөр файл сонгоно уу."
+        case "file_long": return "Бичлэг 10 минутаас урт байна. Богино хэсгийг нь сонгоно уу."
+        case "file_silent": return "Яриа олдсонгүй."
         case "timeout": return "Хугацаа хэтэрлээ. Дахин оролдоно уу"
         default: return "Алдаа гарлаа. Дахин оролдоно уу"
         }

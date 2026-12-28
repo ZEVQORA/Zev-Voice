@@ -15,6 +15,7 @@ public final class Typist {
     public var assist = true, learning = false, english = false, convert = false, autoCapital = true
     public weak var editor: Editor?
     private var undo: (typed: String, made: String)?, picked = false, message = ""
+    private var others: [String] = [] // the other words the finger may have slid
     public init() {}
 
     private static let enders: Set<String> = [".", ",", "?", "!", ":", ";", "\n"]
@@ -58,14 +59,16 @@ public final class Typist {
 
     public func type(_ text: String) {
         guard let editor else { return }
+        others = []
         if picked && Typist.enders.contains(text) && text != "\n" && editor.before.last == " " { editor.replace(1, text + " "); undo = nil; note(); return } // "үг ." -> "үг. "
         if Typist.enders.contains(text) { finishWord(text) } else { undo = nil; editor.replace(0, text) }
         picked = false; note()
     }
     /// An emoji or a sign goes in as it is: nothing before it is corrected and it is no word.
-    public func sign(_ text: String) { undo = nil; picked = false; editor?.replace(0, text); note() }
+    public func sign(_ text: String) { undo = nil; others = []; picked = false; editor?.replace(0, text); note() }
     public func space(quick: Bool) {
         guard let editor else { return }
+        if undo?.typed == "" { let there = editor.before.last == " "; undo = nil; others = []; picked = false; if there { return } } // a slid word brought its space along
         picked = false
         let b = editor.before.suffix(2)
         if assist, quick, b.count == 2, b.last == " ", let f = b.first, f.isLetter || f.isNumber { undo = nil; editor.replace(1, ". ") } else { finishWord(" ") }
@@ -87,7 +90,7 @@ public final class Typist {
     }
     /// One backspace undoes a conversion; otherwise false and the caller deletes one character.
     public func delete() -> Bool {
-        picked = false
+        picked = false; others = []
         defer { undo = nil; message = "" }
         guard let undo, let editor, editor.before.hasSuffix(undo.made) else { return false }
         editor.replace(undo.made.count, undo.typed)
@@ -98,6 +101,7 @@ public final class Typist {
     public var between: Bool { assist && editor.map { Typist.lastWord($0.before).isEmpty } ?? false }
     public func suggestions() -> [Suggestion] {
         guard assist, let words, let editor, !editor.hasSelection else { return [] }
+        if !others.isEmpty, let undo, editor.before.hasSuffix(undo.made) { return others.prefix(3).map { Suggestion(text: $0, primary: false) } }
         current(); let b = editor.before, key = (english ? "e" : "m") + (convert ? "c" : "-") + b
         if let shown, shown.key == key { return shown.all }
         let all = suggestions(words, b); shown = (key, all); return all
@@ -118,10 +122,23 @@ public final class Typist {
     }
     public func pick(_ text: String) {
         guard let editor else { return }
+        if !others.isEmpty, let undo, editor.before.hasSuffix(undo.made) { others = []; slid(undo.made.count, text); return }
         let w = Typist.lastWord(editor.before)
         if learning && Translit.latinWord(w) && Translit.hasCyrillic(text) { style.observe(w.lowercased(), text.lowercased()) }
         editor.replace(w.count, text + " "); undo = nil; picked = true; note()
     }
+
+    /// A word written by sliding over its letters. It brings its space along; one backspace takes it back, and the strip offers what else it may have been.
+    @discardableResult public func slide(_ way: Glide.Way, first: Bool, all: Bool) -> Bool {
+        guard assist, let words, let editor else { return false }
+        let b = editor.before, head = Typist.lastWord(b).isEmpty ? b : b + " "
+        let found = words.slide(way, english: english, previous: previous(head), englishBefore: englishBefore(head)) { [convert, style] w, meant in convert ? meant ?? w : meant == nil ? Translit.toLatin(w, style) : w }
+        guard !found.isEmpty else { return false }
+        let made = found.map { all ? $0.uppercased() : first ? $0.prefix(1).uppercased() + $0.dropFirst() : $0 }
+        if let last = b.last, !last.isWhitespace, !"([{«“\"/@#-_".contains(last), !editor.hasSelection { editor.replace(0, " ") }
+        slid(0, made[0]); others = Array(made.dropFirst()); return true
+    }
+    private func slid(_ instead: Int, _ word: String) { editor?.replace(instead, word + " "); undo = ("", word + " "); picked = true; note() }
 
     /// Dictation follows the script already in the field, otherwise the open keyboard.
     public var dictateInLatin: Bool {

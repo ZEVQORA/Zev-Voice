@@ -7,13 +7,14 @@ public final class Speech: @unchecked Sendable {
     /// The longest dictation, in seconds.
     public static let most = 300
     public typealias Ask = @Sendable ([Int16]) async throws -> String
-    private static let rate = 16000, frame = 800, soft = 20 * rate, hard = 28 * rate
+    static let rate = 16000, frame = 800
+    private static let soft = 20 * rate, hard = 28 * rate
     private struct Piece { var sound: [Int16]; var text: String?; var work: Task<String, Error>? }
     /// Makes a line for the next piece. It is told the words so far.
     public typealias Line = @Sendable (@escaping @Sendable (String) -> Void) -> LivePiece
     private let ask: Ask, line: Line?, show: @Sendable (String) -> Void, lock = NSLock()
     private var live: LivePiece?, said: [String] = []
-    private var sound: [Int16] = [], loud: [Double] = [], pieces: [Piece] = [], over = false
+    private var cutter = Cutter(), pieces: [Piece] = [], over = false
 
     /// `show`: all the words so far, for the screen only. Called on any thread.
     public init(line: Line? = nil, show: @escaping @Sendable (String) -> Void = { _ in }, _ ask: @escaping Ask) { self.ask = ask; self.line = line; self.show = show; lock.withLock { next() } }
@@ -28,10 +29,20 @@ public final class Speech: @unchecked Sendable {
     public func hear(_ new: [Int16]) {
         lock.withLock {
             guard !over, !new.isEmpty else { return }
-            sound.append(contentsOf: new); live?.hear(new)
-            while (loud.count + 1) * Self.frame <= sound.count { loud.append(Self.rms(sound[loud.count * Self.frame..<(loud.count + 1) * Self.frame])) }
-            if Self.pause(loud, sound.count) { close(); next() }
+            live?.hear(new)
+            if let all = cutter.hear(new) { close(all); next() }
         }
+    }
+    /// Collects sound until there is a good place to cut it. Nothing is lost: all the pieces and `rest` are all that was heard.
+    struct Cutter {
+        private var sound: [Int16] = [], loud: [Double] = []
+        /// A piece, when it ends here.
+        mutating func hear(_ new: [Int16]) -> [Int16]? {
+            sound.append(contentsOf: new)
+            while (loud.count + 1) * frame <= sound.count { loud.append(rms(sound[loud.count * frame..<(loud.count + 1) * frame])) }
+            return pause(loud, sound.count) ? rest() : nil
+        }
+        mutating func rest() -> [Int16] { defer { sound = []; loud = [] }; return sound }
     }
     private static func rms(_ s: ArraySlice<Int16>) -> Double { (s.reduce(0.0) { let v = Double($1) / 32768; return $0 + v * v } / Double(max(1, s.count))).squareRoot() }
     /// A good place to cut: quiet for a moment compared with the speech before. The longer it lasts, the shorter a pause will do.
@@ -41,15 +52,14 @@ public final class Speech: @unchecked Sendable {
         let quiet = samples < soft + 4 * rate ? 7 : 3
         return loud.suffix(quiet).max()! < loud.sorted()[loud.count * 9 / 10] * 0.15
     }
-    private func close() {
-        let all = sound; sound = []; loud = []
+    private func close(_ all: [Int16]) {
         let live = live; self.live = nil
         guard let speech = Wav.trim(all) else { live?.cancel(); return } // nobody spoke: the server does not hear about it
         let ask = ask; pieces.append(Piece(sound: speech, text: nil, work: Task { if let t = await live?.finish() { return t }; return try await ask(speech) }))
     }
     /// The microphone is closed. False when nobody spoke.
-    @discardableResult public func end() -> Bool { lock.withLock { if !over { over = true; close() }; return !pieces.isEmpty } }
-    public func cancel() { lock.withLock { over = true; live?.cancel(); live = nil; pieces.forEach { $0.work?.cancel() }; pieces = []; sound = [] } }
+    @discardableResult public func end() -> Bool { lock.withLock { if !over { over = true; close(cutter.rest()) }; return !pieces.isEmpty } }
+    public func cancel() { lock.withLock { over = true; live?.cancel(); live = nil; pieces.forEach { $0.work?.cancel() }; pieces = []; cutter = Cutter() } }
 
     public struct Heard: Equatable, Sendable {
         public let text: String
@@ -67,7 +77,7 @@ public final class Speech: @unchecked Sendable {
                 lock.withLock { if i < pieces.count { pieces[i] = Piece(sound: [], text: text, work: nil) } }; texts.append(text)
             } catch {
                 let e = error as? BackendError ?? BackendError("engine_error")
-                if ["empty_result", "no_speech_recognized", "audio_empty"].contains(e.code) { lock.withLock { if i < pieces.count { pieces[i].text = ""; pieces[i].work = nil } }; continue }
+                if Self.nobody(e.code) { lock.withLock { if i < pieces.count { pieces[i].text = ""; pieces[i].work = nil } }; continue }
                 lock.withLock { if i < pieces.count { pieces[i].work = nil } }
                 let before = Self.join(texts); if e.code == "quota_exceeded", !before.isEmpty { return Heard(text: before, cut: true) }
                 throw e
@@ -76,7 +86,9 @@ public final class Speech: @unchecked Sendable {
         let all = Self.join(texts); if all.isEmpty { throw BackendError("empty_result") }
         return Heard(text: all, cut: false)
     }
-    private static func join(_ t: [String]) -> String { t.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }.joined(separator: " ") }
+    /// The server heard no words in it.
+    static func nobody(_ code: String) -> Bool { ["empty_result", "no_speech_recognized", "audio_empty"].contains(code) }
+    static func join(_ t: [String]) -> String { t.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }.joined(separator: " ") }
 
     /// Worth another try with the same sound.
     public static func retryable(_ code: String) -> Bool { ["no_network", "timeout", "busy", "engine_not_ready", "engine_error", "rate_limited", "not_ready"].contains(code) }

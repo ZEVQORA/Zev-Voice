@@ -14,7 +14,7 @@ import java.util.function.Supplier;
  * or until the user goes on: nobody has to say it again. Same as speech.rs and Speech.swift.
  */
 final class Speech {
-    private static final int SECOND = Wav.RATE * 2, FRAME = SECOND / 20, SOFT = 20 * SECOND, HARD = 28 * SECOND;
+    static final int SECOND = Wav.RATE * 2, FRAME = SECOND / 20, SOFT = 20 * SECOND, HARD = 28 * SECOND;
 
     private static final class Piece { byte[] wav; FutureTask<AsrClient.Result> work; AsrClient.Result answer; }
     private final Supplier<AsrClient> clients;
@@ -39,7 +39,7 @@ final class Speech {
         if (frames < loud.length) loud[frames++] = rms(sound, length);
         if (pause(loud, frames, pcm.size())) { close(); next(); }
     }
-    private static double rms(byte[] b, int n) { double sum = 0; for (int k = 0; k + 1 < n; k += 2) { double v = (short) ((b[k + 1] << 8) | (b[k] & 0xff)) / 32768.0; sum += v * v; } return Math.sqrt(sum / Math.max(1, n / 2)); }
+    static double rms(byte[] b, int n) { double sum = 0; for (int k = 0; k + 1 < n; k += 2) { double v = (short) ((b[k + 1] << 8) | (b[k] & 0xff)) / 32768.0; sum += v * v; } return Math.sqrt(sum / Math.max(1, n / 2)); }
     /** A good place to cut: quiet for a moment compared with the speech before. The longer it lasts, the shorter a pause will do. */
     static boolean pause(double[] loud, int n, int bytes) {
         if (bytes < SOFT || n == 0) return false;
@@ -71,9 +71,9 @@ final class Speech {
         List<AsrClient.Result> answers = new ArrayList<>(); for (Piece p : all) if (p.answer != null) answers.add(p.answer);
         return whole(answers);
     }
-    private static boolean blank(String s) { return s == null || s.trim().isEmpty(); }
+    static boolean blank(String s) { return s == null || s.trim().isEmpty(); }
     /** A piece in which nobody spoke is not a failure. */
-    private static boolean failed(AsrClient.Result r) { return blank(r.raw) && blank(r.cleaned) && r.code != null && !Arrays.asList("no_speech_recognized", "audio_empty", "empty_result", "mock_output").contains(r.code); }
+    static boolean failed(AsrClient.Result r) { return blank(r.raw) && blank(r.cleaned) && r.code != null && !Arrays.asList("no_speech_recognized", "audio_empty", "empty_result", "mock_output").contains(r.code); }
     /** Never a text with a hole in it: the first piece that failed is the answer. Only when the month ran out does what came before it count. */
     static AsrClient.Result whole(List<AsrClient.Result> answers) {
         StringBuilder raw = new StringBuilder(), clean = new StringBuilder(); String code = null;

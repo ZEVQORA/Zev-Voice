@@ -32,6 +32,7 @@ final class Typist {
     private Editor editor;
     private String undoTyped, undoMade, message = "";
     private boolean picked;
+    private List<String> others = Collections.emptyList(); // the other words the finger may have slid
     private static final java.util.regex.Pattern QUOTES = java.util.regex.Pattern.compile("['’]"), GAP = java.util.regex.Pattern.compile("[ ,]+$");
     private static String bare(String w) { return QUOTES.matcher(w).replaceAll(""); }
 
@@ -59,7 +60,7 @@ final class Typist {
     private List<Lexicon.Word> alone(String w) {
         current(); List<Lexicon.Word> r = known.get(w); if (r == null) known.put(w, r = words.read(w, null, false, style, 1)); return r;
     }
-    void forget() { undoTyped = undoMade = null; picked = false; }
+    void forget() { undoTyped = undoMade = null; picked = false; others = Collections.emptyList(); }
 
     private static boolean letter(char c) { return Character.isLetter(c) || c == '\'' || c == '’'; }
     private static String lastWord(String s) {
@@ -97,7 +98,7 @@ final class Typist {
 
     void type(String text) {
         if (editor == null) return;
-        stale(); picked = picked && text.length() == 1 && ".,?!:;".contains(text);
+        stale(); others = Collections.emptyList(); picked = picked && text.length() == 1 && ".,?!:;".contains(text);
         if (picked && before(1).equals(" ")) { replace(1, text + " "); undoTyped = null; note(); return; } // "үг ." -> "үг. "
         boolean ends = text.length() == 1 && ".,?!:;\n".contains(text);
         if (ends) finishWord(text); else { undoTyped = null; replace(0, text); }
@@ -107,11 +108,12 @@ final class Typist {
     /** The word is finished by the field's own action (search, next, done): it is made ready as with a space, only without one. */
     void finish() { if (editor == null) return; stale(); picked = false; if (!editor.hasSelection()) finishWord(""); forget(); note(); }
     /** An emoji or a sign goes in as it is: nothing before it is corrected and it is no word. */
-    void sign(String text) { if (editor == null) return; undoTyped = null; picked = false; replace(0, text); note(); }
+    void sign(String text) { if (editor == null) return; undoTyped = null; others = Collections.emptyList(); picked = false; replace(0, text); note(); }
     /** wasQuick: the previous space came a moment ago, so two spaces make a full stop. */
     void space(boolean wasQuick) {
         if (editor == null) return;
         picked = false; stale();
+        if (!others.isEmpty() || undoTyped != null && undoTyped.isEmpty()) { boolean there = before(1).equals(" "); forget(); if (there) return; } // a slid word brought its space along
         String b = before(2);
         if (assist && wasQuick && b.length() == 2 && b.charAt(1) == ' ' && Character.isLetterOrDigit(b.charAt(0))) {
             undoTyped = null; replace(1, ". "); note(); return;
@@ -137,7 +139,7 @@ final class Typist {
     }
     /** Returns false when there was a selection or nothing special: the caller deletes one character. */
     boolean delete() {
-        picked = false; stale();
+        picked = false; stale(); others = Collections.emptyList();
         if (undoTyped != null && editor != null && before(undoMade.length()).equals(undoMade)) {
             replace(undoMade.length(), undoTyped); undoTyped = null; return true; // one backspace undoes a conversion
         }
@@ -151,6 +153,7 @@ final class Typist {
         if (!assist || !suggest || words == null || editor == null) return Collections.emptyList();
         if (chosen == null) chosen = editor.hasSelection();
         if (chosen) return Collections.emptyList();
+        if (!others.isEmpty() && before(undoMade.length()).equals(undoMade)) { List<Suggestion> o = new ArrayList<>(); for (String w : others) o.add(new Suggestion(w, false)); return o; }
         current(); String b = before(LOOK), look = (english ? "e" : "m") + (convert && correct ? "c" : "-") + b;
         if (!look.equals(shownFor)) { shown = suggestions(b); shownFor = look; }
         return shown;
@@ -172,12 +175,28 @@ final class Typist {
     }
     void pick(String text) {
         if (editor == null) return;
-        stale(); String w = lastWord(before(LOOK));
+        stale();
+        if (!others.isEmpty() && before(undoMade.length()).equals(undoMade)) { int n = undoMade.length(); forget(); slid(n, text); picked = true; note(); return; }
+        String w = lastWord(before(LOOK));
         if (learning && Translit.latinWord(w) && Translit.hasCyrillic(text)) style.observe(w.toLowerCase(Locale.ROOT), text.toLowerCase(Locale.ROOT));
         replace(w.length(), text + " ");
         undoTyped = null; picked = true;
         note();
     }
+
+    /** A word written by sliding over its letters. It brings its space along; one backspace takes it back, and the strip offers what else it may have been. */
+    boolean slide(Glide.Way way, boolean first, boolean all) {
+        if (editor == null || words == null || !assist) return false;
+        stale(); String b = before(LOOK), w = lastWord(b);
+        String prev = previous(w.isEmpty() ? b : b + " "); boolean cyr = convert && correct;
+        List<String> found = words.slide(way, english, prev, englishBefore(w.isEmpty() ? b : b + " "), m -> m.charAt(0) != '\n' ? cyr ? m : Translit.toLatin(m, style) : cyr ? words.meant(m.substring(1)) : m.substring(1), 4);
+        if (found.isEmpty()) return false;
+        List<String> made = new ArrayList<>(); for (String f : found) made.add(all ? f.toUpperCase(Locale.ROOT) : first ? Character.toUpperCase(f.charAt(0)) + f.substring(1) : f);
+        forget(); char last = b.isEmpty() ? ' ' : b.charAt(b.length() - 1);
+        if (!Character.isWhitespace(last) && "([{«“\"/@#-_".indexOf(last) < 0 && !editor.hasSelection()) replace(0, " ");
+        slid(0, made.get(0)); others = new ArrayList<>(made.subList(1, made.size())); picked = true; note(); return true;
+    }
+    private void slid(int instead, String word) { replace(instead, word + " "); undoTyped = ""; undoMade = word + " "; }
 
     /** Latin only for someone who writes Mongolian in Latin: the EN keyboard is open and the field holds no Cyrillic word.
      *  English words in a Cyrillic sentence ("GitHub руу push.") do not count as Latin Mongolian. */

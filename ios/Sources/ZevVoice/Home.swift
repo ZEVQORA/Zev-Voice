@@ -92,7 +92,7 @@ private struct Land: View {
 
 /// Two corners, everywhere: what holds things, and what is pressed or written in. As on Android.
 enum Round { static let card: CGFloat = 22, control: CGFloat = 15 }
-private struct Press: ButtonStyle {
+struct Press: ButtonStyle {
     var main = true
     @Environment(\.isEnabled) private var enabled
     func makeBody(configuration: Configuration) -> some View {
@@ -103,7 +103,7 @@ private struct Press: ButtonStyle {
     }
 }
 
-private struct Card<Content: View>: View {
+struct Card<Content: View>: View {
     @ViewBuilder let content: Content
     var body: some View {
         VStack(alignment: .leading, spacing: 12) { content }.padding(20).frame(maxWidth: .infinity, alignment: .leading)
@@ -133,7 +133,7 @@ struct Glass: ViewModifier {
     }
 }
 /// The land behind every page. The pictures are out of focus already, so nothing is blurred while the user scrolls.
-private struct Backdrop: View {
+struct Backdrop: View {
     @Environment(\.colorScheme) private var scheme
     var body: some View {
         GeometryReader { g in Art(name: scheme == .dark ? "glass_night" : "glass_day").scaledToFill().frame(width: g.size.width, height: g.size.height).clipped() }
@@ -181,7 +181,7 @@ private struct MadeBy: View {
     }
 }
 private func title(_ s: String, _ size: CGFloat) -> some View { Text(s).font(.zev(size, "Bold")).tracking(-0.035 * size).foregroundStyle(Brand.ink).accessibilityAddTraits(.isHeader) }
-private func words(_ s: String, _ size: CGFloat = 16) -> some View { Text(s).font(.zev(size)).foregroundStyle(Brand.soft).fixedSize(horizontal: false, vertical: true) }
+func words(_ s: String, _ size: CGFloat = 16) -> some View { Text(s).font(.zev(size)).foregroundStyle(Brand.soft).fixedSize(horizontal: false, vertical: true) }
 
 private struct TopBar: View {
     var step = 0
@@ -316,7 +316,7 @@ private struct Consent: View {
     let then: (Bool) -> Void
     var body: some View {
         title("Дуу, бичвэрээ илгээхийг зөвшөөрөх үү?", 27)
-        words("Зөвхөн товч дарсан үед чинь: ярьсан дуу Google-ийн Gemini хиймэл оюунд, Зэвд өгсөн бичвэр, зураг Gemini эсвэл Anthropic-ийн Claude-д очно. Zev хадгалахгүй, Google үйлчилгээгээ сайжруулахад ашиглаж болно. Нууц зүйл бүү ярь.")
+        words("Зөвхөн товч дарсан үед чинь: ярьсан дуу, сонгосон бичлэг Google-ийн Gemini хиймэл оюунд, Зэвд өгсөн бичвэр, зураг Gemini эсвэл Anthropic-ийн Claude-д очно. Zev хадгалахгүй, Google үйлчилгээгээ сайжруулахад ашиглаж болно. Нууц зүйл бүү ярь.")
         Button("Зөвшөөрөх") { m.shared.agreed = 1; then(true) }.buttonStyle(Press())
         Button("Одоо биш") { m.shared.agreed = 2; m.stopLending(); then(false) }.font(.zev(16, "Medium")).foregroundStyle(Brand.link).frame(maxWidth: .infinity, minHeight: 44)
     }
@@ -333,7 +333,7 @@ private struct ConsentPage: View {
 }
 
 /// The account screen is shared by onboarding and the voice sheet. It never opens keyboard settings.
-private struct SignInPage: View {
+struct SignInPage: View {
     @Environment(\.colorScheme) private var scheme
     var skip: (() -> Void)? = nil
     var body: some View {
@@ -496,6 +496,7 @@ private struct Main: View {
         }
         .tint(Brand.link).sensoryFeedback(.selection, trigger: tab)
         .onChange(of: m.showPlans, initial: true) { _, show in if show { tour = nil; tab = .settings } }
+        .onChange(of: m.brought, initial: true) { _, n in if n > 0 { tour = nil; tab = .keyboard } }
         .onChange(of: m.lending) { _, active in if active { tour = nil; tab = .home } }
         .sheet(item: $tour) { Tour(at: $0.scene) }
         .sheet(isPresented: $m.asksConsent) { ConsentPage() }
@@ -827,9 +828,11 @@ private struct KeyboardTab: View {
             Section {
                 NavigationLink { TypingPage() } label: { Entry(symbol: "character.cursor.ibeam", name: "Бичих", about: "Автомат засвар, үгийн санал") }
                 NavigationLink { SpeakingPage() } label: { Entry(symbol: "mic", name: "Ярих", about: "Шууд оруулах, микрофон") }
+                if m.configured { Button { m.showsRecording = true } label: { HStack { Entry(symbol: "waveform", name: RecordingPage.name, about: "Дуут мессеж, бичлэгийн файл"); Onward() } } }
                 NavigationLink { FeelPage() } label: { Entry(symbol: "speaker.wave.2", name: "Дуу, чичиргээ", about: "Товч дарах, ярих үед") }
             }
         }.onAppear { look = m.shared.look; solid = m.shared.solid; dim = m.shared.dim; form = m.shared.form; photo = m.shared.photo > 0 ? m.shared.photoFile.flatMap { UIImage(contentsOfFile: $0.path) } : nil }
+        .navigationDestination(isPresented: $m.showsRecording) { RecordingPage(recording: m.recording) }
     }
 }
 private struct TypingPage: View {
@@ -837,6 +840,7 @@ private struct TypingPage: View {
     @State private var correct = true
     @State private var suggest = true
     @State private var capitals = true
+    @State private var slide = true
     @State private var copied = true
     var body: some View {
         Page("Бичих") {
@@ -845,8 +849,9 @@ private struct TypingPage: View {
                 Toggle("Үг санал болгох", isOn: $suggest).onChange(of: suggest) { _, on in m.shared.suggest = on }
                 Toggle("Том үсгээр эхлүүлэх", isOn: $capitals).onChange(of: capitals) { _, on in m.shared.capitals = on }
             } footer: { note("Автомат засвар: EN гар дээр «Кирилл» сонгосон үед зай дарахад sain → сайн болно.") }
+            Section { Toggle("Гулсуулж бичих", isOn: $slide).onChange(of: slide) { _, on in m.shared.slide = on } } footer: { note("Хуруугаа авалгүй үсгүүдээр нь гулсуулахад үг гарна.") }
             Section { Toggle("Хуулсныг санах", isOn: $copied).onChange(of: copied) { _, on in m.shared.copied = on } } footer: { note("Хуулсны дараа гар дээр «Буулгах», «Хариулах» товч гарна. Товч дартал уншихгүй. iPhone асуувал «Allow Paste» дар. Тохиргоо → Zev Voice → Paste from Other Apps → Allow гэвэл дахин асуухгүй.") }
-        }.navigationBarTitleDisplayMode(.inline).onAppear { copied = m.shared.copied; correct = m.shared.correct; suggest = m.shared.suggest; capitals = m.shared.capitals }
+        }.navigationBarTitleDisplayMode(.inline).onAppear { copied = m.shared.copied; correct = m.shared.correct; suggest = m.shared.suggest; capitals = m.shared.capitals; slide = m.shared.slide }
     }
 }
 private struct SpeakingPage: View {
@@ -1088,7 +1093,7 @@ private struct PrivacyPage: View {
     var body: some View {
         Page("Нууцлал") {
             Section {
-                Text("Дуу зөвхөн гар дээрх цэнхэр товчийг дарсан үед бичигдэж, Zev серверээр дамжин Google Gemini-д бичвэр болгуулахаар очно. «Цэгцлэх», «Англиар» дарах, Зэвээс асуухад зөвхөн тухайн бичвэр, зураг, асуулт Gemini эсвэл Anthropic-ийн Claude-д очно. Google үйлчилгээгээ сайжруулахад ашиглаж болох тул нууц зүйл бүү ярь. Чат руу өөрөө илгээхгүй.")
+                Text("Дуу зөвхөн гар дээрх цэнхэр товчийг дарсан үед бичигдэж, Zev серверээр дамжин Google Gemini-д бичвэр болгуулахаар очно. Сонгосон бичлэг ч мөн адил. «Цэгцлэх», «Англиар» дарах, Зэвээс асуухад зөвхөн тухайн бичвэр, зураг, асуулт Gemini эсвэл Anthropic-ийн Claude-д очно. Google үйлчилгээгээ сайжруулахад ашиглаж болох тул нууц зүйл бүү ярь. Чат руу өөрөө илгээхгүй.")
                 Text("Zev сервер имэйл, багц, төхөөрөмжийн төрөл, аппын хувилбар, функц бүрийг хэдэн удаа ашигласныг хадгална. Хэлсэн, бичсэнийг чинь хадгалахгүй. Зэвийн буруу хариуг өөрөө мэдэгдвэл зөвхөн тэр хариултыг хүн уншаад устгана. «Үгсээ бүх төхөөрөмж дээрээ» асаавал зөвхөн тэр үгс хадгалагдана.")
                 Text("Нас, профайл зураг, сурсан хэв маяг чинь зөвхөн энэ утсанд үлдэнэ.")
             } footer: { note("Үгийн жагсаалт: FineWeb, FineWeb-2 (Hugging Face), ODC-BY 1.0. Фонт: Onest, SIL OFL 1.1.") }

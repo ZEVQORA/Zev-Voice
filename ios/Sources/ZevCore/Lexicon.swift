@@ -126,4 +126,37 @@ public final class Lexicon: @unchecked Sendable {
     }
     public func next(_ previous: String?, max limit: Int = 3) -> [String] { Array((after[previous?.lowercased() ?? ""] ?? []).prefix(limit)) }
     public func isEnglish(_ w: String) -> Bool { en[w.lowercased()] != nil }
+
+    // MARK: sliding over the letters (Glide)
+
+    /// The ways of all words. Read-only once made.
+    public final class Slides: @unchecked Sendable { let cyrillic: Glide, latin: Glide, short: [String]; init(_ c: Glide, _ l: Glide, _ s: [String]) { cyrillic = c; latin = l; short = s } }
+    /// Set on the thread that types. Until then sliding writes nothing.
+    public var slides: Slides?
+    /// It takes a moment, so not on the main thread.
+    public func makeSlides() -> Slides {
+        let m = mnSorted.count, e = enSorted.count, sh = String("ш"), mine = mnScore.map(Int32.init)
+        let c = Glide(count: m, path: { mnSorted[$0].contains("щ") ? mnSorted[$0].replacingOccurrences(of: "щ", with: sh) : mnSorted[$0] }, common: mine) // no key of its own
+        let short = chat.keys.filter { chat[$0] != "=" && Translit.latinWord($0) }.sorted(by: Lexicon.before)
+        let l = Glide(count: m + e + short.count, path: { $0 < m ? Translit.toLatin(mnSorted[$0], nil) : $0 < m + e ? enSorted[$0 - m] : short[$0 - m - e] },
+                      common: mine + enScore.map { Int32($0) - Int32(Lexicon.english) } + short.map { Int32((mn[chat[$0]!] ?? 60) + 10) }) // "bna"
+        return Slides(c, l, short)
+    }
+    /// Words the finger may have written, most likely first. `made` turns a Mongolian word on the Latin keys into what is to be written;
+    /// a chat spelling comes with what it means.
+    public func slide(_ way: Glide.Way, english: Bool, previous: String?, englishBefore: Bool = false, max limit: Int = 4, made: (_ word: String, _ meant: String?) -> String) -> [String] {
+        guard let slides else { return [] }
+        let m = mnSorted.count, e = enSorted.count; var follow: [Int: Double] = [:]
+        if let previous, mn[previous] != nil { for w in after[previous] ?? [] {
+            var lo = 0, hi = m; while lo < hi { let mid = (lo + hi) / 2; if Lexicon.before(mnSorted[mid], w) { lo = mid + 1 } else { hi = mid } }
+            if lo < m, mnSorted[lo] == w { follow[lo] = language(w, previous) - Double(mnScore[lo]) }
+        } }
+        let foreign = englishBefore ? Lexicon.context : previous != nil ? -Lexicon.context : 0
+        var out: [String] = []
+        for f in (english ? slides.latin : slides.cyrillic).read(way, max: limit * 2, boost: { (follow[$0] ?? 0) + (english && $0 >= m && $0 < m + e ? foreign : 0) }) {
+            let i = f.word, w = !english ? mnSorted[i] : i < m ? made(mnSorted[i], nil) : i < m + e ? enSorted[i - m] : made(slides.short[i - m - e], chat[slides.short[i - m - e]])
+            if !out.contains(w), out.count < limit { out.append(w) }
+        }
+        return out
+    }
 }

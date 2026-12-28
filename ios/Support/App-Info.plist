@@ -9,6 +9,21 @@
     <key>UIAppFonts</key><array><string>Onest-Regular.ttf</string><string>Onest-Medium.ttf</string><string>Onest-Bold.ttf</string></array>
     <key>CFBundleURLTypes</key>
     <array><dict><key>CFBundleURLName</key><string>com.zevqora.zevvoice</string><key>CFBundleURLSchemes</key><array><string>zevvoice</string></array></dict></array>
+    <!-- A voice message or a recording that is shared with the app from another one. It comes as a copy, which the app deletes after reading. -->
+    <key>CFBundleDocumentTypes</key>
+    <array><dict>
+        <key>CFBundleTypeName</key><string>Audio</string><key>CFBundleTypeRole</key><string>Viewer</string><key>LSHandlerRank</key><string>Alternate</string>
+        <key>LSItemContentTypes</key><array><string>public.audio</string><string>public.mp3</string><string>com.apple.m4a-audio</string><string>org.xiph.ogg-audio</string><string>org.xiph.opus</string></array>
+    </dict></array>
+    <key>LSSupportsOpeningDocumentsInPlace</key><false/>
+    <!-- Not every iOS knows these two by itself. -->
+    <key>UTImportedTypeDeclarations</key>
+    <array>
+        <dict><key>UTTypeIdentifier</key><string>org.xiph.ogg-audio</string><key>UTTypeDescription</key><string>Ogg Audio</string><key>UTTypeConformsTo</key><array><string>public.audio</string></array>
+            <key>UTTypeTagSpecification</key><dict><key>public.filename-extension</key><array><string>ogg</string><string>oga</string></array><key>public.mime-type</key><array><string>audio/ogg</string></array></dict></dict>
+        <dict><key>UTTypeIdentifier</key><string>org.xiph.opus</string><key>UTTypeDescription</key><string>Opus Audio</string><key>UTTypeConformsTo</key><array><string>public.audio</string></array>
+            <key>UTTypeTagSpecification</key><dict><key>public.filename-extension</key><array><string>opus</string></array><key>public.mime-type</key><array><string>audio/opus</string></array></dict></dict>
+    </array>
     <!-- Public values only. Fill in after the server is deployed; empty = typing works, voice says "not configured". -->
     <key>ZevAPIBaseURL</key><string>https://zev-voice-api-lovat.vercel.app</string>
     <key>ZevFirebaseWebKey</key><string>AIzaSyAMyBhXzhi02LSNVwyye0-nl4UZ60bZ7oc</string>

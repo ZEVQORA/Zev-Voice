@@ -54,6 +54,8 @@ struct Palette {
 
 @MainActor protocol KeyboardViewDelegate: AnyObject {
     func press(_ key: Keys.Key, _ text: String)
+    /// The finger slid over the letters of a word.
+    func slid(_ way: Glide.Way)
     func deleteWord()
     func moveCursor(_ steps: Int)
     func pick(_ text: String)
@@ -159,13 +161,18 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
     private var keys: [Keys.Key] = [], slots: [(rect: CGRect, title: String, primary: Bool, run: () -> Void)] = [], pressedSlot: Int?
 
     private final class Finger { var key: Keys.Key; let start: CGPoint; var x: CGFloat; var pop: PopView?; var dragging = false, open = false, choice = 0; var timer: Timer?
+        /// Where it went, when it began on a letter, and whether it writes a word.
+        var way: [CGPoint] = [], slides = false
         init(_ k: Keys.Key, _ p: CGPoint) { key = k; start = p; x = p.x } }
     private var fingers: [ObjectIdentifier: Finger] = [:]
+    /// A finger may slide over the letters of a word.
+    var sliding = false
+    private let trail = TrailView()
 
     init(delegate: KeyboardViewDelegate) {
         self.delegate = delegate; super.init(frame: .zero)
         isMultipleTouchEnabled = true; backgroundColor = .clear; isOpaque = false; contentMode = .redraw; clipsToBounds = false
-        addSubview(wave); wave.isHidden = true; addSubview(caret); caret.isHidden = true
+        addSubview(wave); wave.isHidden = true; addSubview(caret); caret.isHidden = true; addSubview(trail)
         registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (v: KeyboardView, _: UITraitCollection) in v.setNeedsDisplay() }
     }
     required init?(coder: NSCoder) { nil }
@@ -360,7 +367,7 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
             // Fast typing: the second finger lands before the first lifts. Finish the first key now, in order.
             for (id, f) in fingers where f.key.kind != .shift && !f.dragging { finish(id) }
             guard let k = Keys.at(keys, p.x, p.y) else { continue }
-            let f = Finger(k, p); fingers[ObjectIdentifier(t)] = f; show(f); touched?()
+            let f = Finger(k, p); if sliding, letter(k) { f.way = [p] }; fingers[ObjectIdentifier(t)] = f; show(f); touched?()
             switch k.kind {
             case .delete: delegate?.press(k, ""); repeatDelete(f, 0)
             case .space: wait(f, 0.32) { [weak self] in f.dragging = true; self?.setNeedsDisplay() }
@@ -389,23 +396,37 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
             else if f.key.kind == .space {
                 if !f.dragging && abs(p.x - f.start.x) > 24 { f.dragging = true; f.timer?.invalidate(); f.x = p.x; setNeedsDisplay() }
                 else if f.dragging { let n = Int((p.x - f.x) / 9); if n != 0 { f.x += CGFloat(n) * 9; delegate?.moveCursor(n) } }
-            } else if f.key.kind == .text, !rect(f.key).insetBy(dx: -6, dy: -6).contains(p), let k = Keys.at(keys, p.x, p.y), k.kind == .text { let was = f.key; f.key = k; setNeedsDisplay(rect(was)); show(f); hold(f) }
+            } else if !f.way.isEmpty, slides(f, t, event) { continue }
+            else if f.key.kind == .text, !rect(f.key).insetBy(dx: -6, dy: -6).contains(p), let k = Keys.at(keys, p.x, p.y), k.kind == .text { let was = f.key; f.key = k; setNeedsDisplay(rect(was)); show(f); hold(f) }
         }
+    }
+    private func letter(_ k: Keys.Key) -> Bool { k.kind == .text && (page == .mn || page == .en) && k.text.first?.isLetter == true }
+    /// Farther than a slip to the next key: the finger writes a word.
+    private func slides(_ f: Finger, _ t: UITouch, _ event: UIEvent?) -> Bool {
+        f.way += (event?.coalescedTouches(for: t) ?? [t]).map { $0.location(in: self) }; let p = t.location(in: self)
+        if !f.slides, hypot(p.x - f.start.x, p.y - f.start.y) > max(40, seen(f.key).width * 1.3) { f.slides = true; f.timer?.invalidate(); f.pop?.removeFromSuperview(); f.pop = nil; setNeedsDisplay(rect(f.key)); trail.begin(paint.voice, bounds) }
+        if f.slides { trail.follow(f.way) }; return f.slides
+    }
+    /// The way with the letters under it. A finger misses by the same on a narrow key as on a wide one: a tenth of the row is the measure.
+    private func way(_ f: Finger) -> Glide.Way {
+        let all = keys.filter(letter), edge = all.map { ($0.x + $0.before, $0.x + $0.width - $0.after) }, wide = (edge.map(\.1).max() ?? 0) - (edge.map(\.0).min() ?? 0)
+        return .init(points: f.way, letters: all.map { $0.text.first! }, middle: zip(all, edge).map { CGPoint(x: ($1.0 + $1.1) / 2, y: $0.y + $0.height / 2) }, unit: min(wide / 10, 48))
     }
     override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
         for t in touches {
             let id = ObjectIdentifier(t)
-            if fingers[id] != nil { finish(id); continue }
+            if let f = fingers[id] { if !f.way.isEmpty { f.way.append(t.location(in: self)) }; finish(id); continue }
             if let s = pressedSlot, slots.indices.contains(s), slots[s].rect.contains(t.location(in: self)) { pressedSlot = nil; slots[s].run() }
         }
         if pressedSlot != nil { pressedSlot = nil; setNeedsDisplay(top) }
     }
     override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) { stop() }
-    func stop() { for f in fingers.values { f.timer?.invalidate(); f.pop?.removeFromSuperview() }; fingers = [:]; pressedSlot = nil; setNeedsDisplay() }
+    func stop() { for f in fingers.values { f.timer?.invalidate(); f.pop?.removeFromSuperview() }; trail.end(); fingers = [:]; pressedSlot = nil; setNeedsDisplay() }
     private func finish(_ id: ObjectIdentifier) {
         guard let f = fingers.removeValue(forKey: id) else { return }
         f.timer?.invalidate(); f.pop?.removeFromSuperview()
         f.dragging ? setNeedsDisplay() : setNeedsDisplay(rect(f.key))
+        if f.slides { trail.end(); delegate?.slid(way(f)); return }
         if f.dragging || f.key.kind == .delete { return }
         let s = f.open ? f.key.more[f.choice] : f.key.text
         delegate?.press(f.key, upper ? s.uppercased() : s)
@@ -459,6 +480,28 @@ final class PopView: UIView {
             let one = CGRect(x: head.minX + CGFloat(i) * 40, y: head.minY, width: 40, height: head.height), on = i == choice
             if on { fill(one.insetBy(dx: 3, dy: 4), 8, paint.accent) }
             label(s, one, 23, on ? paint.onAccent : paint.text)
+        }
+    }
+}
+
+/// The way of a finger that slides over a word: its last part, thinner towards the end, and gone a moment after.
+final class TrailView: UIView {
+    private var way: [CGPoint] = [], color = UIColor.systemBlue
+    override init(frame: CGRect) { super.init(frame: frame); isOpaque = false; backgroundColor = .clear; isUserInteractionEnabled = false; isAccessibilityElement = false; isHidden = true; contentMode = .redraw }
+    required init?(coder: NSCoder) { nil }
+    func begin(_ c: UIColor, _ all: CGRect) { layer.removeAllAnimations(); color = c; frame = all; way = []; alpha = 0.66; isHidden = false; superview?.bringSubviewToFront(self) }
+    func follow(_ w: [CGPoint]) { way = w; setNeedsDisplay() }
+    func end() {
+        guard !isHidden else { return }
+        UIView.animate(withDuration: 0.24, delay: 0, options: .curveEaseOut) { self.alpha = 0 } completion: { done in if done { self.isHidden = true; self.way = [] } }
+    }
+    override func draw(_ dirty: CGRect) {
+        guard way.count > 1 else { return }
+        var all: CGFloat = 0, from = way.count - 1; while from > 0, all < 190 { all += hypot(way[from].x - way[from - 1].x, way[from].y - way[from - 1].y); from -= 1 }
+        var gone: CGFloat = 0; color.setStroke()
+        for i in stride(from: way.count - 1, to: from, by: -1) {
+            let l = UIBezierPath(); l.lineCapStyle = .round; l.lineWidth = 6 * max(0.12, 1 - gone / max(all, 1)); l.move(to: way[i]); l.addLine(to: way[i - 1]); l.stroke()
+            gone += hypot(way[i].x - way[i - 1].x, way[i].y - way[i - 1].y)
         }
     }
 }
