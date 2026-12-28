@@ -102,11 +102,14 @@ def decode_audio(data: bytes, *, max_bytes: int, max_seconds: float) -> AudioCli
     if duration < MIN_DURATION_SECONDS:
         raise ApiError(422, errors.AUDIO_EMPTY, "Audio contains no samples or is too short")
 
-    samples = array("h")
-    samples.frombytes(pcm)
-    if sys.byteorder != "little":
-        samples.byteswap()
-    peak = max(max(samples), -min(samples))
+    if audioop is not None:  # 30 s of sound: 1 ms instead of 16, in which nobody else is served
+        peak = audioop.max(pcm, 2)
+    else:
+        samples = array("h")
+        samples.frombytes(pcm)
+        if sys.byteorder != "little":
+            samples.byteswap()
+        peak = max(max(samples), -min(samples))
     if peak < SILENCE_PEAK_THRESHOLD:
         raise ApiError(422, errors.AUDIO_EMPTY, "Audio is silent")
 

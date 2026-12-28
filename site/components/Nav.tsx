@@ -3,7 +3,7 @@ import { usePathname } from "next/navigation";
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useRef, useState, type ComponentProps } from "react";
 import type { Lang } from "@/lib/dict";
-import { ACCOUNT, isAccount, markMember, SIGNUP } from "@/lib/entry";
+import { ACCOUNT, CHANGED, isAccount, markMember, SIGNUP } from "@/lib/entry";
 import { useLang } from "@/lib/i18n";
 import { EASE, live, TIME } from "@/lib/motion";
 import Go from "./Go";
@@ -65,7 +65,18 @@ export default function Nav() {
   }, [path]);
 
   // The browser may bring this page back as it was left, from before signing in or out.
-  useEffect(() => { addEventListener("pageshow", markMember); return () => removeEventListener("pageshow", markMember); }, []);
+  useEffect(() => {
+    const sync = (e: StorageEvent) => { if (e.key === CHANGED || e.key === null) markMember(); };
+    markMember();
+    addEventListener("pageshow", markMember);
+    addEventListener("storage", sync);
+    addEventListener("focus", markMember);
+    return () => {
+      removeEventListener("pageshow", markMember);
+      removeEventListener("storage", sync);
+      removeEventListener("focus", markMember);
+    };
+  }, []);
 
   useEffect(() => {
     if (!open) return;

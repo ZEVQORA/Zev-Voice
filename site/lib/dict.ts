@@ -246,10 +246,10 @@ const mn = {
   end: { a: "Одоо", b: "таны ээлж.", get: "Үнэгүй татах", price: "Үнэ харах" },
   account: {
     title: "Миний бүртгэл", email: "Имэйл хаяг", password: "Нууц үг", out: "Гарах",
-    in: { title: "Тавтай\nморил", lead: "Бүртгүүлсэн имэйлээрээ нэвтэрнэ үү.", go: "Нэвтрэх", busy: "Нэвтэрч байна…", ask: "Бүртгэлтэй юу?" },
-    up: { title: "Бүртгэл\nүүсгэх", lead: "Утас, компьютерт тань нэг бүртгэл.", go: "Бүртгүүлэх", busy: "Бүртгэл үүсгэж байна…", ask: "Шинэ хэрэглэгч үү?" },
+    in: { title: "Тавтай\nморил", lead: "Утас, компьютер дээрээ нэг бүртгэлээр ашиглана.", go: "Нэвтрэх", busy: "Нэвтэрч байна…", ask: "Бүртгэлтэй юу?" },
+    up: { title: "Бүртгэл\nүүсгэх", lead: "Утас, компьютер дээрээ нэг бүртгэлээр нэвтэрнэ.", go: "Бүртгүүлэх", busy: "Бүртгэл үүсгэж байна…", ask: "Шинэ хэрэглэгч үү?" },
     forgot: { title: "Нууц үгээ\nсэргээх", lead: "Нууц үгээ солих холбоосыг имэйлээр явуулна.", go: "Холбоос авах", busy: "Явуулж байна…", ask: "Нууц үгээ мартсан уу?" },
-    google: { go: "Google-ээр үргэлжлүүлэх", busy: "Google нээж байна…" },
+    google: { go: "Google-ээр үргэлжлүүлэх", busy: "Google нээж байна…", or: "эсвэл имэйлээр" },
     back: "Нэвтрэх рүү буцах", hint: "Дор хаяж 8 тэмдэгт оруулна уу.",
     agree: ["Бүртгүүлснээр ", "Үйлчилгээний нөхцөл", ", ", "Нууцлалын бодлогыг", " зөвшөөрнө."], tab: "шинэ цонхонд нээгдэнэ",
     sent: ["Имэйлээ\nшалгаарай", "Энэ хаяг бүртгэлтэй бол холбоос очсон. Спам хавтсаа бас шалгаарай.", "Өөр хаяг оруулах"],
@@ -292,7 +292,7 @@ const mn = {
     renew: "Шинэ холбоос авах", whose: "{email} бүртгэлийн шинэ нууц үгээ оруулна уу.", password: "Шинэ нууц үг", show: "Харах", hide: "Нуух", busy: "Түр хүлээнэ үү…",
     error: { weak: "Дор хаяж 8 тэмдэгт. Урт байх тусмаа сайн.", network: "Интернэт холболтоо шалгаад дахин оролдоно уу.", failed: "Болсонгүй. Түр хүлээгээд дахин оролдоно уу.", used: "" },
   },
-  foot: { top: "Дээш буцах", terms: "Үйлчилгээний нөхцөл", privacy: "Нууцлал", refund: "Буцаалт", contact: "Холбоо барих", team: "Манай баг", help: "Тусламж", design: "Дизайн: Хүслэн" },
+  foot: { top: "Дээш буцах", terms: "Үйлчилгээний нөхцөл", privacy: "Нууцлал", refund: "Буцаалт", contact: "Холбоо барих", team: "Манай баг", help: "Тусламж" },
 };
 
 export type Dict = typeof mn;
@@ -543,10 +543,10 @@ const en: Dict = {
   end: { a: "Now it’s", b: "your turn.", get: "Download free", price: "See the price" },
   account: {
     title: "My account", email: "Email address", password: "Password", out: "Sign out",
-    in: { title: "Welcome\nback", lead: "Sign in with your Zev Voice email.", go: "Sign in", busy: "Signing in…", ask: "Already have an account?" },
-    up: { title: "Create your\naccount", lead: "One account for your phone and computer.", go: "Create account", busy: "Creating your account…", ask: "New to Zev Voice?" },
+    in: { title: "Welcome\nback", lead: "One account for your phone and computer.", go: "Sign in", busy: "Signing in…", ask: "Already have an account?" },
+    up: { title: "Create your\naccount", lead: "Use one account on your phone and computer.", go: "Create account", busy: "Creating your account…", ask: "New to Zev Voice?" },
     forgot: { title: "Reset your\npassword", lead: "We’ll email you a link to choose a new one.", go: "Send the link", busy: "Sending…", ask: "Forgot password?" },
-    google: { go: "Continue with Google", busy: "Opening Google…" },
+    google: { go: "Continue with Google", busy: "Opening Google…", or: "or with email" },
     back: "Back to sign in", hint: "Use at least 8 characters.",
     agree: ["By signing up you agree to the ", "Terms of service", " and the ", "Privacy policy", "."], tab: "opens in a new tab",
     sent: ["Check\nyour email", "If this address has an account, the link is on its way. Look in the spam folder too.", "Use another address"],
@@ -589,7 +589,7 @@ const en: Dict = {
     renew: "Get a new link", whose: "Choose a new password for {email}.", password: "New password", show: "Show", hide: "Hide", busy: "One moment…",
     error: { weak: "At least 8 characters. Longer is better.", network: "Check your internet connection and try again.", failed: "That did not work. Wait a moment and try again.", used: "" },
   },
-  foot: { top: "Back to the top", terms: "Terms", privacy: "Privacy", refund: "Refunds", contact: "Contact", team: "Team", help: "Help", design: "Design: Khuslen" },
+  foot: { top: "Back to the top", terms: "Terms", privacy: "Privacy", refund: "Refunds", contact: "Contact", team: "Team", help: "Help" },
 };
 
 export const DICT: Record<Lang, Dict> = { mn, en };

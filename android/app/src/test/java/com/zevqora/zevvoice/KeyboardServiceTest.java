@@ -42,7 +42,8 @@ public class KeyboardServiceTest {
         service = Robolectric.setupService(ZevKeyboard.class);
         field = new EditText(RuntimeEnvironment.getApplication()); field.setInputType(type);
         EditorInfo info = new EditorInfo(); info.inputType = type; info.imeOptions = options; info.packageName = "chat"; info.fieldId = 1;
-        connection = new BaseInputConnection(field, true) { @Override public android.text.Editable getEditable() { return field.getText(); } };
+        connection = new BaseInputConnection(field, true) { @Override public android.text.Editable getEditable() { return field.getText(); }
+            @Override public boolean performEditorAction(int a) { pressed.add(a); return true; } @Override public boolean sendKeyEvent(android.view.KeyEvent e) { throw new AssertionError("a key was pressed for the user"); } };
         set(android.inputmethodservice.InputMethodService.class, "mInputConnection", connection);
         set(android.inputmethodservice.InputMethodService.class, "mStartedInputConnection", connection);
         set(android.inputmethodservice.InputMethodService.class, "mInputEditorInfo", info);
@@ -112,6 +113,21 @@ public class KeyboardServiceTest {
     }
     @Test @Config(qualifiers = "+night") public void dark() throws Exception { type("маргааш "); shoot("mn-dark"); }
     @Test @Config(qualifiers = "w320dp-h568dp-320dpi") public void smallPhone() throws Exception { type("би "); shoot("mn-small"); }
+
+    private final java.util.List<Integer> pressed = new java.util.ArrayList<>();
+    /** Return searches, goes on or finishes where the field asks for it, and leaves no space behind. It never sends, and a chat keeps its new line. */
+    @Test public void returnDoesWhatTheFieldAsks() throws Exception {
+        int line = InputType.TYPE_CLASS_TEXT, lines = line | InputType.TYPE_TEXT_FLAG_MULTI_LINE;
+        for (int a : new int[]{EditorInfo.IME_ACTION_SEARCH, EditorInfo.IME_ACTION_GO, EditorInfo.IME_ACTION_NEXT, EditorInfo.IME_ACTION_DONE}) {
+            open(line, a | EditorInfo.IME_FLAG_NO_EXTRACT_UI); pressed.clear(); type("би"); shoot("return-" + a); assertTrue("typing presses nothing", pressed.isEmpty()); enter();
+            assertEquals("би", text().toLowerCase()); assertEquals(java.util.Collections.singletonList(a), pressed);
+        }
+        for (int options : new int[]{0, EditorInfo.IME_ACTION_SEND, EditorInfo.IME_ACTION_SEND | EditorInfo.IME_FLAG_NO_ENTER_ACTION, EditorInfo.IME_ACTION_DONE | EditorInfo.IME_FLAG_NO_ENTER_ACTION}) {
+            open(lines, options); pressed.clear(); type("би"); enter(); assertEquals("би\n", text().toLowerCase()); assertTrue("nothing is sent", pressed.isEmpty());
+        }
+        open(line, EditorInfo.IME_ACTION_SEARCH); pressed.clear(); tap(at(Keys.Kind.LANGUAGE, null)); service.toggleConvert(); layout(); type("medku"); enter();
+        assertEquals("the last word is made ready as with a space", "мэдэхгүй", text().toLowerCase()); assertEquals(1, pressed.size());
+    }
 
     @Test public void passwordGetsPlainKeys() throws Exception {
         open(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD, 0);
@@ -505,7 +521,7 @@ public class KeyboardServiceTest {
         store.number("age", 2, true); SetupActivity a = Robolectric.buildActivity(SetupActivity.class).setup().get(); a.step = null; a.tab = 2; call(a, "show"); app(a, "app-style");
     }
     @Test public void myWords() throws Exception {
-        Words w = new Words(); w.add("клауд", "Claude"); w.add("", "Тэнүүн"); new Store(service).secret("words", w.encode()); SetupActivity a = Robolectric.buildActivity(SetupActivity.class).setup().get(); a.step = null; a.tab = 2; call(a, "show"); press(a, "Миний үгс"); app(a, "app-words"); press(a, "Хэв маяг"); assertTrue(shows(a.getWindow().getDecorView(), "Товч үг")); press(a, "Таны бичдэгээр"); app(a, "app-own");
+        Words w = new Words(); w.add("клауд", "Claude"); w.add("", "Тэнүүн"); new Store(service).secret("words", w.encode()); SetupActivity a = Robolectric.buildActivity(SetupActivity.class).setup().get(); a.step = null; a.tab = 2; call(a, "show"); press(a, "Миний үгс"); app(a, "app-words"); press(a, "Хэв маяг"); assertTrue(shows(a.getWindow().getDecorView(), "Товч үг")); press(a, "Бичдэгээс минь сур"); app(a, "app-own");
     }
     private void draw() throws Exception { java.lang.reflect.Method m = ZevKeyboard.class.getDeclaredMethod("draw"); m.setAccessible(true); m.invoke(service); layout(); }
 
@@ -520,9 +536,18 @@ public class KeyboardServiceTest {
         android.content.Intent open = new android.content.Intent().putExtra(SetupActivity.EXTRA_FOCUS_ACCOUNT, true);
         SetupActivity a = Robolectric.buildActivity(SetupActivity.class, open).setup().get(); assertEquals(SetupActivity.Step.ACCOUNT, a.step); app(a, "app-account");
         press(a, "Имэйлээр бүртгүүлэх"); assertTrue(shows(a.getWindow().getDecorView(), "Бүртгэл үүсгэх")); app(a, "app-register");
-        press(a, "Буцах"); press(a, "Нэвтрэх"); assertTrue(shows(a.getWindow().getDecorView(), "Имэйлээр нэвтрэх")); app(a, "app-login");
+        press(a, "Буцах"); press(a, "Бүртгэлтэй юу?  Нэвтрэх"); assertTrue(shows(a.getWindow().getDecorView(), "Имэйлээр нэвтрэх")); app(a, "app-login");
         press(a, "Нууц үгээ мартсан уу?"); assertTrue(shows(a.getWindow().getDecorView(), "Холбоос авах")); app(a, "app-reset");
         press(a, "Буцах"); press(a, "Нэвтрэх"); assertTrue(shows(a.getWindow().getDecorView(), SetupActivity.says("bad_email"))); app(a, "app-account-problem");
+    }
+    /** With Google allowed on the server its button comes first, by day and by night, and is read as plain words. */
+    @Test public void accountWithGoogle() throws Exception {
+        webKey("AIzaTest"); Store s = new Store(RuntimeEnvironment.getApplication()); s.set("google", true);
+        for (String night : new String[]{"notnight", "night"}) {
+            RuntimeEnvironment.setQualifiers("+" + night); SetupActivity a = Robolectric.buildActivity(SetupActivity.class, new android.content.Intent().putExtra(SetupActivity.EXTRA_FOCUS_ACCOUNT, true)).setup().get(); View all = a.getWindow().getDecorView();
+            java.util.ArrayList<View> found = new java.util.ArrayList<>(); all.findViewsWithText(found, "Google-ээр үргэлжлүүлэх", View.FIND_VIEWS_WITH_CONTENT_DESCRIPTION); assertEquals(1, found.size()); app(a, "app-account-google-" + night);
+        }
+        RuntimeEnvironment.setQualifiers("+notnight");
     }
     /** How full the month is stays in sight: on the first screen of the app and next to the voice button. */
     @Test public void monthInSight() throws Exception {
@@ -665,6 +690,6 @@ public class KeyboardServiceTest {
     private void call(SetupActivity a, String name) throws Exception { java.lang.reflect.Method m = SetupActivity.class.getDeclaredMethod(name); m.setAccessible(true); m.invoke(a); }
     private void next(SetupActivity a) throws Exception { call(a, "next"); }
     private void settle() { Shadows.shadowOf(Looper.getMainLooper()).idleFor(1200, TimeUnit.MILLISECONDS); }
-    private void press(SetupActivity a, String text) { java.util.ArrayList<View> found = new java.util.ArrayList<>(); a.getWindow().getDecorView().findViewsWithText(found, text, View.FIND_VIEWS_WITH_TEXT); View hit = null; for (int i = 0; i < found.size(); i++) if (!found.get(i).isClickable() && found.get(i).getParent() instanceof android.widget.LinearLayout && ((View) found.get(i).getParent()).isClickable()) found.set(i, (View) found.get(i).getParent()); for (View v : found) if (v.isClickable()) { hit = v; if (v instanceof android.widget.Button && text.contentEquals(((android.widget.Button) v).getText())) break; } assertNotNull(text, hit); assertTrue(hit.performClick()); }
+    private void press(SetupActivity a, String text) { java.util.ArrayList<View> found = new java.util.ArrayList<>(); a.getWindow().getDecorView().findViewsWithText(found, text, View.FIND_VIEWS_WITH_TEXT); View hit = null; for (int i = 0; i < found.size(); i++) for (int up = 0; up < 2 && !found.get(i).isClickable() && found.get(i).getParent() instanceof android.widget.LinearLayout; up++) found.set(i, (View) found.get(i).getParent()); for (View v : found) if (v.isClickable()) { hit = v; if (v instanceof android.widget.Button && text.contentEquals(((android.widget.Button) v).getText())) break; } assertNotNull(text, hit); assertTrue(hit.performClick()); }
     private void app(SetupActivity a, String name) throws Exception { settle(); View old = root; root = a.getWindow().getDecorView(); shoot(name); root = old; }
 }

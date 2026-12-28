@@ -104,6 +104,8 @@ final class Typist {
         picked = false;
         note();
     }
+    /** The word is finished by the field's own action (search, next, done): it is made ready as with a space, only without one. */
+    void finish() { if (editor == null) return; stale(); picked = false; if (!editor.hasSelection()) finishWord(""); forget(); note(); }
     /** An emoji or a sign goes in as it is: nothing before it is corrected and it is no word. */
     void sign(String text) { if (editor == null) return; undoTyped = null; picked = false; replace(0, text); note(); }
     /** wasQuick: the previous space came a moment ago, so two spaces make a full stop. */

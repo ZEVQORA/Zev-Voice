@@ -1,7 +1,8 @@
 "use client";
 import { useEffect, useState } from "react";
 import { askedGoogle, enterGoogle } from "@/lib/auth";
-import { ACCOUNT, KEEP } from "@/lib/entry";
+import { remember } from "@/lib/login";
+import { ACCOUNT } from "@/lib/entry";
 import { useLang } from "@/lib/i18n";
 import Scene, { Onward, Title } from "./account/Scene";
 
@@ -20,7 +21,7 @@ export default function GoogleReturn() {
       history.replaceState(null, "", location.pathname);
       if (!q.has("code")) return location.replace(ACCOUNT); // the person changed their mind
       setSite("busy");
-      enterGoogle(String(q), asked).then((s) => { sessionStorage.setItem(KEEP, JSON.stringify(s)); location.replace(ACCOUNT); }).catch(() => setSite("failed"));
+      enterGoogle(String(q), asked).then(remember).then(() => location.replace(ACCOUNT)).catch(() => setSite("failed"));
       return;
     }
     const to = good ? `zevvoice://google?${q}` : null;

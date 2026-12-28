@@ -42,7 +42,7 @@ final class Skin {
         new Theme("Шөнийн хот", true, 0x1b1035, 0x43164f, 0x33205c, 0x261747, 0xfff0fb, 0xff9ddb, 0x3a0a36, 0xe0459b),
     };
     /** Laid out and coloured like the keyboards people know, with our own drawings and the phone's own font. */
-    static final String[] MAKES = {"Zev", "iPhone шиг", "Samsung шиг"};
+    static final String[] MAKES = Channel.STORE ? new String[]{"Zev", "Сонгодог", "Тоон мөртэй"} : new String[]{"Zev", "iPhone шиг", "Samsung шиг"}; // the stores take no other maker's name
     static final String[] SHAPES = {"Энгийн", "Дугуй", "Хурц"};
     private static final float[] RADIUS = {8, 17, 3};
     private static final int WIDE = 1080, HIGH = 820;

@@ -77,3 +77,20 @@ def test_truncated_header_trusts_actual_frames():
 def test_garbage_after_riff_header():
     data = b"RIFF" + struct.pack("<I", 100) + b"WAVE" + b"\x00" * 50
     assert code_of(data) == (415, "unsupported_audio_format")
+
+
+def test_the_loudest_sample_is_the_same_with_and_without_audioop(monkeypatch):
+    import app.audio as audio
+    from tests.conftest import make_wav
+    for loud in (0, 63, 64, 65, 30_000):
+        found = []
+        for module in (audio.audioop, None):
+            monkeypatch.setattr(audio, "audioop", module)
+            wav = make_wav(1.0)
+            pcm = b"".join((v if i % 2 else -v).to_bytes(2, "little", signed=True) for i, v in enumerate([loud] * 16_000))
+            try:
+                found.append(audio.decode_audio(wav[:44] + pcm[:len(wav) - 44], max_bytes=10**6, max_seconds=30).duration_seconds)
+            except audio.ApiError as exc:
+                found.append(exc.code)
+        monkeypatch.undo()
+        assert found[0] == found[1] and (found[0] == "audio_empty") == (loud < 64)

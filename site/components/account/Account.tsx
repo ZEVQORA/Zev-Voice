@@ -1,8 +1,9 @@
 "use client";
 import { Suspense, useCallback, useEffect, useRef, useState, type FormEvent } from "react";
-import { API, removeAccount, renew, sendLink, type Session, type Trouble } from "@/lib/auth";
+import { API, removeAccount, sendLink, type Session, type Trouble } from "@/lib/auth";
 import type { Dict } from "@/lib/dict";
-import { entryHref, KEEP, letterAfter, markMember, type Entry, type Letter } from "@/lib/entry";
+import { forget, refreshLogin, restore } from "@/lib/login";
+import { CHANGED, entryHref, letterAfter, loginId, type Entry, type Letter } from "@/lib/entry";
 import { useLang } from "@/lib/i18n";
 import { PLANS } from "@/lib/plans";
 import { money, span } from "@/lib/price";
@@ -16,7 +17,7 @@ import "./account.css";
 
 /**
  * The same account as in the apps: what plan it has, how much is left, and paying for more. The plan stands in the
- * account itself, so what is bought here is open on the phone and the computer too. Kept in this tab only.
+ * account itself, so what is bought here is open on the phone and the computer too.
  */
 const PAYING = "zev-paying", TRY_BYL = "zev-byl-test";
 type Usage = { share: number; left_seconds: number; today_seconds: number; resets: string };
@@ -24,8 +25,6 @@ type Mine = { test: boolean; plan: "free" | "plus" | "pro"; until: number | null
 const kept = <V,>(k: string): V | null => { try { return JSON.parse(sessionStorage.getItem(k) ?? "null"); } catch { return null; } };
 const keep = (k: string, v: unknown) => { try { if (v === null) sessionStorage.removeItem(k); else sessionStorage.setItem(k, JSON.stringify(v)); } catch {} };
 
-/** Whoever this tab is signed in as. A session is what can be renewed; anything else is nobody. */
-const here = () => { const s = kept<Session>(KEEP); return s?.refresh ? s : null; };
 const PAUSE = 30_000, REST = 60_000, NONE: Letter = { is: "none" }; // between two letters: a pause for the hand, not a limit (the servers keep their own)
 
 export default function Account() {
@@ -34,26 +33,48 @@ export default function Account() {
   const [letter, setLetter] = useState<Letter>(NONE), [proved, setProved] = useState(false), [say, setSay] = useState<Say | null>(null);
   const now = useRef<Session | null>(null), turn = useRef(0), sending = useRef(-1), moved = useRef(false);
 
-  /** The same person with a newer token, or somebody else: kept in this tab, and told to the navigation of the other pages. */
-  const hold = useCallback((s: Session | null) => { now.current = s; keep(KEEP, s); markMember(); setWho(s); }, []);
+  const [unavailable, setUnavailable] = useState(false);
+  const hold = useCallback((s: Session | null) => { now.current = s; setWho(s); }, []);
   const be = useCallback((s: Session | null, why = "", to: Entry = "in", email = "") => {
     turn.current++; moved.current = true; // answers still on their way to the last person are not for this one
-    if (!s) keep(PAYING, null);
+    if (!s) { forget(now.current?.login); keep(PAYING, null); }
     setSaid(why); setFirst(email); setLetter(NONE); setProved(false); hold(s);
     if (location.pathname + location.search !== entryHref(to)) history.replaceState(null, "", entryHref(to));
     scrollTo(0, 0);
   }, [hold]);
   useEffect(() => {
     if (new URLSearchParams(location.search).get("byl") === "test") keep(TRY_BYL, true);
-    hold(here());
+    let active = true;
+    const mine = turn.current;
+    void restore().then((s) => {
+      if (active && mine === turn.current) hold(s);
+    }, () => { if (active && mine === turn.current) setUnavailable(true); });
+    return () => { active = false; };
   }, [hold]);
-  // The browser may bring this page back as it was left, from before signing in or out.
-  useEffect(() => { const back = (e: PageTransitionEvent) => { if (e.persisted && here()?.email !== now.current?.email) be(here()); }; addEventListener("pageshow", back); return () => removeEventListener("pageshow", back); }, [be]);
+  // Drop the previous person's page, including any account or payment requests still in flight.
+  useEffect(() => {
+    const sync = () => {
+      if (who !== undefined && loginId() !== (who?.login ?? null)) {
+        turn.current++;
+        keep(PAYING, null);
+        location.reload();
+      }
+    };
+    const storage = (e: StorageEvent) => { if (e.key === CHANGED || e.key === null) sync(); };
+    addEventListener("storage", storage);
+    addEventListener("pageshow", sync);
+    addEventListener("focus", sync);
+    return () => {
+      removeEventListener("storage", storage);
+      removeEventListener("pageshow", sync);
+      removeEventListener("focus", sync);
+    };
+  }, [who]);
 
   /** Asks whether the address is confirmed. The newer token is kept either way. */
   const look = useCallback(async (): Promise<Trouble | "not" | null> => {
     const mine = turn.current; if (!now.current) return null;
-    try { const s = await renew(now.current); if (mine !== turn.current) return null; hold(s); if (s.confirmed) setProved(true); return s.confirmed ? null : "not"; }
+    try { const s = await refreshLogin(now.current); if (mine !== turn.current) return null; hold(s); if (s.confirmed) setProved(true); return s.confirmed ? null : "not"; }
     catch (x) { return mine === turn.current ? (x as Trouble) : null; }
   }, [hold]);
   /** One letter for one press: never by itself, not on a reload and not when the language changes. The account is already made. */
@@ -77,6 +98,12 @@ export default function Account() {
 
   const jump = moved.current, open = !!who?.confirmed && !proved;
   useEffect(() => { if (open) document.title = `${a.title} · Zev Voice`; }, [open, a.title]);
+  if (unavailable) return <Scene say="used">
+    <div className="ae-mid"><div className="ae-head"><p role="alert">{a.down}</p></div>
+      <button type="button" className="ae-go" onClick={() => location.reload()}>{a.again}</button>
+      <button type="button" className="ae-go is-quiet" onClick={() => { forget(loginId() ?? undefined); location.reload(); }}>{a.out}</button>
+    </div>
+  </Scene>;
   return <>
     {open ? (
       <div className="ea">
@@ -119,7 +146,7 @@ function Mine({ who, onChange }: { who: Session; onChange: (s: Session | null, w
 
   /** Asks our server as this person. A token that has run out is renewed first; `fresh` renews it anyway. */
   const ask = useCallback(async <V,>(method: "GET" | "POST", path: string, body?: object, fresh = false): Promise<V> => {
-    if (fresh || now.current.until < Date.now() + 60_000) { now.current = await renew(now.current); keep(KEEP, now.current); }
+    if (fresh || now.current.until < Date.now() + 60_000) { now.current = await refreshLogin(now.current); }
     let r: Response;
     try { r = await fetch(API + path, { method, headers: { Authorization: "Bearer " + now.current.token, ...(body ? { "Content-Type": "application/json" } : {}) }, body: body && JSON.stringify(body), signal: AbortSignal.timeout(20000) }); } catch { throw "network" satisfies Trouble; }
     if (r.status === 401) throw "again" satisfies Trouble;

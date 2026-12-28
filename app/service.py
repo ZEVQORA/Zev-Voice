@@ -12,7 +12,9 @@ import contextvars
 import logging
 import time
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 from dataclasses import dataclass, field
+from typing import Iterator
 
 from . import errors
 from .audio import AudioClip
@@ -59,7 +61,7 @@ class TranscriptionService:
         self.translator = translator
         self.latin = latin or UnavailableStage("cyrillic", "not configured")
         self.editor = editor or UnavailableStage("edit", "not configured")
-        self._in_flight = 0
+        self._in_flight = self._coming = 0
         # asyncio's own pool has only a few threads on a small server; waiting requests would queue behind each other.
         self._threads = ThreadPoolExecutor(max_workers=settings.max_concurrency, thread_name_prefix="zev")
 
@@ -181,9 +183,22 @@ class TranscriptionService:
 
         return await self._run(run)
 
-    async def _run(self, fn, *args) -> TranscriptionResult:
-        if self._in_flight >= self.settings.max_concurrency:
+    def _full(self) -> None:
+        if self._in_flight + self._coming >= self.settings.max_concurrency:
             raise ApiError(503, errors.BUSY, "Server is busy, retry shortly", {"Retry-After": "1"})
+
+    @contextmanager
+    def place(self) -> Iterator[None]:
+        """Keeps a slot while the use is counted: who is turned away has used nothing. The work must follow at once."""
+        self._full()
+        self._coming += 1
+        try:
+            yield
+        finally:
+            self._coming -= 1
+
+    async def _run(self, fn, *args) -> TranscriptionResult:
+        self._full()
         self._in_flight += 1
         context = contextvars.copy_context()  # telemetry follows the request into the thread
         task = asyncio.ensure_future(asyncio.get_running_loop().run_in_executor(self._threads, lambda: context.run(fn, *args)))

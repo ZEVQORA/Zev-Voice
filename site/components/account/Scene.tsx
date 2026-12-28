@@ -62,8 +62,8 @@ export function Title({ view, jump, children }: { view: string; jump: boolean; c
   return <h1 ref={h} tabIndex={-1} style={{ "--n": children.length } as CSSProperties}>{one}{two && <> <span>{two}</span></>}</h1>;
 }
 
-/** At the end of a main button: the way on, or the three bars of our mark while it is being done. The clouds speak along. */
+/** At the end of a main button: the three bars of our mark while it is being done. The clouds speak along. */
 export function Onward({ busy }: { busy?: boolean }) {
   useHum(!!busy);
-  return busy ? <span className="ae-busy" aria-hidden><i /><i /><i /></span> : <svg className="ae-arrow" viewBox="0 0 20 20" aria-hidden><path d="M4 10h11M10.500 5.200 15.300 10l-4.800 4.800" /></svg>;
+  return busy ? <span className="ae-busy" aria-hidden><i /><i /><i /></span> : null;
 }

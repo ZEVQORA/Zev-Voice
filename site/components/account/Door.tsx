@@ -2,6 +2,7 @@
 import { useSearchParams } from "next/navigation";
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type MouseEvent } from "react";
 import { askGoogle, enter, hasGoogle, sendReset, type Session } from "@/lib/auth";
+import { remember } from "@/lib/login";
 import { check, entryHref, entryOf, LEAST, place, type Bad, type Entry } from "@/lib/entry";
 import { useLang } from "@/lib/i18n";
 import Field from "./Field";
@@ -19,7 +20,7 @@ export default function Door({ first, said, jump, onIn, onSay }: {
 }) {
   const { t } = useLang(), a = t.account, mode = entryOf(useSearchParams().toString()), words = a[mode];
   const [state, setState] = useState<Now>({ mode }), now: Now = state.mode === mode ? state : { mode };
-  const form = useRef<HTMLFormElement>(null), turn = useRef(0), flying = useRef(false), [google, setGoogle] = useState<boolean | null>(null); // null: not known yet, and its place is kept so that nothing moves
+  const form = useRef<HTMLFormElement>(null), turn = useRef(0), flying = useRef(false), [google, setGoogle] = useState(true); // there until the server says it is not, so that nothing jumps
   const { busy, bad, sent, away } = now;
   useEffect(() => { let here = true; void hasGoogle().then((on) => { if (here) setGoogle(on); }); return () => { here = false; }; }, []);
   // Back from Google's page without choosing: the browser may show this page as it was left.
@@ -40,7 +41,12 @@ export default function Door({ first, said, jump, onIn, onSay }: {
     flying.current = true; const mine = turn.current; setState({ mode, busy: true });
     try {
       if (mode === "forgot") { await sendReset(email); if (mine === turn.current) setState({ mode, sent: true }); }
-      else { const s = await enter(mode === "up" ? "signUp" : "signInWithPassword", email, password); if (mine === turn.current) onIn(s, mode === "up"); }
+      else {
+        const s = await enter(mode === "up" ? "signUp" : "signInWithPassword", email, password);
+        if (mine !== turn.current) return;
+        const active = await remember(s);
+        if (mine === turn.current) onIn(active, mode === "up");
+      }
     } catch (x) { if (mine === turn.current) tell(place(mode, x)); }
     finally { if (mine === turn.current) flying.current = false; }
   };
@@ -70,6 +76,10 @@ export default function Door({ first, said, jump, onIn, onSay }: {
       </div>
       {said && !bad && !sent && mode === "in" && <p className="ae-said" role="status">{said}</p>}
       {/* It stays in the page when the letter is on its way, so that the address is still there to be put right. */}
+      {google && mode !== "forgot" && !sent && <>
+        <button type="button" className="ae-go is-google" aria-disabled={away} onClick={() => void go()}><Google />{away ? a.google.busy : a.google.go}</button>
+        <p className="ae-or">{a.google.or}</p>
+      </>}
       <form ref={form} method="post" noValidate hidden={sent} onSubmit={submit} aria-busy={busy}>
         <Field name="email" label={a.email} type="email" inputMode="email" autoComplete="username" enterKeyHint={mode === "forgot" ? "send" : "next"} defaultValue={first} onChange={clear}
           bad={mail || both} loud={now.loud} by={both ? "password-note" : undefined} note={mail && bad && <>{a.error[bad.say]}{bad.say === "exists" && <> {way("in", a.in.go)}</>}</>} />
@@ -78,8 +88,7 @@ export default function Door({ first, said, jump, onIn, onSay }: {
         {mode === "in" && <p className="ae-lost">{way("forgot", a.forgot.ask)}</p>}
         <p className="ae-trouble" role="alert">{bad?.at === "form" ? a.error[bad.say] : ""}</p>
         <button className="ae-go" aria-disabled={busy}>{busy ? words.busy : words.go}<Onward busy={busy} /></button>
-        {google !== false && mode !== "forgot" && <button type="button" className="ae-go is-google" data-wait={google === null ? "" : undefined} aria-disabled={away} onClick={() => void go()}><i><Google /></i>{away ? a.google.busy : a.google.go}</button>}
-        {(mode === "up" || google !== false && mode === "in") && <p className="ae-small" data-wait={google === null && mode === "in" ? "" : undefined}>{a.agree.map((w, i) => (i % 2 ? <a key={i} href={i === 1 ? "/terms" : "/privacy"} target="_blank" rel="noopener">{w}<span className="sr-only"> ({a.tab})</span></a> : w))}</p>}
+        {(mode === "up" || google && mode === "in") && <p className="ae-small">{a.agree.map((w, i) => (i % 2 ? <a key={i} href={i === 1 ? "/terms" : "/privacy"} target="_blank" rel="noopener">{w}<span className="sr-only"> ({a.tab})</span></a> : w))}</p>}
       </form>
       {sent ? <>
         {way("in", a.in.go, "ae-go")}

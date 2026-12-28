@@ -142,8 +142,9 @@ def bearer(uid="user123", **over):
 
 @pytest.mark.parametrize("commit,read,expected", [
     ([200], None, None), ([409, 200], None, None), ([403], 200, 429), ([403], 404, 429), ([403], 403, 503),
-    ([409, 409, 409], None, 503), ([500], None, 503), ([401], None, 503)])
-def test_answers(commit, read, expected):
+    ([409] * 6, None, 503), ([500], None, 503), ([401], None, 503)])
+def test_answers(monkeypatch, commit, read, expected):
+    monkeypatch.setattr("app.quota.time.sleep", lambda s: None)
     left = list(commit)
     quota = FirestoreQuota(PROJECT, transport=httpx.MockTransport(
         lambda r: httpx.Response(left.pop(0) if r.url.path.endswith(":commit") else read, json={})))
@@ -153,6 +154,49 @@ def test_answers(commit, read, expected):
     with pytest.raises(ApiError) as e:
         quota.consume(bearer(), 3)
     assert e.value.status_code == expected and not left
+
+
+def test_a_busy_counter_is_asked_again_a_little_later_and_then_says_busy(monkeypatch):
+    """Everybody's day is one document. Asked again at once, all of them would only meet there again."""
+    slept, sent = [], []
+    monkeypatch.setattr("app.quota.time.sleep", slept.append)
+    busy = FirestoreQuota(PROJECT, transport=httpx.MockTransport(lambda r: sent.append(r) or httpx.Response(409, json={})))
+    with pytest.raises(ApiError) as e:
+        busy.consume(bearer(), 3)
+    # `busy` is a word the apps know: they keep the sound and offer to try again.
+    assert (e.value.status_code, e.value.code, e.value.headers) == (503, "busy", {"Retry-After": "2"})
+    assert len(sent) == 6 and len(slept) == 5 and slept[0] < slept[2] < slept[4] and sum(slept) < 2.5
+    full = FirestoreQuota(PROJECT, transport=httpx.MockTransport(lambda r: sent.append(r) or httpx.Response(429, json={})))
+    with pytest.raises(ApiError) as e:
+        full.consume(bearer(), 3)  # the database's own day is used up: more questions would not help
+    assert e.value.code == "auth_unavailable" and len(sent) == 7
+
+
+def test_what_was_read_just_now_is_not_read_again_until_something_is_counted(monkeypatch):
+    now, asked = [1000.0], []
+    monkeypatch.setattr("app.quota.time.monotonic", lambda: now[0])
+
+    def firestore(request):
+        asked.append(request.url.path.rpartition(":")[2])
+        return httpx.Response(200, json=[] if asked[-1] == "batchGet" else {})
+    quota = FirestoreQuota(PROJECT, transport=httpx.MockTransport(firestore))
+    assert quota.used(bearer()) == quota.used(bearer(), just_now=True) and asked == ["batchGet"]
+    quota.used(bearer("other"), just_now=True)  # nobody gets another one's
+    quota.used(bearer())  # who does not say so gets the truth
+    now[0] += 16
+    quota.used(bearer(), just_now=True)  # too old
+    assert asked == ["batchGet"] * 4
+    quota.consume(bearer(), 3)
+    quota.used(bearer(), just_now=True)
+    assert asked == ["batchGet"] * 4 + ["commit", "batchGet"]
+
+
+def test_connections_stay_open_while_somebody_speaks():
+    from app.engines.gemini import GeminiRecognizer
+    from app.engines.gemini_text import GeminiTextStage
+    for one in (FirestoreQuota(PROJECT), GeminiRecognizer("k"), GeminiTextStage("natural", "k", model="m")):
+        pool = one._http._transport._pool
+        assert pool._max_keepalive_connections == 100 and pool._keepalive_expiry > Settings().max_audio_seconds
 
 
 def test_unreachable_or_odd_user_fails_closed():

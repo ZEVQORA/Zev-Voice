@@ -336,6 +336,7 @@ final class KeyboardViewController: UIInputViewController, @preconcurrency Edito
         case .listening: finished = true; shared.voice.ask(.finish); mic.face = .writing // through the app
         case .writing: break
         case .ready:
+            guard hasFullAccess else { need("Full Access-ийг асаа"); return }
             // The user let the app keep its microphone open, and it still is.
             if shared.voice.state != nil { forZev = panel; finished = false; asked = shared.voice.ask(.start); own.set(asked, forKey: "asked") }
             else if hasFullAccess, mayListen, ear.ready { triedAgain = false; need(nil); listenHere(about) }
@@ -357,10 +358,10 @@ final class KeyboardViewController: UIInputViewController, @preconcurrency Edito
             if ear.ready { listenHere(about) } else { wanted = (about, Date() + 6); tell("Бэлдэж байна…", for: 6); watch() }
         }
     }
-    /// What the user has to do in the app, with a button that opens it. Nil: nothing.
+    /// What the user has to do in the app, with a button that opens it. In the App Store only the words. Nil: nothing.
     private func need(_ text: String?) {
         if let text { tell(text, for: 12) } else { note = nil }
-        mic.open = text != nil; offer(nil); watch()
+        mic.open = text != nil && !Channel.store; offer(nil); watch()
     }
     func cancelVoice() {
         wanted = nil
@@ -385,7 +386,7 @@ final class KeyboardViewController: UIInputViewController, @preconcurrency Edito
         case .listening?: face = mine ? .listening : .writing; if mine, let s { appLoud = s.levels.first ?? 0; voice = .init(sound: true, note: Self.clock(s.seconds)) }
         case .writing?: face = .writing; if mine { voice = .init(note: waiting) }
         case .ready?: face = .ready
-        case .failed?: face = .ready; if mine { forZev = false }; if mine, let p = s?.problem { voice = .init(note: p) }
+        case .failed?: face = .ready; if mine { forZev = false; finished = false; asked = nil; own.removeObject(forKey: "asked"); if let p = s?.problem { tell(p) } }
         case .done?:
             face = .ready
             if mine, let d = draft, d.id == s?.draft {
@@ -701,7 +702,7 @@ final class KeyboardViewController: UIInputViewController, @preconcurrency Edito
         closeAnswer(); refresh()
         Task { [weak self, backend] in
             let done = (try? await backend.report(text)) != nil
-            self?.tell(done ? "Илгээлээ. Баярлалаа" : "Одоо болсонгүй. Дараа дахин оролдоорой")
+            self?.tell(done ? "Илгээлээ. Баярлалаа" : "Болсонгүй. Цагт нэг хариулт мэдэгдэж болно")
         }
     }
     /// A page of its own over the keys, one at a time.

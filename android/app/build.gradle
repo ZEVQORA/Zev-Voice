@@ -27,11 +27,16 @@ android {
         applicationId (preview ? 'com.zevqora.zevvoice.preview017' : 'com.zevqora.zevvoice')
         minSdk 26
         targetSdk 36
-        versionCode 24
-        versionName '0.24'
+        versionCode 25
+        versionName '0.25'
         manifestPlaceholders = [zevFirebaseKey: firebaseKey, zevApiBaseUrl: releaseApi, appLabel: (preview ? 'Zev Voice Preview' : 'Zev Voice')]
     }
+    // A bundle for Google Play is signed here, with the key the site's APK has: ZEV_KEYSTORE is its file, ZEV_KEYSTORE_PASSWORD_FILE
+    // holds its password. Neither is ever in the repository.
+    def keystore = System.getenv('ZEV_KEYSTORE')
+    if (keystore) signingConfigs { zev { storeFile file(keystore); storePassword file(System.getenv('ZEV_KEYSTORE_PASSWORD_FILE')).text.trim(); keyPassword storePassword; keyAlias System.getenv('ZEV_KEY_ALIAS') ?: 'zev-voice' } }
     buildTypes {
+        if (keystore) release { signingConfig signingConfigs.zev }
         debug {
             applicationIdSuffix '.qa'
             manifestPlaceholders = [zevFirebaseKey: firebaseKey, zevApiBaseUrl: debugApi, appLabel: 'Zev Voice QA']

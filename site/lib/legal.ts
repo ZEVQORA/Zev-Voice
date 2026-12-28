@@ -5,9 +5,11 @@ import type { Lang } from "./dict";
  * (app/, firebase/firestore.rules, android/, desktop/). A lawyer has not read it yet: needed before any payment.
  */
 export type LegalPage = "terms" | "privacy" | "refund" | "iphone";
+/** What the App Store and Google Play builds open: these pages without the site around them, so that nothing there leads to a price. */
+export type StorePage = "terms" | "privacy" | "delete";
 type Doc = { title: string; date: string; lead: string; parts: string[][]; ask: string };
 
-export const LEGAL: Record<Lang, Record<LegalPage, Doc>> = {
+export const LEGAL: Record<Lang, Record<LegalPage | StorePage, Doc>> = {
   mn: {
     iphone: {
       title: "iPhone дээр суулгах",
@@ -34,14 +36,14 @@ export const LEGAL: Record<Lang, Record<LegalPage, Doc>> = {
         ["Мэдэгдсэн хариулт", "Зэвийн хариулт буруу, доромж байвал хариултын буланд байгаа туг дээр дарж бидэнд мэдэгдэж болно. Та «Илгээх» дарахад зөвхөн тэр нэг хариулт бүртгэлийн тань дугаартай хамт ирнэ. Асуулт тань, бусад бичвэр ирэхгүй. Админ уншаад устгана."],
         ["Туршилтын хугацаанд", "Одоогоор бид Gemini-ийн үнэгүй үйлчилгээг ашиглаж байна. Google энэ үйлчилгээгээр ирсэн дуу, бичвэрийг бүтээгдэхүүнээ сайжруулахад ашиглаж, хүн үзэж болно. Тиймээс нууц үг, эрүүл мэнд, санхүү, бусдын хувийн мэдээллийг бүү яриарай."],
         ["Бүртгэл", "Бүртгүүлэхэд имэйл, нууц үг хэрэгтэй. Үүнийг Google-ийн Firebase хариуцдаг. Нууц үгийг тань бид харахгүй. Google-ээр нэвтэрвэл Google бидэнд имэйл, нэр, профайл зургийн холбоосыг тань өгнө, өөр юу ч үзэхгүй.", "Аппад тавьсан профайл зураг, сонгосон нас зөвхөн таны утсанд үлдэнэ."],
-        ["Сарын хэрэглээ", "Сар, өдөр бүр хэдэн удаа, нийт хэдэн секунд ярьсныг бүртгэлтэй тань хамт тоолно. Энэ бол зөвхөн тоо. Төлөвлөгөөний хязгаарыг мөрдөхөд хэрэгтэй.", "Мөн бүртгэлтэй тань хамт имэйл, багц, хамгийн анх ба сүүлд ашигласан өдөр, төхөөрөмжийн төрөл (Android, iPhone, Windows, Mac, Linux), аппын хувилбар, аль боломжийг хэдэн удаа хэрэглэснийг тэмдэглэнэ. Тусламж үзүүлэх, алдаа олох, төлбөрөө шалгахад хэрэгтэй. Манай стартапын админ эрхтэй хүн л харна. Утасны загвар, байршил, ярьсан, бичсэн зүйл тань тэнд байхгүй. Бүртгэлээ устгахад имэйл, төхөөрөмжийн мэдээлэл хамт арчигдана."],
+        ["Сарын хэрэглээ", "Сар, өдөр бүр хэдэн удаа, нийт хэдэн секунд ярьсныг бүртгэлтэй тань хамт тоолно. Энэ бол зөвхөн тоо. Төлөвлөгөөний хязгаарыг мөрдөхөд хэрэгтэй.", "Мөн бүртгэлтэй тань хамт имэйл, багц, хамгийн анх ба сүүлд ашигласан өдөр, төхөөрөмжийн төрөл (Android, iPhone, Windows, Mac, Linux), аппын хувилбар, аль боломжийг хэдэн удаа хэрэглэснийг тэмдэглэнэ. Тусламж үзүүлэх, алдаа олох, төлбөрөө шалгахад хэрэгтэй. Манай стартапын админ эрхтэй хүн л харна. Утасны загвар, байршил, ярьсан, бичсэн зүйл тань тэнд байхгүй. Бүртгэлээ устгахад имэйл, төхөөрөмжийн мэдээлэл хамт арчигдана. Юу үлдэхийг «Таны эрх» хэсэгт бичсэн."],
         ["Төлбөр", "Багц авахад Byl үйлчилгээнд таны имэйл, багц, дүнг дамжуулна. Картын болон банкны мэдээллээ та Byl, банкныхаа аппад өгдөг, бид харахгүй. Бид бүртгэлд тань зөвхөн багц, дуусах өдөр, төлбөрийн дугаарыг хадгална. Промо код ашиглавал аль кодыг ашигласныг тэмдэглэнэ. Төлбөр хараахан нээгдээгүй."],
         ["Техникийн бүртгэл", "Хурд, зардлыг хянахын тулд ашигласан загвар, хариу өгсөн хугацаа, зардал, амжилттай болсон эсэхийг тэмдэглэнэ. Энд дуу, бичвэр ордоггүй. Сервер байрлуулагч Vercel холболтын IP хаяг, цагийг өөрийн журмаар бүртгэж болно. Аппууд шинэ хувилбар гарсан эсэхийг энэ сайтаас үе үе асууна, хэн болохыг тань хэлэхгүй."],
         ["Төхөөрөмж дээр үлддэг зүйл", "Гараар шивсэн зүйл төхөөрөмжөөс тань гарахгүй. Хэв маяг сурах тохиргоо анхнаасаа унтраалттай. Асаавал сурсан зүйл нь зөвхөн таны төхөөрөмж дээр хадгалагдана. Нууц үгийн талбарт юу ч сурахгүй.", "Зэвээр засуулах, хариу бичүүлэх үед хэв маягийн тань хэдхэн тэмдэг хамт явна: жижиг үсгээр эхэлдэг эсэх, цэг тавьдаг эсэх, мессежийн урт, «бна» зэрэг товчлол, дуртай emoji. Мессеж тань өөрөө явахгүй. Сонгосон нас ч явахгүй. Аппдаа тохируулах сонголт зөвхөн программын нэрийг төхөөрөмж дээрээ хардаг."],
         ["Миний үгс, товч үг", "Эдгээр анхнаасаа зөвхөн таны төхөөрөмж дээр байна. «Миний үгс»-ийг ярих бүрд таних системд зөвлөмж болгож явуулдаг, «Товч үг»-ийг явуулдаггүй.", "«Бүх төхөөрөмж дээрээ» гэдгийг өөрөө асаавал энэ хоёр жагсаалтыг таны бүртгэлд, Google-ийн Firebase дээр хадгална. Өөр хэрэглэгч уншиж чадахгүй. Бид өгөгдлийн сангаа удирддаг тул техникийн хувьд хандах боломжтой ч уншихгүй. Унтраахад серверээс арчигдана. Нууц үг, картын дугаар бүү оруулаарай."],
-        ["Энэ сайт", "Сайт зар сурталчилгаа, хэрэглэгч мөшгөх хэрэгсэл ашиглахгүй. Аль хуудас, татах болон багцын товч өдөрт хэдэн удаа нээгдэж дарагдсан, ямар сайтаас, утас эсвэл компьютероос орсныг зөвхөн тоогоор нэмж тоолдог. Хэн болохыг тань, IP хаягийг тань үүнд бичихгүй, cookie ашиглахгүй. Сонгосон хэл, танилцуулгыг үзсэн эсэх, өмнө нь орж байсан эсэхийг таны хөтчид л хадгална. Temuge-ээс бичиж асуусан зүйлд хиймэл оюун хариулж болно: тэгвэл асуулт тань Vercel-ээр дамжин Anthropic-ийн Claude загварт очно. Бид чатыг хадгалахгүй, хуудсыг хаахад алга болно. Хувийн мэдээллээ бүү бичээрэй."],
+        ["Энэ сайт", "Сайт зар сурталчилгаа, хэрэглэгч мөшгөх хэрэгсэл ашиглахгүй. Аль хуудас, татах болон багцын товч өдөрт хэдэн удаа нээгдэж дарагдсан, ямар сайтаас, утас эсвэл компьютероос орсныг зөвхөн тоогоор нэмж тоолдог. Хэн болохыг тань, IP хаягийг тань үүнд бичихгүй. Нэвтрэхэд энэ хөтөч дээр 30 хоног хүртэл нэвтэрсэн хэвээр байлгах cookie хадгална. Нийтийн төхөөрөмж ашиглавал «Гарах» товчийг дараарай. Сонгосон хэл, танилцуулгыг үзсэн эсэх, өмнө нь орж байсан эсэхийг таны хөтчид л хадгална. Temuge-ээс бичиж асуусан зүйлд хиймэл оюун хариулж болно: тэгвэл асуулт тань Vercel-ээр дамжин Anthropic-ийн Claude загварт очно. Бид чатыг хадгалахгүй, хуудсыг хаахад алга болно. Хувийн мэдээллээ бүү бичээрэй."],
         ["Хүлээлгийн жагсаалт, Android тест", "Zev Voice нээгдэхийг мэдэх гэж үлдээсэн имэйл рүү тань нэг л удаа мэдэгдэл илгээнэ.", "Android дээр турших бол имэйл, утасны загвараа үлдээнэ. Туршилтын мэдээ илгээж, Google Play-ийн туршилтад нэмэхэд ашиглана. Имэйл бүрийн доорх холбоосоор хүссэн үедээ гарч болно, тэгэхэд хаягийг тань устгана.", "Хоёр жагсаалтыг Google-ийн Firebase-д хадгална. Зөвхөн манай админ харна."],
-        ["Таны эрх", "Бүртгэл, түүнтэй холбоотой тоог харах, засуулах, устгуулах бол бидэнд бичээрэй. Бүртгэлээ өөрөө бүрмөсөн устгаж болно: апп дотроо «Бүртгэл» → «Бүртгэлээ устгах», эсвэл энэ сайтын «Миний бүртгэл». Бид таны мэдээллийг зарахгүй, дуу бичвэрээр тань загвар сургахгүй."],
+        ["Таны эрх", "Бүртгэл, түүнтэй холбоотой тоог харах, засуулах, устгуулах бол бидэнд бичээрэй. Бүртгэлээ өөрөө бүрмөсөн устгаж болно: апп дотроо «Бүртгэл» → «Бүртгэлээ устгах», эсвэл энэ сайтын «Миний бүртгэл».", "Устгахад нэвтрэх бүртгэл, имэйл, төхөөрөмжийн мэдээлэл, «Миний үгс», «Товч үг» арчигдана. Имэйлгүй, зөвхөн хуучин дугаартай үлдэх зүйл: хэрэглээний тоо, олгосон багц, промо код, төлбөрийн дугаар, уншиж амжаагүй мэдэгдсэн хариулт. Эдгээр нь тооцоо, хэтрүүлэн ашиглахаас хамгаалахад хэрэгтэй. Үүнийг ч устгуулах бол бидэнд бичээрэй.", "Бид таны мэдээллийг зарахгүй, дуу бичвэрээр тань загвар сургахгүй."],
         ["Өөрчлөлт", "Ажиллагаа өөрчлөгдвөл энэ хуудсыг шинэчилж, огноог нь солино."],
       ],
       ask: "Асуух зүйл байвал",
@@ -66,12 +68,25 @@ export const LEGAL: Record<Lang, Record<LegalPage, Doc>> = {
       ],
       ask: "Төлбөрийн талаар асуух, буцаалт хүсэх",
     },
+    delete: {
+      title: "Zev Voice-ийн бүртгэлээ устгах",
+      date: "Хөгжүүлэгч: ZEVQORA",
+      lead: "Бүртгэлээ хүссэн үедээ өөрөө устгана. Шууд устгагдана, буцаах боломжгүй.",
+      parts: [
+        ["Апп дотроос", "1. Zev Voice аппаа нээгээд «Тохиргоо» дарна.", "2. Нэр, имэйлээ дарж «Бүртгэл» рүү орно.", "3. «Бүртгэлээ устгах» дараад нууц үгээрээ баталгаажуулна."],
+        ["Аппгүйгээр", "https://zev-voice.vercel.app хаягийн «Миний бүртгэл» рүү нэвтэрч «Бүртгэлээ устгах» дарна.", "Нэвтэрч чадахгүй бол бүртгэлтэй имэйлээсээ доорх хаяг руу бичээрэй."],
+        ["Юу устах вэ", "Нэвтрэх бүртгэл, имэйл, төхөөрөмжийн төрөл, аппын хувилбар, «Миний үгс», «Товч үг»."],
+        ["Юу үлдэх вэ", "Имэйлгүй, зөвхөн хуучин дугаартай: хэрэглээний тоо, олгосон багц, промо код, төлбөрийн дугаар, уншиж амжаагүй мэдэгдсэн хариулт. Тооцоо, хэтрүүлэн ашиглахаас хамгаалахад хэрэгтэй. Үүнийг ч устгуулах бол бидэнд бичээрэй."],
+        ["Дуу, бичвэр", "Бид тэдгээрийг хадгалдаггүй тул устгах зүйл байхгүй."],
+      ],
+      ask: "Устгуулах хүсэлт, асуулт",
+    },
     terms: {
       title: "Үйлчилгээний нөхцөл",
       date: "Шинэчилсэн: 2026 оны 12 сарын 28",
       lead: "Zev Voice-ийг ZEVQORA стартап хөгжүүлдэг. Ашиглаж эхэлснээр та доорх нөхцөлийг зөвшөөрнө.",
       parts: [
-        ["Үйлчилгээ", "Zev Voice яриаг бичвэр болгоно, монгол, англиар бичихэд тусална. Одоогоор туршилтын хувилбар тул алдаа гарч, түр ажиллахгүй болж, боломж нь өөрчлөгдөж болно."],
+        ["Үйлчилгээ", "Zev Voice яриаг бичвэр болгоно, монгол, англиар бичихэд тусална. Алдаа гарч, түр ажиллахгүй болж, боломж нь өөрчлөгдөж болно.", "App Store, Google Play-ийн хувилбар 18 ба түүнээс дээш насныханд."],
         ["Бичвэрээ шалгаарай", "Яриа таних нь алдаж болно. Нэр, тоо, огноо, хаягийг илгээхээсээ өмнө заавал уншаарай. Zev Voice таны өмнөөс юу ч илгээхгүй, илгээх шийдвэр таных."],
         ["Таны бичвэр", "Таны ярьсан, бичсэн бүхэн таных. Бид түүнд эрх шаардахгүй."],
         ["Бүртгэл", "Өөрийн имэйлээр бүртгүүлж, нууц үгээ хамгаалаарай. Нэг бүртгэлийг олон хүнд бүү дамжуулаарай."],
@@ -110,14 +125,14 @@ export const LEGAL: Record<Lang, Record<LegalPage, Doc>> = {
         ["Reported answers", "If an answer of Zev is wrong or offensive, you can tell us with the flag in its corner. When you tap Send, only that one answer reaches us, with the number of your account. Your question and other text do not. An admin reads it and deletes it."],
         ["During the test period", "For now we use the free tier of Gemini. Google may use sound and text sent through it to improve its products, and people may review it. So please do not dictate passwords, health or financial details, or other people’s private information."],
         ["Account", "Signing up needs an email and a password. Google Firebase handles them. We never see your password. If you sign in with Google, Google gives us your email, name and a link to your profile picture, and nothing else.", "The profile picture and the age you choose in the app stay on your phone."],
-        ["Monthly use", "We count how many times and for how many seconds you speak each month and day, together with your account. These are numbers only. They are needed to apply the limits of your plan.", "With your account we also note your email, your plan, the first and the latest day you used the app, the kind of device (Android, iPhone, Windows, Mac, Linux), the app version and how often each function was used. We need this to help you, to find faults and to check payments. Only people of our startup with admin rights can see it. Your phone model, your location and anything you said or wrote are not in it. Your email and devices are erased when you delete your account."],
+        ["Monthly use", "We count how many times and for how many seconds you speak each month and day, together with your account. These are numbers only. They are needed to apply the limits of your plan.", "With your account we also note your email, your plan, the first and the latest day you used the app, the kind of device (Android, iPhone, Windows, Mac, Linux), the app version and how often each function was used. We need this to help you, to find faults and to check payments. Only people of our startup with admin rights can see it. Your phone model, your location and anything you said or wrote are not in it. Your email and devices are erased when you delete your account. What stays is listed under “Your rights”."],
         ["Payment", "When you buy a plan, the service Byl gets your email, the plan and the amount. Your card and bank details go to Byl and your bank’s app; we never see them. With your account we keep only the plan, its last day and the number of the payment. If you use a promo code, we note which one. Payment is not open yet."],
         ["Technical records", "To watch speed and cost we record the model used, the response time, the cost and whether it worked. No sound or text goes into them. Our host, Vercel, may record connection IP addresses and times under its own policy. The apps ask this site from time to time whether there is a newer version, without saying who you are."],
         ["What stays on your device", "What you type by hand never leaves your device. Learning your style is off until you turn it on, and what it learns is stored only on your device. It learns nothing from password fields.", "When you ask Zev to change or answer something, a few marks of your style go along: whether you begin with small letters or use full stops, how long your messages are, short forms such as “бна”, and favourite emoji. Your messages do not. Neither does the age you chose. Fitting the text to the app in front looks only at the program’s name, on your device."],
         ["My words and short phrases", "At first both lists are only on your device. “My words” go along as a hint each time you speak; short phrases do not.", "If you turn on “On all my devices” yourself, the two lists are kept with your account, on Google Firebase. No other user can read them. We run the database, so we could technically open it, but we do not read them. Turning it off deletes them from the server. Please do not put passwords or card numbers there."],
-        ["This website", "The site uses no advertising and no trackers. We count how many times a day each page is opened and the download and plan buttons are pressed, which site visits come from, and whether from a phone or a computer. These are totals only: we do not record who you are or your IP address with them, and there are no cookies. Your language choice, whether you have seen the intro and whether you have been here before are kept only in your browser. What you type to Temuge may be answered by AI: your question then goes through Vercel to Anthropic’s Claude model. We do not store the chat, and it is gone when you close the page. Please do not type personal details."],
+        ["This website", "The site uses no advertising and no trackers. We count how many times a day each page is opened and the download and plan buttons are pressed, which site visits come from, and whether from a phone or a computer. These are totals only: we do not record who you are or your IP address with them. When you sign in, we use cookies to keep you signed in on this browser for up to 30 days. Sign out on shared devices. Your language choice, whether you have seen the intro and whether you have been here before are kept only in your browser. What you type to Temuge may be answered by AI: your question then goes through Vercel to Anthropic’s Claude model. We do not store the chat, and it is gone when you close the page. Please do not type personal details."],
         ["Waiting list and Android test", "If you left your email to hear when Zev Voice opens, we write to it once.", "To test on Android you leave your email and phone model. We use them to send news of the test and to add you to the test on Google Play. A link in every email takes you off the list, and your address is then deleted.", "Both lists are kept on Google Firebase. Only our admins see them."],
-        ["Your rights", "Write to us to see, correct or delete your account and the numbers attached to it. You can also delete your account for good yourself: in the app under Account → Delete, or in “My account” on this site. We do not sell your data and do not train models on your voice or text."],
+        ["Your rights", "Write to us to see, correct or delete your account and the numbers attached to it. You can also delete your account for good yourself: in the app under Account → Delete, or in “My account” on this site.", "Deleting erases your sign-in, email, devices, “My words” and short phrases. What stays has no email, only the old account number: the counts of use, a plan you were given, a promo code you used, payment numbers and a reported answer nobody has read yet. We need them for our accounts and against misuse. Write to us to have these deleted too.", "We do not sell your data and do not train models on your voice or text."],
         ["Changes", "When the way it works changes, we update this page and its date."],
       ],
       ask: "Questions",
@@ -142,12 +157,25 @@ export const LEGAL: Record<Lang, Record<LegalPage, Doc>> = {
       ],
       ask: "Questions about payment and refunds",
     },
+    delete: {
+      title: "Delete your Zev Voice account",
+      date: "Developer: ZEVQORA",
+      lead: "You can delete your account yourself at any time. It happens at once and cannot be undone.",
+      parts: [
+        ["In the app", "1. Open Zev Voice and tap “Тохиргоо” (Settings).", "2. Tap your name and email to open “Бүртгэл” (Account).", "3. Tap “Бүртгэлээ устгах” (Delete account) and confirm with your password."],
+        ["Without the app", "Sign in under “My account” at https://zev-voice.vercel.app and choose to delete it.", "If you cannot sign in, write to the address below from your account’s email."],
+        ["What is deleted", "Your sign-in, email, kinds of device, app version, “My words” and short phrases."],
+        ["What stays", "Without your email, only with the old account number: the counts of use, a plan you were given, a promo code you used, payment numbers and a reported answer nobody has read yet. We need them for our accounts and against misuse. Write to us to have these deleted too."],
+        ["Voice and text", "We do not keep them, so there is nothing to delete."],
+      ],
+      ask: "Requests and questions",
+    },
     terms: {
       title: "Terms of service",
       date: "Updated December 28, 2026",
       lead: "Zev Voice is made by ZEVQORA, a startup. By using it you agree to the terms below.",
       parts: [
-        ["The service", "Zev Voice turns speech into text and helps you write in Mongolian and English. It is a test version: it can make mistakes, stop for a while, and change."],
+        ["The service", "Zev Voice turns speech into text and helps you write in Mongolian and English. It can make mistakes, stop for a while, and change.", "The versions on the App Store and Google Play are for people aged 18 and over."],
         ["Check your text", "Speech recognition can be wrong. Always read names, numbers, dates and addresses before you send them. Zev Voice never sends anything for you; that decision is yours."],
         ["Your text", "Everything you say and write is yours. We claim no rights to it."],
         ["Account", "Sign up with your own email and protect your password. Do not share one account among several people."],

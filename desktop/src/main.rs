@@ -82,11 +82,13 @@ struct Config {
     updates: bool,
     /// Set just before an update: the version it replaces, and whether the window was open.
     updated: Option<(String, bool)>,
+    /// That update came by itself: the window must not take the keyboard from the program the user is in.
+    unasked: bool,
 }
 
 impl Default for Config {
     fn default() -> Self {
-        Self { shortcut: SHORTCUT.into(), edit: EDIT.into(), letters: LETTERS.into(), copied: COPIED.into(), ask: ASK.into(), mic: Default::default(), script: "cyrillic".into(), mode: Mode::Raw, sounds: true, key: String::new(), words: 0, theme: "auto".into(), color: "#179bfc".into(), small: false, place: None, style: style::Style::default(), sync: false, common: None, updates: true, updated: None }
+        Self { shortcut: SHORTCUT.into(), edit: EDIT.into(), letters: LETTERS.into(), copied: COPIED.into(), ask: ASK.into(), mic: Default::default(), script: "cyrillic".into(), mode: Mode::Raw, sounds: true, key: String::new(), words: 0, theme: "auto".into(), color: "#179bfc".into(), small: false, place: None, style: style::Style::default(), sync: false, common: None, updates: true, updated: None, unasked: false }
     }
 }
 
@@ -273,6 +275,7 @@ fn open_main(app: &AppHandle) {
         let _ = w.show();
         let _ = w.set_focus();
     }
+    update::seen(app);
 }
 
 // ---------- «Зэвээс асуух»: the panel with a line to type in ----------
@@ -1533,7 +1536,7 @@ fn set_options(app: AppHandle, mode: Mode, sounds: bool, autostart: bool) -> Res
 fn update(app: AppHandle, action: &str) {
     match action {
         "look" => update::look(&app),
-        "install" => update::install(&app, true),
+        "install" => update::install(&app, true, true),
         "by_itself" | "by_hand" => {
             lock(&app.state::<App>().config).updates = action == "by_itself";
             save(&app);
@@ -1590,6 +1593,7 @@ fn main() {
                 .unwrap_or_default();
             let key = if built_in_key().is_empty() { config.key.clone() } else { built_in_key().into() };
             let (shortcut, edit, letters, copied, asking) = (config.shortcut.clone(), config.edit.clone(), config.letters.clone(), config.copied.clone(), config.ask.clone());
+            let unasked = std::mem::take(&mut config.unasked) && config.updated.is_some();
             let updated = update::after(config.updated.take(), &app.package_info().version.to_string());
             app.manage(App {
                 config: Mutex::new(config),
@@ -1642,6 +1646,7 @@ fn main() {
                 .min_inner_size(380.0, 520.0)
                 .center()
                 .visible(!hidden)
+                .focused(!hidden && !unasked)
                 .build()?;
 
             let item = |id: &str, text: &str| MenuItem::with_id(app, id, text, true, None::<&str>);
