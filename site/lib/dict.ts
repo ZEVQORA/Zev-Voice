@@ -292,7 +292,7 @@ const mn = {
     renew: "Шинэ холбоос авах", whose: "{email} бүртгэлийн шинэ нууц үгээ оруулна уу.", password: "Шинэ нууц үг", show: "Харах", hide: "Нуух", busy: "Түр хүлээнэ үү…",
     error: { weak: "Дор хаяж 8 тэмдэгт. Урт байх тусмаа сайн.", network: "Интернэт холболтоо шалгаад дахин оролдоно уу.", failed: "Болсонгүй. Түр хүлээгээд дахин оролдоно уу.", used: "" },
   },
-  foot: { top: "Дээш буцах", terms: "Үйлчилгээний нөхцөл", privacy: "Нууцлал", refund: "Буцаалт", contact: "Холбоо барих", team: "Манай баг", help: "Тусламж", design: "Дизайн: Хүслэн" },
+  foot: { top: "Дээш буцах", terms: "Үйлчилгээний нөхцөл", privacy: "Нууцлал", refund: "Буцаалт", contact: "Холбоо барих", team: "Манай баг", help: "Тусламж" },
 };
 
 export type Dict = typeof mn;
@@ -589,7 +589,7 @@ const en: Dict = {
     renew: "Get a new link", whose: "Choose a new password for {email}.", password: "New password", show: "Show", hide: "Hide", busy: "One moment…",
     error: { weak: "At least 8 characters. Longer is better.", network: "Check your internet connection and try again.", failed: "That did not work. Wait a moment and try again.", used: "" },
   },
-  foot: { top: "Back to the top", terms: "Terms", privacy: "Privacy", refund: "Refunds", contact: "Contact", team: "Team", help: "Help", design: "Design: Khuslen" },
+  foot: { top: "Back to the top", terms: "Terms", privacy: "Privacy", refund: "Refunds", contact: "Contact", team: "Team", help: "Help" },
 };
 
 export const DICT: Record<Lang, Dict> = { mn, en };

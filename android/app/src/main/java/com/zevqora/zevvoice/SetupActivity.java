@@ -638,7 +638,7 @@ public final class SetupActivity extends Activity {
     private void privacy(LinearLayout page) {
         LinearLayout p = card(); add(page, p, 18);
         p.addView(body(systemVoice() ? "Zev Voice Beta нь утасны яриа таних үйлчилгээг ашиглана. Таны дууг уг үйлчилгээ сервертээ боловсруулж болно. Zev-д бичлэг илгээхгүй. Бичвэрийг зөвхөн «Оруулах» дарахад оруулна." : "Дуу зөвхөн Zev товч дарсан үед бичигдэж, Zev серверээр дамжин Google Gemini-д бичвэр болгуулахаар очно. «Цэгцлэх», «Англиар» дарах, Зэвээс асуухад зөвхөн тухайн бичвэр, зураг, асуулт Gemini эсвэл Anthropic-ийн Claude-д очно. Google үйлчилгээгээ сайжруулахад ашиглаж болох тул нууц зүйл бүү ярь. Чат руу өөрөө илгээхгүй.\n\nZev сервер имэйл, багц, төхөөрөмжийн төрөл, аппын хувилбар, функц бүрийг хэдэн удаа ашигласныг хадгална. Хэлсэн, бичсэнийг чинь хадгалахгүй. Зэвийн буруу хариуг өөрөө мэдэгдвэл зөвхөн тэр хариултыг хүн уншаад устгана. «Үгсээ бүх төхөөрөмж дээрээ» асаавал зөвхөн тэр үгс хадгалагдана.\n\nНас, профайл зураг, сурсан хэв маяг чинь зөвхөн энэ утсанд үлдэнэ.", 16));
-        LinearLayout c = group(page, null); row(c, "Нууцлалын бодлого", "›", () -> site("privacy")); row(c, "Үйлчилгээний нөхцөл", "›", () -> site("terms")); if (!Channel.STORE) row(c, "Цуцлалт, буцаалт", "›", () -> site("refund"));
+        LinearLayout c = group(page, null); row(c, "Нууцлалын бодлого", "›", () -> site(Channel.STORE ? "legal/privacy" : "privacy")); row(c, "Үйлчилгээний нөхцөл", "›", () -> site(Channel.STORE ? "legal/terms" : "terms")); if (!Channel.STORE) row(c, "Цуцлалт, буцаалт", "›", () -> site("refund"));
         if (!systemVoice()) {
             boolean may = ZevKeyboard.agreed(this, store); LinearLayout g = group(page, null);
             row(g, "Дуу, бичвэр илгээх", may ? "Зөвшөөрсөн" : "Зөвшөөрөөгүй", () -> { if (may) { store.number("agreed", 2, true); show(); } else { step = Step.MIC; single = true; show(); } });
@@ -674,7 +674,7 @@ public final class SetupActivity extends Activity {
     /** The keyboard's own look, with the real keyboard drawn live above the choices. */
     private void keyboardLook(LinearLayout page) {
         preview = new FrameLayout(this); preview.setOutlineProvider(android.view.ViewOutlineProvider.BACKGROUND); preview.setBackground(ui.shape(0, ZevUi.CARD, false)); preview.setClipToOutline(true); add(page, preview, 18); drawPreview();
-        LinearLayout c = group(page, null); choice(c, "Аль гар шиг байх вэ?", Skin.MAKES, "make");
+        LinearLayout c = group(page, null); choice(c, Channel.STORE ? "Ямар гар байх вэ?" : "Аль гар шиг байх вэ?", Skin.MAKES, "make");
         android.widget.HorizontalScrollView side = new android.widget.HorizontalScrollView(this); side.setHorizontalScrollBarEnabled(false); side.setClipToPadding(false); LinearLayout row = new LinearLayout(this); side.addView(row); side.setPadding(0, ui.dp(14), 0, ui.dp(12)); put(c, side);
         int photo = store.number("photo", 0), chosen = photo > 0 ? -1 : store.number("theme", 0);
         row.addView(swatch("Зураг", null, chosen == -1, this::pickPicture));

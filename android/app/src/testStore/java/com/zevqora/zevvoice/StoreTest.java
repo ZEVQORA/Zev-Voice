@@ -28,4 +28,10 @@ public class StoreTest {
         for (int tab = 0; tab < 4; tab++) { a.tab = tab; show(a); for (String word : new String[]{"үзэх", "Багц", "Plus", "Pro", "₮", "Цуцлалт", "Шинэчлэх"}) assertFalse(tab + " says " + word, says(a, word)); }
         a.step = SetupActivity.Step.AGE; show(a); assertFalse(says(a, "13–17")); assertTrue(says(a, "18–24") && says(a, "40+"));
     }
+    /** The stores take no other maker's name in an app, and a microphone allowed in the phone's settings is no yes to sending. */
+    @Test public void namesNobodyAndAsksItself() throws Exception {
+        for (String make : Skin.MAKES) assertFalse(make, make.contains("iPhone") || make.contains("Samsung"));
+        android.app.Application app = RuntimeEnvironment.getApplication(); Store s = new Store(app); org.robolectric.Shadows.shadowOf(app).grantPermissions(android.Manifest.permission.RECORD_AUDIO); s.number("agreed", 0, true);
+        assertFalse(ZevKeyboard.agreed(app, s)); s.number("agreed", 1, true); assertTrue(ZevKeyboard.agreed(app, s));
+    }
 }

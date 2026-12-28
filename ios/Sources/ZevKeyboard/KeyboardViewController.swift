@@ -701,7 +701,7 @@ final class KeyboardViewController: UIInputViewController, @preconcurrency Edito
         closeAnswer(); refresh()
         Task { [weak self, backend] in
             let done = (try? await backend.report(text)) != nil
-            self?.tell(done ? "Илгээлээ. Баярлалаа" : "Одоо болсонгүй. Дараа дахин оролдоорой")
+            self?.tell(done ? "Илгээлээ. Баярлалаа" : "Болсонгүй. Цагт нэг хариулт мэдэгдэж болно")
         }
     }
     /// A page of its own over the keys, one at a time.

@@ -11,9 +11,11 @@
 | Өөрөө шинэчлэх | Тийм | Үгүй, кодгүй, эрхгүй |
 | Үнэ, «Багц», төлбөр | Тийм | Үгүй |
 | Нас | 13+ | 18+ |
+| Гарын загварын нэр | iPhone шиг, Samsung шиг | Сонгодог, Тоон мөртэй: өөр компанийн нэргүй |
+| Нууцлал, нөхцөл | `/privacy`, `/terms` | `/legal/privacy`, `/legal/terms`: цэсгүй, үнэ рүү хүрэх замгүй |
 | Google-ээр нэвтрэх (iPhone) | Асаавал | Үгүй: Sign in with Apple хамт байх ёстой (4.8) |
 
-Build: Android `gradle -p android :app:bundleRelease -PzevStore -PzevApiBaseUrl=…`. iPhone: [testflight.md](testflight.md).
+Build: Android `ZEV_KEYSTORE=… ZEV_KEYSTORE_PASSWORD_FILE=… gradle -p android :app:bundleRelease -PzevStore -PzevApiBaseUrl=…` (хоёр хувьсагчгүй бол гарын үсэггүй гарна, Play авахгүй). iPhone: [testflight.md](testflight.md).
 
 ## Шаардлага ба бид
 
@@ -24,7 +26,7 @@ Build: Android `gradle -p android :app:bundleRelease -PzevStore -PzevApiBaseUrl=
 | Микрофон асуухаас өмнө юунд хэрэглэхийг хэлэх ([Google](https://support.google.com/googleplay/android-developer/answer/10144311)) | Бэлэн |
 | Гуравдагч хиймэл оюун руу юу явахыг нэрлэж, зөвшөөрөл авах (Apple 5.1.2) | Бэлэн: Google Gemini, Anthropic Claude. «Нууцлал»-аас буцаана |
 | Буруу хариуг апп дотроос мэдэгдэх ([Google](https://support.google.com/googleplay/android-developer/answer/13985936)) | Код бэлэн. Өгөгдлийн сангийн дүрэм нийтэлсний дараа ажиллана |
-| Бүртгэлээ апп, вэбээс устгах ([Google](https://support.google.com/googleplay/android-developer/answer/13327111), Apple 5.1.1) | Бэлэн: «Бүртгэл», `/account` |
+| Бүртгэлээ апп, вэбээс устгах ([Google](https://support.google.com/googleplay/android-developer/answer/13327111), Apple 5.1.1) | Бэлэн: «Бүртгэл», `/account`. Нэвтрэхгүйгээр уншигдах заавар: `/legal/delete` |
 | Гар интернэт, Full Access-гүй бичих, дараагийн гар руу шилжүүлэх (Apple 4.4.1) | Бэлэн |
 | Xcode 26 / iOS 26 SDK ([Apple](https://developer.apple.com/news/upcoming-requirements/)) | `ios.yml` түүгээр угсарна |
 | Дэлгүүрээр зарах | **Байхгүй.** Сайтаар зарж эхэлбэл Apple 3.1.3(b)-ийн дагуу StoreKit, Google-д Play Billing 8+ бичнэ |
@@ -34,7 +36,7 @@ Build: Android `gradle -p android :app:bundleRelease -PzevStore -PzevApiBaseUrl=
 1. **iPhone гарын микрофон.** Apple-ийн баримт гарын өргөтгөл микрофонгүй гэдэг. Манайх веб харагчаар авдаг (`WebMic`). Хамгийн том эрсдэл. Татгалзвал дэлгүүрийн хувилбарт яриаг апп руу шилжүүлнэ.
 2. **«Апп нээх» холбоос** гарнаас өөрийн аппыг нээдэг. 4.4.1 гарыг Тохиргооноос өөр апп нээхийг хориглодог.
 3. **Ард ажиллах `audio` горим** (2.5.4): яагаад хэрэгтэйг доорх тайлбарт бичсэн.
-4. Аппаас нээгддэг сайтын хуудасны цэсэнд «Үнэ» бий (3.1.1).
+4. **Gemini-ийн үнэгүй багц.** Google үнэгүй багцад ирсэн дуу, бичвэрийг ашиглаж болно, хувийн мэдээлэл явуулахыг хориглодог ([нөхцөл](https://ai.google.dev/gemini-api/terms)). Төлбөртэй багцад шилжээгүй бол бүү илгээ.
 5. **Нас.** [Gemini API-ийн нөхцөл](https://ai.google.dev/gemini-api/terms) 18 хүрээгүй хүмүүст зориулсан аппад хориглодог. Дансны эзэн том хүн байсан ч хамаарна.
 
 ## Хуудасны текст
@@ -85,7 +87,7 @@ For people aged 18 and over.
 
 **Зураг, `docs/store/`:** `icon-512.png`, `feature-1024x500.png`, `phone-1…4.png`. Дахин гаргах: `node tools/store/pictures.js`. App Store-ийн 6.9 инчийн зургийг (1320×2868) `ios.yml` симулятороос авч, `iphone` файлд хийнэ.
 
-**Холбоос:** нууцлал `https://zev-voice.vercel.app/privacy` · нөхцөл `/terms` · бүртгэл устгах `/account` · тусламж `/`
+**Холбоос:** нууцлал `https://zev-voice.vercel.app/legal/privacy` · нөхцөл `/legal/terms` · бүртгэл устгах `/legal/delete` · тусламж `/`
 
 ## Маягтын хариулт
 
@@ -94,10 +96,11 @@ For people aged 18 and over.
 | Өгөгдөл | Цуглуулах уу | Яагаад |
 |---|---|---|
 | Имэйл, хэрэглэгчийн ID | Тийм | Бүртгэл |
-| Дуу | Тийм, хадгалахгүй | Яриаг бичвэр болгох. Үйлчилгээ үзүүлэгч: Google |
+| Нэр | Тийм, Google-ээр нэвтэрсэн үед (Android) | Бүртгэл |
+| Дуу | Тийм, бүртгэлтэй холбоотой, хадгалахгүй | Яриаг бичвэр болгох. Үйлчилгээ үзүүлэгч: Google |
 | Бичвэр | Тийм. Хадгалах нь зөвхөн хүн өөрөө асаасан «Миний үгс», өөрөө мэдэгдсэн хариу | Орчуулах, асуултад хариулах. Google, Anthropic |
-| Зураг | Тийм, хадгалахгүй, зөвхөн сонгосон нь | Зургаас асуух |
-| Хэрэглээний тоо | Тийм | Сарын хязгаар |
+| Зураг | Тийм, бүртгэлтэй холбоотой, хадгалахгүй, зөвхөн сонгосон нь | Зургаас асуух |
+| Хэрэглээний тоо, төхөөрөмжийн төрөл, аппын хувилбар | Тийм | Сарын хязгаар, алдаа олох, статистик (Analytics) |
 | Байршил, контакт, төхөөрөмжийн ID | Үгүй | |
 
 «Хадгалахгүй» гэсэн хариулт **Gemini-ийн төлбөртэй багцад шилжсэний дараа** л бүрэн үнэн: үнэгүй багцад Google өөрөө хадгалж, уншиж болно. Шилжихээс өмнө бүү илгээ.

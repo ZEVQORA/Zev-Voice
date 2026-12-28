@@ -273,9 +273,10 @@ private struct Welcome: View {
 }
 
 /// The phone's own list of keyboards, as far as it tells an app. Nil: it does not say, and then nothing is claimed.
+/// The App Store lets an app read only what it wrote itself (reason CA92.1), so its build never looks.
 enum Boards {
     static var on: Bool? {
-        guard let all = UserDefaults.standard.object(forKey: "AppleKeyboards") as? [String], let me = Bundle.main.bundleIdentifier else { return nil }
+        guard !Channel.store, let all = UserDefaults.standard.object(forKey: "AppleKeyboards") as? [String], let me = Bundle.main.bundleIdentifier else { return nil }
         return all.contains { $0.hasPrefix(me) }
     }
 }
@@ -863,7 +864,7 @@ private struct LookPage: View {
             Section {
                 VStack(alignment: .leading, spacing: 10) {
                     Text("Аль гар шиг байх вэ?")
-                    Picker("Аль гар шиг байх вэ?", selection: $form.make) { ForEach(0..<3, id: \.self) { n in Text(KeyForm.makes[n]).tag(n) } }.pickerStyle(.segmented).labelsHidden()
+                    Picker(Channel.store ? "Ямар гар байх вэ?" : "Аль гар шиг байх вэ?", selection: $form.make) { ForEach(0..<3, id: \.self) { n in Text(KeyForm.makes[n]).tag(n) } }.pickerStyle(.segmented).labelsHidden()
                 }.padding(.vertical, 4)
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(alignment: .top, spacing: 14) {
@@ -1021,8 +1022,8 @@ private struct PrivacyPage: View {
                 Text("Нас, профайл зураг, сурсан хэв маяг чинь зөвхөн энэ утсанд үлдэнэ.")
             } footer: { note("Үгийн жагсаалт: FineWeb, FineWeb-2 (Hugging Face), ODC-BY 1.0. Фонт: Onest, SIL OFL 1.1.") }
             Section {
-                site("Нууцлалын бодлого", "privacy")
-                site("Үйлчилгээний нөхцөл", "terms")
+                site("Нууцлалын бодлого", Channel.store ? "legal/privacy" : "privacy")
+                site("Үйлчилгээний нөхцөл", Channel.store ? "legal/terms" : "terms")
                 if !Channel.store { site("Цуцлалт, буцаалт", "refund") }
             }
             Section {
