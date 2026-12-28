@@ -15,7 +15,7 @@ from app.auth import FirebaseAuth
 from app.config import Settings
 from app.errors import ApiError
 from app.google import TOKEN
-from app.mail import PAGE, Allowance, OwnMail
+from app.mail import PAGE, Allowance, OwnMail, server
 from app.main import create_app
 from tests.test_firebase import BASE, KEY, PROJECT, claims
 
@@ -68,7 +68,7 @@ def test_it_goes_to_the_users_own_address_with_our_page_behind_the_button(ask):
     post = ask(box)
     assert post().json()["sent"] is True
     [m] = box.sent
-    assert m["To"] == "bat@example.com" and m["From"] == "Zev Voice <zev@example.com>"
+    assert m["To"] == "bat@example.com" and m["From"] == "Zev Voice <zev@example.com>" and m["Date"] and m["Message-ID"].endswith("@example.com>")
     plain, page = (m.get_body((kind,)).get_content() for kind in ("plain", "html"))
     assert PAGE + "?mode=verifyEmail&oobCode=a%2Bb" in plain
     assert page.count(PAGE + "?mode=verifyEmail&amp;oobCode=a%2Bb") == 3 and "bat@example.com" in page and "%LINK%" not in page and "%EMAIL%" not in page
@@ -113,7 +113,7 @@ def test_the_link_is_made_only_after_gmail_lets_us_in(monkeypatch):
     done = []
 
     class Gmail:
-        def __init__(self, *_, **__): pass
+        def __init__(self, host, port, **_): done.append(host)
         def __enter__(self): return self
         def __exit__(self, *_): done.append("bye")
         def login(self, *_): done.append("in")
@@ -121,7 +121,11 @@ def test_the_link_is_made_only_after_gmail_lets_us_in(monkeypatch):
 
     monkeypatch.setattr(smtplib, "SMTP_SSL", Gmail)
     OwnMail._deliver(Outbox(), lambda: done.append("made") or "letter")
-    assert done == ["in", "made", "letter", "bye"]
+    assert done == ["mail.privateemail.com", "in", "made", "letter", "bye"]
+
+
+def test_a_password_goes_only_to_the_server_of_its_mailbox():
+    assert server("zev.voice@gmail.com") == "smtp.gmail.com" and server("info@zev-voice.xyz") == server("a@gmail.com.evil.mn") == "mail.privateemail.com"
 
 
 def reset(box, email="bat@example.com", times=1):

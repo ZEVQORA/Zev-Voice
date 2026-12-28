@@ -4846,7 +4846,7 @@
                 }
               }
             },
-            "description": "Gmail does not take the server's password; only a new one helps"
+            "description": "The mail server does not take the server's password; only a new one helps"
           },
           "503": {
             "content": {

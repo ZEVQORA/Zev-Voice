@@ -568,7 +568,10 @@ class TestRules:
         with pytest.raises(ApiError) as e:
             waiting.send(ADMIN, *words)
         assert e.value.status_code == 503 and not mail.sent
-        mail.trouble = {"p3@b.mn": smtplib.SMTPRecipientsRefused({})}
+        mail.trouble = {f"p{i}@b.mn": smtplib.SMTPRecipientsRefused({"x": (451, b"too many this hour")}) for i in range(12)}
+        with pytest.raises(ApiError):
+            waiting.send(ADMIN, *words)
+        mail.trouble = {"p3@b.mn": smtplib.SMTPRecipientsRefused({"x": (550, b"nobody")})}
         assert waiting.send(ADMIN, *words) == {"sent": 9, "bad": 1, "left": 1}
         assert waiting.send(ADMIN, *words) == {"sent": 1, "bad": 0, "left": 0} == waiting.send(ADMIN, *words) | {"sent": 1}
         assert sorted(mail.sent) == sorted(f"p{i}@b.mn" for i in range(11) if i != 3), "once each, and not in the other language"

@@ -40,7 +40,7 @@ function List({ of, ...props }: Props & { of: Of }) {
   const languages = wait ? (["mn", "en"] as const).filter((l) => people.some((p) => p.language === l && !told(p))) : (["mn"] as const);
   const [language, setLanguage] = useState<"mn" | "en">("mn"), to = languages.some((l) => l === language) ? language : languages[0] ?? "mn";
   const reach = wait ? people.filter((p) => p.language === to && !told(p)).length : s?.all ?? 0, words = JSON.stringify([subject, text, to]);
-  const say = (status: number) => { if (status === 401 || status === 403) props.onLeave(OUT); else setNote(status === 429 ? "Өнөөдрийн захидлын хязгаар дууслаа. Үлдсэнийг маргааш үргэлжлүүлнэ." : status === 502 ? "Захидал явсангүй. Gmail манай серверийн нууц үгийг зөвшөөрсөнгүй: zev.voice@gmail.com дээр шинэ App Password үүсгэж ZEV_MAIL_PASSWORD-ыг солино." : status === 503 ? "Захидал явсангүй. Түр хүлээгээд дахин дарна уу. Хүлээж авсан хүнд давхар очихгүй." : BAD); };
+  const say = (status: number) => { if (status === 401 || status === 403) props.onLeave(OUT); else setNote(status === 429 ? "Өнөөдрийн захидлын хязгаар дууслаа. Үлдсэнийг маргааш үргэлжлүүлнэ." : status === 502 ? "Захидал явсангүй. Шуудангийн сервер нууц үгийг зөвшөөрсөнгүй: ZEV_MAIL_USER-ийн шуудан дээр шинэ App password үүсгэж ZEV_MAIL_PASSWORD-ыг солино." : status === 503 ? "Захидал явсангүй. Түр хүлээгээд дахин дарна уу. Хүлээж авсан хүнд давхар очихгүй." : BAD); };
   const write = async (test: boolean) => {
     if (sending || (!test && !confirm(`«${subject.trim()}» захидал ${wait ? `${n(reach)} хүнд` : `${n(reach)} тестлэгчид`} очно. Буцаах боломжгүй. Илгээх үү?`))) return;
     setSending(true); setNote("Илгээж байна…"); let sent = 0, no = 0;
