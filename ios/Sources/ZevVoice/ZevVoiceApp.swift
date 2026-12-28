@@ -295,23 +295,22 @@ final class Recorder {
     // MARK: speaking from the keyboard
 
     /// How long the microphone waits for the next dictation.
-    static let patience: TimeInterval = Channel.store ? 15 * 60 : 5 * 60 // in the App Store the keyboard cannot open the app again
+    static let patience: TimeInterval = 5 * 60
 
     /// Only a question that our own keyboard wrote a moment ago opens the microphone. A bare link does not.
+    /// In the App Store the keyboard only listens by itself, and the app never works in the background.
     func askedByKeyboard() {
-        guard !lending, phase == .idle, let ask = shared.voice.next(), ask.act == .start else { return }
+        guard !Channel.store, !lending, phase == .idle, let ask = shared.voice.next(), ask.act == .start else { return }
         lend(to: ask.id)
     }
-    /// The user's own button on the first page: the microphone waits for the keyboard, and nothing is recorded before a tap there.
-    func lendToKeyboard() { if !lending, phase == .idle { lend(to: nil) } }
-    private func lend(to id: String?) {
+    private func lend(to id: String) {
         run { [self] in
             guard configured else { throw BackendError("not_configured") }
             await look(); guard email != nil else { throw BackendError("unauthorized") }
             guard shared.maySend else { asksConsent = true; return }
             guard await AVAudioApplication.requestRecordPermission() else { problem = "Тохиргооноос микрофоныг зөвшөөрнө үү"; return }
             guard !lending else { return } // tapped twice
-            try recorder.open(forKeyboard: true); lending = true; lent = Date(); outcome = .init(.ready); if let id { listen(to: id) }
+            try recorder.open(forKeyboard: true); lending = true; lent = Date(); outcome = .init(.ready); listen(to: id)
             let center = NotificationCenter.default
             for name in [AVAudioSession.interruptionNotification, AVAudioSession.mediaServicesWereResetNotification, .AVAudioEngineConfigurationChange] {
                 // A phone call or new headphones: let go. The next tap on the keyboard opens the app again.

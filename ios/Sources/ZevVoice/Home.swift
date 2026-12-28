@@ -605,16 +605,7 @@ private struct Home: View {
                 if !m.problem.isEmpty { words(m.problem, 14) }
             }.arrive(1).sheet(isPresented: $login) { SignInPage() }.onChange(of: m.email) { _, now in if now != nil { login = false } }
         }
-        if Channel.store, m.configured, m.email != nil, !m.lending {
-            Card {
-                title("Гар дээрээ ярих", 20)
-                words("Асаагаад бичих апп руугаа буц. Гарын цэнхэр товч \(Int(Model.patience / 60)) минут бэлэн байна.")
-                if AVAudioApplication.shared.recordPermission == .denied {
-                    words("Микрофон хаалттай байна. Тохиргоо → Zev Voice → Microphone-ыг асаа.", 14)
-                    Button("Тохиргоо нээх") { if let u = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(u) } }.buttonStyle(Press())
-                } else { Button("Ярихыг асаах") { m.lendToKeyboard() }.buttonStyle(Press()) }
-            }.arrive(2)
-        }
+        if m.configured, m.email != nil { MicNeeded() }
         #if !STORE
         NewVersion()
         #endif
@@ -671,6 +662,27 @@ private struct Ages: View {
     }
 }
 
+/// Shown only while the phone does not let us hear. A keyboard cannot ask for the microphone, so it is asked for here, once.
+private struct MicNeeded: View {
+    @EnvironmentObject private var m: Model
+    @Environment(\.scenePhase) private var scene
+    @State private var now = AVAudioApplication.shared.recordPermission
+    var body: some View {
+        Group {
+            if now != .granted, m.shared.maySend {
+                Card {
+                    title("Микрофоныг зөвшөөр", 20)
+                    words(now == .denied ? "Микрофон хаалттай байна. Тохиргооноос Microphone-ыг асаа." : "Нэг удаа зөвшөөрвөл дараа нь гараасаа шууд ярина.")
+                    Button(now == .denied ? "Тохиргоо нээх" : "Зөвшөөрөх") {
+                        if now == .denied { if let u = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(u) } }
+                        else { Task { _ = await AVAudioApplication.requestRecordPermission(); look() } }
+                    }.buttonStyle(Press())
+                }.arrive(2)
+            }
+        }.onChange(of: scene) { _, _ in look() }.onChange(of: m.asksConsent) { _, _ in look() }
+    }
+    private func look() { now = AVAudioApplication.shared.recordPermission }
+}
 #if !STORE
 /// A newer version is on our site. Apple lets no app outside the App Store install itself, so this shows the way.
 private struct NewVersion: View {

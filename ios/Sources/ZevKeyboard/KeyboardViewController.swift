@@ -218,7 +218,7 @@ final class KeyboardViewController: UIInputViewController, @preconcurrency Edito
                 var more: (name: String, go: () -> Void)?
                 if let text, !mongolian {
                     if Clips.foreign(text), typist.words?.mongolian(text) == nil { more = (name: "Монголоор", go: { [weak self] in self?.about(text, nil, mongolian: true) }) }
-                    else if !Channel.store { more = (name: "Өөрөөр хэлэх", go: { [weak self] in self?.closeAnswer(); self?.listenHere(.init(asked: true, text: text)) }) }
+                    else { more = (name: "Өөрөөр хэлэх", go: { [weak self] in self?.closeAnswer(); self?.listenHere(.init(asked: true, text: text)) }) }
                 }
                 card(new.text, more, new.others)
             case .failure(let e): let e = e as? BackendError ?? BackendError("engine_error"); tell(e.code == "edit_failed" ? BackendError("reply_failed") : e)
@@ -253,7 +253,7 @@ final class KeyboardViewController: UIInputViewController, @preconcurrency Edito
         case .done: said = nil; refresh()
         case .tidy, .english: if let s = said { change(s.text, .init(earlier: s)) { [backend] in try await backend.rewrite(s.text, offer == .tidy ? "natural" : "translate").final } }
         case .tidySelection, .englishSelection: let s = selected; change(s, .init(text: s)) { [backend] in try await backend.rewrite(s, offer == .tidySelection ? "natural" : "translate").final }
-        case .ask: if hasFullAccess, shared.voice.state != nil, mic.face == .ready { throughApp(); forZev = true } else { listenHere(.init(asked: true, text: selected)) }
+        case .ask: listenHere(.init(asked: true, text: selected))
         case .zev: openLine()
         case .clips: openClips()
         case .paste: paste(copiedText())
@@ -354,7 +354,6 @@ final class KeyboardViewController: UIInputViewController, @preconcurrency Edito
             await backend.reload(); mayListen = await backend.email != nil && shared.maySend
             guard case .off = here, view.window != nil else { return } // tapped twice, or the keyboard has gone
             guard mayListen else { need(shared.maySend ? "Аппад нэг удаа нэвтэр" : "Аппад зөвшөөрлөө өг"); return }
-            if Channel.store { need("Zev Voice аппад «Ярихыг асаах» дар"); return }
             ear.load(in: view)
             if ear.ready { listenHere(about) } else { wanted = (about, Date() + 6); tell("Бэлдэж байна…", for: 6); watch() }
         }

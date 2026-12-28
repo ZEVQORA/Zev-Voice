@@ -1,4 +1,3 @@
-#if !STORE
 /// The small page that listens inside the keyboard. Apple gives a keyboard's own process no microphone, but WebKit
 /// records in a process of its own. Only public API. The page loads nothing, keeps nothing and sends sound to nobody but
 /// the keyboard: 16 kHz, 16 bit, mono, as it comes.
@@ -59,4 +58,3 @@ public enum MicPage {
     </script>
     """
 }
-#endif

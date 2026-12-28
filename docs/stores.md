@@ -13,7 +13,7 @@
 | Нас | 13+ | 18+ |
 | Гарын загварын нэр | iPhone шиг, Samsung шиг | Сонгодог, Тоон мөртэй: өөр компанийн нэргүй |
 | Нууцлал, нөхцөл | `/privacy`, `/terms` | `/legal/privacy`, `/legal/terms`: цэсгүй, үнэ рүү хүрэх замгүй |
-| Гараас ярих (iPhone) | Гар дээрээ шууд | Аппын «Ярихыг асаах» дарсны дараа 15 минут. Гар веб харагч, өөр апп нээх товчгүй (4.4.1) |
+| Гараас ярих (iPhone) | Гар дээрээ шууд. Нэвтрэх, зөвшөөрөл дутуу бол «Апп нээх» товч | Гар дээрээ шууд. Дутуу зүйлийг үгээр хэлнэ, өөр апп нээхгүй (4.4.1). Ард ажиллах горимгүй (2.5.4) |
 | Хувилбарын дугаар (iPhone) | 0.23 | 1.0-оос эхэлнэ: 2.2 туршилтын хувилбар хориглодог |
 | Google-ээр нэвтрэх (iPhone) | Асаавал | Үгүй: Sign in with Apple хамт байх ёстой (4.8) |
 
@@ -35,7 +35,7 @@ Build: Android `ZEV_KEYSTORE=… ZEV_KEYSTORE_PASSWORD_FILE=… gradle -p androi
 
 ## Татгалзаж болох шалтгаанууд
 
-1. **Ард ажиллах `audio` горим** (2.5.4). Гар микрофонгүй тул апп 15 минут хүртэл сонсоход бэлэн байна: хэрэглэгч өөрөө асаана, улбар шар цэг харагдана, өөрөө унтраана. Яагаад хэрэгтэйг доорх тайлбарт бичсэн.
+1. **Гарын микрофон.** Apple гарын процесст микрофон өгдөггүй, гар доторх веб харагч (`WebMic`) өөрийн процесст бичнэ. Зөвхөн нээлттэй API. App Store-д байгаа апп ингэж байна: [Raycast](https://www.raycast.com/changelog/ios) 1.5.5 (2026-11-19), [Hex](https://apps.apple.com/us/app/hex-voice-dictation-keyboard/id6836837368) (iOS 26-аас дээш). [Wispr Flow](https://docs.wisprflow.ai/articles/6269634092-adapting-to-ios-26-4) мөн апп нээхгүй бичдэг, яаж гэдгээ хэлээгүй. Apple үүнийг зөвшөөрсөн, хориглосон албан бичвэр олоогүй, [KeyboardKit](https://keyboardkit.com/blog/2026/11/20/raycast-has-solved-keyboard-dictation-without-main-app-round-trip) хожим хаагдаж магадгүй гэж анхааруулсан. Татгалзвал: 4e8f185 дэх «Ярихыг асаах» арга бэлэн.
 2. **Багц** (3.1.1, 3.1.3(b)). Дэлгүүрийн хувилбар юу ч зардаггүй. Сайтаар зарж эхэлбэл StoreKit нэмж байж дараагийн хувилбараа илгээнэ.
 3. **Монгол хэл.** Шалгагч уншиж чадахгүй: доорх тайлбарт товч бүрийн орчуулга бий. Дэлгэцийн бичлэг хавсаргавал илүү найдвартай.
 4. **Gemini-ийн үнэгүй багц.** Google үнэгүй багцад ирсэн дуу, бичвэрийг ашиглаж болно, хувийн мэдээлэл явуулахыг хориглодог ([нөхцөл](https://ai.google.dev/gemini-api/terms)). Төлбөртэй багцад шилжээгүй бол бүү илгээ.
@@ -115,7 +115,7 @@ For people aged 18 and over.
 
 ## Шалгагчид өгөх тайлбар
 
-Өмнө нь туршилтын бүртгэл нээж, имэйлийг нь баталгаажуулаад `/admin`-аас Pro олгоно. Нэр, нууц үгийг зөвхөн дэлгүүрийн маягтад бичнэ.
+Өмнө нь туршилтын бүртгэл нээж, имэйлийг нь баталгаажуулаад `/admin`-аас Pro олгоно: хязгаарт тулахгүй. Дэлгүүрийн хувилбарт багцын нэр хаана ч харагдахгүй. Нэр, нууц үгийг зөвхөн дэлгүүрийн маягтад бичнэ.
 
 ```text
 Zev Voice is a Mongolian keyboard with dictation.
@@ -123,12 +123,12 @@ Zev Voice is a Mongolian keyboard with dictation.
 1. Open the app and follow the steps: turn on the keyboard, allow Full Access (iPhone), choose Zev Voice.
 2. Typing works without an account, without Full Access and offline. Try "sainuu" on the EN layout and pick the Cyrillic word.
 3. Sign in with the demo account below (Нэвтрэх = Sign in). The app asks for your permission before anything is sent (Зөвшөөрөх = Allow).
-   On the first page tap "Ярихыг асаах" (Turn on dictation) and allow the microphone. The app says it is listening.
-   Go to Notes, choose Zev Voice, tap the blue button, speak, tap it again. The text goes into the field.
+   Then allow the microphone.
+   Go to Notes, choose Zev Voice, tap the blue button, speak, tap it again. The text goes into the field. The app is not opened.
 4. Tap the small face on the keyboard to ask Zev a question. The answer goes into the field only when you tap "Оруулах" (Insert). The flag reports a wrong answer.
 
 Full Access is used only to send speech and questions to our server after the user taps a button. The app names Google Gemini and Anthropic Claude and asks for permission before anything is sent; it can be withdrawn under Settings → Privacy (Тохиргоо → Нууцлал).
-Background audio (2.5.4): a keyboard extension has no microphone, so the app records for it. The user turns this on with a button in the app, iOS shows the orange dot the whole time, sound is kept only between two taps on the blue button, and it ends after 15 minutes without use or with "Микрофоныг унтраах" (Turn off the microphone).
+Microphone: it opens only when the user taps the blue button on the keyboard and closes when they tap it again, tap ✕, hide the keyboard, or after 5 minutes. iOS shows its orange dot, the keyboard shows a wave and a clock. The app has no background mode. The keyboard uses public API only: WKWebView with getUserMedia and requestMediaCapturePermissionFor, with the microphone permission the user gave to the app.
 The keyboard opens no other app (4.4.1). Without Full Access, network or an account everything about typing works.
 Delete account: Тохиргоо (Settings) → your email → "Бүртгэлээ устгах" (Delete account).
 The app's language is Mongolian.
