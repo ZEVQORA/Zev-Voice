@@ -204,13 +204,13 @@ Vercel-ийн үнэгүй Hobby багц зөвхөн хувийн, арилж�
 
 Firebase Console → **Security → Authentication → Templates**:
 
-1. **Email address verification**: Sender name `Zev Voice`, Reply to `zevqora.ai@gmail.com`, Subject `Zev Voice: имэйлээ баталгаажуулна уу`. Их биеийг Firebase өөрчлүүлдэггүй (спамаас сэргийлдэг).
+1. **Email address verification**: Sender name `Zev Voice`, From `noreply@zev-voice.xyz` (домэйн холбогдсон), Reply to `info@zev-voice.xyz`. SMTP settings унтраалттай: нөөц зам нь манай шуудангаас хамаарахгүй, Subject `Zev Voice: имэйлээ баталгаажуулна уу`. Их биеийг Firebase өөрчлүүлдэггүй (спамаас сэргийлдэг).
 2. Мөн цонхонд **Customize action URL** → `https://zev-voice.xyz/auth`. Энэ нь бүх захидалд үйлчилнэ. Хуудас нь `site/app/auth`.
 3. **Password reset**: ижил нэр, Subject `Zev Voice: нууц үгээ солих`, Message талбарт `firebase/emails/reset-password.html`-ийг бүтнээр нь хуулна. Одоо энэ нь нөөц: доорх өөрийн захидал явж чадаагүй үед л хэрэглэгдэнэ.
 
 ### Хоёр захидал өөрийн загвараар
 
-Баталгаажуулах: `POST /v1/confirm-email`, загвар `app/confirm-email.html`. Нууц үг солих: `POST /v1/reset-password`, загвар `app/reset-email.html`. Хоёулаа `app/mail.py`. Google холбоосыг үүсгэж, манай шуудан хүргэнэ. Тохируулаагүй, эсвэл илгээж чадаагүй үед апп Firebase-ийн энгийн захидлыг өөрөө хүснэ. **2026-12-28-нд жинхэнэ бүртгэл дээр захидал явсангүй, шалтгааныг тогтоогоогүй.** Шалгах: `/admin` → «Хүлээлт, тест» → «Эхлээд өөртөө илгээж харах». Gmail нууц үгийг зөвшөөрөөгүй бол тэнд шууд хэлнэ (502 `mail_sign_in`).
+Баталгаажуулах: `POST /v1/confirm-email`, загвар `app/confirm-email.html`. Нууц үг солих: `POST /v1/reset-password`, загвар `app/reset-email.html`. Хоёулаа `app/mail.py`. Google холбоосыг үүсгэж, манай шуудан хүргэнэ. Тохируулаагүй, эсвэл илгээж чадаагүй үед апп Firebase-ийн энгийн захидлыг өөрөө хүснэ. 2026-12-28-нд `info@zev-voice.xyz`-оос админы мэдэгдэл, нууц үг сэргээх захидал хоёр Gmail-ийн Inbox-д ирсэн; мэдэгдэл дээр DKIM, SPF, DMARC гурвуулаа pass. Бусад шуудан (Outlook, Yahoo) дээр шалгаагүй. Шалгах: `/admin` → «Хүлээлт, тест» → «Эхлээд өөртөө илгээж харах». Шуудангийн сервер нууц үгийг зөвшөөрөөгүй бол тэнд шууд хэлнэ (502 `mail_sign_in`).
 
 **Өөрийн домэйнээс (`info@zev-voice.xyz`, Namecheap Private Email).** [privateemail.com](https://privateemail.com) → Settings → Launch Security Center → App passwords → Create new password. Vercel-ийн API төсөлд `ZEV_MAIL_USER` = `info@zev-voice.xyz`, `ZEV_MAIL_PASSWORD` = тэр нууц үг: хоёуланг нь зэрэг сольж, дахин deploy. Серверийг хаягаар нь `app/mail.py` → `server` өөрөө сонгоно. DNS дээр SPF, DMARC, DKIM (`privateemail._domainkey`) гурвуулаа байх ёстой. Туршилтын 30 хоногт цагт 20 захидал, төлбөртэйд 500. Хэтэрвэл Firebase-ийн захидал явна. Доорх 1-р алхам Gmail-ээс явуулах үед л хэрэгтэй.
 
