@@ -16,5 +16,5 @@ export function pageMeta(lang: Lang, path: string): { title: string; description
 }
 export function metadataFor(path: string): Metadata {
   const m = pageMeta("mn", path)!;
-  return { ...m, alternates: { canonical: path }, openGraph: { ...m, url: path, locale: "mn_MN", alternateLocale: "en_US", type: "website", siteName: "Zev Voice" } };
+  return { ...m, alternates: { canonical: path }, openGraph: { ...m, url: path, locale: "mn_MN", alternateLocale: "en_US", type: "website", siteName: "Zev Voice", images: [{ url: "/opengraph-image.jpg", width: 1200, height: 630, alt: "Zev Voice" }] } };
 }

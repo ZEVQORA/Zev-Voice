@@ -285,6 +285,7 @@ const mn = {
     busy: "Түр хүлээнэ үү…", again: "Дахин оролдох", down: "Мэдээллийг уншиж чадсангүй. Дахин оролдоорой.",
     error: { wrong: "Имэйл эсвэл нууц үг буруу байна.", exists: "Энэ имэйл бүртгэлтэй байна.", weak: "Нууц үг дор хаяж 8 тэмдэгт байна.", easy: "Өөр нууц үг сонгоно уу. Урт, таахад хэцүү байх тусмаа сайн.", noEmail: "Имэйл хаягаа оруулна уу.", badEmail: "Имэйл хаягаа зөв бичсэн эсэхээ шалгаарай.", noPassword: "Нууц үгээ оруулна уу.", wait: "Олон удаа оролдлоо. Түр хүлээгээд дахин оролдоорой.", again: "Дахин нэвтэрнэ үү.", network: "Интернэт холболтоо шалгаад дахин оролдоно уу.", failed: "Болсонгүй. Түр хүлээгээд дахин оролдоно уу." },
   },
+  lost: { none: ["Хуудас олдсонгүй", "Хаяг хуучирсан эсвэл буруу бичигдсэн байж магадгүй.", "Нүүр хуудас руу"], broken: ["Алдаа гарлаа", "Энэ нь манай талынх. Дахин оролдоорой.", "Дахин оролдох"] },
   paid: {
     yes: ["Баярлалаа!", "Одоо Zev Voice апп руугаа буцаарай. Төлбөр орсныг апп өөрөө шалгаад багцыг тань нээнэ."],
     no: ["Төлбөр хийгдээгүй", "Мөнгө хасагдаагүй. Zev Voice апп руугаа буцаад хүссэн үедээ дахин оролдоорой."],
@@ -589,6 +590,7 @@ const en: Dict = {
     busy: "One moment…", again: "Try again", down: "We could not read your account. Please try again.",
     error: { wrong: "The email or the password is wrong.", exists: "This email already has an account.", weak: "The password needs at least 8 characters.", easy: "Choose another password. Longer and harder to guess is better.", noEmail: "Enter your email address.", badEmail: "Check that the email address is right.", noPassword: "Enter your password.", wait: "Too many tries. Wait a moment and try again.", again: "Please sign in again.", network: "Check your internet connection and try again.", failed: "That did not work. Wait a moment and try again." },
   },
+  lost: { none: ["This page is not here", "The address may be old or mistyped.", "Go to the front page"], broken: ["Something went wrong", "It is on our side. Please try again.", "Try again"] },
   paid: {
     yes: ["Thank you!", "Now go back to the Zev Voice app. It checks the payment by itself and opens your plan."],
     no: ["Nothing was paid", "No money was taken. Go back to the Zev Voice app and try again whenever you like."],

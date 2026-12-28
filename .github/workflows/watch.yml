@@ -1,0 +1,36 @@
+name: Watch
+# Somebody must hear about it when the site or the server stops. Every half hour it asks like a visitor, three times before
+# it says so. One issue is opened, GitHub mails who watches the repository, and it closes itself when all is well again.
+on:
+  schedule: [{ cron: "11,41 * * * *" }]
+  workflow_dispatch:
+permissions: { contents: read, issues: write }
+concurrency: { group: watch }
+jobs:
+  ask:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TITLE: Zev Voice хариу өгөхгүй байна
+    steps:
+      - run: |
+          ask() { # name, address, word that must be in the answer
+            for try in 1 2 3; do curl -fsS -m 25 "$2" 2>/dev/null | grep -qF "$3" && return; sleep 40; done
+            echo "- $1: $2" >> down.txt
+          }
+          touch down.txt
+          ask "Сайт" https://zev-voice.vercel.app/ "Zev Voice" &
+          ask "Миний бүртгэл" https://zev-voice.vercel.app/account "Zev Voice" &
+          ask "Апп шинэчлэлт" https://zev-voice.vercel.app/updates/desktop.json '"version"' &
+          ask "Сервер" https://zev-voice-api-lovat.vercel.app/readyz '"status":"ready"' &
+          ask "Нэвтрэлт" https://zev-voice-api-lovat.vercel.app/v1/config '"firebase_web_key"' &
+          wait
+          open=$(gh issue list --state open --search "in:title \"$TITLE\"" --json number --jq '.[0].number // empty')
+          if [ -s down.txt ]; then
+            cat down.txt
+            [ -n "$open" ] || gh issue create --title "$TITLE" --body "$(cat down.txt)"$'\n\nЮу хийх вэ: docs/deploy.md, «Унасан үед».'
+            exit 1
+          fi
+          [ -z "$open" ] || gh issue close "$open" --comment "Дахин хэвийн ажиллаж байна."
