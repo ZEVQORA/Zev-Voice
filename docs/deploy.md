@@ -159,14 +159,14 @@ Firebase Console → **Security → Authentication → Templates**:
 
 1. **Email address verification**: Sender name `Zev Voice`, Reply to `zevqora.ai@gmail.com`, Subject `Zev Voice: имэйлээ баталгаажуулна уу`. Их биеийг Firebase өөрчлүүлдэггүй (спамаас сэргийлдэг).
 2. Мөн цонхонд **Customize action URL** → `https://zev-voice.vercel.app/auth`. Энэ нь бүх захидалд үйлчилнэ. Хуудас нь `site/app/auth`.
-3. **Password reset**: ижил нэр, Subject `Zev Voice: нууц үгээ солих`, Message талбарт `firebase/emails/reset-password.html`-ийг бүтнээр нь хуулна.
+3. **Password reset**: ижил нэр, Subject `Zev Voice: нууц үгээ солих`, Message талбарт `firebase/emails/reset-password.html`-ийг бүтнээр нь хуулна. Одоо энэ нь нөөц: доорх өөрийн захидал явж чадаагүй үед л хэрэглэгдэнэ.
 
-### Баталгаажуулах захидал өөрийн загвараар
+### Хоёр захидал өөрийн загвараар
 
-`POST /v1/confirm-email` (`app/mail.py`, загвар `app/confirm-email.html`). Google холбоосыг үүсгэж, Gmail хүргэнэ. Тохируулаагүй, эсвэл илгээж чадаагүй үед апп Firebase-ийн энгийн захидлыг өөрөө хүснэ. **Бодит Gmail-ээр хараахан илгээж үзээгүй.**
+Баталгаажуулах: `POST /v1/confirm-email`, загвар `app/confirm-email.html`. Нууц үг солих: `POST /v1/reset-password`, загвар `app/reset-email.html`. Хоёулаа `app/mail.py`. Google холбоосыг үүсгэж, Gmail хүргэнэ. Тохируулаагүй, эсвэл илгээж чадаагүй үед апп Firebase-ийн энгийн захидлыг өөрөө хүснэ. **Бодит Gmail-ээр хараахан илгээж үзээгүй.**
 
 1. `zev.voice@gmail.com` дээр 2-Step Verification асаагаад [App Password](https://myaccount.google.com/apppasswords) үүсгэ. `ZEV_MAIL_USER` = хаяг, `ZEV_MAIL_PASSWORD` = 16 тэмдэгт.
 2. Google Cloud Console → IAM → Service Accounts: шинэ account, зөвхөн **Firebase Authentication Admin** эрхтэй. Keys → Add key → JSON. Файлын бүх агуулга = `ZEV_MAIL_GOOGLE_ACCOUNT`. Энэ түлхүүр хэрэглэгчдийн бүртгэлийг өөрчилж чадна: чат, Git, утсанд бүү тавь.
 3. Vercel-ийн API төсөлд гурвууланг нь Sensitive болгож нэмээд дахин deploy. `/readyz` дээр `"confirmation_email": "own"` гарвал бэлэн. Дутуу, буруу бол API унахгүй, Firebase-ийн захидал явна.
 
-Үнэгүй Gmail өдөрт цөөн зуун захидал явуулдаг, хаяг нь `@gmail.com`. Олон хэрэглэгчтэй болоход өөрийн домэйн, имэйл илгээх үйлчилгээ рүү шилжинэ: `_deliver`-ийг солино.
+Нууц үг солих захидал нэг сервер дээр өдөрт 150-аас хэтрэхгүй (`Allowance`), ингэснээр баталгаажуулах захидалд зай үлдэнэ. Үнэгүй Gmail өдөрт цөөн зуун захидал явуулдаг, хаяг нь `@gmail.com`. Олон хэрэглэгчтэй болоход өөрийн домэйн, имэйл илгээх үйлчилгээ рүү шилжинэ: `_deliver`-ийг солино.

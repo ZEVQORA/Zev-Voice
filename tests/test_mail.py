@@ -1,4 +1,4 @@
-"""Our own confirmation email. Google and Gmail are stood in for: nothing is sent from here."""
+"""Our own two emails. Google and Gmail are stood in for: nothing is sent from here."""
 
 import json
 import time
@@ -13,7 +13,7 @@ from fastapi.testclient import TestClient
 from app.auth import FirebaseAuth
 from app.config import Settings
 from app.google import TOKEN
-from app.mail import PAGE, ConfirmationMail
+from app.mail import PAGE, Allowance, OwnMail
 from app.main import create_app
 from tests.test_firebase import BASE, KEY, PROJECT, claims
 
@@ -22,9 +22,11 @@ ACCOUNT = json.dumps({"project_id": PROJECT, "client_email": "mail@demo.iam.gser
 MAIL = {"ZEV_MAIL_USER": "zev@example.com", "ZEV_MAIL_PASSWORD": "app-password", "ZEV_MAIL_GOOGLE_ACCOUNT": ACCOUNT}
 
 
-class Outbox(ConfirmationMail):
-    def __init__(self, refuse=False):
-        self.asked, self.sent = [], []
+class Outbox(OwnMail):
+    LEAST = 0.0
+
+    def __init__(self, refuse=False, says="", broken=False):
+        self.asked, self.sent, self.broken = [], [], broken
 
         def google(request: httpx.Request) -> httpx.Response:
             self.asked.append(request)
@@ -33,11 +35,15 @@ class Outbox(ConfirmationMail):
                 assert claims["scope"].endswith("/identitytoolkit")
                 return httpx.Response(200, json={"access_token": "google-token", "expires_in": 3600})
             assert request.headers["authorization"] == "Bearer google-token" and PROJECT in str(request.url)
+            if says:
+                return httpx.Response(400, json={"error": {"message": says}})
             return httpx.Response(400 if refuse else 200, json={"oobLink": "https://demo.firebaseapp.com/__/auth/action?mode=verifyEmail&oobCode=a%2Bb&apiKey=x"})
 
         super().__init__(PROJECT, ACCOUNT, "zev@example.com", "app-password", client=httpx.Client(transport=httpx.MockTransport(google)))
 
     def _deliver(self, m):
+        if self.broken:
+            raise OSError("bat@example.com refused")
         self.sent.append(m)
 
 
@@ -97,3 +103,54 @@ def test_a_wrong_setting_only_turns_it_off(bad, caplog):
     assert off.mail_user is None and off.mail_password is None and "confirmation_mail_off" in caplog.text and "app-password" not in caplog.text
     assert TestClient(create_app(off)).get("/readyz").json()["confirmation_email"] == "firebase"
     assert TestClient(create_app(ok)).get("/readyz").json()["confirmation_email"] == "own"
+
+
+def reset(box, email="bat@example.com", times=1):
+    api = TestClient(create_app(Settings.from_env(BASE), auth=FirebaseAuth(PROJECT), mail=box))
+    return [api.post("/v1/reset-password", json={"email": email}) for _ in range(times)][-1]
+
+
+def test_a_new_password_without_signing_in():
+    box = Outbox()
+    assert reset(box).json()["sent"] is True
+    [m] = box.sent
+    assert m["To"] == "bat@example.com" and m["Subject"] == "Zev Voice: нууц үгээ солих"
+    assert json.loads(box.asked[-1].content) == {"requestType": "PASSWORD_RESET", "email": "bat@example.com", "returnOobLink": True}
+    plain, page = (m.get_body((kind,)).get_content() for kind in ("plain", "html"))
+    assert PAGE + "?mode=resetPassword&oobCode=a%2Bb" in plain and page.count(PAGE + "?mode=resetPassword&amp;oobCode=a%2Bb") == 3
+    assert "%LINK%" not in page and "%EMAIL%" not in page and "баталгаажуул" not in page
+    assert reset(Outbox(), times=2).status_code == 429, "not twice in ten seconds"
+
+
+@pytest.mark.parametrize("says", ["EMAIL_NOT_FOUND", "USER_DISABLED : off"])
+def test_nobody_learns_who_has_an_account(says, caplog):
+    box, known = Outbox(says=says), reset(Outbox())
+    r = reset(box)
+    assert (r.status_code, r.json()["sent"], set(r.json())) == (known.status_code, True, set(known.json())) and not box.sent and "bat@" not in caplog.text
+
+
+def test_as_long_for_an_unknown_address(monkeypatch):
+    monkeypatch.setattr(Outbox, "LEAST", 0.3)
+    for box in (Outbox(), Outbox(says="EMAIL_NOT_FOUND")):
+        start = time.monotonic()
+        assert reset(box).status_code == 200 and time.monotonic() - start >= 0.3
+
+
+def test_firebase_writes_when_gmail_does_not(caplog):
+    box = Outbox(broken=True)
+    assert reset(box).status_code == 200 and "bat@" not in caplog.text
+    assert json.loads(box.asked[-1].content) == {"requestType": "PASSWORD_RESET", "email": "bat@example.com"}
+    assert [reset(x).status_code for x in (Outbox(says="QUOTA_EXCEEDED"), None)] == [503, 503], "then the app asks Firebase"
+
+
+@pytest.mark.parametrize("email", ["", "bat", "a@b.mn\r\nBcc: c@d.mn", "a@b.mn\n", "a@b.mn,c@d.mn", "a <a@b.mn>", "a@" + "b" * 260])
+def test_only_one_plain_address(email):
+    box = Outbox()
+    assert reset(box, email).status_code == 422 and not box.asked
+
+
+def test_an_allowance_a_day(monkeypatch):
+    few = Allowance(each=2, all_=3)
+    assert [few.take(x) for x in ("a@b.mn", "A@b.mn", "a@b.mn", "c@b.mn", "d@b.mn")] == [True, True, False, True, False]
+    monkeypatch.setattr(time, "time", lambda now=time.time(): now + 86400)
+    assert few.take("a@b.mn")

@@ -168,6 +168,22 @@
         "title": "ReportRequest",
         "type": "object"
       },
+      "ResetRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "email": {
+            "maxLength": 254,
+            "pattern": "^[^\\s,;<>@\\\"\\\\]+@[^\\s,;<>@\\\"\\\\]+$",
+            "title": "Email",
+            "type": "string"
+          }
+        },
+        "required": [
+          "email"
+        ],
+        "title": "ResetRequest",
+        "type": "object"
+      },
       "SyncRequest": {
         "additionalProperties": false,
         "properties": {
@@ -2294,6 +2310,217 @@
           }
         },
         "summary": "An answer of Zev the user found wrong or offensive"
+      }
+    },
+    "/v1/reset-password": {
+      "post": {
+        "description": "Without signing in, as with Firebase's own one. The answer is the same, and takes as long, whether the address has an\naccount or not. On any other answer than 200 the app asks Firebase for its email.",
+        "operationId": "reset_password_v1_reset_password_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResetRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "properties": {
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "sent": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "request_id",
+                    "sent"
+                  ],
+                  "title": "Response Reset Password V1 Reset Password Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Sent if the address has an account. It is not said whether it does"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error": {
+                      "properties": {
+                        "code": {
+                          "enum": [
+                            "invalid_request",
+                            "audio_missing",
+                            "audio_empty",
+                            "audio_too_large",
+                            "audio_too_long",
+                            "unsupported_audio_format",
+                            "engine_not_ready",
+                            "engine_error",
+                            "busy",
+                            "timeout",
+                            "not_found",
+                            "method_not_allowed",
+                            "internal_error",
+                            "unauthorized",
+                            "forbidden",
+                            "rate_limited",
+                            "quota_exceeded",
+                            "auth_unavailable",
+                            "payment_unavailable"
+                          ],
+                          "type": "string"
+                        },
+                        "message": {
+                          "description": "Developer-facing English text. Do not show to users; switch on code.",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "request_id",
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "audio_empty / audio_too_long / invalid_request (bad enum value)"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error": {
+                      "properties": {
+                        "code": {
+                          "enum": [
+                            "invalid_request",
+                            "audio_missing",
+                            "audio_empty",
+                            "audio_too_large",
+                            "audio_too_long",
+                            "unsupported_audio_format",
+                            "engine_not_ready",
+                            "engine_error",
+                            "busy",
+                            "timeout",
+                            "not_found",
+                            "method_not_allowed",
+                            "internal_error",
+                            "unauthorized",
+                            "forbidden",
+                            "rate_limited",
+                            "quota_exceeded",
+                            "auth_unavailable",
+                            "payment_unavailable"
+                          ],
+                          "type": "string"
+                        },
+                        "message": {
+                          "description": "Developer-facing English text. Do not show to users; switch on code.",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "request_id",
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "rate_limited (Retry-After seconds): per user and per client IP; quota_exceeded: the month and today's share are used up"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error": {
+                      "properties": {
+                        "code": {
+                          "enum": [
+                            "invalid_request",
+                            "audio_missing",
+                            "audio_empty",
+                            "audio_too_large",
+                            "audio_too_long",
+                            "unsupported_audio_format",
+                            "engine_not_ready",
+                            "engine_error",
+                            "busy",
+                            "timeout",
+                            "not_found",
+                            "method_not_allowed",
+                            "internal_error",
+                            "unauthorized",
+                            "forbidden",
+                            "rate_limited",
+                            "quota_exceeded",
+                            "auth_unavailable",
+                            "payment_unavailable"
+                          ],
+                          "type": "string"
+                        },
+                        "message": {
+                          "description": "Developer-facing English text. Do not show to users; switch on code.",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "request_id",
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "engine_not_ready / busy (with Retry-After) / auth_unavailable (signing keys unreachable; never fails open)"
+          }
+        },
+        "summary": "Send the email for a new password in our own design"
       }
     },
     "/v1/text": {

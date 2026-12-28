@@ -191,6 +191,12 @@ CONFIRM_RESPONSES = {
     **{k: TRANSCRIBE_RESPONSES[k] for k in ("401", "403", "429", "503")},
 }
 
+RESET_RESPONSES = {
+    "200": {"description": "Sent if the address has an account. It is not said whether it does",
+            "content": CONFIRM_RESPONSES["200"]["content"]},
+    **{k: TRANSCRIBE_RESPONSES[k] for k in ("422", "429", "503") if k in TRANSCRIBE_RESPONSES},
+}
+
 CHECKOUT_RESPONSES = {
     "200": {"description": "Open url in the browser, keep id",
             "content": {"application/json": {"schema": {

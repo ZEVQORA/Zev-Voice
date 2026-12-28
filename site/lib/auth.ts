@@ -82,8 +82,8 @@ export async function renew(s: Session): Promise<Session> {
 }
 /** The letter with the link: our own one, or Firebase's plain one when our mail is not set up. */
 export const sendLink = (s: Session) => post(`${API}/v1/confirm-email`, {}, s.token).catch(() => post(`${GOOGLE}sendOobCode?key=${KEY}`, { requestType: "VERIFY_EMAIL", idToken: s.token }));
-/** Never says whether the address has an account. */
-export const sendReset = (email: string) => post(`${GOOGLE}sendOobCode?key=${KEY}`, { requestType: "PASSWORD_RESET", email }).catch((e: Trouble) => { if (e !== "wrong" && e !== "again") throw e; });
+/** Never says whether the address has an account. Our own letter, or Firebase's when ours cannot go out. */
+export const sendReset = (email: string) => post(`${API}/v1/reset-password`, { email }).catch(() => post(`${GOOGLE}sendOobCode?key=${KEY}`, { requestType: "PASSWORD_RESET", email })).catch((e: Trouble) => { if (e !== "wrong" && e !== "again") throw e; });
 /** For good. What our server keeps with the account goes first; when that fails nothing else is deleted. */
 export async function removeAccount(s: Session, password: string): Promise<void> {
   // Without a password it has to be a fresh sign-in, or Google refuses. Looked at first, so that nothing is deleted by halves.

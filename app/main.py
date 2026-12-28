@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
 import logging
 import re
@@ -29,7 +30,7 @@ from .config import Settings
 from .engines import build_editor, build_engines, build_latin_stage, build_live
 from .engines.base import Recognizer, TextStage
 from .errors import ApiError, install_error_handlers
-from .mail import ConfirmationMail
+from .mail import OwnMail
 from .pay import Payments
 from .multipart_form import read_form
 from .loanwords import restore
@@ -88,6 +89,11 @@ class CheckoutRequest(BaseModel):
 class ReportRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     text: str = Field(min_length=1, max_length=4000)
+
+
+class ResetRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", hide_input_in_errors=True)
+    email: str = Field(max_length=254, pattern=r"^[^\s,;<>@\"\\]+@[^\s,;<>@\"\\]+$")
 
 
 class CodeRequest(BaseModel):
@@ -207,8 +213,8 @@ def create_app(
     zevqora = telemetry.Zevqora(settings.zevqora_url, settings.zevqora_token) if settings.zevqora_token else None
 
     if mail is None and settings.mail_user:
-        mail = ConfirmationMail(settings.firebase_project_id, settings.google_account, settings.mail_user, settings.mail_password)
-    mail_limiter = RateLimiter(2, 1)
+        mail = OwnMail(settings.firebase_project_id, settings.google_account, settings.mail_user, settings.mail_password)
+    mail_limiter, reset_limiter = RateLimiter(2, 1), RateLimiter(5, 2)
     if pay is None and settings.byl:
         pay = Payments(settings.firebase_project_id, settings.google_account, *settings.byl)
     pay_limiter, code_limiter = RateLimiter(6, 3), RateLimiter(6, 4)
@@ -377,6 +383,17 @@ def create_app(
         who, address = await run_in_threadpool(auth.unconfirmed, request.headers.get("authorization"))
         mail_limiter.check("sub:" + who)
         await run_in_threadpool(mail.send, address)
+        return {"request_id": errors.request_id_of(request), "sent": True}
+
+    @app.post("/v1/reset-password", summary="Send the email for a new password in our own design", responses=openapi_spec.RESET_RESPONSES)
+    async def reset_password(request: Request, body: ResetRequest) -> dict:
+        """Without signing in, as with Firebase's own one. The answer is the same, and takes as long, whether the address has an
+        account or not. On any other answer than 200 the app asks Firebase for its email."""
+        reset_limiter.check("ip:" + (request.client.host if request.client else "unknown"))
+        if mail is None:
+            raise ApiError(503, errors.MAIL_UNAVAILABLE, "Our own email is not set up")
+        mail_limiter.check("to:" + hashlib.sha256(body.email.lower().encode()).hexdigest())
+        await asyncio.gather(run_in_threadpool(mail.reset, body.email), asyncio.sleep(mail.LEAST))
         return {"request_id": errors.request_id_of(request), "sent": True}
 
     async def buyer(request: Request) -> tuple[str, str | None]:
