@@ -6,6 +6,7 @@ import UIKit
 // The backgrounds stand in for the ones iOS draws behind a keyboard.
 @MainActor final class Nobody: KeyboardViewDelegate {
     func press(_ key: Keys.Key, _ text: String) {}
+    func slid(_ way: Glide.Way) {}
     func deleteWord() {}
     func moveCursor(_ steps: Int) {}
     func pick(_ text: String) {}
@@ -49,6 +50,10 @@ MainActor.assumeIsolated {
                 let mic = Mic(); mic.paint = k.paint; mic.open = k.opens; mic.face = k.voice?.sound == true ? .listening : .ready
                 let button = ImageRenderer(content: MicLink(mic: mic).frame(width: 160, height: 44)); button.scale = 3
                 button.uiImage?.draw(in: CGRect(x: k.bounds.width - 160, y: k.lift, width: 160, height: 44))
+                if !k.trail.isHidden {
+                    c.cgContext.saveGState(); c.cgContext.setAlpha(k.trail.alpha); c.cgContext.beginTransparencyLayer(auxiliaryInfo: nil)
+                    k.trail.draw(k.trail.bounds); c.cgContext.endTransparencyLayer(); c.cgContext.restoreGState()
+                }
                 if !k.caret.isHidden { k.paint.voice.setFill(); UIBezierPath(rect: k.caret.frame).fill() }
                 if let p = pressed {
                     let above = CGRect(x: 60.0, y: max(0.0, p.y - 50.0), width: 40.0 * Double(p.more.count), height: 50.0)
@@ -66,6 +71,13 @@ MainActor.assumeIsolated {
     for (look, style, back) in [("light", UIUserInterfaceStyle.light, UIColor(red: 0.82, green: 0.83, blue: 0.86, alpha: 1)), ("dark", .dark, UIColor(white: 0.13, alpha: 1))] {
         for (name, width, set) in scenes { save("\(name)-\(look)", board(width, style, set), style, back) }
         save("pressed-\(look)", board(393, style, scenes[0].2), style, back, pressed: key("р"))
+        // A finger on its way over «маргааш».
+        let slides = board(393, style, { _ in }); var way: [CGPoint] = []
+        for t in ["м", "а", "р", "г", "а", "ш"] {
+            let one = key(t), to = CGPoint(x: one.x + one.width / 2, y: one.y + one.height / 2)
+            if let from = way.last { for i in 1...12 { let part = CGFloat(i) / 12; way.append(CGPoint(x: from.x + (to.x - from.x) * part, y: from.y + (to.y - from.y) * part)) } } else { way.append(to) }
+        }
+        slides.trail.begin(slides.paint.voice, slides.bounds); slides.trail.follow(way); save("slide-\(look)", slides, style, back)
         let answer = AnswerCard(text: "Монголын хамгийн өндөр уул бол Алтай Таван Богд уулын Хүйтэн оргил. Далайн түвшнээс дээш 4374 метр өндөр.", paint: .apple, put: { _ in }, close: {}, report: {})
         let shown = ImageRenderer(content: answer.frame(width: 393, height: 214).environment(\.colorScheme, style == .dark ? .dark : .light)); shown.scale = 3
         if let png = shown.uiImage?.pngData() { try! png.write(to: URL(fileURLWithPath: "\(folder)/answer-\(look).png")) }

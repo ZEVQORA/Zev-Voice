@@ -167,7 +167,7 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
     private var fingers: [ObjectIdentifier: Finger] = [:]
     /// A finger may slide over the letters of a word.
     var sliding = false
-    private let trail = TrailView()
+    let trail = TrailView()
 
     init(delegate: KeyboardViewDelegate) {
         self.delegate = delegate; super.init(frame: .zero)
