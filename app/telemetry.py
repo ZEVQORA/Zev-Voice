@@ -19,6 +19,9 @@ log = logging.getLogger("zev.telemetry")
 # A model that is not listed is reported without a cost rather than with a guess.
 PRICES = {"gemini-3.1-flash-lite": (0.25, 1.50), "gemini-3.5-flash-lite": (0.30, 2.50),
           "gemini-transcribe-1": (1.25, 7.50)}
+# Claude: input, output, written to the cache for 5 minutes, read from it. platform.claude.com/docs pricing on 2026-12-28.
+CLAUDE_PRICES = {"claude-opus-5-6": (4.0, 20.0, 5.0, 0.20), "claude-sonnet-5-6": (2.0, 10.0, 2.5, 0.10),
+                 "claude-haiku-5-5": (0.10, 0.50, 0.125, 0.01)}
 # Only when Google sent no token counts: its own estimate by length. Mongolian costs more, see docs/gemini-provider.md.
 PRICE_PER_AUDIO_MINUTE = {"gemini-transcribe-live-1": 0.0064, "gemini-transcribe-1": 0.0032}
 
@@ -45,7 +48,23 @@ def record(model: str, status: str, latency_ms: float, usage: dict | None = None
         cost = (tokens_in * PRICES[model][0] + (tokens_out or 0) * PRICES[model][1]) / 1e6
     elif status == "ok" and audio_seconds is not None and model in PRICE_PER_AUDIO_MINUTE:
         cost = PRICE_PER_AUDIO_MINUTE[model] * audio_seconds / 60
-    event = {"occurred_at": datetime.now(timezone.utc).isoformat(), "provider": "google", "model": model,
+    _add(events, "google", model, operation, status, latency_ms, tokens_in, tokens_out, cost)
+
+
+def record_claude(model: str, status: str, latency_ms: float, usage=None, operation: str = "edit") -> None:
+    """`usage`: what Claude's library returns, or None when there was no answer."""
+    events = _events.get()
+    if events is None:
+        return
+    counts = [getattr(usage, k, 0) or 0 for k in ("input_tokens", "output_tokens", "cache_creation_input_tokens", "cache_read_input_tokens")]
+    cost = sum(n * p for n, p in zip(counts, CLAUDE_PRICES[model])) / 1e6 if usage and model in CLAUDE_PRICES else None
+    _add(events, "anthropic", model, operation, status, latency_ms, counts[0] + counts[2] + counts[3] if usage else None,
+         counts[1] if usage else None, cost)
+
+
+def _add(events: list[dict], provider: str, model: str, operation: str, status: str, latency_ms: float,
+         tokens_in: int | None, tokens_out: int | None, cost: float | None) -> None:
+    event = {"occurred_at": datetime.now(timezone.utc).isoformat(), "provider": provider, "model": model,
              "operation": operation, "status": status, "latency_ms": round(latency_ms),
              "input_tokens": tokens_in, "output_tokens": tokens_out,
              "cost_usd": None if cost is None else round(cost, 8)}

@@ -4,6 +4,7 @@ from ..config import Settings
 from ..loanwords import WORDS
 from .base import ComponentStatus, Recognizer, TextStage, UnavailableStage
 from .buzz import BuzzAsrRecognizer
+from .claude_text import ClaudeTextStage
 from .gemini import GeminiRecognizer
 from .gemini_live import SPOKEN, GeminiLive
 from .gemini_text import GeminiTextStage
@@ -50,6 +51,9 @@ def build_latin_stage(settings: Settings) -> TextStage:
 
 def build_editor(settings: Settings) -> TextStage:
     """Changes a chosen text the way its author says."""
+    if settings.engine == "gemini" and settings.claude_api_key:
+        return ClaudeTextStage("edit", settings.gemini_api_key, model=settings.gemini_text_model,
+                               claude_key=settings.claude_api_key, claude_model=settings.claude_model)
     if settings.engine == "gemini":
         return _text_stage(settings, "edit")
     return UnavailableStage("edit", "needs ZEV_ENGINE=gemini")
@@ -57,6 +61,7 @@ def build_editor(settings: Settings) -> TextStage:
 
 __all__ = [
     "BuzzAsrRecognizer",
+    "ClaudeTextStage",
     "ComponentStatus",
     "GeminiRecognizer",
     "GeminiTextStage",
