@@ -18,6 +18,7 @@ import android.view.accessibility.AccessibilityEvent;
 import android.view.accessibility.AccessibilityManager;
 import android.view.accessibility.AccessibilityNodeInfo;
 import android.view.accessibility.AccessibilityNodeProvider;
+import android.view.inputmethod.EditorInfo;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -60,7 +61,7 @@ final class KeyboardView extends View {
     boolean convertible = true; // false: automatic correction is off in the settings
     boolean shift, capsLock, english, convert, micOn, stripVisible, haptics = true, password;
     /** askOn: Temuge stands at the left of the idle tools. asks: the keys write into Zev's line, which has the strip's place, and Return asks. */
-    boolean askOn, asks;
+    boolean askOn, asks; int action; // what Return does in this field, 0: a new line (ZevKeyboard.action)
 
     /** Something the keyboard can do when there is no word to suggest: at most two, beside the voice key. */
     static final class Tool { final String text, hint; final boolean clip; final Runnable run; Tool(String text, String hint, boolean clip, Runnable run) { this.text = text; this.hint = hint; this.clip = clip; this.run = run; } }
@@ -195,7 +196,7 @@ final class KeyboardView extends View {
             switch (k.kind) {
                 case TEXT: label(c, k.shown(shift || capsLock), x, y - d(shift || capsLock ? 0 : 1), (page == Keys.Page.MN || make == Keys.SAMSUNG ? 21 : 23) - (landscape() ? 0 : 1), ui.fg, regular, max + d(3)); break;
                 case SPACE: label(c, page == Keys.Page.MN ? "Монгол" : page == Keys.Page.EN ? "English" : "зай", x, y, 15, ui.fg, regular, max); break;
-                case RETURN: if (asks) label(c, "Асуух", x, y, 15, ui.fg, medium, max - d(4)); else enter(c, x, y); break;
+                case RETURN: if (asks) label(c, "Асуух", x, y, 15, ui.fg, medium, max - d(4)); else if (action == EditorInfo.IME_ACTION_SEARCH) search(c, x, y); else if (action == EditorInfo.IME_ACTION_DONE) tick(c, x, y); else if (action != 0) onward(c, x, y); else enter(c, x, y); break;
                 case EMOJI: if (k.text.equals("😊")) smile(c, x, y); else label(c, k.text, x, y, 24, ui.fg, regular, max); break;
                 case PAGE: label(c, k.text.equals("АБВ") ? english ? "ABC" : k.text : make != Keys.SAMSUNG ? k.text : k.text.equals("#+=") ? "1/2" : page == Keys.Page.MORE ? "2/2" : "!#1", x, y, 15, ui.fg, regular, max); break;
                 case LANGUAGE: label(c, latin() ? "МН" : "EN", x, y, 15, ui.fg, medium, max); break;
@@ -214,6 +215,9 @@ final class KeyboardView extends View {
         float w = d(8), h = d(5); stroke(); path.reset(); path.moveTo(x + w, y - h); path.lineTo(x + w, y + d(1)); path.lineTo(x - w, y + d(1));
         path.moveTo(x - w + d(4), y - d(3)); path.lineTo(x - w, y + d(1)); path.lineTo(x - w + d(4), y + d(5)); c.drawPath(path, paint); paint.setStyle(Paint.Style.FILL);
     }
+    private void search(Canvas c, float x, float y) { stroke(); c.drawCircle(x - d(1.5f), y - d(1.5f), d(6), paint); c.drawLine(x + d(3), y + d(3), x + d(7.5f), y + d(7.5f), paint); paint.setStyle(Paint.Style.FILL); }
+    private void tick(Canvas c, float x, float y) { stroke(); path.reset(); path.moveTo(x - d(7), y); path.lineTo(x - d(2), y + d(5)); path.lineTo(x + d(7.5f), y - d(5)); c.drawPath(path, paint); paint.setStyle(Paint.Style.FILL); }
+    private void onward(Canvas c, float x, float y) { stroke(); path.reset(); path.moveTo(x - d(8), y); path.lineTo(x + d(8), y); path.moveTo(x + d(3), y - d(5)); path.lineTo(x + d(8), y); path.lineTo(x + d(3), y + d(5)); c.drawPath(path, paint); paint.setStyle(Paint.Style.FILL); }
     private void clipboard(Canvas c, float x, float y) {
         stroke(); paint.setStrokeWidth(d(1.5f)); box.set(x - d(5.5f), y - d(6), x + d(5.5f), y + d(7.5f)); c.drawRoundRect(box, d(2.5f), d(2.5f), paint);
         paint.setStyle(Paint.Style.FILL); box.set(x - d(3), y - d(8), x + d(3), y - d(4.5f)); c.drawRoundRect(box, d(1.5f), d(1.5f), paint);
@@ -334,7 +338,7 @@ final class KeyboardView extends View {
         Keys.Key k = keys.get(i - stripNames.size());
         switch (k.kind) {
             case SHIFT: return capsLock ? "Том үсэг түгжээтэй" : shift ? "Том үсэг идэвхтэй" : "Том үсэг";
-            case DELETE: return "Арилгах"; case SPACE: return "Зай"; case RETURN: return asks ? "Асуух" : "Шинэ мөр"; case PAGE: return k.text.equals("АБВ") ? "Үсэг" : "Тоо, тэмдэг";
+            case DELETE: return "Арилгах"; case SPACE: return "Зай"; case RETURN: return asks ? "Асуух" : action == EditorInfo.IME_ACTION_SEARCH ? "Хайх" : action == EditorInfo.IME_ACTION_DONE ? "Болсон" : action == EditorInfo.IME_ACTION_GO ? "Нээх" : action == EditorInfo.IME_ACTION_PREVIOUS ? "Өмнөх" : action != 0 ? "Дараах" : "Шинэ мөр"; case PAGE: return k.text.equals("АБВ") ? "Үсэг" : "Тоо, тэмдэг";
             case EMOJI: return k.text.equals("‹") ? "Өмнөх эможи" : k.text.equals("›") ? "Дараагийн эможи" : "Эможи"; case LANGUAGE: return "Хэл солих, " + (latin() ? "англи" : "монгол"); default: return k.shown(shift || capsLock);
         }
     }

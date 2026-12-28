@@ -20,13 +20,13 @@ import android.widget.ImageView;
  * old phones stay smooth. The panel's own colour is strong enough that text on it can be read on any spot (tested).
  */
 final class Glass extends Drawable {
-    static final int DAY = 0xc2, NIGHT = 0xb3;
+    static final int DAY = 0x9c, NIGHT = 0x99;
     private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG), edge = new Paint(Paint.ANTI_ALIAS_FLAG); private final RectF r = new RectF();
-    private final ZevUi ui; private final float round, thin;
+    private final ZevUi ui; private final float round, thin; private final int lit, rest;
     Glass(ZevUi ui, int radius) {
-        this.ui = ui; round = ui.dp(radius); thin = Math.max(1, ui.dp(1)); p.setColor((ui.dark ? NIGHT : DAY) << 24 | ui.panel & 0xffffff); edge.setStyle(Paint.Style.STROKE); edge.setStrokeWidth(thin); edge.setColor(ui.dark ? 0x1fffffff : 0x8cffffff);
+        this.ui = ui; round = ui.dp(radius); thin = Math.max(1, ui.dp(1)); p.setColor((ui.dark ? NIGHT : DAY) << 24 | ui.panel & 0xffffff); edge.setStyle(Paint.Style.STROKE); edge.setStrokeWidth(thin); lit = ui.dark ? 0x47ffffff : 0xf2ffffff; rest = ui.dark ? 0x14ffffff : 0x59ffffff;
     }
-    @Override protected void onBoundsChange(Rect b) { r.set(b); r.inset(thin / 2, thin / 2); }
+    @Override protected void onBoundsChange(Rect b) { r.set(b); r.inset(thin / 2, thin / 2); edge.setShader(new LinearGradient(0, r.top, 0, Math.min(r.bottom, r.top + 3 * round), lit, rest, Shader.TileMode.CLAMP)); } // light falls on the upper edge
     @Override public void draw(Canvas c) { c.drawRoundRect(r, round, round, p); c.drawRoundRect(r, round, round, edge); }
     @Override public void setAlpha(int a) {}
     @Override public void setColorFilter(ColorFilter f) {}

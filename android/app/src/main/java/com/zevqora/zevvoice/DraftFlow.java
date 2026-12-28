@@ -112,7 +112,7 @@ final class DraftFlow {
             case "rate_limited": error = "Хэт олон хүсэлт. Түр хүлээнэ үү"; break;
             case "quota_exceeded": error = "Өнөөдрийнх дууслаа. Маргааш 1 минут нэмэгдэнэ"; break;
             case "not_agreed": error = "Эхлээд апп дотор зөвшөөрөл өгнө үү"; break;
-            case "plan_required": error = "Энэ сарын үнэгүй «Зэв ээ» дууслаа"; break;
+            case "plan_required": error = Channel.STORE ? "Энэ сарын «Зэв ээ» дууслаа" : "Энэ сарын үнэгүй «Зэв ээ» дууслаа"; break;
             case "nothing_copied": error = "Хуулсан зүйл алга. Бичвэр эсвэл зураг хуулаад дахин оролдоно уу"; break;
             case "copied_long": error = "Хуулсан бичвэр хэт урт байна. 2000 тэмдэгт хүртэл байх ёстой"; break;
             case "reply_failed": error = "Хариулж чадсангүй. Дахин оролдоно уу"; break;

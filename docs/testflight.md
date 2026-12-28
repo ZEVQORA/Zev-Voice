@@ -20,7 +20,7 @@ MacBook хэрэггүй: GitHub-ийн Mac дээр build, гарын үсэг,
 ## Илгээх бүрд
 
 1. `ios/Support/App-Info.plist`-д API хаяг, Firebase Web API key бөглөгдсөн байх. Хоосон бол шивэлт ажиллаж, дуу ажиллахгүй.
-2. GitHub → Actions → **iOS** → Run workflow → `main`, «Send to TestFlight»-ийг сонгоно.
+2. GitHub → Actions → **iOS** → Run workflow → `main`, «Send to TestFlight»-ийг сонгоод хувилбарын дугаараа бичнэ (анх 1.0, дараа нь өмнөхөөсөө их).
 3. Apple боловсруулсны дараа App Store Connect → TestFlight → Internal Testing-д багийн хүмүүсээ нэмнэ. Дотоод тестэд Apple-ийн хяналт хэрэггүй, гадны тестэд хэрэгтэй.
 
 GitHub-ийн үнэгүй багцад Mac-ийн 1 минут 10 минутаар тоологдоно. Тиймээс build зөвхөн iPhone-ий код өөрчлөгдөхөд ажиллана.

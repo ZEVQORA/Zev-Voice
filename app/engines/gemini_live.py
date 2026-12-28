@@ -11,6 +11,7 @@ import asyncio
 import base64
 import json
 import logging
+import ssl
 import time
 from typing import Awaitable, Callable
 
@@ -42,6 +43,8 @@ class NothingHeard(RuntimeError):
 class GeminiLive:
     def __init__(self, api_key: str, *, languages: tuple[str, ...] = (), url: str = URL) -> None:
         self._key, self._languages, self._url = api_key, list(languages), url
+        # One for all: made anew for each person it took 4 ms and 1 MB, and everybody else who was speaking waited (2026-12-28).
+        self._tls = ssl.create_default_context() if url.startswith("wss:") else None
 
     async def listen(self, sound: "asyncio.Queue[bytes | None]", show: Callable[[str], Awaitable[None]],
                      words: tuple[str, ...] = ()) -> str:
@@ -55,8 +58,9 @@ class GeminiLive:
             "inputAudioTranscription": {"mode": "VERBATIM", "languageCodes": self._languages,
                                         "customVocabulary": list(dict.fromkeys((*words, *WORDS)))[:MOST_WORDS]}}}
         try:
+            # Packed, base64 is at best a quarter smaller, and it took a quarter of the processor time of a dictation.
             async with websockets.connect(self._url, additional_headers={"x-goog-api-key": self._key}, max_size=2**20,
-                                          open_timeout=5, close_timeout=1) as ws:
+                                          open_timeout=5, close_timeout=1, ssl=self._tls, compression=None) as ws:
                 await ws.send(json.dumps(setup))
                 if "setupComplete" not in json.loads(await asyncio.wait_for(ws.recv(), 5)):
                     raise RuntimeError("no_setup")

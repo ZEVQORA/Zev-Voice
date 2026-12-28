@@ -12,6 +12,7 @@ import threading
 import time
 
 from .. import telemetry
+from .base import ComponentStatus
 from .gemini_text import _TALK, PROMPTS, GeminiTextStage
 
 log = logging.getLogger("zev.text")
@@ -35,6 +36,12 @@ class ClaudeTextStage(GeminiTextStage):
         super().__init__(task, gemini_key, model=model, **kw)
         self._claude_key, self._claude_model, self._claude_url = claude_key, claude_model, claude_url
         self._client, self._lock, self._rest_until = None, threading.Lock(), 0.0
+
+    def status(self) -> ComponentStatus:
+        """Says who answers first, and whether Claude is resting after a refusal: without credit nobody would notice."""
+        gemini = super().status()
+        claude = f"{self._claude_model} {'resting' if time.monotonic() < self._rest_until else 'first'}"
+        return ComponentStatus(gemini.ready, f"{claude}, then {gemini.detail}")
 
     def _claude(self):
         with self._lock:

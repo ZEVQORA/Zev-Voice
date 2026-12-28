@@ -102,9 +102,10 @@ def test_a_picture_and_a_question_without_an_instruction(both):
 def test_without_credit_gemini_answers_and_claude_is_left_alone(both, status):
     both.claude = [(status, {})]
     s = stage(both)
+    assert s.status().detail.startswith("claude-opus-5-6 first, then gemini-3.1-flash-lite")
     for _ in range(3):
         assert s.edit("", "Сайн уу?", talk=[])[0] == "Gemini хариуллаа."
-    assert len(both.asked) == 1 and len(both.gemini) == 3
+    assert len(both.asked) == 1 and len(both.gemini) == 3 and "resting" in s.status().detail
     s._rest_until = time.monotonic()  # the pause is over
     both.claude = [(200, {"kind": "ANSWER", "told": False, "result": "Сайн."})]
     assert s.edit("", "Сайн уу?", talk=[])[0] == "Сайн."

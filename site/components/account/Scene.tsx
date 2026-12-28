@@ -89,4 +89,4 @@ export function Title({ view, jump, children }: { view: string; jump: boolean; c
 }
 
 /** At the end of a main button: the way on, or the three bars of our mark while it is being done. */
-export const Onward = ({ busy }: { busy?: boolean }) => (busy ? <span className="ae-busy" aria-hidden><i /><i /><i /></span> : <svg className="ae-arrow" viewBox="0 0 20 20" aria-hidden><path d="M4 10h11M10.500 5.200 15.300 10l-4.800 4.800" /></svg>);
+export const Onward = ({ busy }: { busy?: boolean }) => (busy ? <span className="ae-busy" aria-hidden><i /><i /><i /></span> : null);

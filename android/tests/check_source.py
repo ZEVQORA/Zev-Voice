@@ -37,7 +37,11 @@ assert code.count('newOutputStream') == 2 and skin.count('newOutputStream') == f
 assert not re.search(r'Wav|Recorder|pcm|DraftFlow|InputConnection', skin)
 assert not re.search(r'Wav|Recorder|pcm|DraftFlow|InputConnection|http', face)
 print('PASS the only files written are the two pictures the user chose')
-for banned in ('performEditorAction', 'sendKeyEvent', 'sendDefaultEditorAction', 'android.util.Log', 'FileOutputStream', 'openFileOutput', 'getExternal'):
+# Return does the field's own action (search, next, done) after the user's tap on it: one place, one caller, never "send".
+assert code.count('performEditorAction') == 1 and re.search(r'private void enter\(\) \{[^}]*\{[^}]*\}[^}]*performEditorAction\(a\);\s*\}', keyboard)
+assert len(re.findall(r'(?<![\w.])enter\(\);', keyboard)) == 1 and 'case RETURN: if (asking) ask(); else if (!ready("\\n")) enter(); break;' in keyboard
+assert 'a == EditorInfo.IME_ACTION_SEND ? 0' in keyboard
+for banned in ('sendKeyEvent', 'sendDownUpKeyEvents', 'sendKeyChar', 'sendDefaultEditorAction', 'android.util.Log', 'FileOutputStream', 'openFileOutput', 'getExternal'):
     assert banned not in code, banned
 print('PASS no auto-send, no logging, no audio files')
 assert re.search(r'private void startDemo\(\) \{\s*if \(!debuggable', keyboard) and keyboard.count('provider.process(') == 1

@@ -14,7 +14,7 @@ public struct Usage: Codable, Equatable, Sendable {
     /// The plan that gives more than this one. Nil: there is none.
     public var next: String? { Channel.store ? nil : ["pro": nil, "plus": "Pro"][plan] ?? "Plus" }
     /// Free: what is left of the taste of Zev, or what Plus gives. Same words on every device.
-    public var zevLine: String? { zev.map { $0 > 0 ? "«Зэв ээ» үнэгүй \($0) удаа үлдсэн." : Channel.store ? "Энэ сарын «Зэв ээ» дууссан." : "Үнэгүй «Зэв ээ» дууссан. Plus-д хүссэнээрээ дуудна." } }
+    public var zevLine: String? { zev.map { $0 > 0 ? (Channel.store ? "«Зэв ээ» \($0) удаа үлдсэн." : "«Зэв ээ» үнэгүй \($0) удаа үлдсэн.") : Channel.store ? "Энэ сарын «Зэв ээ» дууссан." : "Үнэгүй «Зэв ээ» дууссан. Plus-д хүссэнээрээ дуудна." } }
     static func time(_ s: Int) -> String {
         let m = s / 60
         return s < 60 ? "\(s) секунд" : m < 60 ? "\(m) минут" : "\(m / 60) цаг" + (m % 60 == 0 ? "" : " \(m % 60) минут")

@@ -14,7 +14,7 @@ export default function Footer({ on = "land" }: { on?: "land" | "sky" }) {
   return (
     <footer className="ft" data-on={on}>
       <Go href="/" className="ft-brand" aria-label="Zev Voice"><Mark /><Wordmark /></Go>
-      <span className="ft-by"><MadeBy size={22} className="ft-zq" /><Go href="/team" className="tl"><T>{t.foot.design}</T></Go></span>
+      <span className="ft-by"><MadeBy size={22} className="ft-zq" /></span>
       <nav className="ft-links" aria-label={t.foot.help}>
         <Go href="/pricing" className="tl"><T>{t.nav.price}</T></Go>
         <Go href="/download" className="tl"><T>{t.nav.download}</T></Go>

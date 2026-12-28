@@ -11,9 +11,13 @@
 | Өөрөө шинэчлэх | Тийм | Үгүй, кодгүй, эрхгүй |
 | Үнэ, «Багц», төлбөр | Тийм | Үгүй |
 | Нас | 13+ | 18+ |
+| Гарын загварын нэр | iPhone шиг, Samsung шиг | Сонгодог, Тоон мөртэй: өөр компанийн нэргүй |
+| Нууцлал, нөхцөл | `/privacy`, `/terms` | `/legal/privacy`, `/legal/terms`: цэсгүй, үнэ рүү хүрэх замгүй |
+| Гараас ярих (iPhone) | Гар дээрээ шууд. Нэвтрэх, зөвшөөрөл дутуу бол «Апп нээх» товч | Гар дээрээ шууд. Дутуу зүйлийг үгээр хэлнэ, өөр апп нээхгүй (4.4.1). Ард ажиллах горимгүй (2.5.4) |
+| Хувилбарын дугаар (iPhone) | 0.23 | 1.0-оос эхэлнэ: 2.2 туршилтын хувилбар хориглодог |
 | Google-ээр нэвтрэх (iPhone) | Асаавал | Үгүй: Sign in with Apple хамт байх ёстой (4.8) |
 
-Build: Android `gradle -p android :app:bundleRelease -PzevStore -PzevApiBaseUrl=…`. iPhone: [testflight.md](testflight.md).
+Build: Android `ZEV_KEYSTORE=… ZEV_KEYSTORE_PASSWORD_FILE=… gradle -p android :app:bundleRelease -PzevStore -PzevApiBaseUrl=…` (хоёр хувьсагчгүй бол гарын үсэггүй гарна, Play авахгүй). iPhone: [testflight.md](testflight.md).
 
 ## Шаардлага ба бид
 
@@ -24,17 +28,17 @@ Build: Android `gradle -p android :app:bundleRelease -PzevStore -PzevApiBaseUrl=
 | Микрофон асуухаас өмнө юунд хэрэглэхийг хэлэх ([Google](https://support.google.com/googleplay/android-developer/answer/10144311)) | Бэлэн |
 | Гуравдагч хиймэл оюун руу юу явахыг нэрлэж, зөвшөөрөл авах (Apple 5.1.2) | Бэлэн: Google Gemini, Anthropic Claude. «Нууцлал»-аас буцаана |
 | Буруу хариуг апп дотроос мэдэгдэх ([Google](https://support.google.com/googleplay/android-developer/answer/13985936)) | Код бэлэн. Өгөгдлийн сангийн дүрэм нийтэлсний дараа ажиллана |
-| Бүртгэлээ апп, вэбээс устгах ([Google](https://support.google.com/googleplay/android-developer/answer/13327111), Apple 5.1.1) | Бэлэн: «Бүртгэл», `/account` |
+| Бүртгэлээ апп, вэбээс устгах ([Google](https://support.google.com/googleplay/android-developer/answer/13327111), Apple 5.1.1) | Бэлэн: «Бүртгэл», `/account`. Нэвтрэхгүйгээр уншигдах заавар: `/legal/delete` |
 | Гар интернэт, Full Access-гүй бичих, дараагийн гар руу шилжүүлэх (Apple 4.4.1) | Бэлэн |
 | Xcode 26 / iOS 26 SDK ([Apple](https://developer.apple.com/news/upcoming-requirements/)) | `ios.yml` түүгээр угсарна |
 | Дэлгүүрээр зарах | **Байхгүй.** Сайтаар зарж эхэлбэл Apple 3.1.3(b)-ийн дагуу StoreKit, Google-д Play Billing 8+ бичнэ |
 
 ## Татгалзаж болох шалтгаанууд
 
-1. **iPhone гарын микрофон.** Apple-ийн баримт гарын өргөтгөл микрофонгүй гэдэг. Манайх веб харагчаар авдаг (`WebMic`). Хамгийн том эрсдэл. Татгалзвал дэлгүүрийн хувилбарт яриаг апп руу шилжүүлнэ.
-2. **«Апп нээх» холбоос** гарнаас өөрийн аппыг нээдэг. 4.4.1 гарыг Тохиргооноос өөр апп нээхийг хориглодог.
-3. **Ард ажиллах `audio` горим** (2.5.4): яагаад хэрэгтэйг доорх тайлбарт бичсэн.
-4. Аппаас нээгддэг сайтын хуудасны цэсэнд «Үнэ» бий (3.1.1).
+1. **Гарын микрофон.** Apple гарын процесст микрофон өгдөггүй, гар доторх веб харагч (`WebMic`) өөрийн процесст бичнэ. Зөвхөн нээлттэй API. App Store-д байгаа апп ингэж байна: [Raycast](https://www.raycast.com/changelog/ios) 1.5.5 (2026-11-19), [Hex](https://apps.apple.com/us/app/hex-voice-dictation-keyboard/id6836837368) (iOS 26-аас дээш). [Wispr Flow](https://docs.wisprflow.ai/articles/6269634092-adapting-to-ios-26-4) мөн апп нээхгүй бичдэг, яаж гэдгээ хэлээгүй. Apple үүнийг зөвшөөрсөн, хориглосон албан бичвэр олоогүй, [KeyboardKit](https://keyboardkit.com/blog/2026/11/20/raycast-has-solved-keyboard-dictation-without-main-app-round-trip) хожим хаагдаж магадгүй гэж анхааруулсан. Татгалзвал: 4e8f185 дэх «Ярихыг асаах» арга бэлэн.
+2. **Багц** (3.1.1, 3.1.3(b)). Дэлгүүрийн хувилбар юу ч зардаггүй. Сайтаар зарж эхэлбэл StoreKit нэмж байж дараагийн хувилбараа илгээнэ.
+3. **Монгол хэл.** Шалгагч уншиж чадахгүй: доорх тайлбарт товч бүрийн орчуулга бий. Дэлгэцийн бичлэг хавсаргавал илүү найдвартай.
+4. **Gemini-ийн үнэгүй багц.** Google үнэгүй багцад ирсэн дуу, бичвэрийг ашиглаж болно, хувийн мэдээлэл явуулахыг хориглодог ([нөхцөл](https://ai.google.dev/gemini-api/terms)). Төлбөртэй багцад шилжээгүй бол бүү илгээ.
 5. **Нас.** [Gemini API-ийн нөхцөл](https://ai.google.dev/gemini-api/terms) 18 хүрээгүй хүмүүст зориулсан аппад хориглодог. Дансны эзэн том хүн байсан ч хамаарна.
 
 ## Хуудасны текст
@@ -83,9 +87,9 @@ Zev never sends a message for you, and we do not keep what you say or type. Spee
 For people aged 18 and over.
 ```
 
-**Зураг, `docs/store/`:** `icon-512.png`, `feature-1024x500.png`, `phone-1…4.png`. Дахин гаргах: `node tools/store/pictures.js`. App Store-ийн 6.9 инчийн зургийг (1320×2868) `ios.yml` симулятороос авч, `iphone` файлд хийнэ.
+**Зураг, `docs/store/`:** `icon-512.png`, `feature-1024x500.png`, `phone-1…4.png`. Дахин гаргах: `node tools/store/pictures.js`. App Store-ийн 6.9 инчийн зургийг (1320×2868) `ios.yml` симулятороос авч, `iphone-store` файлд хийнэ.
 
-**Холбоос:** нууцлал `https://zev-voice.vercel.app/privacy` · нөхцөл `/terms` · бүртгэл устгах `/account` · тусламж `/`
+**Холбоос:** нууцлал `https://zev-voice.vercel.app/legal/privacy` · нөхцөл `/legal/terms` · бүртгэл устгах `/legal/delete` · тусламж `/`
 
 ## Маягтын хариулт
 
@@ -94,10 +98,11 @@ For people aged 18 and over.
 | Өгөгдөл | Цуглуулах уу | Яагаад |
 |---|---|---|
 | Имэйл, хэрэглэгчийн ID | Тийм | Бүртгэл |
-| Дуу | Тийм, хадгалахгүй | Яриаг бичвэр болгох. Үйлчилгээ үзүүлэгч: Google |
+| Нэр | Тийм, Google-ээр нэвтэрсэн үед (Android) | Бүртгэл |
+| Дуу | Тийм, бүртгэлтэй холбоотой, хадгалахгүй | Яриаг бичвэр болгох. Үйлчилгээ үзүүлэгч: Google |
 | Бичвэр | Тийм. Хадгалах нь зөвхөн хүн өөрөө асаасан «Миний үгс», өөрөө мэдэгдсэн хариу | Орчуулах, асуултад хариулах. Google, Anthropic |
-| Зураг | Тийм, хадгалахгүй, зөвхөн сонгосон нь | Зургаас асуух |
-| Хэрэглээний тоо | Тийм | Сарын хязгаар |
+| Зураг | Тийм, бүртгэлтэй холбоотой, хадгалахгүй, зөвхөн сонгосон нь | Зургаас асуух |
+| Хэрэглээний тоо, төхөөрөмжийн төрөл, аппын хувилбар | Тийм | Сарын хязгаар, алдаа олох, статистик (Analytics) |
 | Байршил, контакт, төхөөрөмжийн ID | Үгүй | |
 
 «Хадгалахгүй» гэсэн хариулт **Gemini-ийн төлбөртэй багцад шилжсэний дараа** л бүрэн үнэн: үнэгүй багцад Google өөрөө хадгалж, уншиж болно. Шилжихээс өмнө бүү илгээ.
@@ -110,18 +115,23 @@ For people aged 18 and over.
 
 ## Шалгагчид өгөх тайлбар
 
-Өмнө нь туршилтын бүртгэл нээж, имэйлийг нь баталгаажуулаад `/admin`-аас Pro олгоно. Нэр, нууц үгийг зөвхөн дэлгүүрийн маягтад бичнэ.
+Өмнө нь туршилтын бүртгэл нээж, имэйлийг нь баталгаажуулаад `/admin`-аас Pro олгоно: хязгаарт тулахгүй. Дэлгүүрийн хувилбарт багцын нэр хаана ч харагдахгүй. Нэр, нууц үгийг зөвхөн дэлгүүрийн маягтад бичнэ.
 
 ```text
 Zev Voice is a Mongolian keyboard with dictation.
 
 1. Open the app and follow the steps: turn on the keyboard, allow Full Access (iPhone), choose Zev Voice.
 2. Typing works without an account, without Full Access and offline. Try "sainuu" on the EN layout and pick the Cyrillic word.
-3. Sign in with the demo account below to dictate. Tap the blue button, speak, tap again.
+3. Sign in with the demo account below (Нэвтрэх = Sign in). The app asks for your permission before anything is sent (Зөвшөөрөх = Allow).
+   Then allow the microphone.
+   Go to Notes, choose Zev Voice, tap the blue button, speak, tap it again. The text goes into the field. The app is not opened.
 4. Tap the small face on the keyboard to ask Zev a question. The answer goes into the field only when you tap "Оруулах" (Insert). The flag reports a wrong answer.
 
 Full Access is used only to send speech and questions to our server after the user taps a button. The app names Google Gemini and Anthropic Claude and asks for permission before anything is sent; it can be withdrawn under Settings → Privacy (Тохиргоо → Нууцлал).
-Background audio: the app keeps the microphone session open for a short time so that dictation started from the keyboard works without switching apps.
+Microphone: it opens only when the user taps the blue button on the keyboard and closes when they tap it again, tap ✕, hide the keyboard, or after 5 minutes. iOS shows its orange dot, the keyboard shows a wave and a clock. The app has no background mode. The keyboard uses public API only: WKWebView with getUserMedia and requestMediaCapturePermissionFor, with the microphone permission the user gave to the app.
+The keyboard opens no other app (4.4.1). Without Full Access, network or an account everything about typing works.
+Delete account: Тохиргоо (Settings) → your email → "Бүртгэлээ устгах" (Delete account).
+The app's language is Mongolian.
 The app sells nothing.
 ```
 

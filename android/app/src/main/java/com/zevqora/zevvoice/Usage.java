@@ -40,7 +40,7 @@ final class Usage {
     /** The plan that gives more than this one. Null: there is none. */
     String next() { return plan.equals("pro") ? null : plan.equals("plus") ? "Pro" : "Plus"; }
     /** Free: what is left of the taste of Zev, or what Plus gives. Null when there is nothing to say. Same words on every device. */
-    String zevLine() { return zev < 0 ? null : zev > 0 ? "«Зэв ээ» үнэгүй " + zev + " удаа үлдсэн." : "Үнэгүй «Зэв ээ» дууссан. Plus-д хүссэнээрээ дуудна."; }
+    String zevLine() { return zev < 0 ? null : zev > 0 ? (Channel.STORE ? "«Зэв ээ» " : "«Зэв ээ» үнэгүй ") + zev + " удаа үлдсэн." : "Үнэгүй «Зэв ээ» дууссан. Plus-д хүссэнээрээ дуудна."; }
     static String time(int seconds) {
         int m = seconds / 60; return seconds < 60 ? seconds + " секунд" : m < 60 ? m + " минут" : m / 60 + " цаг" + (m % 60 == 0 ? "" : " " + m % 60 + " минут");
     }

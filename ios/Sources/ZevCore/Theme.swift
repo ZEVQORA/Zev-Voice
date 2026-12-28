@@ -32,7 +32,7 @@ public struct Theme: Equatable, Sendable {
 /// How the keys are built and laid out, apart from their colours: the same choices, numbers and names as `Skin.java` and `Keys.java`.
 public struct KeyForm: Equatable, Sendable {
     public static let zev = 0, iphone = 1, samsung = 2
-    public static let makes = ["Zev", "iPhone шиг", "Samsung шиг"], shapes = ["Энгийн", "Дугуй", "Хурц"], places = ["Энгийн", "Хуваасан", "Зүүн", "Баруун"]
+    public static let makes = Channel.store ? ["Zev", "Сонгодог", "Тоон мөртэй"] : ["Zev", "iPhone шиг", "Samsung шиг"], shapes = ["Энгийн", "Дугуй", "Хурц"], places = ["Энгийн", "Хуваасан", "Зүүн", "Баруун"]
     public var make = KeyForm.iphone, shape = 0, place = 0, flat = false
     public init(make: Int = KeyForm.iphone, shape: Int = 0, place: Int = 0, flat: Bool = false) { self.make = min(2, max(0, make)); self.shape = min(2, max(0, shape)); self.place = min(3, max(0, place)); self.flat = flat }
     public var radius: Double { [8.5, 17, 3][shape] }
