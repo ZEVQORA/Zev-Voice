@@ -13,7 +13,7 @@
 .sh-sum .is-all { align-items: baseline; color: #022259; } .is-less + .is-all { margin-top: 7px; padding-top: 14px; border-top: 1px solid rgb(2 34 89 / 0.14); } .is-all dt { font-weight: 680; } .is-all dt span { display: block; font-size: 0.95rem; font-weight: 450; color: #33507f; } .is-all dd { font-size: 1.7rem; font-weight: 760; letter-spacing: -0.045em; }
 html:not([data-reduced]) .is-all dd { animation: sh-new 0.4s var(--ease-out); } @keyframes sh-new { from { opacity: 0; transform: translateY(8px); } }
 .sh .sh-sum + .ac-do { margin-top: 14px; min-height: 60px; font-size: 1.12rem; }
-.sh-how { display: grid; gap: 5px; margin-top: 14px; font-size: 0.97rem; line-height: 1.5; color: #33507f; } .sh-shut { margin-top: 16px; line-height: 1.55; color: #24406f; }
+.sh-how { margin-top: 12px; text-align: center; font-size: 0.97rem; line-height: 1.5; color: #33507f; } .sh-shut { margin-top: 16px; line-height: 1.55; color: #24406f; }
 .sh-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 24px; margin-top: 12px; padding-top: 8px; border-top: 1px solid rgb(2 34 89 / 0.1); } .sh-foot > .tl { min-height: 44px; display: inline-flex; align-items: center; font-weight: 600; } .sh-foot .ac-code { flex: 1 1 100%; margin: 8px 0 4px; }
 
 .sh-bill { display: grid; gap: 12px; margin-top: 14px; padding: 16px 18px; border-radius: 18px; background: #e4f0ff; } .sh-bill b { display: block; font-weight: 680; } .sh-bill span { display: block; margin-top: 4px; font-size: 0.97rem; line-height: 1.5; color: #33507f; }

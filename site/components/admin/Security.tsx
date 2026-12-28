@@ -8,7 +8,7 @@ const HOUR = () => new Date(Date.now() + 8 * 36e5).getUTCHours();
 const SAYS = {
   calm: ["Тайван", "Ердийнхөөс олон халдлага алга."],
   more: ["Ердийнхөөс олон", "Бүгд хаагдсан. Нэг цагийн дараа дахин хараарай."],
-  attack: ["Халдлага байж магадгүй", "Хүсэлтүүд хаагдаж байна. Доорх «Халдлагын үед»-ийг дагана уу."],
+  attack: ["Халдлага байж магадгүй", "Хүсэлтүүд хаагдаж байна. Доорх алхмыг дагана уу."],
 } as const;
 const names = new Intl.DisplayNames(["mn", "en"], { type: "region" });
 const country = (code: string) => { if (code === "XX") return "Мэдэгдэхгүй"; try { return names.of(code) ?? code; } catch { return code; } };
@@ -42,17 +42,17 @@ export default function Security({ onSystem, ...props }: Props & { onSystem: () 
         {days && <>
           <h2>Юу оролдсон бэ</h2>
           <Columns title="Өдөр бүр хаасан хүсэлт" unit="удаа" days={days} of={refused} />
-          <ul className="ad-card ad-kinds">{ATTACKS.map(([k, name, why]) => <li key={k}><div><b>{name}</b><p>{why}</p></div><span data-none={total(k) ? undefined : ""}>{n(total(k))}</span></li>)}</ul>
+          {week.some((d) => refused(d)) && <ul className="ad-card ad-kinds">{ATTACKS.filter(([k]) => total(k)).map(([k, name, why]) => <li key={k} title={why}><b>{name}</b><span>{n(total(k))}</span></li>)}</ul>}
           <div className="ad-lists"><Bars title="Аль улсаас, 7 хоногт" rows={from} /></div>
         </>}
 
         <h2>Халдлагын үед</h2>
         <ol className="ad-card ad-steps">
-          <li><b>Зардал зогсоох</b><p>{s.stopped ? "Яг одоо бүх хүнд зогссон байна. Тайвширмагц дахин нээгээрэй." : "Дуу таних, Зэвийг бүх хүнд түр зогсооно. Гараар шивэх нь ажиллана."}</p><button type="button" className="tl" onClick={onSystem}>Систем рүү очих</button></li>
-          <li><b>Үндсэн сайтыг хамгаалах</b><p>Vercel дээр zev-voice төсөл, Firewall, Attack Mode асаана. zev-voice-api төсөл дээр бүү асаа: утас, компьютерын апп ажиллахаа болино.</p><a className="tl" href="https://vercel.com/dashboard" target="_blank" rel="noreferrer">Vercel нээх</a></li>
-          <li><b>Нэг хүнийг зогсоох</b><p>«Хэрэглэгчид» дотор имэйлээр нь хайгаад «Зогсоох» дарна.</p></li>
+          <li><b>Зардал зогсоох</b><p>{s.stopped ? "Яг одоо бүх хүнд зогссон байна. Тайвширмагц дахин нээгээрэй." : "Яриа, Зэвийг бүх хүнд түр зогсооно."}</p><button type="button" className="tl" onClick={onSystem}>Систем рүү очих</button></li>
+          <li><b>Үндсэн сайтыг хамгаалах</b><p>Vercel → zev-voice → Firewall → Attack Mode. zev-voice-api дээр бүү асаа, аппууд зогсоно.</p><a className="tl" href="https://vercel.com/dashboard" target="_blank" rel="noreferrer">Vercel нээх</a></li>
+          <li><b>Нэг хүнийг зогсоох</b><p>«Хэрэглэгчид» → имэйл → «Бүртгэлийг зогсоох».</p></li>
         </ol>
-        <p className="ad-note">Хаяг, имэйл, бичвэр хадгалахгүй, зөвхөн тоо. 10 минут хүртэл хоцорч орно. Нууц үг таах оролдлогыг Google, их хэмжээний урсгалыг Vercel өөрсдөө хаадаг тул энд тоологдохгүй.</p>
+        <p className="ad-note">Зөвхөн тоо, хэн гэдгийг хадгалахгүй. 10 минут хүртэл хоцорно.</p>
       </>}
     </main>
   );

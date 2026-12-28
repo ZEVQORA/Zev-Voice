@@ -11,7 +11,7 @@ import { Mark, Wordmark } from "./Logo";
 import { T } from "./Type";
 
 const slide = { duration: TIME.tab, ease: EASE.out };
-const LINKS = [["features", "/features"], ["price", "/pricing"], ["faq", "/faq"]] as const;
+const LINKS = [["features", "/features"], ["price", "/pricing"], ["docs", "/docs"], ["faq", "/faq"]] as const;
 /** The account page stands outside the shell with the sky, so it is an ordinary page load. */
 const To = ({ href, ...rest }: ComponentProps<typeof Go>) => (isAccount(href) ? <a href={href} {...rest} /> : <Go href={href} {...rest} />);
 
@@ -54,7 +54,7 @@ export default function Nav() {
       setLifted(y > 40);
       run = Math.sign(d) === Math.sign(run) ? run + d : d;
       if (y < 200 || run < -50) setHidden(false); else if (run > 260) setHidden(true);
-      if (path !== "/") return setActive(LINKS.find(([, href]) => href === path)?.[0] ?? null);
+      if (path !== "/") return setActive(LINKS.find(([, href]) => href === path || path.startsWith(href + "/"))?.[0] ?? null);
       const a = document.getElementById("features"), b = document.getElementById("devices");
       setActive(a && b && a.getBoundingClientRect().top < innerHeight * 0.5 && b.getBoundingClientRect().bottom > innerHeight * 0.5 ? "features" : null);
     };

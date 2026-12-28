@@ -262,8 +262,8 @@ mod tests {
                     let mut body = vec![0; size];
                     r.read_exact(&mut body).unwrap();
                     let own = head.starts_with("post /v1/reset-password ");
+                    let _ = tell.send((own, head, serde_json::from_slice::<Value>(&body).unwrap())); // first: the answer lets the test go on
                     let _ = write!(w, "HTTP/1.1 {} X\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{{}}", if own { ours } else { 200 });
-                    let _ = tell.send((own, head, serde_json::from_slice::<Value>(&body).unwrap()));
                 }
             });
             assert_eq!(Account::new("AIzaTest".into()).reset_password(" me@x.mn "), Ok(()));

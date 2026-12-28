@@ -18,6 +18,7 @@ export default function Footer({ on = "land" }: { on?: "land" | "sky" }) {
       <nav className="ft-links" aria-label={t.foot.help}>
         <Go href="/pricing" className="tl"><T>{t.nav.price}</T></Go>
         <Go href="/download" className="tl"><T>{t.nav.download}</T></Go>
+        <Go href="/docs" className="tl"><T>{t.nav.docs}</T></Go>
         <Go href="/team" className="tl"><T>{t.foot.team}</T></Go>
         <Go href="/terms" className="tl"><T>{t.foot.terms}</T></Go>
         <Go href="/privacy" className="tl"><T>{t.foot.privacy}</T></Go>

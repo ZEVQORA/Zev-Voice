@@ -53,7 +53,7 @@ export default function Shop({ plan, until, prices, cut, busy, bill, first, day,
           <div className="is-all"><dt>{pick.name}, {s.days.replace("{n}", String(DAYS))}{end && <span>{a.till.replace("{date}", day(end))}</span>}</dt><dd key={total}>{money(total)}</dd></div>
         </dl>
         <button type="button" className="ac-do" disabled={!!busy || bill === "looking"} onClick={() => onBuy(on)}>{busy === on ? s.opening : s.pay.replace("{price}", money(total))}</button>
-        <ul className="sh-how">{s.how.map((x) => <li key={x}>{x}</li>)}</ul>
+        <p className="sh-how">{s.how}</p>
       </> : <p className="sh-shut">{a.shut}</p>}
       <div className="sh-foot">
         {typing ? <form className="ac-code" onSubmit={redeem}><label htmlFor="code">{a.code.name}</label><div><input id="code" name="code" required maxLength={40} autoFocus autoComplete="off" autoCapitalize="characters" spellCheck={false} /><button className="ac-do" disabled={!!busy}>{busy === "code" ? a.busy : a.code.go}</button></div></form>

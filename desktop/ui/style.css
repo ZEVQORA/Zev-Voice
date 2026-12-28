@@ -218,6 +218,8 @@ button:disabled { opacity: .5; cursor: default; }
 .mends .undo { display: block; flex: 1 1 auto; padding-inline: 10px; } .mends .quiet { background: rgba(255, 255, 255, .16); color: #fff; }
 .answer .choices { flex: 0 1 auto; min-height: 0; flex-direction: column; gap: 6px; margin: 2px 0 10px; overflow: auto; } .answer .choices[hidden], .answer p[hidden], .answer .undo[hidden] { display: none; }
 .answer .choices button { flex: none; width: 100%; min-height: 44px; padding: 10px 14px; border: 0; border-radius: 14px; background: rgba(255, 255, 255, .12); color: #fff; font: inherit; font-size: 15px; line-height: 1.35; text-align: left; cursor: pointer; }
+.answer .flag { flex: none; width: 36px; margin-left: auto; padding: 0; border: 0; background: none; color: #fff; opacity: .7; cursor: pointer; } .answer .flag:hover { opacity: 1; } .answer .flag[hidden] { display: none; }
+.answer .flag svg { display: block; width: 18px; margin: auto; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .answer .choices button:hover { background: rgba(255, 255, 255, .2); }
 .bubble :focus-visible { outline-color: var(--sky); } .answer .choices :focus-visible { outline-offset: -2px; }
 /* Each new thing in the bubble comes up, one after another. */

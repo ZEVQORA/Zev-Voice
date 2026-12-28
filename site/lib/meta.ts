@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { DICT, type Lang } from "./dict";
+import { DOCS, isTopic } from "./docs";
 import { LEGAL, type LegalPage } from "./legal";
 import { fill } from "./price";
 
@@ -8,6 +9,9 @@ export function pageMeta(lang: Lang, path: string): { title: string; description
   const t = DICT[lang], key = path.replace(/^\/|\/$/g, "") || "home";
   if (key in LEGAL[lang]) { const d = LEGAL[lang][key as LegalPage]; return { title: `${d.title} · Zev Voice`, description: d.lead }; }
   if (key in t.meta) { const [title, description] = t.meta[key as keyof typeof t.meta]; return { title, description: fill(description, t) }; }
+  if (key === "docs") return { title: `${DOCS[lang].title} · Zev Voice`, description: Object.values(DOCS[lang].topics).map((d) => d.name).join(", ") };
+  const topic = key.replace(/^docs\//, "");
+  if (topic !== key && isTopic(topic)) { const d = DOCS[lang].topics[topic]; return { title: `${d.name} · Zev Voice`, description: `${d.short}. ${(Array.isArray(d.steps) ? d.steps : d.steps.phone).map((s) => (typeof s === "string" ? s : s.text)).join(" ")}` }; }
   return null;
 }
 export function metadataFor(path: string): Metadata {

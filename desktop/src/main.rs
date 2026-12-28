@@ -944,6 +944,16 @@ fn answer_click(app: AppHandle, put_in: bool, other: Option<usize>) {
     }
 }
 
+/// The person has just said yes to sending this one answer. Nothing else goes along.
+#[tauri::command(async)]
+fn report(app: AppHandle) -> bool {
+    let state = app.state::<App>();
+    let mut all = vec![lock(&state.last).clone()];
+    all.extend(lock(&state.others).iter().cloned());
+    let text = all.join("\n");
+    with_token(&state, |token| net::report(&text, token)).is_ok()
+}
+
 /// Pastes the text and says how it went.
 fn put(app: &AppHandle, id: u64, text: &str, window: Option<u64>, over: bool, since: Instant, good: &str) {
     leave(app);
@@ -1581,7 +1591,7 @@ fn main() {
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, Some(vec!["--hidden"])))
-        .invoke_handler(tauri::generate_handler![state, account, restore, connect, web, plans, prices, buy, paid, has_google, google, plan, set_look, set_style, learn, set_sync, pet, set_pet, bubble_drag, set_key, set_shortcut, set_script, mics, set_mic, set_options, update, bubble_again, bubble_click, answer_click, take_back, ask_send, ask_mend, ask_speak, ask_close, ask_room])
+        .invoke_handler(tauri::generate_handler![state, account, restore, connect, web, plans, prices, buy, paid, has_google, google, plan, set_look, set_style, learn, set_sync, pet, set_pet, bubble_drag, set_key, set_shortcut, set_script, mics, set_mic, set_options, update, bubble_again, bubble_click, answer_click, report, take_back, ask_send, ask_mend, ask_speak, ask_close, ask_room])
         .setup(|app| {
             let handle = app.handle().clone();
             let mut config: Config = app
