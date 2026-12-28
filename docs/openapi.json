@@ -279,6 +279,7 @@
               "translate",
               "cyrillic",
               "mongolian",
+              "proofread",
               "edit",
               "reply"
             ],
@@ -2329,6 +2330,14 @@
                       "description": "task=edit, reply: a new text, such as a reply, and not a change of the given one",
                       "type": "boolean"
                     },
+                    "others": {
+                      "description": "task=reply to a message: other replies the person can pick instead of final_text. May be empty",
+                      "items": {
+                        "type": "string"
+                      },
+                      "maxItems": 2,
+                      "type": "array"
+                    },
                     "processing_ms": {
                       "type": "integer"
                     },
@@ -2345,6 +2354,7 @@
                         "translate",
                         "cyrillic",
                         "mongolian",
+                        "proofread",
                         "edit",
                         "reply"
                       ],

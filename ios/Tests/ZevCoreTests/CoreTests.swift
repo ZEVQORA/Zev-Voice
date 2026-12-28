@@ -221,6 +221,7 @@ final class CoreTests: XCTestCase {
         for i in 0..<50 { c.add("бичвэр \(i)", now: 9000 + Double(i)) }; XCTAssertEqual(c.list(now: 9100).count, 21); c.drop("хоёр\nмөр"); XCTAssertEqual(c.pinned, [])
         for t in ["See you at the meeting", "明日の会議は何時ですか"] { XCTAssertTrue(Clips.foreign(t), t) }
         for t in ["https://zev-voice.vercel.app", "99112233", "AB12", "name@mail.com", "Маргааш ok"] { XCTAssertFalse(Clips.foreign(t), t) }
+        XCTAssertTrue(Clips.several("чи хэзээ")); for t in ["", "за ?", "10 20", "сайн "] { XCTAssertFalse(Clips.several(t), t) }
     }
     func testManner() throws {
         XCTAssertEqual(Style.forms, Set(try String(contentsOf: Self.shared.appendingPathComponent("forms.txt"), encoding: .utf8).split(whereSeparator: \.isWhitespace).map(String.init)))

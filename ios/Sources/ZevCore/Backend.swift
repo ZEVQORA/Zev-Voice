@@ -223,7 +223,7 @@ public actor Backend {
         return try await task.value
     }
 
-    public struct Text: Sendable { public let raw: String; public let final: String?; var warnings: [String] = [], new = false, answer = false }
+    public struct Text: Sendable { public let raw: String; public let final: String?; var warnings: [String] = [], new = false, answer = false, others: [String] = [] }
     /// `words`: the user's own names, one a line. A hint for this one request.
     public func transcribe(_ wav: Data, words: String = "", english: Bool = false, tidy: Bool = false) async throws -> Text {
         do { return try await transcribe(wav, hint: words, english: english, tidy: tidy) }
@@ -276,7 +276,9 @@ public actor Backend {
         public let new: Bool
         /// Zev's own answer to the person: shown, never put into the field by itself.
         public let answer: Bool
-        public init(text: String, look: Bool, new: Bool, answer: Bool = false) { self.text = text; self.look = look; self.new = new; self.answer = answer }
+        /// Only for a reply to a message: other replies the person can pick instead.
+        public let others: [String]
+        public init(text: String, look: Bool, new: Bool, answer: Bool = false, others: [String] = []) { self.text = text; self.look = look; self.new = new; self.answer = answer; self.others = others }
     }
     /// What the person and Zev said to each other before.
     public struct Turn: Codable, Equatable, Sendable {
@@ -292,15 +294,15 @@ public actor Backend {
         struct Ask: Encodable { let text, task: String; let instruction, image: String?; let manner: Manner?; let talk: [Turn]? }
         let r = try await api("text", JSONEncoder().encode(Ask(text: t, task: told == nil ? "reply" : "edit", instruction: told, image: picture, manner: manner, talk: talk)), "application/json")
         guard let out = r.final, !out.isEmpty else { throw BackendError(r.warnings.contains("no_selection") ? "no_selection" : told == nil ? "reply_failed" : "edit_failed") }
-        return Edited(text: out, look: r.warnings.contains("check_meaning"), new: r.new, answer: r.answer)
+        return Edited(text: out, look: r.warnings.contains("check_meaning"), new: r.new, answer: r.answer, others: r.others)
     }
     private func api(_ path: String, _ body: Data, _ type: String) async throws -> Text {
         guard config.ready else { throw BackendError("not_configured") }
         let access = try await token()
         let (s, d) = try await post(config.api + "/v1/" + path, body, ["Content-Type": type, "Authorization": "Bearer " + access, "X-Zev-App": config.app])
-        struct Good: Decodable { let raw_text: String?; let final_text: String?; let usage: Usage?; struct W: Decodable { let code: String }; let warnings: [W]?; let new_text: Bool?; let answer: Bool? }
+        struct Good: Decodable { let raw_text: String?; let final_text: String?; let usage: Usage?; struct W: Decodable { let code: String }; let warnings: [W]?; let new_text: Bool?; let answer: Bool?; let others: [String]? }
         struct Bad: Decodable { struct E: Decodable { let code: String }; let error: E }
-        if s == 200, let r = try? JSONDecoder().decode(Good.self, from: d) { usage = r.usage ?? usage; return Text(raw: r.raw_text ?? "", final: r.final_text, warnings: r.warnings?.map(\.code) ?? [], new: r.new_text ?? false, answer: r.answer ?? false) }
+        if s == 200, let r = try? JSONDecoder().decode(Good.self, from: d) { usage = r.usage ?? usage; return Text(raw: r.raw_text ?? "", final: r.final_text, warnings: r.warnings?.map(\.code) ?? [], new: r.new_text ?? false, answer: r.answer ?? false, others: Array((r.others ?? []).prefix(2))) }
         if s == 401 || s == 403 { throw BackendError("unauthorized") }
         throw BackendError((try? JSONDecoder().decode(Bad.self, from: d))?.error.code ?? "engine_error")
     }

@@ -129,14 +129,14 @@ final class KeyboardView extends View {
     private void drawStrip(Canvas c) {
         float mid = d(STRIP) / 2;
         box.set(d(4), d(4), getWidth() - d(4), d(STRIP - 3)); if (make == Keys.ZEV) round(c, box, 18, ui.panel); // one white pill, as on the site
-        int toggle = toggle() || askOn ? 1 : 0; // the first of the strip is one of the two, or neither
+        int face = askOn ? 1 : 0, lead = face + (toggle() ? 1 : 0); // Temuge, the letters, the voice key, then the words
         for (int i = 0; i < stripBoxes.size(); i++) {
-            RectF r = stripBoxes.get(i); int s = i - toggle - (micOn ? 1 : 0);
+            RectF r = stripBoxes.get(i); int s = i - lead - (micOn ? 1 : 0);
             if (askOn && i == 0) Temuge.face(ui, c, d(26), mid, d(15.5f) * (i == stripDown ? .9f : 1));
-            else if (toggle == 1 && i == 0) {
+            else if (i == face && lead > face) {
                 box.set(r.left + d(1), d(10), r.right - d(3), d(STRIP - 9)); round(c, box, 12, i == stripDown ? ui.control : convert ? ui.accent : ui.soft);
                 label(c, convert ? "Кирилл" : "Латин", r.centerX() - d(1), mid, 13, i != stripDown && convert ? ui.onAccent : ui.fg, medium, r.width() - d(12));
-            } else if (micOn && i == toggle) {
+            } else if (micOn && i == lead) {
                 float press = i == stripDown ? .86f : 1; paint.setColor(ui.voice);
                 if (i == stripDown) { paint.setAlpha(56); c.drawCircle(r.right - d(22), mid, d(23), paint); paint.setAlpha(255); }
                 c.drawCircle(r.right - d(22), mid, d(19.5f) * press, paint); paint.setColor(0xffffffff);

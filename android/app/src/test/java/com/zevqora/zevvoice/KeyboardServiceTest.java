@@ -291,6 +291,41 @@ public class KeyboardServiceTest {
             service.onFinishInputView(false); assertEquals("hidden: gone", "", line().text()); assertFalse((boolean) get("asking"));
         } finally { s.close(); }
     }
+    /** What stands in the field, put right with one tap: only there when it is of use, and it can be taken back. */
+    @Test public void mendsWhatWasTyped() throws Exception {
+        java.util.List<Asked> asked = java.util.Collections.synchronizedList(new java.util.ArrayList<>()); String[] reply = {made("Чи хэзээ ирэх вэ?", false)};
+        java.net.ServerSocket s = serve(asked, q -> q.path.equals("/v1/warm") ? "{\"stream\":true}" : reply[0]);
+        try {
+            open("http://127.0.0.1:" + s.getLocalPort()); face(); assertNull("nothing to mend", named(root, "Алдаа засах")); round("Хаах");
+            field.setText("чи хэзээ ирхэв "); field.setSelection(15); draw(); face(); for (String b : new String[]{"Алдаа засах", "Эелдэг болгох", "Англиар"}) assertNotNull(b, named(root, b)); shoot("mend-open");
+            type("н"); assertNull("the user writes to Zev instead", named(root, "Алдаа засах")); tap(at(Keys.Kind.DELETE, null)); round("Хаах"); assertTrue("nothing went by itself", asked.stream().noneMatch(q -> q.path.equals("/v1/text")));
+            face(); click("Алдаа засах"); shoot("mend-waits"); read(); assertEquals("Чи хэзээ ирэх вэ? ", text()); Asked last = asked.get(asked.size() - 1); assertEquals("{\"task\":\"proofread\",\"text\":\"чи хэзээ ирхэв\"}", last.body); assertFalse((boolean) get("asking")); assertNotNull(named(root, "Буцаах")); shoot("mend-done"); click("Буцаах"); assertEquals("чи хэзээ ирхэв ", text());
+            field.setText("Чи хэзээ ирэх вэ?"); field.setSelection(17); draw(); face(); click("Алдаа засах"); read(); assertEquals("Чи хэзээ ирэх вэ?", text()); assertNull("nothing changed, nothing to take back", get("said")); assertEquals("Алдаа алга", org.robolectric.shadows.ShadowToast.getTextOfLatestToast());
+            reply[0] = "{\"raw_text\":\"\",\"final_text\":null,\"warnings\":[{\"code\":\"polish_failed\",\"message\":\"\"}]}"; face(); click("Алдаа засах"); read(); assertEquals("Чи хэзээ ирэх вэ?", text()); assertEquals("Болсонгүй. Бичвэр хэвээр", org.robolectric.shadows.ShadowToast.getTextOfLatestToast());
+            reply[0] = made("See you when you come.", false); face(); click("Англиар"); read(); assertEquals("See you when you come.", text()); assertTrue(asked.get(asked.size() - 1).body.startsWith("{\"task\":\"translate\"")); call("keep"); face(); assertNotNull("English turns into Mongolian", named(root, "Монголоор")); assertNull(named(root, "Англиар")); round("Хаах");
+            reply[0] = "{\"error\":{\"code\":\"plan_required\"}}"; face(); click("Эелдэг болгох"); read(); assertEquals("See you when you come.", text()); assertNotNull(named(root, "Plus үзэх")); assertTrue(asked.get(asked.size() - 1).body.contains("\"instruction\":\"Илүү эелдэг болго\"")); call("cancel");
+            face(); click("Алдаа засах"); field.setText("өөр юм бичлээ"); field.setSelection(13); reply[0] = made("Өөр.", false); read(); assertEquals("written on meanwhile: left alone", "өөр юм бичлээ", text());
+        } finally { s.close(); }
+    }
+    /** A copied message: the person decides which reply it is. */
+    @Test public void picksAReply() throws Exception {
+        java.util.List<Asked> asked = java.util.Collections.synchronizedList(new java.util.ArrayList<>());
+        java.net.ServerSocket s = serve(asked, q -> "{\"raw_text\":\"\",\"final_text\":\"Хараад хэлье\",\"others\":[\"Тэгье\",\"Амжихгүй нь ээ, уучлаарай\"],\"new_text\":true,\"answer\":false,\"warnings\":[]}");
+        try {
+            open("http://127.0.0.1:" + s.getLocalPort()); copy(android.content.ClipData.newPlainText("", "Маргааш уулзах уу?")); tool(1); read(); for (String b : new String[]{"Хараад хэлье", "Тэгье", "Амжихгүй нь ээ, уучлаарай", "Өөрөөр хэлэх", "Хаах"}) assertNotNull(b, named(root, b)); assertNull(named(root, "Оруулах")); assertEquals("", text()); shoot("reply-choices");
+            round("Буруу хариу мэдэгдэх"); assertNotNull(named(root, "Илгээх")); click("Болих"); assertNotNull(named(root, "Тэгье")); click("Тэгье"); assertEquals("Тэгье", text()); assertNull(get("answer")); call("takeBack"); assertEquals("", text());
+            copy(android.content.ClipData.newPlainText("", "Кино үзэх үү?")); tool(1); read(); click("Хаах"); assertEquals("", text()); assertNull(get("answer"));
+        } finally { s.close(); }
+    }
+    /** After a pause Temuge stands beside the words, in the middle of a word too. While typing the words have the whole strip. */
+    @Test public void temugeAfterAPause() throws Exception {
+        open("http://127.0.0.1:9"); type("маргааш уулзъя найз"); assertFalse("while typing", board.askOn); int words = strip().split(", ").length; pause(); assertTrue(board.askOn); assertEquals("the words stay", words + 1, strip().split(", ").length); shoot("ask-beside"); type("а"); assertFalse(board.askOn);
+        field.setText(""); draw(); type("са"); pause(); assertFalse("one word is nothing to mend", board.askOn);
+        tap(at(Keys.Kind.LANGUAGE, null)); field.setText(""); draw(); type("margaash uulzii nai"); pause(); if (!strip().isEmpty()) assertTrue(strip(), board.askOn); shoot("ask-beside-latin"); face(); assertNotNull(named(root, "Алдаа засах"));
+    }
+    private void pause() { Shadows.shadowOf(Looper.getMainLooper()).idleFor(1300, TimeUnit.MILLISECONDS); }
+    @Test @Config(qualifiers = "+night") public void mendDark() throws Exception { open("http://127.0.0.1:9"); type("маргааш уулзъя найз аа"); pause(); face(); shoot("mend-open-dark"); set(ZevKeyboard.class, "others", java.util.Arrays.asList("Тэгье", "Амжихгүй нь ээ, уучлаарай")); set(ZevKeyboard.class, "asking", false); set(ZevKeyboard.class, "answering", "?"); set(ZevKeyboard.class, "answer", "Хараад хэлье"); draw(); shoot("reply-choices-dark"); }
+    @Test @Config(qualifiers = "w320dp-h568dp-320dpi") public void mendSmall() throws Exception { open("http://127.0.0.1:9"); type("маргааш уулзъя найз аа"); pause(); face(); shoot("mend-open-small"); }
     /** One answer of Zev, sent to us as wrong. Without an account nothing can be sent, and it says so. */
     @Test public void reportsAnAnswer() throws Exception {
         java.util.List<Asked> asked = java.util.Collections.synchronizedList(new java.util.ArrayList<>()); java.net.ServerSocket s = serve(asked, q -> "{}");

@@ -136,7 +136,9 @@ TEXT_RESPONSES = {
                                for k in ("request_id", "raw_text", "final_text", "warnings", "usage", "processing_ms")}
                 | {"task": {"type": "string", "enum": list(TEXT_TASKS)},
                    "new_text": {"type": "boolean", "description": "task=edit, reply: a new text, such as a reply, and not a change of the given one"},
-                   "answer": {"type": "boolean", "description": "task=reply, and task=edit with talk: Zev's own answer. Show it; never put it into the field by itself"}}}}}},
+                   "answer": {"type": "boolean", "description": "task=reply, and task=edit with talk: Zev's own answer. Show it; never put it into the field by itself"},
+                   "others": {"type": "array", "items": {"type": "string"}, "maxItems": 2,
+                              "description": "task=reply to a message: other replies the person can pick instead of final_text. May be empty"}}}}}},
     **{k: TRANSCRIBE_RESPONSES[k] for k in ("401", "403", "429", "503")},
     "402": _err("plan_required: this month's free uses of task=edit and task=reply are gone. Plus and Pro have no such limit"),
     "422": _err("invalid_request: blank or too long text, unknown task or field"),

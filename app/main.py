@@ -652,7 +652,7 @@ def create_app(
                                       [t.model_dump() for t in body.talk] if body.talk is not None else None, body.image) if zev else service.rewrite(source, body.task))
         return reply(request, {
             "raw_text": source, "final_text": result.final_text, "task": body.task,
-            "new_text": result.new_text, "answer": result.answer,
+            "new_text": result.new_text, "answer": result.answer, "others": result.others,
             "warnings": result.warnings, "usage": usage, "processing_ms": int((time.perf_counter() - started) * 1000),
         }, calls)
 

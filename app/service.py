@@ -28,7 +28,7 @@ log = logging.getLogger("zev.service")
 
 OUTPUT_LANGUAGES = ("mn", "en")
 STYLES = ("raw", "natural")
-TEXT_TASKS = ("natural", "translate", "cyrillic", "mongolian", "edit", "reply")
+TEXT_TASKS = ("natural", "translate", "cyrillic", "mongolian", "proofread", "edit", "reply")
 MOCK_SCENARIOS = ("ok", "empty_result", "stage_unavailable", "timeout", "busy", "not_ready")
 
 
@@ -45,6 +45,8 @@ class TranscriptionResult:
     new_text: bool = False
     #: Zev's own answer to the person. It belongs in no field and no chat.
     answer: bool = False
+    #: Only for a reply: other replies the person can pick instead of final_text.
+    others: list[str] = field(default_factory=list)
 
 
 class TranscriptionService:
@@ -147,9 +149,9 @@ class TranscriptionService:
 
     async def rewrite(self, text: str, task: str) -> TranscriptionResult:
         """One text step the user asked for. The original always comes back as raw_text."""
-        work = (lambda source: self.editor.mongolian(source)) if task == "mongolian" else None
-        stage = {"mongolian": self.editor, "natural": self.polisher, "translate": self.translator, "cyrillic": self.latin}[task]
-        label = {"mongolian": "translation", "natural": "polish", "translate": "translation", "cyrillic": "cyrillic"}[task]
+        work = getattr(self.editor, task) if task in ("mongolian", "proofread") else None
+        stage = {"mongolian": self.editor, "proofread": self.editor, "natural": self.polisher, "translate": self.translator, "cyrillic": self.latin}[task]
+        label = {"mongolian": "translation", "proofread": "polish", "natural": "polish", "translate": "translation", "cyrillic": "cyrillic"}[task]
 
         def run() -> TranscriptionResult:
             warnings: list[dict] = []
@@ -162,7 +164,7 @@ class TranscriptionService:
         """Changes a text the user chose the way they said. Refused or failed: the original stays. Without an
         instruction: what to answer to what they copied."""
         def run() -> TranscriptionResult:
-            seen: list[tuple[bool, ...]] = []
+            seen: list[tuple] = []
 
             def change(source: str) -> str:
                 more = {k: v for k, v in (("style", style), ("talk", talk if instruction else None), ("image", image)) if v is not None}
@@ -172,10 +174,10 @@ class TranscriptionService:
 
             warnings: list[dict] = []
             out = self._apply(self.editor, text, "edit", warnings, force_off=False, work=change)
-            look, new, answer = seen[0] if out else (False, False, False)
+            look, new, answer, *others = seen[0] if out else (False, False, False)
             if look:
                 warnings.append(warning("check_meaning", "A number or a negation changed: the author should read it again."))
-            return TranscriptionResult(text, out, warnings, new, answer)
+            return TranscriptionResult(text, out, warnings, new, answer, others[0] if others else [])
 
         return await self._run(run)
 
