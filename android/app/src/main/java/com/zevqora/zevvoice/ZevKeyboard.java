@@ -643,6 +643,11 @@ public final class ZevKeyboard extends InputMethodService implements KeyboardVie
         int n = said.whole().length(); said = other;
         ic.beginBatchEdit(); ic.deleteSurroundingText(n,0); ic.commitText(other.whole(),1); ic.endBatchEdit(); draw(); return true;
     }
+    /** Why the text stays as it was. */
+    private static String unchanged(String task, String code) {
+        return java.util.Arrays.asList("no_network", "timeout", "busy", "rate_limited", "quota_exceeded", "unauthorized").contains(code) ? DraftFlow.why(code)
+                : task.equals("natural") ? "Цэгцэлж чадсангүй. Бичвэр хэвээр" : "Орчуулж чадсангүй. Бичвэр хэвээр";
+    }
     private void rewriteSaid(String task) {
         if (said == null || rewriting) return;
         DraftFlow.Said before = said; String source = before.styled.isEmpty() || Translit.hasCyrillic(before.text) ? before.text : before.styled;
@@ -654,7 +659,7 @@ public final class ZevKeyboard extends InputMethodService implements KeyboardVie
                 request = null; rewriting = false;
                 if (!valid()) { reset(null); return; }
                 if (said == before && r.cleaned != null) change(before.with(r.cleaned));
-                else { draw(); if (r.cleaned == null) toast(task.equals("natural") ? "Цэгцэлж чадсангүй. Бичвэр хэвээр" : "Орчуулж чадсангүй. Бичвэр хэвээр"); }
+                else { draw(); if (r.cleaned == null) toast(unchanged(task, r.code)); }
             });
         });
     }
@@ -751,6 +756,8 @@ public final class ZevKeyboard extends InputMethodService implements KeyboardVie
     }
     /** The setting was turned on or off. */
     static void forgetClips() { clips.forget(); }
+    /** The pinned ones too: somebody else takes over this phone. */
+    static void forgetPins() { clips.decode(null); clips.forget(); }
     /** Encrypted, or not kept at all. */
     private boolean pins() { return store.secret("clips", clips.encode()); }
     /** What Zev wrote takes the place of what it was about; otherwise it goes in at the cursor. It can be taken back. */
@@ -773,7 +780,7 @@ public final class ZevKeyboard extends InputMethodService implements KeyboardVie
                 if (request != client) return;
                 request = null; rewriting = false;
                 if (!valid()) { reset(null); return; }
-                if (r.cleaned == null || !text.equals(selection())) toast("unauthorized".equals(r.code) ? "Эхлээд нэвтэрнэ үү" : "Болсонгүй. Бичвэр хэвээр"); else place(getCurrentInputConnection(), r.cleaned, text, null);
+                if (r.cleaned == null || !text.equals(selection())) toast(r.cleaned == null ? unchanged(task, r.code) : "Болсонгүй. Бичвэр хэвээр"); else place(getCurrentInputConnection(), r.cleaned, text, null);
                 draw();
             });
         });
@@ -854,20 +861,18 @@ public final class ZevKeyboard extends InputMethodService implements KeyboardVie
                 if (orb != null) orb.push(value);
                 updateLabel(elapsedMs);
             }
-            public void finished() {
+            public void finished() { ended("empty_result"); }
+            /** A call took the microphone, or a headset was pulled out: what was said until then is not lost. */
+            public void failed(String code) { ended(code); }
+            private void ended(String nothing) {
                 if (flow.state != DraftFlow.State.RECORDING || demoRun) return;
                 if (!valid()) { reset(null); return; }
-                if (speaking == null || !speaking.end()) { dropSpeech(); stopping = false; if (flow.refuse(getCurrentInputConnection(), "empty_result")) draw(); return; }
+                if (speaking == null || !speaking.end()) { dropSpeech(); stopping = false; if (flow.refuse(getCurrentInputConnection(), nothing)) draw(); return; }
                 long id = flow.process();
                 if (id < 0) return;
                 stopping = false;
                 draw();
                 send(id, speaking);
-            }
-            public void failed(String code) {
-                if (flow.state != DraftFlow.State.RECORDING || demoRun) return;
-                dropSpeech(); stopping = false;
-                if (flow.refuse(getCurrentInputConnection(), code)) draw();
             }
         });
     }
@@ -993,7 +998,7 @@ public final class ZevKeyboard extends InputMethodService implements KeyboardVie
                 request = null; rewriting = false;
                 if (!valid() || flow.state != DraftFlow.State.READY) { draw(); return; }
                 if (r.cleaned != null && before.equals(flow.draft)) { flow.replace(r.cleaned); if (task.equals("natural")) inMyStyle(); }
-                else if (r.cleaned == null) flow.warning = task.equals("natural") ? "Цэгцэлж чадсангүй. Бичвэр хэвээр" : "Орчуулж чадсангүй. Бичвэр хэвээр";
+                else if (r.cleaned == null) flow.warning = unchanged(task, r.code);
                 draw();
             });
         });

@@ -27,6 +27,8 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.Switch;
 import android.widget.TextView;
+import java.util.ArrayList;
+import java.util.List;
 
 /** The app: one step per screen the first time, then four tabs. Speaking happens on the keyboard; here is what belongs to it. */
 public final class SetupActivity extends Activity {
@@ -68,12 +70,20 @@ public final class SetupActivity extends Activity {
         if (saved != null) {
             entry = EntryPage.valueOf(saved.getString("entry", "WELCOME"));
             typedEmail = saved.getString("email", ""); tab = saved.getInt("tab"); single = saved.getBoolean("single"); askedMic = saved.getBoolean("asked");
-            String s = saved.getString("step"); step = s == null ? null : Step.valueOf(s);
+            String s = saved.getString("step"); step = s == null ? null : Step.valueOf(s); s = saved.getString("sub"); sub = s == null ? null : Sub.valueOf(s);
         } else if (!asked(getIntent())) step = store.flag("welcomed", false) ? null : Step.WELCOME;
         if (saved != null || !fromGoogle(getIntent())) show();
+        if (getLastNonConfigurationInstance() instanceof String[]) { String[] typed = (String[]) getLastNonConfigurationInstance(); List<EditText> all = typing(stage, new ArrayList<>()); if (all.size() == typed.length) for (int i = 0; i < typed.length; i++) if (typed[i] != null) all.get(i).setText(typed[i]); }
     }
+    /** The phone was turned: what was being typed stays. Only in memory, and never a password. */
+    @Override public Object onRetainNonConfigurationInstance() {
+        List<EditText> all = typing(stage, new ArrayList<>()); String[] typed = new String[all.size()];
+        for (int i = 0; i < typed.length; i++) if (!(all.get(i).getTransformationMethod() instanceof android.text.method.PasswordTransformationMethod) && (all.get(i).getInputType() & InputType.TYPE_MASK_VARIATION) != InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD) typed[i] = all.get(i).getText().toString();
+        return typed;
+    }
+    private static List<EditText> typing(View v, List<EditText> all) { if (v instanceof EditText) all.add((EditText) v); else if (v instanceof ViewGroup) for (int i = 0; i < ((ViewGroup) v).getChildCount(); i++) typing(((ViewGroup) v).getChildAt(i), all); return all; }
     @Override protected void onSaveInstanceState(Bundle out) {
-        super.onSaveInstanceState(out); out.putString("entry", entry.name()); out.putString("email", typedEmail); out.putInt("tab", tab); out.putBoolean("single", single); out.putBoolean("asked", askedMic); out.putString("step", step == null ? null : step.name());
+        super.onSaveInstanceState(out); out.putString("entry", entry.name()); out.putString("email", typedEmail); out.putInt("tab", tab); out.putBoolean("single", single); out.putBoolean("asked", askedMic); out.putString("step", step == null ? null : step.name()); out.putString("sub", sub == null ? null : sub.name());
     }
     @Override protected void onNewIntent(Intent i) { super.onNewIntent(i); if (fromGoogle(i)) return; if (asked(i)) show(); }
     /** Back from Google's page. Only an answer to a question this app asked in the last ten minutes counts. */
@@ -586,7 +596,7 @@ public final class SetupActivity extends Activity {
         LinearLayout who = card(); add(page, who, 18); who.addView(person(true));
         LinearLayout more = group(page, null); row(more, Face.has(this) ? "Профайл зураг солих" : "Профайл зураг тавих", "›", () -> pick(FACE_REQUEST)); everywhere(more);
         foot(page, "Зураг зөвхөн энэ утсанд үлдэнэ. Үгсээ бүх төхөөрөмж дээрээ гэж асаавал бүртгэлд чинь хадгалагдаж, зөвхөн таны төхөөрөмжүүдэд очно. Унтраавал серверээс арчина.");
-        LinearLayout end = group(page, null); row(end, "Гарах", null, this::leave); View gone = row(end, "Бүртгэлээ устгах", null, this::askDelete); ((TextView) ((LinearLayout) gone).getChildAt(0)).setTextColor(ui.dark ? RED_NIGHT : RED);
+        LinearLayout end = group(page, null); row(end, "Гарах", null, this::askLeave); View gone = row(end, "Бүртгэлээ устгах", null, this::askDelete); ((TextView) ((LinearLayout) gone).getChildAt(0)).setTextColor(ui.dark ? RED_NIGHT : RED);
     }
     /** Free, Plus, Pro: what each gives and costs, and the way to have it. */
     private void plansPage(LinearLayout page) {
@@ -647,16 +657,24 @@ public final class SetupActivity extends Activity {
         foot(page, "Үгийн жагсаалт: FineWeb, FineWeb-2 (Hugging Face), ODC-BY 1.0. Фонт: Onest, SIL OFL 1.1.");
     }
     private void leave() { account.signOut(); trial = ""; store.remove("usage"); store.remove("paying"); store.set("sync", false); store.remove("common"); Face.forget(this); entry = EntryPage.WELCOME; sub = null; show(); }
+    /** The next person on this phone must not find these, let alone send them to their own account. */
+    private void clearOwn() { store.remove("words"); store.remove("snippets"); store.remove("clips"); store.remove("style"); store.set("wipe", true); ZevKeyboard.forgetPins(); }
+    private boolean own() { for (String kept : new String[]{"words", "snippets", "style", "clips"}) if (!store.text(kept).isEmpty()) return true; return false; }
+    private void askLeave() {
+        if (!own()) { leave(); return; }
+        new android.app.AlertDialog.Builder(this).setTitle("Гарах уу?").setMessage("Миний үгс, товч үг, сурсан хэв маяг, тогтоосон бичвэр энэ утсанд үлдэнэ. Утсаа өөр хүнд өгөх бол арилгаарай.")
+                .setPositiveButton("Гарах", (d, w) -> leave()).setNegativeButton("Арилгаад гарах", (d, w) -> { clearOwn(); leave(); }).setNeutralButton("Болих", null).show();
+    }
     /** Deletes the account for good, after the password and in plain words about what goes. */
     private void askDelete() {
         boolean google = account.google(); LinearLayout box = stack(); box.setPadding(ui.dp(24), ui.dp(8), ui.dp(24), 0);
-        box.addView(body("Бүртгэл, серверт хадгалсан үгс, товч үг бүрмөсөн устана. Үлдсэн хугацаа, багц сэргэхгүй.", 15)); EditText password = field("Нууц үг");
+        box.addView(body("Бүртгэл, серверт болон энэ утсанд хадгалсан үгс, товч үг, хэв маяг бүрмөсөн устана. Үлдсэн хугацаа, багц сэргэхгүй.", 15)); EditText password = field("Нууц үг");
         password.setSingleLine(); password.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD); password.setTypeface(ui.regular); if (!google) add(box, password, 12);
         android.app.AlertDialog d = new android.app.AlertDialog.Builder(this).setTitle("Бүртгэлээ устгах уу?").setView(box).setNegativeButton("Болих", null).setPositiveButton("Устгах", null).show();
         d.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
             String pass = password.getText().toString(); if (!google && pass.isEmpty()) { toast(says("no_password")); return; }
             v.setEnabled(false); Account a = account; AsrClient client = new AsrClient(meta("ZEV_API_BASE_URL"), 10_000, 15_000, false, a);
-            network.execute(() -> { String wrong = a.delete(pass, () -> client.lists(null) != null); runOnUiThread(() -> { if (isDestroyed()) return; if (wrong == null) { d.dismiss(); leave(); toast("Бүртгэл устлаа"); } else { v.setEnabled(true); toast(says(wrong)); } }); });
+            network.execute(() -> { String wrong = a.delete(pass, () -> client.lists(null) != null); runOnUiThread(() -> { if (isDestroyed()) return; if (wrong == null) { d.dismiss(); clearOwn(); leave(); toast("Бүртгэл устлаа"); } else { v.setEnabled(true); toast(says(wrong)); } }); });
         });
     }
     private void typing(LinearLayout page) {

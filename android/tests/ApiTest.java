@@ -192,7 +192,7 @@ public class ApiTest {
         check(Json.string(Json.object(Json.parse("{\"a\":[1,true,null,{\"b\":\"\\\"x\\\"\"}]}")), "a") == null
                 && "\"x\"".equals(Json.string(Json.object(((java.util.List<?>) Json.object(Json.parse("{\"a\":[{\"b\":\"\\\"x\\\"\"}]}")).get("a")).get(0)), "b")), "json escapes");
         cancellation(wav, ok); live(ok); speech(); words();
-        account();
+        signedOutMeanwhile(); account();
         System.out.println("ApiTest " + passed + "/" + passed);
     }
 
@@ -296,6 +296,8 @@ public class ApiTest {
             FutureTask<AsrClient.Result> work = new FutureTask<>(() -> waiting.transcribe(wav, null));
             new Thread(work, "test-zev-token-wait").start();
             check(refreshing.await(3, TimeUnit.SECONDS), "voice request reaches the held token refresh");
+            FutureTask<Boolean> look = new FutureTask<>(() -> a.signedIn() && "qa@example.test".equals(a.email()) && !a.waiting() && !a.google()); new Thread(look).start();
+            check(look.get(1, TimeUnit.SECONDS), "the screen does not wait for a slow network");
             waiting.markCanceled(); waiting.disconnectActive();
             resume.countDown();
             AsrClient.Result result = work.get(5, TimeUnit.SECONDS);
@@ -305,6 +307,19 @@ public class ApiTest {
             AsrClient control = new AsrClient(base, 2000, 5000, false, a);
             check(control.transcribe(wav, null).status == 200 && uploads.get() == 1, "uncanceled control sends exactly once");
         } finally { resume.countDown(); s.stop(0); }
+    }
+
+    /** Signed out while a new token was on its way: it does not bring the person back. */
+    static void signedOutMeanwhile() throws Exception {
+        CountDownLatch asked = new CountDownLatch(1), go = new CountDownLatch(1); HttpServer s = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        s.createContext("/v1/token", x -> { try { x.getRequestBody().readAllBytes(); asked.countDown(); go.await(5, TimeUnit.SECONDS); } catch (InterruptedException e) { return; } byte[] b = ("{\"id_token\":\"" + token(3, true) + "\",\"refresh_token\":\"ref\",\"expires_in\":\"3600\"}").getBytes(); x.sendResponseHeaders(200, b.length); x.getResponseBody().write(b); x.close(); });
+        s.start();
+        try {
+            Memory vault = new Memory(); vault.saved = token(1, true) + "\nref\n0\nqa@example.test"; String url = "http://127.0.0.1:" + s.getAddress().getPort(); Account a = new Account(url, url, "AIzaTest", vault);
+            FutureTask<String> work = new FutureTask<>(a::token); new Thread(work).start(); check(asked.await(3, TimeUnit.SECONDS), "asks for a new token");
+            FutureTask<Void> out = new FutureTask<>(a::signOut, null); new Thread(out).start(); out.get(1, TimeUnit.SECONDS); go.countDown();
+            check(work.get(3, TimeUnit.SECONDS) == null && !a.signedIn() && a.email() == null && vault.saved == null, "signed out is signed out");
+        } finally { go.countDown(); s.stop(0); }
     }
 
     static String token(int n, boolean confirmed) { return "h." + java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(("{\"email_verified\":" + confirmed + ",\"n\":" + n + "}").getBytes(StandardCharsets.UTF_8)) + ".s"; }
