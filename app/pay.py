@@ -20,7 +20,7 @@ from .orders import Orders
 log = logging.getLogger("zev.pay")
 
 BYL = "https://byl.mn/api/v1/projects/{}/checkouts"
-PAGE = "https://zev-voice.vercel.app/paid"  # site/app/paid
+PAGE = "https://zev-voice.xyz/paid"  # site/app/paid
 DAYS = 30
 FAILURES = (httpx.HTTPError, ValueError, KeyError, TypeError, AttributeError)
 

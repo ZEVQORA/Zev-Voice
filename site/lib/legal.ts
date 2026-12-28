@@ -74,7 +74,7 @@ export const LEGAL: Record<Lang, Record<LegalPage | StorePage, Doc>> = {
       lead: "Бүртгэлээ хүссэн үедээ өөрөө устгана. Шууд устгагдана, буцаах боломжгүй.",
       parts: [
         ["Апп дотроос", "1. Zev Voice аппаа нээгээд «Тохиргоо» дарна.", "2. Нэр, имэйлээ дарж «Бүртгэл» рүү орно.", "3. «Бүртгэлээ устгах» дараад нууц үгээрээ баталгаажуулна."],
-        ["Аппгүйгээр", "https://zev-voice.vercel.app хаягийн «Миний бүртгэл» рүү нэвтэрч «Бүртгэлээ устгах» дарна.", "Нэвтэрч чадахгүй бол бүртгэлтэй имэйлээсээ доорх хаяг руу бичээрэй."],
+        ["Аппгүйгээр", "https://zev-voice.xyz хаягийн «Миний бүртгэл» рүү нэвтэрч «Бүртгэлээ устгах» дарна.", "Нэвтэрч чадахгүй бол бүртгэлтэй имэйлээсээ доорх хаяг руу бичээрэй."],
         ["Юу устах вэ", "Нэвтрэх бүртгэл, имэйл, төхөөрөмжийн төрөл, аппын хувилбар, «Миний үгс», «Товч үг»."],
         ["Юу үлдэх вэ", "Имэйлгүй, зөвхөн хуучин дугаартай: хэрэглээний тоо, олгосон багц, промо код, төлбөрийн дугаар, уншиж амжаагүй мэдэгдсэн хариулт. Тооцоо, хэтрүүлэн ашиглахаас хамгаалахад хэрэгтэй. Үүнийг ч устгуулах бол бидэнд бичээрэй."],
         ["Дуу, бичвэр", "Бид тэдгээрийг хадгалдаггүй тул устгах зүйл байхгүй."],
@@ -163,7 +163,7 @@ export const LEGAL: Record<Lang, Record<LegalPage | StorePage, Doc>> = {
       lead: "You can delete your account yourself at any time. It happens at once and cannot be undone.",
       parts: [
         ["In the app", "1. Open Zev Voice and tap “Тохиргоо” (Settings).", "2. Tap your name and email to open “Бүртгэл” (Account).", "3. Tap “Бүртгэлээ устгах” (Delete account) and confirm with your password."],
-        ["Without the app", "Sign in under “My account” at https://zev-voice.vercel.app and choose to delete it.", "If you cannot sign in, write to the address below from your account’s email."],
+        ["Without the app", "Sign in under “My account” at https://zev-voice.xyz and choose to delete it.", "If you cannot sign in, write to the address below from your account’s email."],
         ["What is deleted", "Your sign-in, email, kinds of device, app version, “My words” and short phrases."],
         ["What stays", "Without your email, only with the old account number: the counts of use, a plan you were given, a promo code you used, payment numbers and a reported answer nobody has read yet. We need them for our accounts and against misuse. Write to us to have these deleted too."],
         ["Voice and text", "We do not keep them, so there is nothing to delete."],

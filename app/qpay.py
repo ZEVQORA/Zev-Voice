@@ -23,7 +23,7 @@ from .orders import Orders
 from .pay import DAYS, FAILURES, Payments, _down, log
 
 HOSTS = ("https://qpay.asuu.app", "https://staging.qpay.asuu.app")
-PAGE = "https://zev-voice.vercel.app/pay/"  # site/app/pay
+PAGE = "https://zev-voice.vercel.app/pay/"  # site/app/pay. The apps open only this address; it sends people on to zev-voice.xyz
 OURS, SHOWN, TRY, REST = 0, 86400, 100, 20  # Byl's projects are above 0 · seconds a page can be opened again · what a test payment costs, for real with the real key · seconds between two questions about one order (the service takes 120 a minute from us)
 LINK = re.compile(r"(?!(?:javascript|data|vbscript|file|blob|about):)[a-z][a-z0-9+.-]{1,40}:[^\s\"'<>\\]{1,3000}", re.I)
 

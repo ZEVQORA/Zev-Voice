@@ -18,7 +18,7 @@
 | `QPAY_HUB_URL` | `https://qpay.asuu.app` эсвэл `https://staging.qpay.asuu.app`. Өөр хаяг хүлээж авахгүй |
 | `QPAY_LIVE` | худалдаа нээхэд `true` |
 
-qpay.asuu.app-ийн самбарт бүртгэх webhook: `https://zev-voice-api-lovat.vercel.app/api/webhooks/qpay`. Дараа нь «Webhook шалгах» дарна.
+qpay.asuu.app-ийн самбарт бүртгэх webhook: `https://zev-voice-api-lovat.vercel.app/api/webhooks/qpay` (`https://api.zev-voice.xyz/api/webhooks/qpay` ч адилхан). Дараа нь «Webhook шалгах» дарна.
 
 **Нээхийн өмнө:** App Store-ийн 1.0 зөвшөөрөгдсөн байх; туршилтын төлбөр нэг удаа бүтэн явсан байх; `QPAY_LIVE=true`, `SELLING` (`site/lib/plans.ts`), «нээгдээгүй» гэсэн өгүүлбэрүүд; Vercel Pro (Hobby арилжаанд хориотой). Буцаалтыг гараар хийнэ, API-д нь байхгүй.
 

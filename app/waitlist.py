@@ -1,6 +1,6 @@
 """Emails that an admin writes and sends from the dashboard, to two lists in Firestore.
 
-`waitlist`, written by the page zev-voice-waitlist.vercel.app: people who asked for one email when Zev Voice opens, so each gets
+`waitlist`, written by the page waitlist.zev-voice.xyz: people who asked for one email when Zev Voice opens, so each gets
 one, ever. `voice_testers`, written by the site's /test: people who test on Android and get news of the test until they leave;
 each gets the same words once. Both are read and marked with the admin's own sign-in, so firebase/firestore.rules decide who
 may. Each person is marked before their email goes, and unmarked if it did not: nobody gets it twice, even when two admins

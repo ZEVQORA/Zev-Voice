@@ -1,3 +1,5 @@
+import { OLD, SITE } from "./site";
+
 /**
  * Completes the links in Firebase's emails. The key is the public one every app carries (app/web-key.txt, kept equal
  * by tests/test_web_key.py): it can only sign people in and names our project, so a link cannot bring its own.
@@ -24,7 +26,7 @@ export const checkReset = (oobCode: string) => call("resetPassword", { oobCode }
 export const saveReset = (oobCode: string, newPassword: string) => call("resetPassword", { oobCode, newPassword });
 
 /** Our own server. The site talks to it with the visitor's own sign-in, like the apps (its ZEV_CORS_ORIGINS lets this site in). */
-export const API = process.env.NEXT_PUBLIC_ZEV_API ?? "https://zev-voice-api-lovat.vercel.app";
+export const API = process.env.NEXT_PUBLIC_ZEV_API ?? "https://api.zev-voice.xyz";
 const GOOGLE = "https://identitytoolkit.googleapis.com/v1/accounts:";
 export type Trouble = "wrong" | "exists" | "weak" | "wait" | "again" | "network" | "failed";
 export type Session = { login?: string; token: string; refresh: string; email: string; until: number; confirmed: boolean; /** Signed in with Google: there is no password to ask for. */ google?: boolean };
@@ -50,12 +52,13 @@ export const session = (token: string, refresh: string): Session => {
 
 /** Google's page, and back to app/auth/google: the one address of this site that Google knows. The phones come back to it too. */
 const ASKED = "zev-google", BACK = "/auth/google";
+/** Google knows the old address, which hands its answer on to this one. */
+const back = () => (location.origin === SITE ? OLD : location.origin) + BACK;
 /** The server says whether Google is switched on. Until it does there is no button. */
 export const hasGoogle = () => fetch(API + "/v1/config").then((r) => r.json()).then((c) => c?.google === true, () => false);
 /** Firebase wants this tab's own session id back together with the answer, so an answer from anywhere else opens nothing. */
 export async function askGoogle(): Promise<void> {
-  const page = location.origin + BACK;
-  const a = await post(`${GOOGLE}createAuthUri?key=${KEY}`, { providerId: "google.com", continueUri: page, oauthScope: "email", customParameter: { prompt: "select_account" } });
+  const a = await post(`${GOOGLE}createAuthUri?key=${KEY}`, { providerId: "google.com", continueUri: back(), oauthScope: "email", customParameter: { prompt: "select_account" } });
   if (!a.sessionId || !a.authUri?.startsWith("https://accounts.google.com/")) throw "failed" satisfies Trouble;
   try { sessionStorage.setItem(ASKED, a.sessionId); } catch { throw "failed" satisfies Trouble; }
   location.assign(a.authUri);
@@ -65,7 +68,7 @@ export function askedGoogle(): string | null {
   try { const s = sessionStorage.getItem(ASKED); sessionStorage.removeItem(ASKED); return s; } catch { return null; }
 }
 export async function enterGoogle(query: string, sessionId: string): Promise<Session> {
-  const a = await post(`${GOOGLE}signInWithIdp?key=${KEY}`, { requestUri: `${location.origin}${BACK}?${query}`, sessionId, returnSecureToken: true });
+  const a = await post(`${GOOGLE}signInWithIdp?key=${KEY}`, { requestUri: `${back()}?${query}`, sessionId, returnSecureToken: true });
   if (!a.idToken || !a.refreshToken) throw "failed" satisfies Trouble;
   return session(a.idToken, a.refreshToken);
 }

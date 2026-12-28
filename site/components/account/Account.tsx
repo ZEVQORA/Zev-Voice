@@ -6,6 +6,7 @@ import { forget, refreshLogin, restore } from "@/lib/login";
 import { CHANGED, entryHref, keep, kept, letterAfter, loginId, PAYING, WANTED, wantedOf, type Entry, type Letter } from "@/lib/entry";
 import { useLang } from "@/lib/i18n";
 import { PLANS } from "@/lib/plans";
+import { OLD } from "@/lib/site";
 import { Mark, Wordmark } from "../Logo";
 import { LangSwitch } from "../Nav";
 import Zevqora from "../Zevqora";
@@ -19,7 +20,7 @@ import "./account.css";
  * The same account as in the apps: what plan it has, how much is left, and paying for more. The plan stands in the
  * account itself, so what is bought here is open on the phone and the computer too.
  */
-const TRY = "zev-pay-test", PAGES = ["https://zev-voice.vercel.app/pay/", "https://byl.mn/"];
+const TRY = "zev-pay-test", PAGES = [OLD + "/pay/", "https://byl.mn/"];
 /** When to ask whether it was paid, in seconds after the person is back. The word of the payment service takes a moment. */
 const ASK_AT = [0, 3, 6, 10, 15, 22, 30, 45];
 type Usage = { share: number; left_seconds: number; today_seconds: number; resets: string };

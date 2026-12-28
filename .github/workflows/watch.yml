@@ -21,11 +21,13 @@ jobs:
             echo "- $1: $2" >> down.txt
           }
           touch down.txt
-          ask "Сайт" https://zev-voice.vercel.app/ "Zev Voice" &
-          ask "Миний бүртгэл" https://zev-voice.vercel.app/account "Zev Voice" &
+          ask "Сайт" https://zev-voice.xyz/ "Zev Voice" &
+          ask "Миний бүртгэл" https://zev-voice.xyz/account "Zev Voice" &
           ask "Апп шинэчлэлт" https://zev-voice.vercel.app/updates/desktop.json '"version"' &
-          ask "Сервер" https://zev-voice-api-lovat.vercel.app/readyz '"status":"ready"' &
-          ask "Нэвтрэлт" https://zev-voice-api-lovat.vercel.app/v1/config '"firebase_web_key"' &
+          ask "Сервер" https://api.zev-voice.xyz/readyz '"status":"ready"' &
+          ask "Суусан аппын сервер" https://zev-voice-api-lovat.vercel.app/readyz '"status":"ready"' &
+          ask "Хүлээлгийн сайт" https://waitlist.zev-voice.xyz/ "Zev Voice" &
+          ask "Нэвтрэлт" https://api.zev-voice.xyz/v1/config '"firebase_web_key"' &
           wait
           open=$(gh issue list --state open --search "in:title \"$TITLE\"" --json number --jq '.[0].number // empty')
           if [ -s down.txt ]; then

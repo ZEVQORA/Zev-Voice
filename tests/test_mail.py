@@ -206,7 +206,7 @@ def test_an_admin_sees_the_email_first(chief):
     assert m["List-Unsubscribe"] is None and "leave" not in page
     chief(box).post("/v1/waitlist", json=NOTICE | {"test": True, "to": "testers"})
     page = box.sent[1].get_body(("html",)).get_content()
-    assert box.sent[1]["List-Unsubscribe"] == f"<https://zev-voice.vercel.app/test?leave={'0' * 64}>" and "Тестлэгчээс гарах" in page and "нэг удаа" not in page
+    assert box.sent[1]["List-Unsubscribe"] == f"<https://zev-voice.xyz/test?leave={'0' * 64}>" and "Тестлэгчээс гарах" in page and "нэг удаа" not in page
     for broken, status, code in ((OSError(), 503, "mail_unavailable"), (smtplib.SMTPAuthenticationError(535, b"no"), 502, "mail_sign_in")):
         r = chief(Outbox(broken=broken)).post("/v1/waitlist", json=NOTICE | {"test": True})
         assert (r.status_code, r.json()["error"]["code"]) == (status, code)

@@ -1,6 +1,7 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
 import type { Listed } from "@/lib/people";
+import { SITE } from "@/lib/site";
 import { WANTED } from "@/lib/test";
 import { n } from "./Admin";
 import { ago, Again, BAD, Card, dayAt, OUT, server, useAsk, type Props } from "./Manage";
@@ -10,7 +11,7 @@ import { ago, Again, BAD, Card, dayAt, OUT, server, useAsk, type Props } from ".
  * it first and confirms. Our server marks everybody before their email leaves, so nobody gets it twice (app/waitlist.py).
  */
 type Of = "waitlist" | "testers";
-const WAIT = "https://zev-voice-waitlist.vercel.app", TEST = "https://zev-voice.vercel.app/test";
+const WAIT = "https://waitlist.zev-voice.xyz", TEST = SITE + "/test";
 const FIRST: Record<Of, [string, string]> = {
   waitlist: ["Zev Voice нээгдлээ", "Сайн байна уу?\n\nТаны хүлээсэн Zev Voice нээгдлээ. Доорх товчоор татаад ярьж үзээрэй.\n\nАлдаа, санаа байвал энэ захидалд хариулаарай."],
   testers: ["Туршилтын мэдээ: өнөөдөр", "Сайн байна уу?\n\nӨнөөдөр:\n- \n\nТанаас хүсэх зүйл: аппаа нээгээд нэг удаа ярьж үзээрэй. Болохгүй зүйл байвал энэ захидалд хариулаарай."],

@@ -28,7 +28,7 @@ from .google import Accounts
 
 log = logging.getLogger("zev.mail")
 
-PAGE = "https://zev-voice.vercel.app/auth"  # site/app/auth: waits for a tap, because mail scanners open links
+PAGE = "https://zev-voice.xyz/auth"  # site/app/auth: waits for a tap, because mail scanners open links
 # What Google calls it: (what our page calls it, subject, design, the same in plain text)
 KINDS = {
     "VERIFY_EMAIL": ("verifyEmail", "Zev Voice: имэйлээ баталгаажуулна уу", "confirm-email.html", "Тавтай морил!\n\nИмэйлээ баталгаажуулаад Zev Voice-той ярьж бичиж эхлээрэй:\n{}\n\nТа бүртгүүлээгүй бол энэ захидлыг орхиход болно.\n"),
@@ -58,8 +58,8 @@ AROUND = {
 
 def notice(sender: str, to: str, subject: str, text: str, language: str, tester: str | None = None) -> EmailMessage:
     """`tester`: their place on the list, which nobody can guess. With it they can leave."""
-    m, link, around = EmailMessage(), "https://zev-voice.vercel.app/download", dict(AROUND[language])
-    test, leave, stop = around.pop("TEST"), around.pop("LEAVE"), f"https://zev-voice.vercel.app/test?leave={tester}"
+    m, link, around = EmailMessage(), "https://zev-voice.xyz/download", dict(AROUND[language])
+    test, leave, stop = around.pop("TEST"), around.pop("LEAVE"), f"https://zev-voice.xyz/test?leave={tester}"
     if tester:
         around["WHY"] = test
         m["List-Unsubscribe"] = f"<{stop}>"
