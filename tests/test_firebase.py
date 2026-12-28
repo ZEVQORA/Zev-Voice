@@ -3,6 +3,7 @@
 import base64
 import json
 import os
+import smtplib
 import time
 
 import httpx
@@ -11,13 +12,14 @@ import pytest
 from cryptography.hazmat.primitives.asymmetric import rsa
 from fastapi.testclient import TestClient
 
-from app import plans
+from app import plans, waitlist
 from app.auth import FirebaseAuth
 from app.codes import FirestoreCodes
 from app.config import ConfigError, Settings
 from app.errors import ApiError
 from app.main import create_app
 from app.quota import FirestoreQuota
+from app.waitlist import Waitlist
 from app.words import FirestoreWords, merge
 
 PROJECT = "demo-zev-voice"
@@ -425,6 +427,89 @@ class TestRules:
                 self.quota.report(who, text)
             assert e.value.status_code == 503
         assert self.ask("DELETE", "voice_reports/" + name, ADMIN).status_code == 200
+
+    def wait(self, name="a" * 64, who=None, **over):
+        """The page of the waiting list writes with an account of its own."""
+        fields = {"email": "a@b.mn", "language": "mn", "joined_utc": {"timestampValue": "2026-12-28T02:00:00Z"}, "notified_utc": {"nullValue": None}} | over
+        return self.put(f"waitlist/{name}", who or bearer("4glElujtzSTYwJ1zPPaYzLfXvbw1", email_verified=False), **fields)
+
+    def test_the_waiting_list_is_for_its_page_and_the_admins(self):
+        page = bearer("4glElujtzSTYwJ1zPPaYzLfXvbw1", email_verified=False)
+        assert self.wait() == 200 and self.wait(email="other@b.mn") == 403, "the first entry stays"
+        assert [self.wait("b" * 64, bearer()), self.wait("b" * 64, ADMIN), self.wait("x"), self.wait("b" * 64, language="de"), self.wait("b" * 64, age=15)] == [403] * 5
+        assert [self.ask("GET", "waitlist", w).status_code for w in (ADMIN, page, bearer(), None)] == [200, 403, 403, 403]
+        mark = lambda who, fields, mask="notified_utc": self.http.post(f"/v1/{DOCS}:commit", headers={"Authorization": who}, json={"writes": [
+            {"update": {"name": f"{DOCS}/waitlist/{'a' * 64}", "fields": fields}, "updateMask": {"fieldPaths": [mask]}}]}).status_code
+        assert mark(ADMIN, {"email": {"stringValue": "c@d.mn"}}, "email") == mark(ADMIN, {"notified_utc": {"timestampValue": "2020-01-01T00:00:00Z"}}) == 403
+        assert mark(page, {"notified_utc": {"nullValue": None}}) == 403 and mark(ADMIN, {"notified_utc": {"nullValue": None}}) == 200
+        assert self.ask("DELETE", "waitlist/" + "a" * 64, page).status_code == 403 and self.ask("DELETE", "waitlist/" + "a" * 64, ADMIN).status_code == 200
+
+    def test_everybody_on_the_waiting_list_is_told_once(self):
+        for i in range(12):
+            assert self.wait(f"{i:064x}", email=f"p{i}@b.mn", language="en" if i == 11 else "mn") == 200
+
+        class Mail:
+            sent, trouble = [], {}
+
+            def notice(self, email, *rest):
+                if email in self.trouble:
+                    raise self.trouble[email]
+                self.sent.append(email)
+
+        mail, words = Mail(), ("Нээгдлээ", "Сайн уу", "mn")
+        waiting = Waitlist(PROJECT, mail, base_url=f"http://{HOST}")
+        for who in (bearer(), bearer("chief", admin=True, email_verified=False)):
+            with pytest.raises(ApiError) as e:
+                waiting.send(who, *words)
+            assert e.value.status_code == 403
+        mail.trouble = {f"p{i}@b.mn": OSError() for i in range(12)}
+        with pytest.raises(ApiError) as e:
+            waiting.send(ADMIN, *words)
+        assert e.value.status_code == 503 and not mail.sent
+        mail.trouble = {"p3@b.mn": smtplib.SMTPRecipientsRefused({})}
+        assert waiting.send(ADMIN, *words) == {"sent": 9, "bad": 1, "left": 1}
+        assert waiting.send(ADMIN, *words) == {"sent": 1, "bad": 0, "left": 0} == waiting.send(ADMIN, *words) | {"sent": 1}
+        assert sorted(mail.sent) == sorted(f"p{i}@b.mn" for i in range(11) if i != 3), "once each, and not in the other language"
+        waitlist.A_DAY, before = 11, waitlist.A_DAY
+        try:
+            with pytest.raises(ApiError) as e:
+                waiting.send(ADMIN, "Open", "Hello", "en")
+            assert e.value.status_code == 429
+        finally:
+            waitlist.A_DAY = before
+
+    def join(self, name, who, email="a@b.mn", **over):
+        fields = {"email": {"stringValue": email}, "phone": {"stringValue": "Samsung A54"}, "mail": {"stringValue": ""}, "mailed_utc": {"nullValue": None}} | over
+        return self.http.post(f"/v1/{DOCS}:commit", headers={"Authorization": who}, json={"writes": [{"update": {"name": f"{DOCS}/voice_testers/{name}", "fields": fields},
+            "currentDocument": {"exists": False}, "updateTransforms": [{"fieldPath": "joined_utc", "setToServerValue": "REQUEST_TIME"}]}]}).status_code
+
+    def test_testers_join_and_leave_through_the_site_and_get_each_email_once(self):
+        site = bearer("site", counter=True)
+        ids = [f"{i:064x}" for i in range(12)]
+        assert [self.join(i, site, f"t{n}@b.mn") for n, i in enumerate(ids)] == [200] * 12
+        assert self.join(ids[0], site) in (403, 409), "the first entry stays"
+        assert [self.join("f" * 64, bearer()), self.join("f" * 64, ADMIN), self.join("f", site), self.join("f" * 64, site, age={"integerValue": "15"})] == [403] * 4
+        assert [self.ask("GET", "voice_testers", w).status_code for w in (ADMIN, site, bearer(), None)] == [200, 403, 403, 403]
+        assert self.ask("DELETE", "voice_testers/" + ids[11], bearer()).status_code == 403 and self.ask("DELETE", "voice_testers/" + ids[11], site).status_code == 200
+
+        class Mail:
+            sent, trouble = [], None
+
+            def notice(self, email, subject, text, language, tester):
+                if self.trouble:
+                    raise self.trouble
+                self.sent.append((email, subject, tester))
+
+        mail = Mail()
+        waiting = Waitlist(PROJECT, mail, base_url=f"http://{HOST}")
+        assert waiting.send(ADMIN, "1-р өдөр", "Сайн уу", "mn", "testers") == {"sent": 10, "bad": 0, "left": 1}
+        mail.trouble = OSError()
+        with pytest.raises(ApiError):
+            waiting.send(ADMIN, "1-р өдөр", "Сайн уу", "mn", "testers")
+        mail.trouble = None
+        assert [waiting.send(ADMIN, "1-р өдөр", "Сайн уу", "mn", "testers")["sent"] for _ in range(2)] == [1, 0], "who did not get it still waits"
+        assert sorted(mail.sent) == sorted((f"t{n}@b.mn", "1-р өдөр", i) for n, i in enumerate(ids[:11]))
+        assert waiting.send(ADMIN, "2-р өдөр", "Сайн уу", "mn", "testers") == {"sent": 10, "bad": 0, "left": 1}, "the next day's news goes to all again"
 
     def test_own_words_are_the_owners_only(self):
         phone = laptop = FirestoreWords(PROJECT, base_url=f"http://{HOST}")

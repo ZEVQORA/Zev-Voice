@@ -95,3 +95,4 @@ html[data-sheet] { overflow: hidden; }
 @media (min-width: 900px) and (max-width: 1199px) { .dl-pick button { gap: 7px; padding: 0 11px 0 9px; font-size: 14.5px; } }
 @media (min-width: 900px) and (max-height: 760px) { .dl-in { padding-top: 88px; padding-bottom: 14px; } .dl-in .h-xl { font-size: clamp(2.6rem, 5vw, 5.4rem); } .dl-pick { margin-top: 18px; } .dl-act { margin-top: 20px; } .gv { height: 172px; } }
 @media (min-width: 2000px) { .dl-btn { height: 88px; font-size: 25px; border-radius: 30px; } .dl-info, .dl-how, .dl-pick button { font-size: 19px; } .dl-pick button { height: 62px; } .gd { width: 640px; } }
+.dl-info .dl-test { margin-top: 12px; }

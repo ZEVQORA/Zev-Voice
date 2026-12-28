@@ -48,6 +48,29 @@ def message(sender: str, to: str, link: str, kind: str = "VERIFY_EMAIL") -> Emai
     return m
 
 
+#: What stands around an admin's own words in the emails to the waiting list and the testers, in the two languages of its page.
+AROUND = {
+    "mn": {"BUTTON": "Zev Voice татах", "WHY": "Та Zev Voice нээгдэхэд мэдэгдэл авахыг хүссэн тул энэ захидлыг нэг удаа явууллаа.", "TEST": "Та Android дээр туршихаар бүртгүүлсэн тул туршилтын мэдээ авч байна.", "LEAVE": "Тестлэгчээс гарах", "MADE": "Zev Voice, ZEVQORA стартапын бүтээгдэхүүн", "PRIVACY": "Нууцлал"},
+    "en": {"BUTTON": "Get Zev Voice", "WHY": "You asked to hear when Zev Voice opens. This is the only email we send for that.", "TEST": "You signed up to test Zev Voice on Android, so you get news of the test.", "LEAVE": "Stop testing", "MADE": "Zev Voice, made by the startup ZEVQORA", "PRIVACY": "Privacy"},
+}
+
+
+def notice(sender: str, to: str, subject: str, text: str, language: str, tester: str | None = None) -> EmailMessage:
+    """`tester`: their place on the list, which nobody can guess. With it they can leave."""
+    m, link, around = EmailMessage(), "https://zev-voice.vercel.app/download", dict(AROUND[language])
+    test, leave, stop = around.pop("TEST"), around.pop("LEAVE"), f"https://zev-voice.vercel.app/test?leave={tester}"
+    if tester:
+        around["WHY"] = test
+        m["List-Unsubscribe"] = f"<{stop}>"
+    m["Subject"], m["From"], m["To"] = subject, f"Zev Voice <{sender}>", to
+    m.set_content(f"{text}\n\n{around['BUTTON']}: {link}\n\n{around['WHY']}\n" + (f"{leave}: {stop}\n" if tester else ""))
+    body = Path(__file__).with_name("notice-email.html").read_text(encoding="utf-8").replace("%LINK%", link)
+    for name, value in around.items():
+        body = body.replace(f"%{name}%", html.escape(value) + (f'<br><a href="{stop}" style="color:#33507f">{html.escape(leave)}</a>' if tester and name == "WHY" else ""))
+    m.add_alternative(body.replace("%TITLE%", html.escape(subject)).replace("%TEXT%", html.escape(text).replace("\n", "<br>")), subtype="html")
+    return m
+
+
 class Allowance:
     """How many reset emails go out in a day: few to one address, and never so many that Gmail stops the confirmations too.
     Counted in this process only. Above it the apps ask Firebase, which has limits of its own."""
@@ -92,6 +115,10 @@ class OwnMail(Accounts):
         except Exception as exc:  # the type only: the text of an SMTP error can hold the address
             log.warning("confirmation_mail_failed type=%s", type(exc).__name__)
             raise ApiError(503, errors.MAIL_UNAVAILABLE, "The email could not be sent") from None
+
+    def notice(self, email: str, subject: str, text: str, language: str, tester: str | None = None) -> None:
+        """An admin's words to one person on the waiting list, to one tester, or to themselves to see it first. app/waitlist.py."""
+        self._deliver(notice(self._user, email, subject, text, language, tester))
 
     def reset(self, email: str) -> None:
         """Anybody may ask for any address, so nothing here tells whether it has an account: no error, no other answer."""

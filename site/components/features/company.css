@@ -1,0 +1,8 @@
+/* ZEVQORA, as wide as the page */
+.co { padding: clamp(100px, 18vh, 210px) var(--pad); color: #022259; }
+.co-sign { font-size: clamp(3.6rem, 16.6vw, 26rem); line-height: 1; color: #0f1115; overflow: clip; } .co-sign .zq { display: flex; } /* its height is one em, its width about 5 */
+html:not([data-reduced]) .co-sign .zq { clip-path: inset(0 100% 0 0); } html:not([data-reduced]) .co-sign[data-in] .zq { clip-path: inset(0); transition: clip-path 1.3s var(--ease-io); }
+.co-in { margin-top: clamp(44px, 8vh, 110px); display: grid; grid-template-columns: minmax(0, 1fr); gap: 34px clamp(30px, 6vw, 110px); }
+.co .lead { margin-top: clamp(14px, 1.6vw, 26px); max-width: 27em; color: #24406f; }
+.co-act { display: flex; flex-wrap: wrap; gap: 14px 30px; font-size: clamp(1.02rem, 1.1vw, 1.25rem); color: #0759c4; }
+@media (max-width: 899px) { .co { padding: 13vh 22px; } }

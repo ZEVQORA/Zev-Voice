@@ -4,6 +4,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type Keyboar
 import { DEVICES, detect, isDevice, nameOf, useOffers, type DeviceId } from "@/lib/devices";
 import { GUIDE } from "@/lib/guide";
 import { useLang } from "@/lib/i18n";
+import { TEST } from "@/lib/test";
 import { EASE, gsap, isReduced, live, TIME, useGSAP } from "@/lib/motion";
 import Footer from "../Footer";
 import { ADDRESS } from "../Go";
@@ -125,6 +126,7 @@ export default function Download() {
                   {started === id && offer ? <p><a className="tl" href={offer.url} download={offer.own || undefined}>{g.again}</a></p>
                     : sideload ? <p>{g.ios}</p>
                     : guided && <button type="button" className="dl-how tl" aria-expanded={step !== null} onClick={() => open(0)}>{g.how}</button>}
+                  {id === "android" && <p className="dl-test">{TEST[lang].ask} <a className="tl" href="/test">{TEST[lang].link}</a></p>}
                 </motion.div>
               </AnimatePresence>
             </div>

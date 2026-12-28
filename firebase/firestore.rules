@@ -3,6 +3,41 @@ rules_version = '2';
 // Everything that is not listed here is closed.
 service cloud.firestore {
   match /databases/{database}/documents {
+    // Who wants to hear when Zev Voice opens: the page zev-voice-waitlist.vercel.app (its own repository) writes here with
+    // an account that can do nothing else. A second time the first entry stays. An admin sees the list, marks who was
+    // told (app/waitlist.py) and can take somebody off it; nobody can change an address.
+    match /waitlist/{id} {
+      function signupWriter() {
+        return request.auth != null && request.auth.uid == '4glElujtzSTYwJ1zPPaYzLfXvbw1'
+          && request.auth.token.firebase.sign_in_provider == 'password'
+          && id.matches('[a-f0-9]{64}');
+      }
+      allow get: if signupWriter() || admin();
+      allow list, delete: if admin();
+      allow create: if signupWriter()
+        && request.resource.data.keys().hasOnly(['email','language','joined_utc','notified_utc'])
+        && request.resource.data.email is string && request.resource.data.email.size() <= 254
+        && request.resource.data.email.matches('[^@]+@[^@]+')
+        && request.resource.data.language in ['mn','en']
+        && request.resource.data.joined_utc is timestamp
+        && (request.resource.data.notified_utc == null || request.resource.data.notified_utc is timestamp);
+      allow update: if admin() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['notified_utc'])
+        && (resource.data.notified_utc == null && request.resource.data.notified_utc == request.time || request.resource.data.notified_utc == null);
+    }
+    // Who tests Zev Voice on Android: the site's /test writes here with its own small account. The name of the document is a
+    // secret of the site made from the address, so a second time is the same place, and only who has the email can leave.
+    match /voice_testers/{id} {
+      function site() { return request.auth != null && request.auth.token.get('counter', false) == true && id.matches('[a-f0-9]{64}'); }
+      allow get, delete: if site() || admin();
+      allow list: if admin();
+      allow create: if site() && request.resource.data.keys().hasOnly(['email', 'phone', 'joined_utc', 'mail', 'mailed_utc'])
+        && request.resource.data.email is string && request.resource.data.email.size() <= 254 && request.resource.data.email.matches('[^@]+@[^@]+')
+        && request.resource.data.phone is string && request.resource.data.phone.size() <= 60
+        && request.resource.data.joined_utc == request.time && request.resource.data.mail == '' && request.resource.data.mailed_utc == null;
+      allow update: if admin() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['mail', 'mailed_utc'])
+        && request.resource.data.mail is string && request.resource.data.mail.size() <= 64
+        && (request.resource.data.mailed_utc == null || request.resource.data.mailed_utc is timestamp && request.resource.data.mailed_utc <= request.time);
+    }
     // Download links for the site. Written in the console only.
     match /app_releases/{platform} {
       allow get: if platform in ['android', 'ios']

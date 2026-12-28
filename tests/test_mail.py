@@ -26,7 +26,7 @@ class Outbox(OwnMail):
     LEAST = 0.0
 
     def __init__(self, refuse=False, says="", broken=False):
-        self.asked, self.sent, self.broken = [], [], broken
+        self.asked, self.sent, self.broken, self.people = [], [], broken, []
 
         def google(request: httpx.Request) -> httpx.Response:
             self.asked.append(request)
@@ -35,6 +35,8 @@ class Outbox(OwnMail):
                 assert claims["scope"].endswith("/identitytoolkit")
                 return httpx.Response(200, json={"access_token": "google-token", "expires_in": 3600})
             assert request.headers["authorization"] == "Bearer google-token" and PROJECT in str(request.url)
+            if str(request.url).endswith("accounts:query"):
+                return httpx.Response(200, json={"userInfo": self.people})
             if says:
                 return httpx.Response(400, json={"error": {"message": says}})
             return httpx.Response(400 if refuse else 200, json={"oobLink": "https://demo.firebaseapp.com/__/auth/action?mode=verifyEmail&oobCode=a%2Bb&apiKey=x"})
@@ -154,3 +156,52 @@ def test_an_allowance_a_day(monkeypatch):
     assert [few.take(x) for x in ("a@b.mn", "A@b.mn", "a@b.mn", "c@b.mn", "d@b.mn")] == [True, True, False, True, False]
     monkeypatch.setattr(time, "time", lambda now=time.time(): now + 86400)
     assert few.take("a@b.mn")
+
+
+@pytest.fixture
+def chief(monkeypatch):
+    auth = FirebaseAuth(PROJECT)
+    monkeypatch.setattr(auth, "_jwks", type("Keys", (), {"get_signing_key_from_jwt": lambda self, token: KEY.public_key()})())
+
+    def go(mail, **over):
+        who = {"email": "chief@example.com", "email_verified": True, "admin": True} | over
+        api = TestClient(create_app(Settings.from_env(BASE), auth=auth, mail=mail))
+        api.headers["Authorization"] = "Bearer " + jwt.encode(claims(**who), KEY, algorithm="RS256")
+        return api
+    return go
+
+
+NOTICE = {"subject": "Zev Voice <нээгдлээ>", "text": "Сайн уу?\nОдоо татаарай.", "language": "mn"}
+
+
+def test_an_admin_sees_the_email_first(chief):
+    box = Outbox()
+    r = chief(box).post("/v1/waitlist", json=NOTICE | {"test": True})
+    assert (r.status_code, r.json()["sent"], r.json()["left"]) == (200, 1, None)
+    [m] = box.sent
+    plain, page = (m.get_body((kind,)).get_content() for kind in ("plain", "html"))
+    assert m["To"] == "chief@example.com" and m["Subject"] == NOTICE["subject"] and "Сайн уу?\nОдоо татаарай." in plain
+    assert "&lt;нээгдлээ&gt;" in page and "Сайн уу?<br>Одоо татаарай." in page and "%" not in page.replace("100%", "") and "нэг удаа" in page
+    assert m["List-Unsubscribe"] is None and "leave" not in page
+    chief(box).post("/v1/waitlist", json=NOTICE | {"test": True, "to": "testers"})
+    page = box.sent[1].get_body(("html",)).get_content()
+    assert box.sent[1]["List-Unsubscribe"] == f"<https://zev-voice.vercel.app/test?leave={'0' * 64}>" and "Тестлэгчээс гарах" in page and "нэг удаа" not in page
+    assert chief(Outbox(broken=True)).post("/v1/waitlist", json=NOTICE | {"test": True}).json()["error"]["code"] == "mail_unavailable"
+    assert chief(box).post("/v1/waitlist", json=NOTICE | {"subject": "a\r\nBcc: x@y.mn"}).status_code == 422
+
+
+@pytest.mark.parametrize("over", [{"admin": False}, {"admin": "true"}, {"email_verified": False}])
+def test_only_an_admin(chief, over):
+    box = Outbox()
+    assert [chief(box, **over).get("/v1/people").status_code, chief(box, **over).post("/v1/waitlist", json=NOTICE | {"test": True}).status_code] == [403, 403]
+    assert not box.asked and not box.sent and chief(None).get("/v1/people").status_code == 503
+
+
+def test_everybody_who_has_an_account(chief):
+    box = Outbox()
+    box.people = [{"localId": "b", "email": "b@b.mn", "createdAt": "1798417430250", "lastLoginAt": "1798417751222"},
+                  {"localId": "a", "email": "a@b.mn", "emailVerified": True, "createdAt": "1798127643646"},
+                  {"localId": "x", "email": "site-counter@zev-voice.firebaseapp.com"}, {"localId": "y", "email": "w@example.invalid"}, {"localId": "z"}]
+    r = chief(box).get("/v1/people").json()
+    assert (r["all"], r["confirmed"]) == (2, 1)
+    assert r["people"] == [{"uid": "b", "email": "b@b.mn", "confirmed": False, "since": 1798417430, "last": 1798417751}, {"uid": "a", "email": "a@b.mn", "confirmed": True, "since": 1798127643, "last": 0}]
