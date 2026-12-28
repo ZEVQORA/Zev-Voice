@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
+import { hasMember } from "@/lib/entry";
 import { useLang } from "@/lib/i18n";
 import { Mark, Wordmark } from "./Logo";
 import { LangSwitch } from "./Nav";
@@ -8,7 +9,7 @@ import Zevqora from "./Zevqora";
 /** Where the payment page sends people. It promises nothing: the app, or our account page, asks our server, and the server asks the payment service. */
 export default function Paid() {
   const { t } = useLang(), [seen, setSeen] = useState<{ no: boolean; phone: boolean; site: boolean } | null>(null);
-  useEffect(() => setSeen({ no: new URLSearchParams(location.search).has("no"), phone: matchMedia("(pointer: coarse)").matches, site: !!sessionStorage.getItem("zev-account") }), []);
+  useEffect(() => setSeen({ no: new URLSearchParams(location.search).has("no"), phone: matchMedia("(pointer: coarse)").matches, site: hasMember() }), []);
   const p = seen?.no ? t.paid.no : t.paid.yes;
   return (
     <div className="ea">
