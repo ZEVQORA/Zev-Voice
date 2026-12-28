@@ -1303,7 +1303,7 @@ fn browse(address: &str) -> bool {
 
 /// The pages of our own site that the app may open, and nothing else.
 fn site(page: &str) -> Option<String> {
-    ["privacy", "terms", "refund"].contains(&page).then(|| format!("https://zev-voice.vercel.app/{page}"))
+    ["privacy", "terms", "refund"].contains(&page).then(|| format!("https://zev-voice.xyz/{page}"))
 }
 
 #[tauri::command(async)]
@@ -1848,7 +1848,7 @@ mod tests {
     #[test]
     fn only_three_pages_of_our_site_open() {
         for page in ["privacy", "terms", "refund"] {
-            assert_eq!(site(page), Some(format!("https://zev-voice.vercel.app/{page}")));
+            assert_eq!(site(page), Some(format!("https://zev-voice.xyz/{page}")));
         }
         for other in ["", "admin", "privacy/../admin", "Privacy", "https://example.com", "terms?x=1"] {
             assert_eq!(site(other), None);

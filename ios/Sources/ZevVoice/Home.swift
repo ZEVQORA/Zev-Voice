@@ -96,7 +96,7 @@ private struct Press: ButtonStyle {
     var main = true
     @Environment(\.isEnabled) private var enabled
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label.font(.zev(17, "Medium")).foregroundStyle(main ? Color.white : Brand.ink)
+        configuration.label.font(.zev(17, "Medium")).foregroundStyle(main ? Brand.on : Brand.ink)
             .frame(maxWidth: .infinity, minHeight: main ? 56 : 50)
             .background(main ? Brand.navy : Brand.field, in: RoundedRectangle(cornerRadius: Round.control, style: .continuous))
             .opacity(enabled ? 1 : 0.5).scaleEffect(configuration.isPressed ? 0.955 : 1).animation(.voice, value: configuration.isPressed)
@@ -172,7 +172,7 @@ private struct Onward: View { var body: some View { Image(systemName: "chevron.r
 private func head(_ s: String) -> some View { Text(s).font(.zev(14, "Medium")).foregroundStyle(Brand.soft).textCase(nil) }
 private func note(_ s: String) -> some View { Text(s).font(.zev(13)).foregroundStyle(Brand.soft) }
 /// A page of the site, opened in the browser.
-private func site(_ name: String, _ page: String) -> some View { Link(name, destination: URL(string: "https://zev-voice.vercel.app/" + page)!) }
+private func site(_ name: String, _ page: String) -> some View { Link(name, destination: URL(string: "https://zev-voice.xyz/" + page)!) }
 private struct MadeBy: View {
     @Environment(\.colorScheme) private var scheme
     var body: some View {
@@ -302,7 +302,7 @@ private struct Steps: View {
         VStack(alignment: .leading, spacing: 10) {
             ForEach(Array(all.enumerated()), id: \.offset) { i, what in
                 HStack(alignment: .firstTextBaseline, spacing: 12) {
-                    Text("\(i + 1)").font(.zev(15, "Bold")).foregroundStyle(.white).frame(width: 28, height: 28).background(Brand.navy, in: Circle())
+                    Text("\(i + 1)").font(.zev(15, "Bold")).foregroundStyle(Brand.on).frame(width: 28, height: 28).background(Brand.navy, in: Circle())
                     Text(what).font(.zev(17)).foregroundStyle(Brand.ink).fixedSize(horizontal: false, vertical: true)
                 }.accessibilityElement(children: .combine)
             }
@@ -577,7 +577,7 @@ private struct Left: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
                 title(m.usage?.amount ?? "–", 32).contentTransition(.numericText()).animation(.settle, value: m.usage); Spacer()
-                if !Channel.store, let u = m.usage { Text(u.name).font(.zev(14, "Bold")).foregroundStyle(.white).padding(.horizontal, 14).padding(.vertical, 6).background(Brand.navy, in: Capsule()) }
+                if !Channel.store, let u = m.usage { Text(u.name).font(.zev(14, "Bold")).foregroundStyle(Brand.on).padding(.horizontal, 14).padding(.vertical, 6).background(Brand.navy, in: Capsule()) }
             }
             Amount(usage: m.usage)
             words(m.usage?.rest ?? "Интернэтэд холбогдоход харагдана.", 14)
@@ -656,7 +656,7 @@ private struct Ages: View {
                 let on = now == n
                 Button { withAnimation(.settle) { now = on && !large ? 0 : n }; m.shared.age = now; then() } label: {
                     Text(Self.names[n - 1]).font(.zev(large ? 18 : 15, "Medium")).frame(maxWidth: .infinity, minHeight: large ? 58 : 46)
-                        .foregroundStyle(on ? Color.white : Brand.ink).background(on ? Brand.navy : Brand.field, in: RoundedRectangle(cornerRadius: Round.control, style: .continuous))
+                        .foregroundStyle(on ? Brand.on : Brand.ink).background(on ? Brand.navy : Brand.field, in: RoundedRectangle(cornerRadius: Round.control, style: .continuous))
                 }.buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : [])
             }
         }.onAppear { now = m.shared.age }
@@ -693,7 +693,7 @@ private struct NewVersion: View {
             Card {
                 title("Шинэ хувилбар \(v)", 20)
                 words("App Store-д ортол iPhone аппыг компьютераас шинэчилнэ. Одоогийнхоо дээр суулгавал тохиргоо чинь үлдэнэ.", 14)
-                Link(destination: URL(string: "https://zev-voice.vercel.app/iphone")!) { Text("Хэрхэн шинэчлэх вэ") }.buttonStyle(Press(main: true))
+                Link(destination: URL(string: "https://zev-voice.xyz/iphone")!) { Text("Хэрхэн шинэчлэх вэ") }.buttonStyle(Press(main: true))
             }
         } else { Color.clear.frame(height: 0).task { await m.lookForNew() } }
     }
@@ -1018,7 +1018,7 @@ private struct PlansPage: View {
         return Card {
             HStack {
                 title(Plans.names[i], 24); Spacer()
-                if i == mine { Text("Одоогийн багц").font(.zev(13, "Bold")).foregroundStyle(.white).padding(.horizontal, 12).padding(.vertical, 6).background(Brand.navy, in: Capsule()) }
+                if i == mine { Text("Одоогийн багц").font(.zev(13, "Bold")).foregroundStyle(Brand.on).padding(.horizontal, 12).padding(.vertical, 6).background(Brand.navy, in: Capsule()) }
             }
             HStack(alignment: .firstTextBaseline, spacing: 5) { title(Plans.money(price), 20); if price > 0 { words("/ 30 хоног", 14) } }
             ticked(Plans.time[i]); ticked(Plans.zev[i])

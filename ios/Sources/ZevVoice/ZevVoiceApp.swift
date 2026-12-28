@@ -13,13 +13,13 @@ import ZevCore
     }
 }
 
-/// Colours of the Zev Voice site. `navy` fills buttons with white text; `link` is for text on the background.
+/// Colours of the Zev Voice site. `navy` fills buttons, `on` is the text on them, the same as on Android and the computer; `link` is for text on the background.
 extension Brand {
     static func pair(_ light: UInt32, _ dark: UInt32) -> Color {
         func c(_ v: UInt32) -> UIColor { UIColor(red: CGFloat(v >> 16 & 255) / 255, green: CGFloat(v >> 8 & 255) / 255, blue: CGFloat(v & 255) / 255, alpha: 1) }
         return Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? c(dark) : c(light) })
     }
-    static let navy = pair(0x022259, 0x0A6FD8), link = pair(0x0759C4, 0x76C8FC), ink = pair(0x022259, 0xF2F7FF), soft = pair(0x33507F, 0xA9C3E8)
+    static let navy = pair(0x022259, 0x76C8FC), on = pair(0xFFFFFF, 0x022259), link = pair(0x0759C4, 0x76C8FC), ink = pair(0x022259, 0xF2F7FF), soft = pair(0x33507F, 0xA9C3E8)
     static let page = pair(0xD3E2F6, 0x031636), card = pair(0xFFFFFF, 0x0A2550), blue = pair(0x179BFC, 0x179BFC), face = pair(0xCFE3FB, 0x18407A), field = pair(0xE8F1FE, 0x0F3266)
 }
 
@@ -255,7 +255,7 @@ final class Recorder {
 
     /// The server says so once Google is switched on; until then there is no button.
     @Published private(set) var google = UserDefaults.standard.bool(forKey: "google")
-    private static let page = "https://zev-voice.vercel.app/auth/google"
+    private static let page = "https://zev-voice.xyz/auth/google"
     private let browser = Browser()
     /// Not in the App Store: next to Google it asks for a sign-in like Apple's too, and that needs our Apple account first.
     func lookForGoogle() async { if Channel.store { google = false } else if !google, await backend.hasGoogle() { google = true; UserDefaults.standard.set(true, forKey: "google") } }

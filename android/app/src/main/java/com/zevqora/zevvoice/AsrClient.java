@@ -180,7 +180,7 @@ final class AsrClient {
     /** A payment page for a plan: [number, address], or null. Only our own payment page and Byl's are ever opened. */
     String[] checkout(String plan) {
         Map<String, Object> r = send("POST", "/v1/checkout", "{\"plan\":\"" + plan + "\"}"); String url = Json.string(r, "url");
-        return url == null || !url.startsWith("https://zev-voice.vercel.app/pay/") && !url.startsWith("https://byl.mn/") || !(r.get("id") instanceof Number) ? null : new String[]{String.valueOf(((Number) r.get("id")).longValue()), url};
+        return url == null || !url.startsWith("https://zev-voice.xyz/pay/") && !url.startsWith("https://zev-voice.vercel.app/pay/") && !url.startsWith("https://byl.mn/") || !(r.get("id") instanceof Number) ? null : new String[]{String.valueOf(((Number) r.get("id")).longValue()), url};
     }
     /** The plan that was paid for, "" while it is not paid, null when it cannot be known now. */
     String paid(long number) { Map<String, Object> r = send("POST", "/v1/checkout/" + number, "{}"); String plan = Json.string(r, "plan"); return r == null ? null : plan == null ? "" : plan; }

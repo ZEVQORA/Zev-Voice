@@ -87,7 +87,7 @@ pub fn checkout(plan: &str, token: &str) -> Result<(u64, String), &'static str> 
 
 fn page(body: &Value) -> Result<(u64, String), &'static str> {
     match (body["id"].as_u64(), body["url"].as_str()) {
-        (Some(id), Some(url)) if ["https://zev-voice.vercel.app/pay/", "https://byl.mn/"].iter().any(|p| url.starts_with(p)) => Ok((id, url.into())),
+        (Some(id), Some(url)) if ["https://zev-voice.xyz/pay/", "https://zev-voice.vercel.app/pay/", "https://byl.mn/"].iter().any(|p| url.starts_with(p)) => Ok((id, url.into())),
         _ => Err("not_opened"),
     }
 }
@@ -445,6 +445,7 @@ mod tests {
         let page = |url: &str| page(&json!({"id": 77, "url": url}));
         assert_eq!(page("https://byl.mn/h/checkout/77/x"), Ok((77, "https://byl.mn/h/checkout/77/x".into())));
         assert_eq!(page("https://zev-voice.vercel.app/pay/ab").unwrap().1, "https://zev-voice.vercel.app/pay/ab");
+        assert!(page("https://zev-voice.xyz/pay/ab").is_ok() && page("https://zev-voice.xyz.evil.example/pay/").is_err());
         assert!(page("https://zev-voice.vercel.app.evil.example/pay/").is_err() && page("https://byl.mn.evil.example/").is_err() && page("http://byl.mn/").is_err() && page("file:///etc/passwd").is_err());
     }
 
