@@ -23,6 +23,11 @@
             ],
             "title": "Plan",
             "type": "string"
+          },
+          "test": {
+            "default": false,
+            "title": "Test",
+            "type": "boolean"
           }
         },
         "required": [
@@ -1133,7 +1138,7 @@
     },
     "/v1/checkout/{checkout_id}": {
       "post": {
-        "description": "`plan` is null while it is not paid. After that the app renews its sign-in token, which then carries the plan.",
+        "description": "A plan is returned only after a verified live payment has been applied.",
         "operationId": "paid_v1_checkout__checkout_id__post",
         "parameters": [
           {
@@ -1155,6 +1160,9 @@
                 "schema": {
                   "additionalProperties": true,
                   "properties": {
+                    "paid": {
+                      "type": "boolean"
+                    },
                     "plan": {
                       "type": [
                         "string",
@@ -1163,18 +1171,23 @@
                     },
                     "request_id": {
                       "type": "string"
+                    },
+                    "test": {
+                      "type": "boolean"
                     }
                   },
                   "required": [
                     "request_id",
-                    "plan"
+                    "plan",
+                    "paid",
+                    "test"
                   ],
                   "title": "Response Paid V1 Checkout  Checkout Id  Post",
                   "type": "object"
                 }
               }
             },
-            "description": "The plan that was paid for, or null while it is not paid"
+            "description": "Only a fulfilled live order returns a plan"
           },
           "401": {
             "content": {
@@ -1737,6 +1750,10 @@
                 "schema": {
                   "additionalProperties": true,
                   "properties": {
+                    "byl_test": {
+                      "description": "Test payments charge 100 MNT and never give a plan",
+                      "type": "boolean"
+                    },
                     "firebase_web_key": {
                       "type": [
                         "string",

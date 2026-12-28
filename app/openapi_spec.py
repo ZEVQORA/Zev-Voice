@@ -159,6 +159,7 @@ CONFIG_RESPONSES = {
                 "type": "object", "required": ["request_id", "firebase_web_key"],
                 "properties": {"request_id": {"type": "string"}, "firebase_web_key": {"type": ["string", "null"]},
                                "google": {"type": "boolean", "description": "Sign-in with Google works"},
+                               "byl_test": {"type": "boolean", "description": "Test payments charge 100 MNT and never give a plan"},
                                "prices": {"type": ["object", "null"], "description": "Tögrög for 30 days of each plan; null while nothing is sold",
                                           "properties": {"plus": {"type": "integer"}, "pro": {"type": "integer"}}}}}}}},
     "429": TRANSCRIBE_RESPONSES["429"],
@@ -233,10 +234,11 @@ CODE_RESPONSES = {
     **{k: TRANSCRIBE_RESPONSES[k] for k in ("401", "403", "429", "503")},
 }
 PAID_RESPONSES = {
-    "200": {"description": "The plan that was paid for, or null while it is not paid",
+    "200": {"description": "Only a fulfilled live order returns a plan",
             "content": {"application/json": {"schema": {
-                "type": "object", "required": ["request_id", "plan"],
-                "properties": {"request_id": {"type": "string"}, "plan": {"type": ["string", "null"]}}}}}},
+                "type": "object", "required": ["request_id", "plan", "paid", "test"],
+                "properties": {"request_id": {"type": "string"}, "paid": {"type": "boolean"},
+                               "test": {"type": "boolean"}, "plan": {"type": ["string", "null"]}}}}}},
     **{k: TRANSCRIBE_RESPONSES[k] for k in ("401", "403", "429", "503")},
 }
 

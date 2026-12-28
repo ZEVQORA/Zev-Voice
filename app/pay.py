@@ -1,9 +1,4 @@
-"""Buying Plus or Pro inside the app, through Byl (QPay, SocialPay, Pocket): docs/payments.md.
-
-The app asks for a payment page and opens it. That it was paid is only ever learned from Byl itself: their webhook and
-the app's "I am back" both end in `settle`, which asks Byl again and then writes the plan into the account. Paying gives
-30 days. No card, bank or phone number passes through here, and none is logged.
-"""
+"""Byl checkouts. Only an authenticated webhook can mark an existing order paid."""
 
 from __future__ import annotations
 
@@ -13,19 +8,21 @@ import json
 import logging
 import re
 import time
+import uuid
 
 import httpx
 
 from . import errors, plans
 from .errors import ApiError
 from .google import Accounts
+from .orders import Orders
 
 log = logging.getLogger("zev.pay")
 
 BYL = "https://byl.mn/api/v1/projects/{}/checkouts"
 PAGE = "https://zev-voice.vercel.app/paid"  # site/app/paid
 DAYS = 30
-_REFERENCE = re.compile(r"^([A-Za-z0-9]{1,40})\.(plus|pro)(?:\.([A-Z0-9]{6,20}))?$")  # who, what, and the promo code (app/codes.py)
+FAILURES = (httpx.HTTPError, ValueError, KeyError, TypeError, AttributeError)
 
 
 def extended(claims: dict, plan: str, checkout: int, now: float | None = None, code: str | None = None) -> dict:
@@ -41,55 +38,129 @@ def extended(claims: dict, plan: str, checkout: int, now: float | None = None, c
 
 
 class Payments(Accounts):
-    def __init__(self, project: str, account: str, byl_project: str, token: str, secret: str, *, client: httpx.Client | None = None) -> None:
+    def __init__(self, project: str, account: str, byl_project: str, token: str, secret: str,
+                 *, web_key: str, live: bool = False, client: httpx.Client | None = None) -> None:
         super().__init__(project, account, client=client)
-        self._url, self._byl, self._secret = BYL.format(byl_project), {"Authorization": "Bearer " + token, "Accept": "application/json"}, secret.encode()
+        self.live, self.project = live, int(byl_project)
+        self.orders = Orders(project, self._account, web_key, self._http)
+        self._url, self._secret = BYL.format(byl_project), secret.encode()
+        self._byl = {"Authorization": "Bearer " + token, "Accept": "application/json"}
 
     def signed(self, body: bytes, signature: str | None) -> bool:
         return hmac.compare_digest(hmac.new(self._secret, body, hashlib.sha256).hexdigest().encode(), (signature or "").encode())
 
-    def begin(self, uid: str, email: str | None, plan: str, amount: int | None = None, code: str | None = None) -> dict:
-        """A payment page for this user and this plan: {"id", "url"}. A code that this account has paid with is over."""
-        reference = f"{uid}.{plan}" + (f".{code}" if code else "")
-        if not _REFERENCE.match(reference):
-            raise ApiError(503, errors.PAYMENT_UNAVAILABLE, "This account cannot pay here")
-        item = {"price_data": {"unit_amount": plans.PRICES[plan] if amount is None else amount, "product_data": {"name": f"Zev Voice {plan.title()}, {DAYS} хоног"}}, "quantity": 1}
+    def begin(self, uid: str, email: str | None, plan: str, amount: int, code: str | None = None) -> dict:
+        reference = uuid.uuid4().hex
+        key = "order_" + reference
+        order = {"uid": uid, "plan": plan, "amount": amount, "code": code or "", "project": self.project,
+                 "created": int(time.time()), "test": not self.live, "paid": False, "applied": False}
+        item = {"price_data": {"unit_amount": amount, "product_data": {"name": f"Zev Voice {plan.title()}, {DAYS} хоног"}}, "quantity": 1}
         body = {"items": [item], "success_url": PAGE, "cancel_url": PAGE + "?no", "client_reference_id": reference}
         try:
             if code and code in (self._claims_of(uid) or {}).get("codes", []):
                 raise ApiError(409, errors.CODE_USED, "This account has used the code")
+            if not self.orders.commit((key, order, None)):
+                raise ValueError("order")
+            _, version = self.orders.get(key)
             r = self._http.post(self._url, headers=self._byl, json=body | ({"customer_email": email} if email else {}))
-            r.raise_for_status()
-            page = r.json()["data"]
-            if not str(page["url"]).startswith("https://byl.mn/"):
-                raise ValueError("url")
-            return {"id": int(page["id"]), "url": page["url"]}
-        except (httpx.HTTPError, ValueError, KeyError, TypeError) as exc:
+            if not r.is_success:
+                message = str(r.json().get("message", "")).replace(self._byl["Authorization"][7:], "[hidden]")
+                log.warning("checkout rejected %s", re.sub(r"\S+@\S+|\S{24,}|[\r\n]", "…", message)[:160])
+            page = r.raise_for_status().json()["data"]
+            checkout = int(page["id"])
+            if not 0 < checkout <= 10**15 or not str(page["url"]).startswith("https://byl.mn/"):
+                raise ValueError("checkout")
+            if not self.orders.commit((key, order | {"checkout": checkout}, version),
+                                      (f"checkout_{self.project}_{checkout}", {"order": key}, None)):
+                raise ValueError("binding")
+            return {"id": checkout, "url": page["url"]}
+        except FAILURES as exc:
             raise _down("begin", exc) from None
 
-    def settle(self, checkout: int, uid: str | None = None) -> str | None:
-        """The plan that was paid for, or None when it is not paid yet. With `uid`, only that user's own payment is looked at."""
+    def receive(self, event: dict) -> str | None:
+        """Only called after verifying the raw signed body. Store receipt and payment atomically."""
+        if not isinstance(event, dict) or event.get("type") != "checkout.completed" or event.get("project_id") != self.project:
+            return None
+        data = event.get("data")
+        obj = data.get("object") if isinstance(data, dict) else None
+        if not isinstance(obj, dict) or obj.get("project_id") != self.project or obj.get("status") != "complete" or obj.get("mode") != "payment":
+            return None
+        event_id, checkout, ref = event.get("id"), obj.get("id"), obj.get("client_reference_id")
+        if type(event_id) is not int or event_id < 1 or type(checkout) is not int or not re.fullmatch("[a-f0-9]{32}", str(ref)):
+            return None
+        key, receipt = "order_" + ref, f"event_{self.project}_{event_id}"
         try:
-            r = self._http.get(f"{self._url}/{checkout}", headers=self._byl)
-            page = None if r.status_code == 404 else r.raise_for_status().json()["data"]
-            found = _REFERENCE.match(str(page.get("client_reference_id"))) if page else None
-            if not found or uid not in (None, found[1]):
-                raise ApiError(404, errors.NOT_FOUND, "No such payment")
-            if page["status"] != "complete":
+            order, version = self.orders.get(key)
+            if order.get("checkout") != checkout or order.get("project") != self.project or order["paid"]:
                 return None
-            plan = found[2]
-            claims = self._claims_of(found[1])
-            if claims is None:
-                log.warning("paid_account_gone checkout=%d", checkout)  # deleted after paying: a person has to look at it
+            if order["test"] and self.live:
+                if not self.orders.commit((key, order | {"cancelled": True}, version)):
+                    raise ValueError("transition")
                 return None
-            after = extended(claims, plan, checkout, code=found[3])
-            if after is not claims:
-                self._google("update", {"localId": found[1], "customAttributes": json.dumps(after)})
-                log.info("paid plan=%s checkout=%d", plan, checkout)
-            return plan
-        except (httpx.HTTPError, ValueError, KeyError, TypeError) as exc:
-            raise _down("settle", exc) from None
+            if order.get("cancelled"):
+                return None
+            test = order["test"] or not self.live
+            if not test and not re.fullmatch(str(order["amount"]) + r"(?:\.0+)?", str(obj.get("amount_total"))):
+                log.warning("wrong_amount checkout=%d", checkout)
+                return None
+            paid = order | {"paid": True, "test": test, "event": event_id, "paid_at": int(time.time())}
+            if not self.orders.commit((key, paid, version), (receipt, {"checkout": checkout}, None)):
+                if not self.orders.get(receipt)[0] and not self.orders.get(key)[0].get("paid"):
+                    raise ValueError("conflict")
+                return None
+            return None if test else key
+        except FAILURES as exc:
+            raise _down("receive", exc) from None
 
+    def status(self, checkout: int, uid: str) -> dict:
+        try:
+            link, _ = self.orders.get(f"checkout_{self.project}_{checkout}")
+            order = self.orders.get(link["order"])[0] if link else {}
+            if order.get("uid") != uid or order.get("checkout") != checkout or order.get("project") != self.project:
+                raise ApiError(404, errors.NOT_FOUND, "No such payment")
+            applied = order["applied"]
+            if order["paid"] and not order["test"] and not applied:
+                applied = self.fulfil(link["order"])
+            return {"paid": order["paid"], "test": order["test"], "plan": order["plan"] if applied else None}
+        except FAILURES as exc:
+            raise _down("status", exc) from None
+
+    def fulfil(self, key: str) -> bool:
+        """After the response. A buyer can also resume a verified order after an outage.
+        Serialize claim changes per user. A failed write can be retried with the same checkout."""
+        if not self.live:
+            return False
+        try:
+            order, _ = self.orders.get(key)
+            if not order.get("paid") or order["test"] or order["project"] != self.project:
+                return False
+            if order["applied"]:
+                return True
+            uid, checkout = order["uid"], order["checkout"]
+            lock = "lock_" + hashlib.sha256(uid.encode()).hexdigest()
+            held, version = self.orders.get(lock)
+            if held.get("until", 0) > time.time():
+                return False
+            lease = {"until": int(time.time()) + 60, "owner": uuid.uuid4().hex}
+            if not self.orders.commit((lock, lease, version)):
+                return False
+            held, stamp = self.orders.get(lock)
+            if held != lease:
+                return False
+            order, version = self.orders.get(key)
+            if not order["applied"]:
+                claims = self._claims_of(uid)
+                if claims is None:
+                    log.warning("paid_account_gone checkout=%d", checkout)
+                    self.orders.commit((lock, {"until": 0}, stamp))
+                    return False
+                after = extended(claims, order["plan"], checkout, code=order["code"] or None)
+                if after is not claims:
+                    self._google("update", {"localId": uid, "customAttributes": json.dumps(after)})
+            return self.orders.commit((key, order | {"applied": True}, version), (lock, {"until": 0}, stamp))
+        except FAILURES as exc:
+            _down("fulfil", exc)
+            return False
 
     def _claims_of(self, uid: str) -> dict | None:
         users = self._google("lookup", {"localId": [uid]}).get("users")
