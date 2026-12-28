@@ -4,6 +4,7 @@
 
 mod account;
 mod apps;
+mod file;
 mod google;
 mod insert;
 mod letters;
@@ -150,6 +151,8 @@ struct App {
     updates: Mutex<update::Updates>,
     /// The last speech that did not get through, so that nobody has to say it again.
     kept: Mutex<Option<Kept>>,
+    /// The recording on the page «Бичлэгийг бичвэр болгох».
+    file: Mutex<file::File>,
 }
 
 /// The window that was in front when the panel opened, and what was selected there: the panel itself has the keyboard now.
@@ -1660,7 +1663,7 @@ fn main() {
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, Some(vec!["--hidden"])))
-        .invoke_handler(tauri::generate_handler![state, agree, account, restore, connect, web, plans, prices, buy, paid, has_google, google, plan, set_look, set_style, learn, set_sync, pet, set_pet, bubble_drag, set_key, set_shortcut, set_script, mics, set_mic, set_options, update, bubble_again, bubble_click, answer_click, report, take_back, ask_send, ask_mend, ask_speak, ask_close, ask_room])
+        .invoke_handler(tauri::generate_handler![state, agree, account, restore, connect, web, plans, prices, buy, paid, has_google, google, plan, set_look, set_style, learn, set_sync, pet, set_pet, bubble_drag, set_key, set_shortcut, set_script, mics, set_mic, set_options, update, bubble_again, bubble_click, answer_click, report, take_back, ask_send, ask_mend, ask_speak, ask_close, ask_room, file::file_open, file::file_sound, file::file_read, file::file_close, file::file_copy])
         .setup(|app| {
             let handle = app.handle().clone();
             let mut config: Config = app
@@ -1691,6 +1694,7 @@ fn main() {
                 talk: Mutex::default(),
                 updates: Mutex::default(),
                 kept: Mutex::default(),
+                file: Mutex::default(),
             });
             // Taken by another program: the settings show it as not working, speaking is not held up.
             let _ = bind(&handle, &edit, Keys::Edit);
@@ -1713,6 +1717,7 @@ fn main() {
                 .center()
                 .visible(!hidden)
                 .focused(!hidden && !unasked)
+                .disable_drag_drop_handler() // the page takes a dropped recording itself
                 .build()?;
             WebviewWindowBuilder::new(app, "bubble", WebviewUrl::App("bubble.html".into()))
                 .title("Zev Voice")
@@ -1775,6 +1780,7 @@ fn main() {
             if let (tauri::WindowEvent::CloseRequested { api, .. }, "main") = (e, w.label()) {
                 api.prevent_close();
                 let _ = w.hide();
+                let _ = w.emit_to("main", "closed", ());
             }
         })
         .build(tauri::generate_context!())

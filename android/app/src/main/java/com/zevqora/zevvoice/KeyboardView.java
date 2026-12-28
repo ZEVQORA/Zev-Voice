@@ -35,6 +35,8 @@ final class KeyboardView extends View {
         void pickKeyboard();
         void moveCursor(int steps);
         void deleteWord();
+        /** The finger slid over the letters of a word. */
+        void slid(Glide.Way way);
         /** A key went down. Low for space, delete, return and the other side keys. */
         void tapped(boolean low);
     }
@@ -59,7 +61,7 @@ final class KeyboardView extends View {
     Keys.Page page = Keys.Page.MN; int emoji;
     int layout; // Keys.SPLIT, LEFT, RIGHT or 0
     boolean convertible = true; // false: automatic correction is off in the settings
-    boolean shift, capsLock, english, convert, micOn, stripVisible, haptics = true, password;
+    boolean shift, capsLock, english, convert, micOn, stripVisible, haptics = true, password, sliding;
     /** askOn: Temuge stands at the left of the idle tools. asks: the keys write into Zev's line, which has the strip's place, and Return asks. */
     boolean askOn, asks; int action; // what Return does in this field, 0: a new line (ZevKeyboard.action)
 
@@ -67,7 +69,13 @@ final class KeyboardView extends View {
     static final class Tool { final String text, hint; final boolean clip; final Runnable run; Tool(String text, String hint, boolean clip, Runnable run) { this.text = text; this.hint = hint; this.clip = clip; this.run = run; } }
     private List<Tool> tools = Collections.emptyList();
 
-    private static final class Touch { Keys.Key key; float x0, x; boolean dragging, repeated; int choice = -1; boolean open; long since = SystemClock.uptimeMillis(); Runnable timer; }
+    private static final class Touch { Keys.Key key; float x0, y0, x; Trail trail; boolean dragging, repeated; int choice = -1; boolean open; long since = SystemClock.uptimeMillis(); Runnable timer; }
+    /** The way of a finger that slides over a word: drawn while it is on, and for a moment after. */
+    private static final class Trail {
+        float[] x = new float[64], y = new float[64]; int n; boolean on; long ended;
+        void add(float a, float b) { if (n > 0 && Math.hypot(a - x[n - 1], b - y[n - 1]) < 1) return; if (n == x.length) { if (n > 4000) return; x = java.util.Arrays.copyOf(x, n * 2); y = java.util.Arrays.copyOf(y, n * 2); } x[n] = a; y[n++] = b; }
+    }
+    private Trail left; // the last one, fading
     private final android.util.SparseArray<Touch> touches = new android.util.SparseArray<>();
     private final List<RectF> stripBoxes = new ArrayList<>(); private final List<Runnable> stripActions = new ArrayList<>(); private final List<String> stripNames = new ArrayList<>();
     private int stripDown = -1, hovered = -1;
@@ -108,7 +116,7 @@ final class KeyboardView extends View {
         buildStrip(); invalidate();
     }
     void show(List<Typist.Suggestion> s, List<Tool> t) { suggestions = s; tools = s.isEmpty() ? t : Collections.<Tool>emptyList(); buildStrip(); invalidate(); }
-    void stop() { for (int i = 0; i < touches.size(); i++) handler.removeCallbacks(touches.valueAt(i).timer); touches.clear(); gone.clear(); stripDown = -1; invalidate(); }
+    void stop() { for (int i = 0; i < touches.size(); i++) handler.removeCallbacks(touches.valueAt(i).timer); touches.clear(); gone.clear(); left = null; stripDown = -1; invalidate(); }
 
     // ---- top strip ----
 
@@ -183,7 +191,7 @@ final class KeyboardView extends View {
         for (int i = 0; i < touches.size(); i++) tracking |= touches.valueAt(i).dragging;
         for (Keys.Key k : keys) {
             boolean down = false;
-            for (int i = 0; i < touches.size(); i++) down |= touches.valueAt(i).key == k;
+            for (int i = 0; i < touches.size(); i++) down |= touches.valueAt(i).key == k && !slides(touches.valueAt(i));
             boolean plain = k.kind == Keys.Kind.TEXT || k.kind == Keys.Kind.SPACE, active = k.kind == Keys.Kind.SHIFT && (shift || capsLock);
             boolean bare = ui.skin != null && ui.skin.flat && k.kind == Keys.Kind.TEXT && !down; // only letters, no boxes
             if (!bare && ui.edge != 0) { body(k); box.offset(0, d(1)); round(c, box, ui.radius, ui.edge); }          // hard lower edge
@@ -205,7 +213,8 @@ final class KeyboardView extends View {
             }
         }
         fade = 1; lift = 0;
-        for (int i = 0; i < touches.size(); i++) popups(c, touches.valueAt(i));
+        for (int i = 0; i < touches.size(); i++) if (slides(touches.valueAt(i))) trail(c, touches.valueAt(i).trail, 1); else popups(c, touches.valueAt(i));
+        if (left != null) { float f = at(left.ended, 240, ZevUi.OUT); if (f < 1) trail(c, left, 1 - f); else left = null; }
         gone.removeIf(g -> SystemClock.uptimeMillis() - g.at > 260);
         if (moving) postInvalidateOnAnimation();
     }
@@ -260,6 +269,14 @@ final class KeyboardView extends View {
             label(c, k.shown(shift || capsLock), r.centerX(), r.centerY() - d(1), 32, ui.fg, regular, w); c.restore();
         }
     }
+    private static boolean slides(Touch t) { return t.trail != null && t.trail.on; }
+    /** Only the last part of the way, so that a long word does not cover the letters. */
+    private void trail(Canvas c, Trail t, float strength) {
+        paint.setColor(ui.voice); paint.setStyle(Paint.Style.STROKE); paint.setStrokeCap(Paint.Cap.ROUND); paint.setAlpha(255); int layer = c.saveLayerAlpha(null, Math.round(170 * strength)); // drawn solid, then seen through as one
+        float room = d(190), all = 0; int from = t.n - 1; while (from > 0 && all < room) { all += Math.hypot(t.x[from] - t.x[from - 1], t.y[from] - t.y[from - 1]); from--; }
+        float gone = 0; for (int i = t.n - 1; i > from; i--) { paint.setStrokeWidth(d(6) * Math.max(.12f, 1 - gone / Math.max(all, 1)) * (.4f + .6f * strength)); c.drawLine(t.x[i], t.y[i], t.x[i - 1], t.y[i - 1], paint); gone += Math.hypot(t.x[i] - t.x[i - 1], t.y[i] - t.y[i - 1]); }
+        c.restoreToCount(layer); paint.setStyle(Paint.Style.FILL);
+    }
     private void shadow(Canvas c, RectF r) {
         paint.setShadowLayer(d(5), 0, d(2), 0x55000000); round(c, r, 13, ui.bubble); paint.clearShadowLayer();
     }
@@ -270,7 +287,7 @@ final class KeyboardView extends View {
         int i = e.getActionIndex(), id = e.getPointerId(i);
         switch (e.getActionMasked()) {
             case MotionEvent.ACTION_DOWN: case MotionEvent.ACTION_POINTER_DOWN: down(id, e.getX(i), e.getY(i)); break;
-            case MotionEvent.ACTION_MOVE: for (int n = 0; n < e.getPointerCount(); n++) move(e.getPointerId(n), e.getX(n), e.getY(n)); break;
+            case MotionEvent.ACTION_MOVE: for (int n = 0; n < e.getPointerCount(); n++) { Touch t = touches.get(e.getPointerId(n)); if (t != null && t.trail != null) for (int h = 0; h < e.getHistorySize(); h++) t.trail.add(e.getHistoricalX(n, h), e.getHistoricalY(n, h)); move(e.getPointerId(n), e.getX(n), e.getY(n)); } break;
             case MotionEvent.ACTION_UP: case MotionEvent.ACTION_POINTER_UP: up(id, e.getX(i), e.getY(i)); break;
             case MotionEvent.ACTION_CANCEL: stop(); break;
         }
@@ -282,8 +299,9 @@ final class KeyboardView extends View {
         if (stripVisible && y < d(STRIP)) { stripDown = strip(x, y); invalidate(); return; }
         // Fast typing: the second finger lands before the first lifts. Finish the first key now, in order.
         for (int n = touches.size() - 1; n >= 0; n--) { Touch t = touches.valueAt(n); if (t.key.kind != Keys.Kind.SHIFT && !t.dragging) finish(touches.keyAt(n)); }
-        Touch t = new Touch(); t.key = Keys.at(keys, x, y); t.x0 = t.x = x;
+        Touch t = new Touch(); t.key = Keys.at(keys, x, y); t.x0 = t.x = x; t.y0 = y;
         if (t.key == null) return;
+        if (sliding && t.key.kind == Keys.Kind.TEXT && (page == Keys.Page.MN || page == Keys.Page.EN) && Character.isLetter(t.key.text.charAt(0))) { t.trail = new Trail(); t.trail.add(x, y); }
         touches.put(id, t); buzz(); listener.tapped(t.key.kind != Keys.Kind.TEXT);
         switch (t.key.kind) {
             case DELETE: listener.key(t.key, null); t.repeated = true; repeat(id, t, 380, 0); break;
@@ -310,6 +328,12 @@ final class KeyboardView extends View {
             else if (t.dragging) { int steps = (int) ((x - t.x) / d(9)); if (steps != 0) { t.x += steps * d(9); listener.moveCursor(steps); } }
             return;
         }
+        if (t.trail != null) {
+            t.trail.add(x, y);
+            // Farther than a slip to the next key: the finger writes a word.
+            if (!t.trail.on && Math.hypot(x - t.x0, y - t.y0) > Math.max(d(40), t.key.seen() * 1.3f)) { t.trail.on = true; handler.removeCallbacks(t.timer); }
+            if (t.trail.on) { invalidate(); return; }
+        }
         if (t.key.kind != Keys.Kind.TEXT || t.key.has(x, y)) return;
         // Slide to a neighbour before lifting, as on a phone keyboard; small overshoot does not count.
         Keys.Key k = Keys.at(keys, x, y); float slack = d(6);
@@ -319,16 +343,25 @@ final class KeyboardView extends View {
         invalidate();
     }
     private void up(int id, float x, float y) {
-        if (touches.get(id) != null) { finish(id); return; }
+        Touch t = touches.get(id); if (t != null) { if (t.trail != null) t.trail.add(x, y); finish(id); return; }
         int s = stripDown; stripDown = -1; invalidate();
         if (s >= 0 && s == strip(x, y)) { buzz(); stripActions.get(s).run(); }
     }
     private void finish(int id) {
         Touch t = touches.get(id); if (t == null) return;
+        if (slides(t)) { touches.remove(id); handler.removeCallbacks(t.timer); left = t.trail; left.ended = SystemClock.uptimeMillis(); invalidate(); listener.slid(way(t.trail)); return; }
         touches.remove(id); handler.removeCallbacks(t.timer); gone.add(new Gone(t.key, SystemClock.uptimeMillis())); invalidate();
         if (t.dragging || t.repeated) return;
         String out = t.open ? t.key.more[t.choice] : t.key.text;
         listener.key(t.key, shift || capsLock ? out.toUpperCase(java.util.Locale.ROOT) : out);
+    }
+
+    /** The way with the letters under it. A finger misses by the same on a narrow key as on a wide one: a tenth of the row is the measure. */
+    private Glide.Way way(Trail t) {
+        StringBuilder letters = new StringBuilder(); List<float[]> middle = new ArrayList<>(); float from = getWidth(), to = 0;
+        for (Keys.Key k : keys) if (k.kind == Keys.Kind.TEXT && Character.isLetter(k.text.charAt(0))) { float a = k.left + k.before, b = k.right - k.after; letters.append(k.text); middle.add(new float[]{(a + b) / 2, (k.top + k.bottom) / 2}); from = Math.min(from, a); to = Math.max(to, b); }
+        float[] kx = new float[middle.size()], ky = new float[kx.length]; for (int i = 0; i < kx.length; i++) { kx[i] = middle.get(i)[0]; ky[i] = middle.get(i)[1]; }
+        return new Glide.Way(t.x, t.y, t.n, letters.toString(), kx, ky, Math.min((to - from) / 10, d(48)));
     }
 
     // ---- TalkBack: every key is its own element ----

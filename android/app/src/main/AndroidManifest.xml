@@ -15,6 +15,8 @@
             <intent-filter><action android:name="android.intent.action.VIEW"/><category android:name="android.intent.category.DEFAULT"/><category android:name="android.intent.category.BROWSABLE"/><data android:scheme="zevvoice" android:host="google"/></intent-filter>
             <!-- "Back to the app" on our page after paying. It says nothing: the app asks our server whether it was paid. -->
             <intent-filter><action android:name="android.intent.action.VIEW"/><category android:name="android.intent.category.DEFAULT"/><category android:name="android.intent.category.BROWSABLE"/><data android:scheme="zevvoice" android:host="paid"/></intent-filter>
+            <!-- A voice message or a recording shared from another app. Only a content: address is read, and never one of our own (Recording.allowed). -->
+            <intent-filter android:label="Бичвэр болгох"><action android:name="android.intent.action.SEND"/><category android:name="android.intent.category.DEFAULT"/><data android:mimeType="audio/*"/><data android:mimeType="application/ogg"/><data android:mimeType="video/mp4"/></intent-filter>
         </activity>
         <!-- The phone's own picture chooser for the keyboard; nobody else can open it. -->
         <activity android:name="com.zevqora.zevvoice.PickActivity" android:exported="false" android:excludeFromRecents="true" android:taskAffinity="" android:configChanges="orientation|screenSize|keyboardHidden" android:theme="@android:style/Theme.Translucent.NoTitleBar"/>

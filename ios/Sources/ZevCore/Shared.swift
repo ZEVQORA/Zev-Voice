@@ -47,6 +47,7 @@ public final class Shared {
     /// The keyboard's switches in the app. Without `correct` nothing that was typed is ever changed.
     public var correct: Bool { get { d?.object(forKey: "correct") as? Bool ?? true } set { d?.set(newValue, forKey: "correct") } }
     public var suggest: Bool { get { d?.object(forKey: "suggest") as? Bool ?? true } set { d?.set(newValue, forKey: "suggest") } }
+    public var slide: Bool { get { d?.object(forKey: "slide") as? Bool ?? true } set { d?.set(newValue, forKey: "slide") } }
     public var capitals: Bool { get { d?.object(forKey: "capitals") as? Bool ?? true } set { d?.set(newValue, forKey: "capitals") } }
     /// The keyboard's look: 0 is the phone's own, the others are in `Theme.all`.
     public var look: Int { get { d?.integer(forKey: "look") ?? 0 } set { d?.set(newValue, forKey: "look") } }

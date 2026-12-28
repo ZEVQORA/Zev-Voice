@@ -27,6 +27,19 @@ public class TypingTest {
     static void write(Typist t, String s) { for (char c : s.toCharArray()) if (c == ' ') t.space(false); else t.type(String.valueOf(c)); }
     static List<String> offers(Typist t) { List<String> l = new ArrayList<>(); for (Typist.Suggestion s : t.suggestions()) l.add(s.text); return l; }
 
+    /** The way of a finger, "x,y x,y", on our own keys, 360 wide and 50 a row. */
+    static Glide.Way way(String points, boolean en) {
+        String[] p = points.split(" "); float[] x = new float[p.length], y = new float[p.length]; for (int i = 0; i < p.length; i++) { x[i] = Float.parseFloat(p[i].split(",")[0]); y[i] = Float.parseFloat(p[i].split(",")[1]); }
+        StringBuilder letters = new StringBuilder(); List<Keys.Key> keys = new ArrayList<>(); for (Keys.Key k : Keys.layout(en ? Keys.Page.EN : Keys.Page.MN, 0, 360, 0, 50)) if (k.kind == Keys.Kind.TEXT && Character.isLetter(k.text.charAt(0))) { keys.add(k); letters.append(k.text); }
+        float[] kx = new float[keys.size()], ky = new float[kx.length]; for (int i = 0; i < kx.length; i++) { Keys.Key k = keys.get(i); kx[i] = (k.left + k.before + k.right - k.after) / 2; ky[i] = (k.top + k.bottom) / 2; }
+        return new Glide.Way(x, y, p.length, letters.toString(), kx, ky, 36);
+    }
+    static Glide.Way slid(String word) { return slid(word, false); }
+    /** Straight from the middle of one letter to the next. */
+    static Glide.Way slid(String word, boolean en) {
+        Glide.Way w = way("0,0", en); StringBuilder b = new StringBuilder(); for (char c : word.toCharArray()) { int i = w.letters.indexOf(c); b.append(w.kx[i]).append(',').append(w.ky[i]).append(' '); } return way(b.toString().trim(), en);
+    }
+
     public static void main(String[] a) throws Exception {
         long started = System.nanoTime();
         words = Lexicon.load(new FileInputStream("../shared/lexicon.tsv"), new FileInputStream("../shared/chat.tsv"));
@@ -56,6 +69,22 @@ public class TypingTest {
 
         same("сайн уу, маргааш уулзъя", words.mongolian("sain uu, margaash uulzy"), "Latin Mongolian is read"); same(null, words.mongolian("Can you send me the file before the meeting?"), "English stays English");
         same(null, words.mongolian("Маргааш GitHub дээр"), "Cyrillic already");
+
+        // Sliding over the letters: the shared cases, then what it does to the field.
+        check(!words.slidable(), "not before the ways are made"); words.slides();
+        for (String line : Files.readAllLines(Paths.get("../shared/glide.tsv"), StandardCharsets.UTF_8)) if (!line.startsWith("#")) {
+            String[] p = line.split("\t"); boolean en = p[0].equals("en");
+            same(p[2], String.join(" | ", words.slide(way(p[3], en), en, p[1].equals("-") ? null : p[1], false, m -> m.charAt(0) == '\n' ? words.meant(m.substring(1)) : m, 3)), "slid after " + p[1]);
+        }
+        Field g = new Field(); Typist sl = typist(g, false, false); Glide.Way hi = slid("сайн"), are = slid("байна");
+        check(sl.slide(hi, true, false) && sl.slide(are, false, false), "slid"); same("Сайн байна ", g.s, "a space comes along, the first one with a capital");
+        check(offers(sl).size() == 3 && !offers(sl).contains("байна"), "what else it may have been: " + offers(sl)); String else_ = offers(sl).get(1);
+        sl.pick(else_); same("Сайн " + else_ + " ", g.s, "another one instead"); check(sl.delete(), "one backspace"); same("Сайн ", g.s, "takes the slid word back");
+        sl.slide(are, false, false); sl.space(false); same("Сайн байна ", g.s, "a space by habit is not doubled"); sl.space(false); same("Сайн байна  ", g.s, "the second one is meant");
+        g = new Field(); sl = typist(g, false, false); sl.slide(are, false, false); sl.type("."); same("байна. ", g.s, "a full stop goes to the word"); write(sl, "за"); sl.slide(are, false, true); same("байна. за БАЙНА ", g.s, "after a typed word a space first; caps lock");
+        g = new Field(); sl = typist(g, true, true); sl.slide(slid("sain", true), false, false); same("сайн ", g.s, "Latin keys, Cyrillic word"); sl.convert = false; sl.slide(slid("bna", true), false, false); same("сайн bna ", g.s, "as it is written in chats");
+        g = new Field(); sl = typist(g, false, false); sl.assist = false; check(!sl.slide(are, false, false) && g.s.isEmpty(), "never in a password field");
+        long begun = System.nanoTime(); for (int i = 0; i < 50; i++) words.slide(are, false, "сайн", false, m -> m, 4); check((System.nanoTime() - begun) / 50 < 60_000_000, "fast enough for a phone");
 
         // Latin stays Latin unless the user turns conversion on; Cyrillic is one tap away.
         Field f = new Field(); Typist t = typist(f, true, false);

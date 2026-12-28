@@ -85,7 +85,11 @@ final class KeyboardViewController: UIInputViewController, @preconcurrency Edito
         ear.heard = { [weak self] sound in self?.speech?.hear(sound) }
         let link = UIHostingController(rootView: MicLink(mic: mic))
         link.view.backgroundColor = .clear; addChild(link); board.mic = link.view; link.didMove(toParent: self)
-        Task { @MainActor [weak self] in let words = await Self.loader.value; self?.typist.words = words; self?.line.typist.words = words; self?.refresh() }
+        Task { @MainActor [weak self] in let words = await Self.loader.value; self?.typist.words = words; self?.line.typist.words = words; self?.refresh()
+            // The ways for sliding, after the keys are there. Not for those who turned it off: a keyboard gets little memory.
+            guard let words, words.slides == nil, self?.shared.slide == true else { return }
+            let made = await Task.detached(priority: .utility) { words.makeSlides() }.value; words.slides = made; self?.refresh()
+        }
     }
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
@@ -158,7 +162,7 @@ final class KeyboardViewController: UIInputViewController, @preconcurrency Edito
     private var draft: Shared.Draft? { if let d = Self.waits, d.stands() { return d }; Self.waits = nil; return shared.draft.flatMap { $0.id == own.string(forKey: "used") ? nil : $0 } }
     private func refresh() {
         if !board.capsLock && !shiftHeld { board.shift = hand.capital }
-        board.english = typist.english; board.convert = typist.convert
+        board.english = typist.english; board.convert = typist.convert; board.sliding = typist.assist && shared.slide && board.voice == nil && !busy && typist.words?.slides != nil
         if said != nil && !standing { said = nil } // sent, or the cursor went elsewhere
         var words = shared.suggest && !panel ? typist.suggestions() : []
         // Nobody types now, and a text stands there: Temuge comes beside the words. While typing they have the whole strip.
@@ -465,6 +469,11 @@ final class KeyboardViewController: UIInputViewController, @preconcurrency Edito
         UIDevice.current.playInputClick()
         if key.kind != .space { lastSpace = 0 }
         shiftHeld = false; refresh()
+    }
+    func slid(_ way: Glide.Way) {
+        typed(); if board.voice != nil || busy { return }
+        if panel { need(nil) } else { said = nil; copyThere = .none; lost = nil }
+        hand.slide(way, first: board.shift, all: board.capsLock); lastSpace = 0; lastShift = 0; shiftHeld = false; refresh()
     }
     func deleteWord() {
         if panel { if board.voice == nil { line.deleteWord(); refresh() }; return }

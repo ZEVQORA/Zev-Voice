@@ -37,6 +37,26 @@ fn pause(sound: &[f32]) -> bool {
     last < frames[frames.len() * 9 / 10] * 0.15
 }
 
+/// Nothing to recognize: too short, or nobody speaks.
+fn empty(sound: &[f32]) -> bool {
+    sound.len() < RATE as usize / 5 || mic::silent(sound)
+}
+
+/// A whole recording in pieces, cut at the same places as speech from the microphone. A silent piece needs no answer.
+pub fn cut(sound: &[f32]) -> Vec<Piece> {
+    let (mut pieces, mut from) = (Vec::new(), 0);
+    while from < sound.len() {
+        let mut to = sound.len().min(from + SOFT);
+        while to < sound.len() && !pause(&sound[from..to]) {
+            to = sound.len().min(to + FRAME);
+        }
+        let piece = sound[from..to].to_vec();
+        pieces.push(Piece { answer: Err(if empty(&piece) { "audio_empty" } else { "waiting" }.into()), sound: piece });
+        from = to;
+    }
+    pieces
+}
+
 struct Open {
     sound: Vec<f32>,
     pieces: Option<Sender<Vec<u8>>>,
@@ -45,7 +65,7 @@ struct Open {
 
 pub struct Piece {
     pub sound: Vec<f32>,
-    answer: Answer,
+    pub answer: Answer,
 }
 
 pub struct Speech {
@@ -118,7 +138,7 @@ impl Speech {
 
     fn close(&self, mut open: Open) {
         // Dropping the upload of a silent piece breaks it off: it is not counted.
-        if open.sound.len() < RATE as usize / 5 || mic::silent(&open.sound) {
+        if empty(&open.sound) {
             return;
         }
         open.pieces = None;
@@ -168,7 +188,7 @@ pub fn again(pieces: &mut [Piece], ask: &Ask) {
 }
 
 /// A piece in which nobody spoke is not a failure.
-fn failed(answer: &Answer) -> Option<&str> {
+pub fn failed(answer: &Answer) -> Option<&str> {
     answer.as_ref().err().map(String::as_str).filter(|c| !matches!(*c, "no_speech_recognized" | "audio_empty"))
 }
 
@@ -223,6 +243,22 @@ mod tests {
         assert!(!pause(&quiet(talk(21.0), 0.2)) && pause(&quiet(talk(21.0), 0.4)));
         assert!(pause(&quiet(talk(25.0), 0.2)));
         assert!(pause(&talk(28.0)) && HARD < 30 * RATE as usize);
+    }
+
+    #[test]
+    fn a_whole_recording_is_cut_like_speech_and_loses_nothing() {
+        let mut sound = talk(23.0);
+        sound.extend(vec![0.001; RATE as usize]);
+        sound.extend(talk(61.0));
+        sound.extend(vec![0.0; 70 * RATE as usize]);
+        sound.extend(talk(4.01));
+        let pieces = cut(&sound);
+        assert_eq!(pieces.iter().flat_map(|p| &p.sound).copied().collect::<Vec<_>>(), sound, "no sample lost or moved");
+        assert!(pieces.iter().all(|p| p.sound.len() <= 28 * RATE as usize));
+        let first = pieces[0].sound.len() as f32 / RATE as f32;
+        assert!((23.0..24.0).contains(&first), "in the pause: {first}");
+        assert!(pieces.iter().any(|p| failed(&p.answer).is_none()), "the silence in the middle is not sent");
+        assert!(cut(&[]).is_empty() && cut(&talk(3.0)).len() == 1);
     }
 
     #[test]

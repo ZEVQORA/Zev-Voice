@@ -118,6 +118,7 @@ function place(page) { let menu = page, deep = 0; for (let back; (back = $(menu)
 
 /** Opens one page of the menu. */
 function go(page) {
+  if (document.body.dataset.page === "file" && page !== "file") stopFile();
   const [a, b] = [place(document.body.dataset.page), place(page)];
   if (document.body.dataset.page !== page) document.body.dataset.way = a[0] === b[0] ? Math.sign(b[1] - a[1]) : 0;
   document.body.dataset.page = page;
@@ -344,6 +345,108 @@ async function microphones() {
   }));
   $("michint").textContent = all.length ? "" : "Микрофон олдсонгүй. Залгаад энэ хуудсыг дахин нээнэ үү.";
 }
+
+/** «Бичлэгийг бичвэр болгох»: the WebView reads the file and brings its sound down to what speech needs, file.rs cuts and
+    sends it. Nothing is kept: leaving the page, «Болих» and another file free the sound and the text. */
+const RATE = 16000, LONGEST = 601, HEAVY = 200 << 20, PART = 20 * RATE;
+const clock = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+let run = Date.now(), record = null; // the number of the file on the page, also in file.rs, and how much of it is done
+
+/** What the page shows. `step`: pick, work or done. `again`: the missing part can be asked for once more. */
+function paper(step, { text = "", note: code = "", again = false } = {}) {
+  const work = step === "work";
+  $("filepick").hidden = step !== "pick"; $("filestop").hidden = !work; $("fileother").hidden = step !== "done";
+  $("fileagain").hidden = !again; $("filecopy").hidden = step !== "done" || !text;
+  $("filecopy").className = again ? "plain" : "go"; $("filecopy").textContent = "Хуулах";
+  $("filesay").hidden = step === "done"; $("filefar").hidden = !work;
+  if (step === "pick") $("filesay").textContent = "Дуут мессеж эсвэл бичлэгээ сонгоно уу. 10 минут хүртэл.";
+  words(text); note("filecard", code && say(code), true);
+}
+function words(text) {
+  const t = $("filetext"), low = t.scrollHeight - t.scrollTop - t.clientHeight < 30;
+  t.textContent = text; t.hidden = !text;
+  if (low && !$("filefar").hidden) t.scrollTop = t.scrollHeight; // the newest words, unless the person reads further up
+}
+function far(done, all) {
+  $("filesay").textContent = all ? `Сонсож байна… ${clock(Math.min(done, all))} / ${clock(all)}` : "Сонсож байна…";
+  $("filefar").style.setProperty("--far", all ? Math.min(1, done / all) : 0);
+  $("filefar").setAttribute("aria-valuenow", all ? Math.round((100 * done) / all) : 0);
+}
+function stopFile() { record = null; paper("pick"); invoke("file_close", { turn: ++run }); }
+
+/** How long it lasts, without reading it all. NaN: this cannot be known. */
+const lasts = (file) => new Promise((done) => {
+  const a = new Audio(), url = URL.createObjectURL(file), late = setTimeout(() => end(NaN), 8000);
+  const end = (s) => { clearTimeout(late); a.onloadedmetadata = a.ondurationchange = a.onerror = null; a.removeAttribute("src"); a.load(); URL.revokeObjectURL(url); done(s); };
+  a.preload = "metadata"; a.onerror = () => end(NaN);
+  a.ondurationchange = () => Number.isFinite(a.duration) && end(a.duration);
+  a.onloadedmetadata = () => { a.ondurationchange(); if (a.duration === Infinity) a.currentTime = 1e7; }; // made by a browser: the length is known only at its end
+  a.src = url;
+});
+/** Its sound at 16 kHz: a context of that rate converts while it decodes, the original never stays in memory. */
+const sounds = async (file) => new OfflineAudioContext(1, 1, RATE).decodeAudioData(await file.arrayBuffer()).catch(() => { throw "file_unread"; });
+
+/** Gives the sound to file.rs, one channel, a part at a time. */
+async function hand(file, turn, mine) {
+  const seconds = await lasts(file);
+  if (!mine()) return;
+  if (seconds > LONGEST) throw "file_long";
+  // A file that does not say how long it is could fill the memory: then only what is about as large as a voice message.
+  if (file.size > (seconds >= 0 ? HEAVY : 5 << 20)) throw "file_unread";
+  far(0, seconds);
+  const [sound] = await Promise.all([sounds(file), invoke("file_open", { turn })]);
+  if (!mine()) return;
+  if (sound.duration > LONGEST) throw "file_long";
+  for (let at = 0, n = sound.numberOfChannels; at < sound.length; at += PART) {
+    const mono = new Float32Array(Math.min(PART, sound.length - at));
+    for (let c = 0; c < n; c++) { const one = sound.getChannelData(c); for (let i = 0; i < mono.length; i++) mono[i] += one[at + i] / n; }
+    await invoke("file_sound", mono.buffer, { headers: { turn: String(turn) } });
+    if (!mine()) return;
+  }
+  record = { done: 0, all: sound.duration };
+}
+async function begin(file) {
+  if (!now?.ready || !now.agreed) return go("speak"); // where the sign-in and the question about sending are
+  const id = ++run, mine = () => id === run;
+  record = null; paper("work"); far(0, 0);
+  try { await hand(file, id, mine); } catch (code) {
+    if (!mine()) return;
+    stopFile();
+    if (["not_configured", "unauthorized", "unconfirmed", "not_agreed"].includes(code)) return go("speak");
+    return paper("pick", { note: typeof code === "string" && WORDS[code] ? code : "file_unread" });
+  }
+  if (mine()) hear();
+}
+/** Sends what has no text yet. Called again by «Дахин оролдох». */
+async function hear() {
+  const id = run, r = await invoke("file_read", { turn: id }).catch(() => ({ text: $("filetext").textContent, failed: "engine_error" }));
+  if (id !== run || !r) return;
+  if (r.usage) usage(r.usage);
+  const code = r.failed, nobody = ["no_speech_recognized", "silent"].includes(code), empty = code === "quota_exceeded" && !r.text;
+  if (nobody || empty) { stopFile(); return paper("pick", { note: nobody ? "file_silent" : code }); }
+  paper("done", { text: r.text, note: code || "", again: !!code && code !== "quota_exceeded" });
+}
+listen("file", ({ payload: { turn, done, text } }) => { if (record && turn === run && !$("filefar").hidden) { far(record.done = done, record.all); words(text); } });
+listen("closed", () => document.body.dataset.page === "file" && go("keys"));
+$("filepick").onclick = $("fileother").onclick = () => (now.agreed ? $("filefile").click() : go("speak"));
+$("filefile").onchange = ({ target }) => { const [file] = target.files; if (file) begin(file); target.value = ""; };
+$("filestop").onclick = stopFile;
+$("fileagain").onclick = () => { const text = $("filetext").textContent; paper("work", { text }); far(record.done, record.all); hear(); };
+$("filecopy").onclick = async () => {
+  const b = $("filecopy"), ok = await invoke("file_copy", { text: $("filetext").textContent }).catch(() => false);
+  if (!ok) return note("filecard", say(""), true);
+  b.textContent = "Хуулсан"; clearTimeout(b.late); b.late = setTimeout(() => (b.textContent = "Хуулах"), 2000);
+};
+/** A file dropped anywhere else would open in place of the app. */
+for (const what of ["dragover", "dragleave", "drop"]) addEventListener(what, (e) => {
+  if (!e.dataTransfer?.types.includes("Files")) return;
+  e.preventDefault();
+  const here = document.body.dataset.page === "file" && $("filefar").hidden;
+  e.dataTransfer.dropEffect = here ? "copy" : "none";
+  $("filecard").classList.toggle("over", here && what === "dragover");
+  if (here && what === "drop" && e.dataTransfer.files[0]) begin(e.dataTransfer.files[0]);
+});
+paper("pick");
 
 /** The next key combination becomes the shortcut. Keys are read by position, so a Cyrillic layout does not matter. */
 function choose(card, what) {

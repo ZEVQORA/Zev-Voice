@@ -35,7 +35,7 @@ public final class SetupActivity extends Activity {
     static final String EXTRA_FOCUS_MIC = "com.zevqora.zevvoice.FOCUS_MIC";
     static final String EXTRA_FOCUS_PLANS = "com.zevqora.zevvoice.FOCUS_PLANS";
     static final String EXTRA_FOCUS_ACCOUNT = "com.zevqora.zevvoice.FOCUS_ACCOUNT";
-    private static final int MIC_REQUEST = 7, PICTURE_REQUEST = 8, FACE_REQUEST = 9;
+    private static final int MIC_REQUEST = 7, PICTURE_REQUEST = 8, FACE_REQUEST = 9, SOUND_REQUEST = 10;
     private static final String GOOGLE_PAGE = "https://zev-voice.xyz/auth/google";
     enum Step { WELCOME, AGE, ENABLE, SELECT, MIC, ACCOUNT, TRY }
     private static final String[] TABS = {"Нүүр", "Гар", "Хэв маяг", "Тохиргоо"};
@@ -51,7 +51,8 @@ public final class SetupActivity extends Activity {
     private final java.util.concurrent.ExecutorService network = java.util.concurrent.Executors.newSingleThreadExecutor();
 
     @Override public void onCreate(Bundle saved) {
-        super.onCreate(saved); ZevKeyboard.version(this); ui = new ZevUi(this); store = new Store(this); account = account();
+        super.onCreate(saved); if (getLastNonConfigurationInstance() instanceof Object[]) recording = (Recording) ((Object[]) getLastNonConfigurationInstance())[1];
+        ZevKeyboard.version(this); ui = new ZevUi(this); store = new Store(this); account = account();
         FrameLayout root = new FrameLayout(this); sky = new Scene.Sky(ui); root.addView(sky, new FrameLayout.LayoutParams(-1, -1));
         stage = new FrameLayout(this); stage.setFocusableInTouchMode(true); root.addView(stage, new FrameLayout.LayoutParams(-1, -1));
         root.setOnApplyWindowInsetsListener((v, insets) -> {
@@ -73,13 +74,13 @@ public final class SetupActivity extends Activity {
             String s = saved.getString("step"); step = s == null ? null : Step.valueOf(s); s = saved.getString("sub"); sub = s == null ? null : Sub.valueOf(s);
         } else if (!asked(getIntent())) step = store.flag("welcomed", false) ? null : Step.WELCOME;
         if (saved != null || !fromGoogle(getIntent())) show();
-        if (getLastNonConfigurationInstance() instanceof String[]) { String[] typed = (String[]) getLastNonConfigurationInstance(); List<EditText> all = typing(stage, new ArrayList<>()); if (all.size() == typed.length) for (int i = 0; i < typed.length; i++) if (typed[i] != null) all.get(i).setText(typed[i]); }
+        if (getLastNonConfigurationInstance() instanceof Object[]) { String[] typed = (String[]) ((Object[]) getLastNonConfigurationInstance())[0]; List<EditText> all = typing(stage, new ArrayList<>()); if (all.size() == typed.length) for (int i = 0; i < typed.length; i++) if (typed[i] != null) all.get(i).setText(typed[i]); }
     }
-    /** The phone was turned: what was being typed stays. Only in memory, and never a password. */
+    /** The phone was turned: what was being typed stays, and so does a recording that is being written down. Only in memory, and never a password. */
     @Override public Object onRetainNonConfigurationInstance() {
         List<EditText> all = typing(stage, new ArrayList<>()); String[] typed = new String[all.size()];
         for (int i = 0; i < typed.length; i++) if (!(all.get(i).getTransformationMethod() instanceof android.text.method.PasswordTransformationMethod) && (all.get(i).getInputType() & InputType.TYPE_MASK_VARIATION) != InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD) typed[i] = all.get(i).getText().toString();
-        return typed;
+        return new Object[]{typed, recording};
     }
     private static List<EditText> typing(View v, List<EditText> all) { if (v instanceof EditText) all.add((EditText) v); else if (v instanceof ViewGroup) for (int i = 0; i < ((ViewGroup) v).getChildCount(); i++) typing(((ViewGroup) v).getChildAt(i), all); return all; }
     @Override protected void onSaveInstanceState(Bundle out) {
@@ -108,18 +109,20 @@ public final class SetupActivity extends Activity {
     }
     /** The keyboard sends people here for one thing: the microphone, signing in or the plans. */
     private boolean asked(Intent i) {
+        if (Recording.shared(i)) { if (!records()) return false; bring(Recording.stream(i)); return true; }
         if (!Channel.STORE && i.getBooleanExtra(EXTRA_FOCUS_PLANS, false)) { i.removeExtra(EXTRA_FOCUS_PLANS); step = null; single = false; tab = SETTINGS; sub = Sub.PLANS; return true; }
         Step s = i.getBooleanExtra(EXTRA_FOCUS_MIC, false) ? Step.MIC : i.getBooleanExtra(EXTRA_FOCUS_ACCOUNT, false) ? Step.ACCOUNT : null;
         if (s == null || done(s)) return false;
-        step = s; single = true; return true;
+        if (sub == Sub.FILE) sub = null; step = s; single = true; return true;
     }
-    @Override protected void onDestroy() { unwatch(); network.shutdown(); if (answer != null) unregisterReceiver(answer); super.onDestroy(); }
+    @Override protected void onDestroy() { if (isChangingConfigurations()) recording.show = () -> {}; else recording.stop(); unwatch(); network.shutdown(); if (answer != null) unregisterReceiver(answer); super.onDestroy(); }
     @SuppressWarnings("deprecation") @Override public void onBackPressed() {
         if (guide != null) { tour(false); return; }
         if (step == null && sub != null) { sub = null; show(); return; }
         if ((step == Step.ACCOUNT || (step == null && tab == 3)) && !account.signedIn() && !account.waiting() && entry != EntryPage.WELCOME) {
             entry = entry == EntryPage.RESET ? EntryPage.LOGIN : EntryPage.WELCOME; show(); return;
         }
+        if (step != null && single && sub == Sub.FILE) { if (step == Step.MIC) recording.file = null; finishSetup(); return; }
         if (step != null && !single && step != Step.WELCOME) { do step = Step.values()[step.ordinal() - 1]; while (step != Step.WELCOME && done(step)); show(); }
         else if (step == null && tab != 0) { tab = 0; show(); }
         else super.onBackPressed();
@@ -149,7 +152,7 @@ public final class SetupActivity extends Activity {
         do step = Step.values()[step.ordinal() + 1]; while (done(step));
         show();
     }
-    private void finishSetup() { if (!single) store.set("welcomed", true); single = false; step = null; tab = 0; show(); }
+    private void finishSetup() { if (!single) store.set("welcomed", true); single = false; step = null; tab = sub == Sub.FILE ? KEYBOARD : 0; show(); }
 
     @Override protected void onResume() {
         super.onResume(); check(); share(); settle(false);
@@ -270,10 +273,11 @@ public final class SetupActivity extends Activity {
     /** Which page is open, so that opening it again changes nothing for the eye. */
     private String place() { return step != null ? "step" + step.ordinal() + entry : tab + "/" + (sub == null ? "" : sub.name()) + (tab == SETTINGS || sub == Sub.PLANS ? entry : ""); }
     private void show() {
+        if (sub != Sub.FILE) { recording.stop(); stage.setKeepScreenOn(false); }
         guide = null; String to = place(), from = where; boolean same = to.equals(from), deeper = to.startsWith(from) && !from.startsWith("step"), back = !from.isEmpty() && from.startsWith(to);
         if (list != null) read.put(from, list.getScrollY()); where = to; list = null; stage.getOverlay().clear();
         way = same || from.isEmpty() ? 0 : step != null || from.startsWith("step") ? 0 : deeper ? 1 : back ? -1 : from.charAt(0) == to.charAt(0) ? 1 : Integer.signum(to.charAt(0) - from.charAt(0));
-        moves = !same; if (moves) for (int i = stage.getChildCount() - 1; i >= 0; i--) if (stage.getChildAt(i) instanceof ScrollView) Moves.leave(ui, stage, stage.getChildAt(i), way);
+        moves = !same; if (moves) for (int i = stage.getChildCount() - 1; i >= 0; i--) if (stage.getChildAt(i) instanceof ScrollView || "page".equals(stage.getChildAt(i).getTag())) Moves.leave(ui, stage, stage.getChildAt(i), way);
         if (keyboardTrial != null) trial = keyboardTrial.getText().toString();
         keyboardTrial = null; preview = null;
         stage.setBackgroundColor(0);
@@ -318,11 +322,11 @@ public final class SetupActivity extends Activity {
                 sheet.addView(title("Үндсэн гараа болгоё", 27)); steps(sheet, "Доорх товчийг дар", "Жагсаалтаас «" + app + "»-ыг сонго");
                 add(sheet, button("Гар сонгох", true, this::pickKeyboard), 18); break;
             case MIC:
-                boolean refused = askedMic && !shouldShowRequestPermissionRationale(Manifest.permission.RECORD_AUDIO);
+                boolean refused = askedMic && sub != Sub.FILE && !shouldShowRequestPermissionRationale(Manifest.permission.RECORD_AUDIO);
                 explain(sheet, systemVoice() || refused ? "Микрофоноо асаая" : "Дуу, бичвэрээ илгээхийг зөвшөөрөх үү?", refused ? "Зөвшөөрөл хаалттай байна. Тохиргооны Permissions хэсгээс Microphone-ыг зөвшөөрнө үү."
                         : systemVoice() ? "Zev товчийг дарахад утасны яриа таних үйлчилгээ ажиллана. Үйлчилгээ үзүүлэгч дууг өөрийн серверт илгээж болно. Хэлний дэмжлэг нь утаснаас хамаарна. Зөвшөөрөхгүй бол шивж болно."
-                        : "Зөвхөн товч дарсан үед чинь: ярьсан дуу Google-ийн Gemini хиймэл оюунд, Зэвд өгсөн бичвэр, зураг Gemini эсвэл Anthropic-ийн Claude-д очно. Zev хадгалахгүй, Google үйлчилгээгээ сайжруулахад ашиглаж болно. Нууц зүйл бүү ярь.");
-                add(sheet, button(refused ? "Тохиргоо нээх" : "Зөвшөөрөх", true, this::askMicrophone), 18); add(sheet, quiet("Одоо биш", () -> { if (!systemVoice()) store.number("agreed", 2, true); next(); }), 4); break;
+                        : "Зөвхөн товч дарсан үед чинь: ярьсан дуу, сонгосон бичлэг Google-ийн Gemini хиймэл оюунд, Зэвд өгсөн бичвэр, зураг Gemini эсвэл Anthropic-ийн Claude-д очно. Zev хадгалахгүй, Google үйлчилгээгээ сайжруулахад ашиглаж болно. Нууц зүйл бүү ярь.");
+                add(sheet, button(refused ? "Тохиргоо нээх" : "Зөвшөөрөх", true, this::askMicrophone), 18); add(sheet, quiet("Одоо биш", () -> { recording.file = null; if (!systemVoice()) store.number("agreed", 2, true); next(); }), 4); break;
             case ACCOUNT:
                 signIn(sheet); add(sheet, quiet("Нэвтрэхгүйгээр гар ашиглах", this::next), 4); break;
             case TRY:
@@ -361,7 +365,8 @@ public final class SetupActivity extends Activity {
     private enum Sub {
         LOOK("Загвар", R.drawable.row_look, "Өнгө, өөрийн зураг"), KEYS("Товч ба байрлал", R.drawable.row_keys, "Хэлбэр, нэг гарын байрлал"), TYPE("Бичих", R.drawable.row_type, "Автомат засвар, үгийн санал"),
         VOICE("Ярих", R.drawable.row_voice, "Шууд оруулах, микрофон"), FEEL("Дуу, чичиргээ", R.drawable.row_feel, "Товч дарах, ярих үед"), OWN("Бичдэгээс минь сур", R.drawable.row_own, "Чиний чатын хэв маягаар бичнэ"),
-        SNIPPETS("Товч үг", R.drawable.row_snippets, "Цөөн үг хэлэхэд бүтэн бичвэр орно"), WORDS("Миний үгс", R.drawable.row_words, "Нэр, нэр томьёог зөв бичнэ"), ACCOUNT("Бүртгэл", 0, null), PRIVACY("Нууцлал", R.drawable.row_privacy, "Юу хадгалдаг, юу хадгалдаггүй"), PLANS("Багц", R.drawable.row_plans, "Ярих хугацаа, үнэ");
+        SNIPPETS("Товч үг", R.drawable.row_snippets, "Цөөн үг хэлэхэд бүтэн бичвэр орно"), WORDS("Миний үгс", R.drawable.row_words, "Нэр, нэр томьёог зөв бичнэ"), ACCOUNT("Бүртгэл", 0, null), PRIVACY("Нууцлал", R.drawable.row_privacy, "Юу хадгалдаг, юу хадгалдаггүй"), PLANS("Багц", R.drawable.row_plans, "Ярих хугацаа, үнэ"),
+        FILE("Бичлэгийг бичвэр болгох", R.drawable.row_file, "Дуут мессеж, бичлэгийн файл");
         final String name, about; final int icon; Sub(String name, int icon, String about) { this.name = name; this.icon = icon; this.about = about; }
     }
     private Sub sub;
@@ -371,7 +376,9 @@ public final class SetupActivity extends Activity {
         wasReady = ready();
         stage.setBackground(new Glass.Land(ui));
         LinearLayout page = stack(); ScrollView list = scroll(page); list.setVerticalFadingEdgeEnabled(true); list.setFadingEdgeLength(ui.dp(26));
-        FrameLayout.LayoutParams space = new FrameLayout.LayoutParams(-1, -1); space.bottomMargin = ui.dp(92); stage.addView(list, space);
+        FrameLayout.LayoutParams space = new FrameLayout.LayoutParams(-1, -1); space.bottomMargin = ui.dp(92); LinearLayout low = stack();
+        if (sub == Sub.FILE) { LinearLayout both = stack(); both.setTag("page"); both.addView(list, new LinearLayout.LayoutParams(-1, 0, 1)); both.addView(low, new LinearLayout.LayoutParams(-1, -2)); stage.addView(both, space); } // its buttons stay in sight below a long text
+        else stage.addView(list, space);
         if (tab == HOME) homeTab(page);
         else {
             page.setPadding(ui.dp(18), ui.dp(12), ui.dp(18), ui.dp(20));
@@ -380,7 +387,7 @@ public final class SetupActivity extends Activity {
             TextView name = title(sub != null ? sub.name : TABS[tab], 34); name.setPadding(ui.dp(4), 0, 0, 0); header.addView(name, new LinearLayout.LayoutParams(0, -2, 1)); add(page, header, sub != null ? 0 : 14);
             if (sub != null) switch (sub) {
                 case LOOK: keyboardLook(page); break; case KEYS: keyboardKeys(page); break; case TYPE: typing(page); break; case VOICE: speaking(page); break; case FEEL: feeling(page); break;
-                case OWN: ownStyle(page); break; case SNIPPETS: mySnippets(page); break; case WORDS: myWords(page); break; case ACCOUNT: accountPage(page); break; case PLANS: plansPage(page); break; default: privacy(page);
+                case OWN: ownStyle(page); break; case SNIPPETS: mySnippets(page); break; case WORDS: myWords(page); break; case ACCOUNT: accountPage(page); break; case PLANS: plansPage(page); break; case FILE: recordingPage(page, low); break; default: privacy(page);
             }
             else if (tab == KEYBOARD) keyboardTab(page); else if (tab == STYLE) styleTab(page); else { settingsTab(page); made(page); }
             if (moves) Moves.enter(ui, page, 0, way);
@@ -488,8 +495,54 @@ public final class SetupActivity extends Activity {
         preview = new FrameLayout(this); preview.setOutlineProvider(android.view.ViewOutlineProvider.BACKGROUND); preview.setBackground(ui.shape(0, ZevUi.CARD, false)); preview.setClipToOutline(true); add(page, preview, 18); drawPreview();
         LinearLayout look = group(page, null); int theme = store.number("theme", 0);
         row(look, Sub.LOOK, store.number("photo", 0) > 0 ? "Зураг" : Skin.ALL[theme].name); row(look, Sub.KEYS, "");
-        LinearLayout use = group(page, null); for (Sub s : new Sub[]{Sub.TYPE, Sub.VOICE, Sub.FEEL}) row(use, s, "");
+        LinearLayout use = group(page, null); for (Sub s : new Sub[]{Sub.TYPE, Sub.VOICE, Sub.FILE, Sub.FEEL}) if (s != Sub.FILE || records()) row(use, s, "");
     }
+
+    // A voice message or a recording from a file becomes text (Recording).
+    private Recording recording = new Recording();
+    private boolean records() { return !systemVoice() && account.configured(); }
+    /** Chosen here or shared by another app. It is read once the page is there, the user is signed in and said yes. */
+    private void bring(Uri from) { recording.stop(); recording.file = from; step = null; single = false; tab = KEYBOARD; sub = Sub.FILE; }
+    private void begin() {
+        if (recording.file == null || sub != Sub.FILE || step != null || isDestroyed()) return;
+        if (!ZevKeyboard.agreed(this, store)) setup(Step.MIC); else if (account.signedIn()) recording.start(this, meta("ZEV_API_BASE_URL"), debuggable(), account);
+    }
+    private boolean debuggable() { return (getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0; }
+    private void chooseSound() {
+        if (!ZevKeyboard.agreed(this, store)) { setup(Step.MIC); return; }
+        try { startActivityForResult(new Intent(Intent.ACTION_GET_CONTENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*").putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"audio/*", "application/ogg", "video/*"}), SOUND_REQUEST); } catch (android.content.ActivityNotFoundException e) { toast("Файл сонгох апп олдсонгүй"); }
+    }
+    private void recordingPage(LinearLayout page, LinearLayout low) {
+        LinearLayout c = card(); add(page, c, 18); low.setPadding(ui.dp(18), ui.dp(8), ui.dp(18), ui.dp(10));
+        TextView lead = body("", 17), text = ui.text("", 17, ui.fg, false), problem = body("", 16); text.setLineSpacing(0, 1.12f); text.setTextIsSelectable(true); problem.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        android.widget.ProgressBar bar = new android.widget.ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal); bar.setMax(1000); bar.setProgressTintList(android.content.res.ColorStateList.valueOf(ZevUi.BLUE)); bar.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        add(c, lead, 0); add(c, bar, 8); add(c, text, 0); add(c, problem, 0); String[] drawn = {""};
+        recording.show = () -> {
+            Recording r = recording; boolean working = r.step == Recording.Step.WORKING, empty = r.step == Recording.Step.EMPTY, failed = r.step == Recording.Step.FAILED, words = !r.text.isEmpty(), out = !account.signedIn();
+            lead.setText(empty ? "Дуут мессеж эсвэл бичлэгээ сонгоно уу. 10 минут хүртэл." : r.whole > 0 ? "Сонсож байна… " + clock(r.at) + " / " + clock(r.whole) : "Сонсож байна…"); lead.setTextColor(ui.fg); see(lead, empty || working); see(bar, working); bar.setProgress((int) (1000 * r.at / Math.max(1, r.whole)));
+            if (!r.text.contentEquals(text.getText())) text.setText(r.text); see(text, words); if (!r.problem.contentEquals(problem.getText())) problem.setText(r.problem); see(problem, !r.problem.isEmpty());
+            ((LinearLayout.LayoutParams) text.getLayoutParams()).topMargin = working ? ui.dp(12) : 0; ((LinearLayout.LayoutParams) problem.getLayoutParams()).topMargin = words ? ui.dp(12) : 0; stage.setKeepScreenOn(working); // a phone that falls asleep would cut the connection
+            String now = r.step + (failed && words ? "+" : "") + r.again + out; if (now.equals(drawn[0])) return; drawn[0] = now; low.removeAllViews();
+            Runnable enter = () -> setup(Step.ACCOUNT);
+            if (empty && out) { TextView why = body("Дуугаар бичихэд бүртгэл хэрэгтэй", 14); why.setGravity(Gravity.CENTER); add(low, why, 0); add(low, button("Нэвтрэх", true, enter), 8); }
+            else if (empty) add(low, button("Файл сонгох", true, this::chooseSound), 0);
+            else if (working) add(low, button("Болих", false, () -> { recording.stop(); recording.show.run(); }), 0);
+            else if (!failed) pair(low, button("Өөр файл", false, this::chooseSound), copying(true));
+            else {
+                if (out) add(low, button("Нэвтрэх", true, enter), 0); else if (r.again) add(low, button("Дахин оролдох", true, () -> recording.retry(meta("ZEV_API_BASE_URL"), debuggable(), account)), 0);
+                boolean first = !out && !r.again; Button other = button(first ? "Файл сонгох" : "Өөр файл", first, this::chooseSound); if (words) pair(low, first ? copying(false) : other, first ? other : copying(false)); else add(low, other, 0);
+            }
+        };
+        recording.show.run(); if (recording.file != null) stage.post(this::begin);
+    }
+    private static void see(View v, boolean on) { v.setVisibility(on ? View.VISIBLE : View.GONE); }
+    private void pair(LinearLayout low, Button left, Button right) {
+        LinearLayout row = new LinearLayout(this); add(low, row, low.getChildCount() > 0 ? 8 : 0); row.addView(left, new LinearLayout.LayoutParams(0, ui.dp(56), 1)); LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, ui.dp(56), 1); p.leftMargin = ui.dp(8); row.addView(right, p);
+    }
+    private Button copying(boolean main) {
+        Button b = button("Хуулах", main, () -> {}); b.setOnClickListener(v -> { getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("", recording.text)); b.setText("Хуулсан"); b.postDelayed(() -> b.setText("Хуулах"), 2000); }); return b;
+    }
+    private static String clock(double seconds) { int s = (int) seconds; return s / 60 + (s % 60 < 10 ? ":0" : ":") + s % 60; }
 
     private Updater updates; private String updating = ""; private android.content.BroadcastReceiver answer;
     /** A new version is on our site: one tap puts it in. Settings, own words and the sign-in stay. */
@@ -678,7 +731,7 @@ public final class SetupActivity extends Activity {
         });
     }
     private void typing(LinearLayout page) {
-        LinearLayout c = group(page, null); toggle(c, "Автомат засвар", null, "correct", true); toggle(c, "Үг санал болгох", null, "suggest", true); toggle(c, "Том үсгээр эхлүүлэх", null, "capitals", true); toggle(c, "Хуулсныг санах", "Сүүлд хуулсан 20 бичвэр гар дээр 1 цаг харагдана. Зөвхөн энэ утсанд.", "copied", true, ZevKeyboard::forgetClips);
+        LinearLayout c = group(page, null); toggle(c, "Автомат засвар", null, "correct", true); toggle(c, "Гулсуулж бичих", "Хуруугаа авалгүй үсгүүдээр нь гулсуулахад үг гарна.", "slide", true); toggle(c, "Үг санал болгох", null, "suggest", true); toggle(c, "Том үсгээр эхлүүлэх", null, "capitals", true); toggle(c, "Хуулсныг санах", "Сүүлд хуулсан 20 бичвэр гар дээр 1 цаг харагдана. Зөвхөн энэ утсанд.", "copied", true, ZevKeyboard::forgetClips);
         foot(page, "Автомат засвар: EN гар дээр «Кирилл» сонгосон үед зай дарахад sain → сайн болно.");
     }
     private void speaking(LinearLayout page) {
@@ -735,7 +788,8 @@ public final class SetupActivity extends Activity {
     private void pickPicture() { pick(PICTURE_REQUEST); }
     private void pick(int why) { startActivityForResult(new Intent(Intent.ACTION_GET_CONTENT).addCategory(Intent.CATEGORY_OPENABLE).setType("image/*"), why); }
     @SuppressWarnings("deprecation") @Override protected void onActivityResult(int request, int result, Intent data) {
-        super.onActivityResult(request, result, data); if (request != PICTURE_REQUEST && request != FACE_REQUEST || result != RESULT_OK || data == null || data.getData() == null) return;
+        super.onActivityResult(request, result, data); if (request == SOUND_REQUEST) { if (result == RESULT_OK && data != null && data.getData() != null) { bring(data.getData()); show(); } return; }
+        if (request != PICTURE_REQUEST && request != FACE_REQUEST || result != RESULT_OK || data == null || data.getData() == null) return;
         Uri from = data.getData(); network.execute(() -> { boolean ok; try { if (request == FACE_REQUEST) Face.keep(this, from); else Skin.keep(this, from); ok = true; } catch (java.io.IOException | RuntimeException e) { ok = false; } boolean kept = ok; runOnUiThread(() -> { if (isDestroyed()) return; if (kept) show(); else toast("Энэ зургийг нээж чадсангүй"); }); });
     }
     private void toast(String s) { android.widget.Toast.makeText(this, s, android.widget.Toast.LENGTH_SHORT).show(); }
@@ -745,7 +799,7 @@ public final class SetupActivity extends Activity {
     private void appSettings() { startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", getPackageName(), null))); }
     /** The system dialog appears only after this tap. After a permanent denial, open app settings instead. */
     private void askMicrophone() {
-        if (!systemVoice()) { store.number("agreed", 1, true); if (done(Step.MIC)) { check(); return; } }
+        if (!systemVoice()) { store.number("agreed", 1, true); if (sub == Sub.FILE) { next(); return; } /* a file needs no microphone */ if (done(Step.MIC)) { check(); return; } }
         if (askedMic && !shouldShowRequestPermissionRationale(Manifest.permission.RECORD_AUDIO)) { appSettings(); return; }
         if (systemVoice()) {
             store.set("systemVoiceConsent", true);

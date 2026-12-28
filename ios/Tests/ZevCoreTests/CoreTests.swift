@@ -386,4 +386,32 @@ final class CoreTests: XCTestCase {
     func testADraftWaitsTenMinutes() {
         let d = Shared.Draft("сайн уу", now: 1000); XCTAssertTrue(d.stands(1599)); XCTAssertFalse(d.stands(1601)); XCTAssertFalse(d.stands(300))
     }
+
+    // MARK: sliding over the letters
+
+    /// The way of a finger on our own keys, 360 wide and 50 a row, as in TypingTest.java.
+    func way(_ points: [CGPoint], _ english: Bool) -> Glide.Way {
+        let keys = Keys.layout(english ? .en : .mn, width: 360, top: 0, row: 50).filter { $0.kind == .text && $0.text.first!.isLetter }
+        return .init(points: points, letters: keys.map { $0.text.first! }, middle: keys.map { k in let a: Double = k.x + k.before, b: Double = k.x + k.width - k.after; return CGPoint(x: (a + b) / 2, y: k.y + k.height / 2) }, unit: 36)
+    }
+    func slid(_ word: String, _ english: Bool = false) -> Glide.Way {
+        let k = way([], english); return way(word.utf16.map { k.middle[k.letters.firstIndex(of: $0)!] }, english)
+    }
+    func testSliding() throws {
+        let words = Self.words, none = make(false); XCTAssertFalse(none.0.slide(slid("сайн"), first: false, all: false), "not before the ways are made")
+        let begun = Date(); words.slides = words.makeSlides(); print("slides made in", Date().timeIntervalSince(begun)); defer { words.slides = nil }
+        for line in try String(contentsOf: Self.shared.appendingPathComponent("glide.tsv"), encoding: .utf8).split(separator: "\n") where !line.hasPrefix("#") {
+            let p = line.split(separator: "\t").map(String.init), en = p[0] == "en"
+            let points = p[3].split(separator: " ").map { let n = $0.split(separator: ",").map { Double($0)! }; return CGPoint(x: n[0], y: n[1]) }
+            XCTAssertEqual(words.slide(way(points, en), english: en, previous: p[1] == "-" ? nil : p[1], max: 3) { $1 ?? $0 }.joined(separator: " | "), p[2], "after \(p[1])")
+        }
+        var (t, f) = make(false); let hi = slid("сайн"), are = slid("байна")
+        t.slide(hi, first: true, all: false); t.slide(are, first: false, all: false); XCTAssertEqual(f.before, "Сайн байна ")
+        let more = t.suggestions().map(\.text); XCTAssertEqual(more.count, 3); XCTAssertFalse(more.contains("байна"))
+        t.pick(more[1]); XCTAssertEqual(f.before, "Сайн \(more[1]) "); XCTAssertTrue(t.delete()); XCTAssertEqual(f.before, "Сайн ")
+        t.slide(are, first: false, all: false); t.space(quick: false); XCTAssertEqual(f.before, "Сайн байна ", "a space by habit is not doubled"); t.space(quick: false); XCTAssertEqual(f.before, "Сайн байна  ")
+        (t, f) = make(false); t.slide(are, first: false, all: false); t.type("."); XCTAssertEqual(f.before, "байна. "); write(t, "за"); t.slide(are, first: false, all: true); XCTAssertEqual(f.before, "байна. за БАЙНА ")
+        (t, f) = make(true, true); t.slide(slid("sain", true), first: false, all: false); XCTAssertEqual(f.before, "сайн "); t.convert = false; t.slide(slid("bna", true), first: false, all: false); XCTAssertEqual(f.before, "сайн bna ")
+        (t, f) = make(false); t.assist = false; XCTAssertFalse(t.slide(are, first: false, all: false)); XCTAssertEqual(f.before, "", "never in a password field")
+    }
 }

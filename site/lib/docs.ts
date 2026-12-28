@@ -4,7 +4,7 @@ import type { Lang } from "./dict";
  * How to use Zev Voice. One subject, one page, at most four steps, and a step is one sentence. The facts are those of
  * desktop/README.md, android/README.md and lib/guide.ts: change them together. `keys` are shown as key caps.
  */
-export const TOPICS = ["start", "speak", "zev", "fix", "reply", "words", "latin", "plan", "help"] as const;
+export const TOPICS = ["start", "speak", "file", "slide", "zev", "fix", "reply", "words", "latin", "plan", "help"] as const;
 export type Topic = (typeof TOPICS)[number];
 export type Step = string | { text: string; keys: string[] };
 export type Doc = { name: string; short: string; steps: Step[] | { phone: Step[]; computer: Step[] }; try?: [string, string]; more?: [string, string] };
@@ -21,6 +21,10 @@ export const DOCS: Record<Lang, Docs> = {
         phone: ["Бичих газраа дарж Zev гараа нээнэ.", "Цэнхэр товчийг дараад ярина.", "Дахин дарахад бичвэр орно."],
         computer: [{ text: "Бичих газраа дараад энэ товчлолыг дарж ярина.", keys: ["Ctrl", "Alt", "Z"] }, "Дахин дарахад бичвэр орно."] },
         try: ["Маргааш гурван цагт уулзъя, асуултын тэмдэг", "Маргааш 3 цагт уулзъя?"] },
+      file: { name: "Бичлэгийг бичвэр болгох", short: "Дуут мессеж, бичлэгийн файл", steps: {
+        phone: ["Апп дотор «Гар» → «Бичлэгийг бичвэр болгох» нээнэ.", "Бичлэгээ сонгоно.", "Дуусахад «Хуулах» дарна."],
+        computer: ["Апп дотор «Гар» хэсэг нээнэ.", "Бичлэгээ чирж оруулна эсвэл сонгоно.", "Дуусахад «Хуулах» дарна."] } },
+      slide: { name: "Гулсуулж бичих", short: "Утсан дээр, хуруугаа авалгүй", steps: ["Үгийн эхний үсгийг дарна.", "Хуруугаа авалгүй дараагийн үсгүүд дээр гулсуулна.", "Авахад үг, зай хамт орно.", "Өөр үг гарвал дээрх саналаас сонгоно."] },
       zev: { name: "Зэвээс асуух", short: "Бичүүлэх, асуух", steps: {
         phone: ["Ярихдаа «Зэв ээ» гэж эхэлнэ.", "Эсвэл гар дээрх Temuge-г дараад бичнэ.", "Хариу таалагдвал «Оруулах» дарна."],
         computer: ["Ярихдаа «Зэв ээ» гэж эхэлнэ.", { text: "Эсвэл бичиж асууна.", keys: ["Ctrl", "Alt", "A"] }, "Хариу таалагдвал «Оруулах» дарна."] },
@@ -52,6 +56,10 @@ export const DOCS: Record<Lang, Docs> = {
         phone: ["Tap where you write and open the Zev keyboard.", "Press the blue button and speak.", "Press again and the text goes in."],
         computer: [{ text: "Click where you write, press these keys and speak.", keys: ["Ctrl", "Alt", "Z"] }, "Press again and the text goes in."] },
         try: ["Маргааш гурван цагт уулзъя, асуултын тэмдэг", "Маргааш 3 цагт уулзъя?"] },
+      file: { name: "Recording to text", short: "Voice messages, audio files", steps: {
+        phone: ["In the app open “Гар” → “Бичлэгийг бичвэр болгох”.", "Choose your recording.", "When it is done, press “Хуулах” to copy."],
+        computer: ["Open “Гар” in the app.", "Drop your recording there, or choose it.", "When it is done, press “Хуулах” to copy."] } },
+      slide: { name: "Slide to type", short: "On the phone, without lifting", steps: ["Touch the first letter of a word.", "Slide over the other letters without lifting.", "Lift, and the word goes in with a space.", "Not the word? Pick another one above the keys."] },
       zev: { name: "Ask Zev", short: "Have it write or answer", steps: {
         phone: ["Start with “Зэв ээ” when you speak.", "Or tap Temuge on the keyboard and type.", "Press “Оруулах” to put the answer in."],
         computer: ["Start with “Зэв ээ” when you speak.", { text: "Or type your question.", keys: ["Ctrl", "Alt", "A"] }, "Press “Оруулах” to put the answer in."] },

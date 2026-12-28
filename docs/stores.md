@@ -14,7 +14,7 @@
 | Гарын загварын нэр | iPhone шиг, Samsung шиг | Сонгодог, Тоон мөртэй: өөр компанийн нэргүй |
 | Нууцлал, нөхцөл | `/privacy`, `/terms` | `/legal/privacy`, `/legal/terms`: цэсгүй, үнэ рүү хүрэх замгүй |
 | Гараас ярих (iPhone) | Гар дээрээ шууд. Нэвтрэх, зөвшөөрөл дутуу бол «Апп нээх» товч | Гар дээрээ шууд. Дутуу зүйлийг үгээр хэлнэ, өөр апп нээхгүй (4.4.1). Ард ажиллах горимгүй (2.5.4) |
-| Хувилбарын дугаар (iPhone) | 0.24 | 1.0-оос эхэлнэ: 2.2 туршилтын хувилбар хориглодог |
+| Хувилбарын дугаар (iPhone) | 0.25 | 1.0-оос эхэлнэ: 2.2 туршилтын хувилбар хориглодог |
 | Google-ээр нэвтрэх (iPhone) | Асаавал | Үгүй: Sign in with Apple хамт байх ёстой (4.8) |
 
 Build: Android `ZEV_KEYSTORE=… ZEV_KEYSTORE_PASSWORD_FILE=… gradle -p android :app:bundleRelease -PzevStore -PzevApiBaseUrl=…` (хоёр хувьсагчгүй бол гарын үсэггүй гарна, Play авахгүй). iPhone: [testflight.md](testflight.md).
@@ -141,9 +141,9 @@ The app sells nothing and shows no prices or links to buy. Paid plans (more dict
 
 Компанийн данс нээвэл Google-ийн «12 хүн, 14 хоног» тест [шаардахгүй](https://support.google.com/googleplay/android-developer/answer/14151465): тэр нь хувь хүний шинэ дансанд хамаарна. Дэлгүүрт худалдагчаар компанийн албан ёсны нэр харагдана.
 
-1. **D-U-N-S дугаар** (үнэгүй). [Apple-ийн хуудсаар](https://developer.apple.com/support/D-U-N-S/) эхлээд хайна, байхгүй бол хүснэ: 5 хүртэл ажлын өдөр, Apple-д бүртгэгдэхэд дахиад 2 хүртэл. Google 30 хүртэл хоног болж магадгүй гэдэг. Нэр, хаягийг улсын бүртгэлийн гэрчилгээтэй үсэг бүрээр нь адил бичнэ. Хоёр дэлгүүрт нэг дугаар хангалттай.
+1. **D-U-N-S дугаар** (үнэгүй). [Apple-ийн хуудсаар](https://developer.apple.com/support/D-U-N-S/) эхлээд хайна, байхгүй бол хүснэ: 5 хүртэл ажлын өдөр, Apple-д бүртгэгдэхэд дахиад 2 хүртэл. Google 30 хүртэл хоног болж магадгүй гэдэг. Нэр, хаягийг улсын бүртгэлийн гэрчилгээтэй үсэг бүрээр нь адил бичнэ. Хоёр дэлгүүрт нэг дугаар хангалттай. Хоёр долоо хоногт дугаар ирэхгүй бол [D&B-ийн Apple-ийн хэсэгт](https://support.dnb.com/?CUST=APPLEDEV) хүсэлт нээнэ. Apple компанид өөр зам өгдөггүй.
 2. **Apple Developer Program**, Organization, $99/жил ([шаардлага](https://developer.apple.com/support/enrollment/)): компанийг төлөөлөх эрхтэй, насанд хүрсэн хүн; `@asuu.app` имэйлтэй Apple Account; ажилладаг, нээлттэй https://asuu.app. Apple нотариатын баримт нэмж нэхэж магадгүй. Монголоос бүртгүүлж болохыг албан хуудаснаас баталж чадаагүй.
-3. **Google Play Console**, Organization, $25 нэг удаа ([юу асуух вэ](https://support.google.com/googleplay/android-developer/answer/13628312)): D-U-N-S, компанийн нэр, хаяг, утас, сайт, холбоо барих хүн. **Нийтэд харагдана:** нэр, D-U-N-S, хаяг, имэйл, утас.
+3. **Google Play Console**, Organization, $25 нэг удаа ([юу асуух вэ](https://support.google.com/googleplay/android-developer/answer/13628312)): D-U-N-S, компанийн нэр, хаяг, утас, сайт, холбоо барих хүн. **Нийтэд харагдана:** нэр, D-U-N-S, хаяг, имэйл, утас. **D-U-N-S авч чадахгүй бол** бүртгэл нээхээсээ ӨМНӨ Google-д [энэ маягтаар](https://support.google.com/googleplay/android-developer/contact/kyd) өөрөөр баталгаажуулахыг хүснэ: D&B ажилладаггүй улсад Google үүнийг албан ёсоор зөвшөөрдөг ([эх сурвалж](https://support.google.com/googleplay/android-developer/answer/13628312)). Дутуу бөглөсөн маягтыг автоматаар буцаана.
 4. Данс нээгдсэний дараа `/legal/*` дээр хэн нийтэлж байгааг («Асуу Цэг Апп ХХК», ZEVQORA-гийн бүтээгдэхүүн) нэмж бичнэ. ZEVQORA ба компани хоёрын хооронд апп хэнийх, орлого хэнийх болохыг бичгээр тохирно: хуульч үзнэ.
 5. Apple-ийн түлхүүрүүдийг GitHub-ийн secret-д хийнэ: [testflight.md](testflight.md). Android-ийн гарын үсэг бэлэн.
 

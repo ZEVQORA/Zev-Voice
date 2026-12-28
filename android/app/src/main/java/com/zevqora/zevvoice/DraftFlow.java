@@ -117,6 +117,9 @@ final class DraftFlow {
             case "reply_failed": return "Хариулж чадсангүй. Дахин оролдоно уу";
             case "no_selection": return "Эхлээд бичвэрээ сонгоорой";
             case "selection_long": return "Хэт урт байна. 2000 тэмдэгт хүртэл сонгоорой";
+            case "file_unreadable": return "Энэ файлыг уншиж чадсангүй. Өөр файл сонгоно уу.";
+            case "file_long": return "Бичлэг 10 минутаас урт байна. Богино хэсгийг нь сонгоно уу.";
+            case "file_silent": return "Яриа олдсонгүй.";
             case "edit_failed": return "Болсонгүй. Өөрөөр хэлээд үзээрэй";
             default: return "Бичвэр бэлтгэж чадсангүй";
         }

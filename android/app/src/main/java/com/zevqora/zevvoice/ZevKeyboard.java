@@ -78,7 +78,7 @@ public final class ZevKeyboard extends InputMethodService implements KeyboardVie
     private KeyboardView board;
     private TextView label;
     /** Zev's line, opened by Temuge's face: while `asking` the keys write into it and not into the field. In memory until the keyboard is hidden. */
-    private AskLine line; private boolean asking; private long warmed = -60_000;
+    private AskLine line; private boolean asking, slide = true; private long warmed = -60_000;
     private LevelView levels; private Orb orb;
     private boolean voiceAllowed;
     private ZevUi ui; private String look = "";
@@ -98,6 +98,7 @@ public final class ZevKeyboard extends InputMethodService implements KeyboardVie
             try {
                 Lexicon loaded = Lexicon.load(getAssets().open("lexicon.tsv"), getAssets().open("chat.tsv"));
                 new Handler(Looper.getMainLooper()).post(() -> { lexicon = typist.words = loaded; refresh(); });
+                loaded.slides();
             } catch (java.io.IOException e) { /* typing works without suggestions */ }
         });
         sfx = new Sfx(this); here = this; clips.decode(store.secret("clips")); getSystemService(android.content.ClipboardManager.class).addPrimaryClipChangedListener(copying);
@@ -127,7 +128,7 @@ public final class ZevKeyboard extends InputMethodService implements KeyboardVie
     @Override public void onStartInputView(EditorInfo info, boolean restarting) {
         super.onStartInputView(info,restarting); busy();
         typist.learning = store.flag("learn", false); typist.style.start = age();
-        typist.correct = store.flag("correct", true); typist.capitals = store.flag("capitals", true); typist.suggest = store.flag("suggest", true);
+        typist.correct = store.flag("correct", true); typist.capitals = store.flag("capitals", true); typist.suggest = store.flag("suggest", true); slide = store.flag("slide", true);
         if (ui != null && (!Skin.signature(store).equals(look) || ui.skin.theme == null && ui.skin.photo == null && ui.dark != ZevUi.night(this))) setInputView(onCreateInputView()); // the look was changed
         int years = store.number("age", 0); if (faces != years) { android.graphics.Paint see = new android.graphics.Paint(); try { Keys.EMOJI = Keys.pages(new java.io.InputStreamReader(getAssets().open("emoji.tsv"), java.nio.charset.StandardCharsets.UTF_8), years, s -> s.codePointCount(0, s.length()) > 3 || see.hasGlyph(s)); faces = years; } catch (java.io.IOException e) { /* the one page */ } }
         if (store.flag("wipe", false)) { store.remove("wipe"); store.remove("style"); typist.style = new Style(); saved = 0; }
@@ -270,6 +271,7 @@ public final class ZevKeyboard extends InputMethodService implements KeyboardVie
         boolean idle = flow.state == DraftFlow.State.IDLE;
         if (!board.capsLock && lastShift == 0) board.shift = idle && typist.capital();
         board.english = typist.english; board.convert = typist.convert; board.convertible = typist.correct; board.micOn = voiceAllowed; board.asks = asking; board.action = action(editor);
+        board.sliding = typist.assist && slide && (idle || asking) && typist.words != null && typist.words.slidable();
         board.stripVisible = !asking && typist.assist && idle && said == null; board.password = editor != null && !safe(editor);
         List<Typist.Suggestion> next = idle && !asking ? typist.suggestions() : java.util.Collections.<Typist.Suggestion>emptyList();
         boolean free = idle && !asking && voiceAllowed && panel != null && panel.getVisibility() == View.GONE && server(), quiet = free && typist.between();
@@ -360,6 +362,11 @@ public final class ZevKeyboard extends InputMethodService implements KeyboardVie
         typist.forget(); ic.setSelection(t.startOffset + at, t.startOffset + at);
     }
     @Override public void suggestion(String text) { if (asking) again(); typist.pick(text); lastShift = 0; lastSpace = 0; refresh(); }
+    @Override public void slid(Glide.Way way) {
+        busy(); if (flow.state != DraftFlow.State.IDLE) return; if (asking) again(); else keep();
+        typist.slide(way, board.shift, board.capsLock); lastShift = lastSpace = 0;
+        if (copied != null) draw(); else show();
+    }
     @Override public void toggleConvert() { typist.convert = !typist.convert; store.set("convert", typist.convert); refresh(); }
     @Override public void pickKeyboard() { cancel(); getSystemService(InputMethodManager.class).showInputMethodPicker(); }
     @Override public void mic() { startVoice(null); }

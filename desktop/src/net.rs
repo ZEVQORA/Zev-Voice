@@ -72,7 +72,9 @@ pub fn web_key() -> Option<String> {
 
 /// Wakes the server up while the user still types, so that the first answer is quick.
 pub fn warm(token: &str) {
-    let _ = read(ours(AGENT.get(format!("{}/v1/warm", api()))).header("Authorization", format!("Bearer {token}")).call());
+    if let Ok((200, ready)) = read(ours(AGENT.get(format!("{}/v1/warm", api()))).header("Authorization", format!("Bearer {token}")).call()) {
+        TAKES_WORDS.store(ready["words"] == true, Relaxed);
+    }
 }
 
 /// What the server offers now: sign-in with Google, the prices. Asked without an account.

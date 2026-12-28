@@ -102,6 +102,24 @@ public class KeyboardServiceTest {
         touch(MotionEvent.ACTION_DOWN, p); touch(MotionEvent.ACTION_MOVE, new float[]{p[0] - 26 * d, p[1]}); touch(MotionEvent.ACTION_MOVE, new float[]{p[0] - 45 * d, p[1]}); touch(MotionEvent.ACTION_UP, new float[]{p[0] - 45 * d, p[1]});
         assertEquals("Сайн", text()); // no space typed
     }
+    /** A finger that goes from letter to letter without lifting, twelve points between two of them. */
+    private void slide(String word, String shot) throws Exception {
+        float[] from = at(Keys.Kind.TEXT, word.substring(0, 1)); touch(MotionEvent.ACTION_DOWN, from);
+        for (int i = 1; i < word.length(); i++) { float[] to = at(Keys.Kind.TEXT, word.substring(i, i + 1)); for (int k = 1; k <= 12; k++) touch(MotionEvent.ACTION_MOVE, new float[]{from[0] + (to[0] - from[0]) * k / 12, from[1] + (to[1] - from[1]) * k / 12}); from = to; }
+        if (shot != null) shoot(shot); touch(MotionEvent.ACTION_UP, from); layout();
+    }
+    @Test public void slidingWritesWords() throws Exception {
+        slide("сайн", null); slide("байна", "mn-slide"); assertEquals("Сайн байна ", text()); shoot("mn-slid");
+        tap(at(Keys.Kind.DELETE, null)); assertEquals("one backspace takes the word", "Сайн ", text());
+        slide("байна", null); tap(at(Keys.Kind.SPACE, null)); type("уу"); assertEquals("typing goes on after it", "Сайн байна уу", text());
+        tap(at(Keys.Kind.LANGUAGE, null)); slide("hello", "en-slide"); assertEquals("Сайн байна уу hello ", text());
+    }
+    @Test @Config(qualifiers = "+night") public void slidingAtNight() throws Exception { slide("маргааш", "mn-slide-dark"); assertEquals("Маргааш ", text()); }
+    @Test public void aSlipToTheNextKeyIsNotAWord() throws Exception {
+        float[] a = at(Keys.Kind.TEXT, "а"), b = at(Keys.Kind.TEXT, "х"); touch(MotionEvent.ACTION_DOWN, a); touch(MotionEvent.ACTION_MOVE, b); touch(MotionEvent.ACTION_UP, b); assertEquals("Х", text());
+    }
+    @Test public void slidingCanBeTurnedOff() throws Exception { new Store(service).set("slide", false); service.onStartInputView(service.getCurrentInputEditorInfo(), false); layout(); slide("сайн", null); assertEquals("Н", text()); }
+    @Test public void neverInAPassword() throws Exception { open(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD, 0); assertFalse(board.sliding); }
     /** Two thumbs: the second finger lands before the first lifts. Letters must stay in order. */
     @Test public void overlappingFingers() throws Exception {
         touch(MotionEvent.ACTION_DOWN, at(Keys.Kind.TEXT, "б")); float[] a = at(Keys.Kind.TEXT, "б"), b = at(Keys.Kind.TEXT, "и");

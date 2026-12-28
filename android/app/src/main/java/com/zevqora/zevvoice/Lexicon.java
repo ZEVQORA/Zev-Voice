@@ -176,6 +176,38 @@ final class Lexicon {
         String[] n = previous == null ? null : after.get(previous.toLowerCase(Locale.ROOT));
         return n == null ? Collections.<String>emptyList() : Arrays.asList(n).subList(0, Math.min(max, n.length));
     }
+
+    // ---- sliding over the letters (Glide) ----
+
+    private volatile Glide cyrillic, latin; private String[] short_ = {};
+    /** Makes the ways of all words. It takes a moment, so not on the main thread; until then sliding writes nothing. */
+    void slides() {
+        String[] c = new String[mnSorted.length]; for (int i = 0; i < c.length; i++) c[i] = mnSorted[i].replace('щ', 'ш'); // no key of its own
+        cyrillic = new Glide(c, mnScore);
+        short_ = chat.keySet().stream().filter(k -> !"=".equals(chat.get(k)) && Translit.latinWord(k)).sorted().toArray(String[]::new);
+        int m = mnSorted.length, e = enSorted.length; String[] l = new String[m + e + short_.length]; int[] s = new int[l.length];
+        for (int i = 0; i < m; i++) { l[i] = Translit.toLatin(mnSorted[i], null); s[i] = mnScore[i]; }
+        for (int i = 0; i < e; i++) { l[m + i] = enSorted[i]; s[m + i] = enScore[i] - (int) ENGLISH; }
+        for (int i = 0; i < short_.length; i++) { l[m + e + i] = short_[i]; s[m + e + i] = mn.getOrDefault(chat.get(short_[i]), 60) + 10; } // "bna"
+        latin = new Glide(l, s);
+    }
+    boolean slidable() { return latin != null; }
+    /** Words the finger may have written, most likely first. `made` turns a Mongolian word on the Latin keys into what is to be written. */
+    List<String> slide(Glide.Way way, boolean english, String previous, boolean englishBefore, java.util.function.UnaryOperator<String> made, int max) {
+        Glide g = english ? latin : cyrillic; if (g == null) return Collections.emptyList();
+        Map<Integer, Double> follow = new HashMap<>(); int m = mnSorted.length, e = enSorted.length;
+        if (previous != null && mn.containsKey(previous)) for (String w : after.getOrDefault(previous, NONE)) {
+            int i = Arrays.binarySearch(mnSorted, w); if (i >= 0) follow.put(i, language(w, previous) - mnScore[i]);
+        }
+        List<String> out = new ArrayList<>();
+        for (Glide.Found f : g.read(way, i -> follow.getOrDefault(i, 0d) + (!english || i < m || i >= m + e ? 0 : englishBefore ? CONTEXT : previous != null ? -CONTEXT : 0), max * 2)) {
+            String w = !english ? mnSorted[f.word] : f.word < m ? made.apply(mnSorted[f.word]) : f.word < m + e ? enSorted[f.word - m] : made.apply("\n" + short_[f.word - m - e]);
+            if (!out.contains(w) && out.size() < max) out.add(w);
+        }
+        return out;
+    }
+    /** What a chat spelling stands for: "bna" is "байна". */
+    String meant(String chatWord) { return chat.get(chatWord); }
     boolean isEnglish(String w) { return en.containsKey(w.toLowerCase(Locale.ROOT)); }
     boolean isMongolian(String w) { return mn.containsKey(w.toLowerCase(Locale.ROOT)); }
 }

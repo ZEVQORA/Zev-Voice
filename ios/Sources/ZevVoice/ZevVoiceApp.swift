@@ -109,6 +109,11 @@ final class Recorder {
     @Published var ready = false
     @Published var seconds = 0
     @Published var usage: Usage?
+    /// A file that waits for the account or for the yes, and the page that writes recordings down (Recording.swift). Whoever leaves the page takes it all along.
+    @Published var file: URL?
+    @Published var brought = 0
+    @Published var showsRecording = Recording.sample > 0 { didSet { if !showsRecording { leaveRecording() } } }
+    let recording = Recording()
     /// When a paid plan ends. `prices` is nil while nothing is sold, and `asked` says that the server was asked.
     @Published var until: Int?
     @Published var prices: [Int]?
@@ -136,6 +141,7 @@ final class Recorder {
 
     /// From the keyboard: the microphone or the plans. From our page after paying: it says nothing, the server is asked.
     func open(_ url: URL) {
+        if url.isFileURL { bring(url); return } // a recording another app shared; its name is no command
         switch url.host() {
         case "plans": fromKeyboard = true; showPlans = !Channel.store
         case "paid": if !Channel.store { showPlans = true; settle(tell: false) }
@@ -170,7 +176,7 @@ final class Recorder {
         }
         #endif
     }
-    private func heard() async { if let u = await backend.usage { usage = u; shared.usage = u } }
+    func heard() async { if let u = await backend.usage { usage = u; shared.usage = u } }
     private func run(_ work: @escaping () async throws -> Void) {
         problem = ""
         Task {
@@ -188,7 +194,7 @@ final class Recorder {
     @Published private(set) var sending = false
     /// Once after signing in. Whoever said no is asked again only when they come from the keyboard for it.
     func askConsent() { if email != nil, shared.agreed == 0, Channel.store { asksConsent = true } }
-    private func look() async { email = await backend.email; pending = await backend.waiting; viaGoogle = await backend.google }
+    private func look() async { email = await backend.email; pending = await backend.waiting; viaGoogle = await backend.google; readRecording() }
     func enter(_ how: Entry, _ address: String, _ password: String) {
         let a = address.trimmingCharacters(in: .whitespaces)
         guard a.range(of: "^[^@\\s]+@[^@\\s]+[.][^@\\s]+$", options: .regularExpression) != nil else { problem = BackendError("bad_email").message; return }
@@ -248,7 +254,12 @@ final class Recorder {
     private func dictation() -> Speech {
         let names = shared.words.names, tidy = shared.tone == 1, backend = backend
         let show: @Sendable (String) -> Void = { _ in }
-        return Speech(line: { backend.line(words: names, tidy: tidy, show: $0) }, show: show) { let t = try await backend.transcribe(Wav.pack($0), words: names, tidy: tidy); return t.final ?? t.raw }
+        return Speech(line: { backend.line(words: names, tidy: tidy, show: $0) }, show: show, hearing())
+    }
+    /// One piece of sound to the server, with the user's own words as a hint.
+    func hearing() -> Speech.Ask {
+        let names = shared.words.names, tidy = shared.tone == 1, backend = backend
+        return { let t = try await backend.transcribe(Wav.pack($0), words: names, tidy: tidy); return t.final ?? t.raw }
     }
 
     // MARK: Google, and leaving for good
