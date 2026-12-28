@@ -43,7 +43,7 @@ export default function Tester() {
         <form method="post" noValidate onSubmit={submit} aria-busy={busy}>
           {state === "ask" && <>
             <Field name="email" label={t.email} type="email" autoComplete="email" inputMode="email" maxLength={254} bad={bad === "email"} loud note={bad === "email" ? t.emailBad : t.emailNote} />
-            <Field name="phone" label={t.phone} icon="phone" autoComplete="off" maxLength={60} enterKeyHint="go" bad={bad === "phone"} loud note={bad === "phone" ? t.phoneBad : t.phoneNote} />
+            <Field name="phone" label={t.phone} autoComplete="off" maxLength={60} enterKeyHint="go" bad={bad === "phone"} loud note={bad === "phone" ? t.phoneBad : t.phoneNote} />
             <input name="website" tabIndex={-1} autoComplete="off" hidden />
           </>}
           <p className="ae-trouble" role="alert">{bad === "bad" || bad === "limited" ? t[bad] : ""}</p>

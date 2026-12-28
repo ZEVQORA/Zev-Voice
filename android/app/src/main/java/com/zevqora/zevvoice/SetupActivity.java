@@ -770,15 +770,13 @@ public final class SetupActivity extends Activity {
             add(host, quiet("Өөр имэйл ашиглах", () -> { entry = EntryPage.REGISTER; account.signOut(); store.set("sync", false); store.remove("common"); show(); }), 0); return;
         }
         if (entry == EntryPage.WELCOME) {
-            TextView heading = title("Тавтай морил!", 29); heading.setGravity(Gravity.CENTER); add(host, heading, 4);
-            TextView lead = body("Дуугаар бичихийн тулд нэвтэрнэ үү.", 15); lead.setGravity(Gravity.CENTER); add(host, lead, 8);
+            TextView heading = title("Бүртгэл", 26); heading.setGravity(Gravity.CENTER); add(host, heading, 4);
+            TextView lead = body("Ярьж бичихэд хэрэгтэй.\nГараар бичихэд хэрэггүй.", 15); lead.setGravity(Gravity.CENTER); add(host, lead, 6);
             add(host, problem, 6); boolean google = store.flag("google", false);
-            if (google) { Button g = button("Google-ээр үргэлжлүүлэх", false, () -> askGoogle(problem)); g.setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.google, 0, 0, 0); g.setPadding(ui.dp(22), 0, ui.dp(46), 0); add(host, g, 16); }
+            if (google) add(host, googleButton(() -> askGoogle(problem)), 18);
             else network.execute(() -> { if (new AsrClient(meta("ZEV_API_BASE_URL"), 8_000, 8_000, false, null).google()) { store.set("google", true); runOnUiThread(() -> { if (!isDestroyed() && host.isAttachedToWindow() && entry == EntryPage.WELCOME) show(); }); } });
-            Button mail = entryButton("Имэйлээр бүртгүүлэх", () -> { entry = EntryPage.REGISTER; show(); });
-            mail.setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.mail, 0, 0, 0); mail.setPadding(ui.dp(22), 0, ui.dp(46), 0); add(host, mail, google ? 10 : 22);
-            TextView or = body("эсвэл", 13); or.setGravity(Gravity.CENTER); add(host, or, 10);
-            add(host, button("Нэвтрэх", false, () -> { entry = EntryPage.LOGIN; show(); }), 10);
+            add(host, entryButton("Имэйлээр бүртгүүлэх", () -> { entry = EntryPage.REGISTER; show(); }), google ? 10 : 20);
+            add(host, quiet("Бүртгэлтэй юу?  Нэвтрэх", () -> { entry = EntryPage.LOGIN; show(); }), 6);
             return;
         }
         boolean create = entry == EntryPage.REGISTER, reset = entry == EntryPage.RESET;
@@ -788,7 +786,7 @@ public final class SetupActivity extends Activity {
         email.setAutofillHints(View.AUTOFILL_HINT_EMAIL_ADDRESS); email.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_YES);
         Runnable keep = () -> typedEmail = email.getText().toString().trim();
         Button back = back("Буцах", () -> { keep.run(); entry = reset ? EntryPage.LOGIN : EntryPage.WELCOME; show(); });
-        back.setGravity(Gravity.START | Gravity.CENTER_VERTICAL); add(host, back, 0);
+        back.setGravity(Gravity.START | Gravity.CENTER_VERTICAL); back.setPadding(0, 0, 0, 0); add(host, back, 0);
         add(host, title(create ? "Бүртгэл үүсгэх" : reset ? "Нууц үг сэргээх" : "Имэйлээр нэвтрэх", 24), 0);
         if (reset) add(host, body("Нууц үг солих холбоос авах имэйл хаягаа оруулна уу.", 15), 8);
         add(host, body("Имэйл хаяг", 14), 14); add(host, email, 6);
@@ -825,6 +823,18 @@ public final class SetupActivity extends Activity {
         if (!reset) add(host, quiet(create ? "Бүртгэлтэй юу?  Нэвтрэх" : "Шинээр бүртгүүлэх", () -> {
             keep.run(); entry = create ? EntryPage.LOGIN : EntryPage.REGISTER; show();
         }), 4);
+    }
+    /** Google's own rules for this button: white or near black, a thin grey line, its mark untouched, beside the words. */
+    private Button googleButton(Runnable click) {
+        Button b = button("Google-ээр үргэлжлүүлэх", false, click); b.setMinimumHeight(ui.dp(56)); b.setTextColor(ui.dark ? 0xffe3e3e3 : 0xff1f1f1f); String said = String.valueOf(b.getText());
+        android.graphics.drawable.GradientDrawable face = new android.graphics.drawable.GradientDrawable(); face.setColor(ui.dark ? 0xff131314 : 0xffffffff); face.setCornerRadius(ui.dp(ZevUi.CONTROL)); face.setStroke(Math.max(1, ui.dp(1)), ui.dark ? 0xff8e918f : 0xff747775);
+        b.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(ui.dark ? 0x22ffffff : 0x14000000), face, null));
+        android.graphics.drawable.Drawable mark = getDrawable(R.drawable.google); mark.setBounds(0, 0, ui.dp(20), ui.dp(20)); android.text.SpannableString words = new android.text.SpannableString("G   " + said);
+        words.setSpan(new android.text.style.ReplacementSpan() {
+            @Override public int getSize(android.graphics.Paint p, CharSequence t, int from, int to, android.graphics.Paint.FontMetricsInt m) { return mark.getBounds().width(); }
+            @Override public void draw(android.graphics.Canvas c, CharSequence t, int from, int to, float x, int top, int y, int bottom, android.graphics.Paint p) { android.graphics.Paint.FontMetrics m = p.getFontMetrics(); c.save(); c.translate(x, y + (m.ascent + m.descent) / 2 - mark.getBounds().height() / 2f); mark.draw(c); c.restore(); }
+        }, 0, 1, 0);
+        b.setText(words); b.setContentDescription(said); return b;
     }
     private Button entryButton(String label, Runnable action) {
         return button(label, true, action);

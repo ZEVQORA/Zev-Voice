@@ -351,18 +351,32 @@ private struct SignInPage: View {
     }
 }
 
-/// Google's own sign, as its rules ask of a button that signs in with it.
+/// Google's own sign, drawn from its own outlines, as its rules ask of a button that signs in with it.
 private struct GoogleMark: View {
     var body: some View {
         Canvas { c, size in
-            let s = min(size.width, size.height), wide = s * 0.21, r = (s - wide) / 2, middle = CGPoint(x: s / 2, y: s / 2)
-            func arc(_ from: Double, _ to: Double, _ color: Color) {
-                var p = Path(); p.addArc(center: middle, radius: r, startAngle: .degrees(from), endAngle: .degrees(to), clockwise: false); c.stroke(p, with: .color(color), lineWidth: wide)
+            let k = min(size.width, size.height) / 48
+            func at(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: x * k, y: y * k) }
+            func part(_ rgb: UInt32, _ draw: (inout Path) -> Void) {
+                var p = Path(); draw(&p); p.closeSubpath()
+                c.fill(p, with: .color(Color(red: Double(rgb >> 16 & 255) / 255, green: Double(rgb >> 8 & 255) / 255, blue: Double(rgb & 255) / 255)))
             }
-            arc(208, 318, Color(red: 0.918, green: 0.263, blue: 0.208)); arc(152, 208, Color(red: 0.984, green: 0.737, blue: 0.02))
-            arc(48, 152, Color(red: 0.204, green: 0.659, blue: 0.325)); arc(0, 48, Color(red: 0.259, green: 0.522, blue: 0.957))
-            c.fill(Path(CGRect(x: s / 2, y: s / 2 - wide / 2, width: s / 2 - wide * 0.1, height: wide)), with: .color(Color(red: 0.259, green: 0.522, blue: 0.957)))
+            part(0x4285F4) { p in p.move(to: at(45.1, 24.5)); p.addCurve(to: at(44.7, 20), control1: at(45.1, 22.9), control2: at(45, 21.4)); p.addLine(to: at(24, 20)); p.addLine(to: at(24, 28.5)); p.addLine(to: at(35.8, 28.5)); p.addCurve(to: at(31.4, 35.2), control1: at(35.3, 31.3), control2: at(33.7, 33.6)); p.addLine(to: at(31.4, 40.7)); p.addLine(to: at(38.5, 40.7)); p.addCurve(to: at(45.1, 24.5), control1: at(42.7, 36.9), control2: at(45.1, 31.2)) }
+            part(0x34A853) { p in p.move(to: at(24, 46)); p.addCurve(to: at(38.5, 40.7), control1: at(29.9, 46), control2: at(34.9, 44)); p.addLine(to: at(31.4, 35.2)); p.addCurve(to: at(24, 37.3), control1: at(29.4, 36.5), control2: at(26.9, 37.3)); p.addCurve(to: at(11.7, 28.3), control1: at(18.3, 37.3), control2: at(13.5, 33.4)); p.addLine(to: at(4.4, 28.3)); p.addLine(to: at(4.4, 34)); p.addCurve(to: at(24, 46), control1: at(8, 41.1), control2: at(15.4, 46)) }
+            part(0xFBBC05) { p in p.move(to: at(11.7, 28.3)); p.addCurve(to: at(11, 24), control1: at(11.3, 27), control2: at(11, 25.5)); p.addCurve(to: at(11.7, 19.7), control1: at(11, 22.5), control2: at(11.3, 21.1)); p.addLine(to: at(11.7, 14)); p.addLine(to: at(4.4, 14)); p.addCurve(to: at(2, 24), control1: at(2.9, 17), control2: at(2, 20.4)); p.addCurve(to: at(4.4, 34), control1: at(2, 27.6), control2: at(2.9, 31)); p.addLine(to: at(11.7, 28.3)) }
+            part(0xEA4335) { p in p.move(to: at(24, 10.7)); p.addCurve(to: at(32.4, 14), control1: at(27.2, 10.7), control2: at(30.1, 11.8)); p.addLine(to: at(38.7, 7.7)); p.addCurve(to: at(24, 2), control1: at(34.9, 4.2), control2: at(29.9, 2)); p.addCurve(to: at(4.4, 14), control1: at(15.4, 2), control2: at(8, 6.9)); p.addLine(to: at(11.7, 19.7)); p.addCurve(to: at(24, 10.7), control1: at(13.5, 14.6), control2: at(18.3, 10.7)) }
         }.accessibilityHidden(true)
+    }
+}
+/// Google's own rules for this button: white or near black, a thin grey line, its mark untouched.
+private struct GooglePress: ButtonStyle {
+    @Environment(\.colorScheme) private var scheme
+    func makeBody(configuration: Configuration) -> some View {
+        let night = scheme == .dark, shape = RoundedRectangle(cornerRadius: Round.control, style: .continuous)
+        HStack(spacing: 12) { GoogleMark().frame(width: 20, height: 20); configuration.label }
+            .font(.zev(17, "Medium")).foregroundStyle(night ? Color(red: 0.89, green: 0.89, blue: 0.89) : Color(red: 0.12, green: 0.12, blue: 0.12)).frame(maxWidth: .infinity, minHeight: 56)
+            .background(night ? Color(red: 0.075, green: 0.075, blue: 0.078) : Color.white, in: shape).overlay { shape.strokeBorder(night ? Color(red: 0.557, green: 0.569, blue: 0.561) : Color(red: 0.455, green: 0.467, blue: 0.459), lineWidth: 1) }
+            .scaleEffect(configuration.isPressed ? 0.955 : 1).animation(.voice, value: configuration.isPressed)
     }
 }
 
@@ -393,19 +407,17 @@ private struct SignIn: View {
                 Button("Дахин илгээх", action: m.sendLink).buttonStyle(Press(main: false))
                 link("Өөр имэйл ашиглах") { change(.register); m.signOut() }
             } else if page == .welcome {
-                title("Тавтай морил!", 30)
-                words("Дуугаар бичихийн тулд нэвтэрнэ үү.", 15).padding(.bottom, 8)
+                title("Бүртгэл", 26)
+                words("Ярьж бичихэд хэрэгтэй.\nГараар бичихэд хэрэггүй.", 15).padding(.bottom, 8)
                 note
-                if m.google { Button { m.enterGoogle() } label: { HStack(spacing: 10) { GoogleMark().frame(width: 19, height: 19); Text("Google-ээр үргэлжлүүлэх") } }.buttonStyle(Press(main: false)) }
-                Button { change(.register) } label: { Label("Имэйлээр бүртгүүлэх", systemImage: "envelope") }.buttonStyle(Press())
-                HStack { line; words("эсвэл", 13); line }
-                Button("Нэвтрэх") { change(.login) }.buttonStyle(Press(main: false))
+                if m.google { Button("Google-ээр үргэлжлүүлэх") { m.enterGoogle() }.buttonStyle(GooglePress()) }
+                Button("Имэйлээр бүртгүүлэх") { change(.register) }.buttonStyle(Press())
+                link("Бүртгэлтэй юу?  Нэвтрэх") { change(.login) }
             } else { form.id(page).transition(.turn(back: back)) }
         }.multilineTextAlignment(.center).frame(maxWidth: .infinity)
         .task { await m.lookForGoogle() }
         .onChange(of: scene) { _, now in if now == .active { m.confirm(quietly: true) } }
     }
-    private var line: some View { Rectangle().fill(Brand.soft.opacity(0.2)).frame(height: 1) }
     private var form: some View {
         VStack(alignment: .leading, spacing: 10) {
             Button { change(page == .reset ? .login : .welcome) } label: { HStack(spacing: 5) { Image(systemName: "chevron.left").font(.system(size: 14, weight: .semibold)); Text("Буцах") } }.font(.zev(15, "Medium")).foregroundStyle(Brand.link).frame(minHeight: 44)
@@ -413,13 +425,11 @@ private struct SignIn: View {
             if page == .reset { words("Нууц үг солих холбоос авах имэйл хаягаа оруулна уу.", 15) }
             words("Имэйл хаяг", 14)
             box(HStack {
-                Image(systemName: "envelope").foregroundStyle(Brand.soft)
                 TextField("ner@example.com", text: $address).keyboardType(.emailAddress).textContentType(.username).textInputAutocapitalization(.never).autocorrectionDisabled().accessibilityLabel("Имэйл хаяг")
             })
             if page != .reset {
                 words("Нууц үг", 14)
                 box(HStack {
-                    Image(systemName: "lock").foregroundStyle(Brand.soft)
                     Group {
                         if visible { TextField("Нууц үг", text: $password) }
                         else { SecureField("Нууц үг", text: $password) }

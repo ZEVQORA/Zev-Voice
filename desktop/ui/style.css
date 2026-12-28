@@ -5,13 +5,13 @@
 :root {
   --blue: #179bfc; --sky: #76c8fc; --ice: #e8f1fe; --navy: #022259; --soft: #33507f; --gold: #ecbf5c; --red: #a3261c;
   --out: cubic-bezier(.16, 1, .3, 1); --voice: cubic-bezier(.2, 1.25, .35, 1);
-  --ink: #022259; --panel: rgba(255, 255, 255, .92); --field: #fff; --edge: #c3d5ee; --lift: #a9c4e6; --main: #022259; --on: #fff; --chip: rgba(255, 255, 255, .72); --glass: rgba(255, 255, 255, .6); --rim: rgba(255, 255, 255, .38); --lit: rgba(255, 255, 255, .95); --tint: rgba(2, 34, 89, .07); --pick: rgba(255, 255, 255, .86); --tile: rgba(7, 89, 196, .1); --link: #0759c4; --rule: rgba(2, 34, 89, .1); --hover: rgba(2, 34, 89, .07); --sky-art: url(gen/sky_day.webp);
+  --ink: #022259; --panel: rgba(255, 255, 255, .92); --field: #fff; --edge: #c3d5ee; --lift: #a9c4e6; --main: #022259; --on: #fff; --chip: rgba(255, 255, 255, .72); --glass: rgba(255, 255, 255, .6); --rim: rgba(255, 255, 255, .38); --lit: rgba(255, 255, 255, .95); --tint: rgba(2, 34, 89, .07); --g-face: #fff; --g-text: #1f1f1f; --g-line: #747775; --pick: rgba(255, 255, 255, .86); --tile: rgba(7, 89, 196, .1); --link: #0759c4; --rule: rgba(2, 34, 89, .1); --hover: rgba(2, 34, 89, .07); --sky-art: url(gen/sky_day.webp);
   /* Two corners, everywhere: what holds things, and what is pressed or written in. As on the phones. */
   --card: 22px; --control: 15px; --face: #cfe3fb;
   color: var(--ink); font: 400 15px/1.45 Onest, system-ui, sans-serif;
 }
-[data-theme=night] { --face: #18407a; --ice: #0a2550; --soft: #a9c3e8; --red: #ffb3aa; --ink: #f2f7ff; --panel: rgba(10, 37, 80, .92); --field: #1d4680; --edge: #2a5596; --lift: #010b1f; --main: #76c8fc; --on: #022259; --chip: rgba(15, 50, 102, .8); --glass: rgba(10, 37, 80, .58); --rim: rgba(169, 195, 232, .12); --lit: rgba(200, 222, 250, .3); --tint: rgba(169, 195, 232, .13); --pick: rgba(118, 200, 252, .2); --tile: rgba(118, 200, 252, .15); --link: #76c8fc; --rule: rgba(169, 195, 232, .16); --hover: rgba(169, 195, 232, .12); --sky-art: url(gen/sky_night.webp); color-scheme: dark; }
-@media (prefers-color-scheme: dark) { [data-theme=auto] { --face: #18407a; --ice: #0a2550; --soft: #a9c3e8; --red: #ffb3aa; --ink: #f2f7ff; --panel: rgba(10, 37, 80, .92); --field: #1d4680; --edge: #2a5596; --lift: #010b1f; --main: #76c8fc; --on: #022259; --chip: rgba(15, 50, 102, .8); --glass: rgba(10, 37, 80, .58); --rim: rgba(169, 195, 232, .12); --lit: rgba(200, 222, 250, .3); --tint: rgba(169, 195, 232, .13); --pick: rgba(118, 200, 252, .2); --tile: rgba(118, 200, 252, .15); --link: #76c8fc; --rule: rgba(169, 195, 232, .16); --hover: rgba(169, 195, 232, .12); --sky-art: url(gen/sky_night.webp); color-scheme: dark; } }
+[data-theme=night] { --face: #18407a; --ice: #0a2550; --soft: #a9c3e8; --red: #ffb3aa; --ink: #f2f7ff; --panel: rgba(10, 37, 80, .92); --field: #1d4680; --edge: #2a5596; --lift: #010b1f; --main: #76c8fc; --on: #022259; --chip: rgba(15, 50, 102, .8); --glass: rgba(10, 37, 80, .58); --rim: rgba(169, 195, 232, .12); --lit: rgba(200, 222, 250, .3); --tint: rgba(169, 195, 232, .13); --g-face: #131314; --g-text: #e3e3e3; --g-line: #8e918f; --pick: rgba(118, 200, 252, .2); --tile: rgba(118, 200, 252, .15); --link: #76c8fc; --rule: rgba(169, 195, 232, .16); --hover: rgba(169, 195, 232, .12); --sky-art: url(gen/sky_night.webp); color-scheme: dark; }
+@media (prefers-color-scheme: dark) { [data-theme=auto] { --face: #18407a; --ice: #0a2550; --soft: #a9c3e8; --red: #ffb3aa; --ink: #f2f7ff; --panel: rgba(10, 37, 80, .92); --field: #1d4680; --edge: #2a5596; --lift: #010b1f; --main: #76c8fc; --on: #022259; --chip: rgba(15, 50, 102, .8); --glass: rgba(10, 37, 80, .58); --rim: rgba(169, 195, 232, .12); --lit: rgba(200, 222, 250, .3); --tint: rgba(169, 195, 232, .13); --g-face: #131314; --g-text: #e3e3e3; --g-line: #8e918f; --pick: rgba(118, 200, 252, .2); --tile: rgba(118, 200, 252, .15); --link: #76c8fc; --rule: rgba(169, 195, 232, .16); --hover: rgba(169, 195, 232, .12); --sky-art: url(gen/sky_night.webp); color-scheme: dark; } }
 * { box-sizing: border-box; margin: 0; }
 [hidden] { display: none !important; }
 button, input, textarea { font: inherit; color: inherit; }
@@ -282,7 +282,9 @@ button:disabled { opacity: .5; cursor: default; }
 .photo { flex: none; display: grid; place-items: center; width: 52px; height: 52px; border-radius: 50%; background: var(--face) center / cover; color: var(--ink); font-weight: 700; font-size: 22px; }
 .card > .person.person { padding-bottom: 16px; margin-bottom: 14px; border-bottom: 1px solid var(--rule); }
 .card .who .big { margin: 0; }
-.google { width: 100%; margin-top: 8px; } .google[hidden] { display: none; } .google svg { width: 18px; height: 18px; margin-right: 10px; vertical-align: -3px; }
+/* Google's own rules for this button: white or near black, a thin grey line, its dark letters, its mark untouched. */
+.google { display: flex; align-items: center; justify-content: center; gap: 12px; width: 100%; min-height: 50px; border-radius: var(--control); background: var(--g-face); color: var(--g-text); box-shadow: inset 0 0 0 1px var(--g-line); font-weight: 500; } .google[hidden], .google[hidden] + .or { display: none; } .google svg { width: 19px; height: 19px; }
+.or { display: flex; align-items: center; gap: 14px; margin: 14px 0; font-size: 13px; color: var(--soft); } .or::before, .or::after { content: ""; flex: 1; height: 1px; background: var(--rule); }
 .dot { width: 20px; height: 20px; border-radius: 50%; }
 
 /* how it is done */

@@ -536,9 +536,18 @@ public class KeyboardServiceTest {
         android.content.Intent open = new android.content.Intent().putExtra(SetupActivity.EXTRA_FOCUS_ACCOUNT, true);
         SetupActivity a = Robolectric.buildActivity(SetupActivity.class, open).setup().get(); assertEquals(SetupActivity.Step.ACCOUNT, a.step); app(a, "app-account");
         press(a, "Имэйлээр бүртгүүлэх"); assertTrue(shows(a.getWindow().getDecorView(), "Бүртгэл үүсгэх")); app(a, "app-register");
-        press(a, "Буцах"); press(a, "Нэвтрэх"); assertTrue(shows(a.getWindow().getDecorView(), "Имэйлээр нэвтрэх")); app(a, "app-login");
+        press(a, "Буцах"); press(a, "Бүртгэлтэй юу?  Нэвтрэх"); assertTrue(shows(a.getWindow().getDecorView(), "Имэйлээр нэвтрэх")); app(a, "app-login");
         press(a, "Нууц үгээ мартсан уу?"); assertTrue(shows(a.getWindow().getDecorView(), "Холбоос авах")); app(a, "app-reset");
         press(a, "Буцах"); press(a, "Нэвтрэх"); assertTrue(shows(a.getWindow().getDecorView(), SetupActivity.says("bad_email"))); app(a, "app-account-problem");
+    }
+    /** With Google allowed on the server its button comes first, by day and by night, and is read as plain words. */
+    @Test public void accountWithGoogle() throws Exception {
+        webKey("AIzaTest"); Store s = new Store(RuntimeEnvironment.getApplication()); s.set("google", true);
+        for (String night : new String[]{"notnight", "night"}) {
+            RuntimeEnvironment.setQualifiers("+" + night); SetupActivity a = Robolectric.buildActivity(SetupActivity.class, new android.content.Intent().putExtra(SetupActivity.EXTRA_FOCUS_ACCOUNT, true)).setup().get(); View all = a.getWindow().getDecorView();
+            java.util.ArrayList<View> found = new java.util.ArrayList<>(); all.findViewsWithText(found, "Google-ээр үргэлжлүүлэх", View.FIND_VIEWS_WITH_CONTENT_DESCRIPTION); assertEquals(1, found.size()); app(a, "app-account-google-" + night);
+        }
+        RuntimeEnvironment.setQualifiers("+notnight");
     }
     /** How full the month is stays in sight: on the first screen of the app and next to the voice button. */
     @Test public void monthInSight() throws Exception {
