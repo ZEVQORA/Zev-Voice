@@ -268,7 +268,7 @@ const mn = {
     month: "Энэ сарын яриа", left: "{left} үлдсэн", all: "/ {all}", gone: "Энэ сарын хугацаа дууслаа. Өнөөдөр {n} үлдсэн.", fresh: "{date}-нд дахин дүүрнэ.", hour: "цаг", min: "мин",
     plans: "Багц", rules: "Цуцлалт, буцаалт",
     shut: "Төлбөр хараахан нээгдээгүй. Нээгдмэгц эндээс авна.",
-    testTitle: "Byl · TEST", testNotice: "Plus багцын төлбөрийг туршина. Таны данснаас бодитоор 100₮ хасагдана. Энэ мөнгө буцаагдахгүй, багц нээгдэхгүй.",
+    testTitle: "QPay · TEST", testNotice: "Plus багцын төлбөрийг туршина. Таны данснаас бодитоор 100₮ хасагдана. Энэ мөнгө буцаагдахгүй, багц нээгдэхгүй.",
     testAgain: "Өмнөх төлбөр хүлээгдэж байна. Мөнгө хасагдсан бол дахин төлөлгүй «Төлбөрөө шалгах» дээр дарна уу. Шинэ туршилт эхлүүлэх үү?",
     testButton: "100₮-өөр турших", testPaid: "TEST · 100₮-ийн туршилтын төлбөр баталгаажлаа. Таны багц өөрчлөгдөөгүй.", applying: "Төлбөр баталгаажлаа. Багц идэвхжиж байна. Түр хүлээгээд дахин шалгаарай.",
     check: "Төлбөрөө шалгах", unpaid: "Төлбөр хараахан ороогүй байна. Төлсөн бол нэг минутын дараа дахин шалгаарай.", paid: "Баярлалаа! {plan} нээгдлээ.", noPage: "Төлбөрийн хуудас нээгдсэнгүй. Дахин оролдоорой.",
@@ -290,6 +290,11 @@ const mn = {
     yes: ["Баярлалаа!", "Одоо Zev Voice апп руугаа буцаарай. Төлбөр орсныг апп өөрөө шалгаад багцыг тань нээнэ."],
     no: ["Төлбөр хийгдээгүй", "Мөнгө хасагдаагүй. Zev Voice апп руугаа буцаад хүссэн үедээ дахин оролдоорой."],
     back: "Апп руу буцах", site: ["Миний бүртгэл хэсгээс төлбөрийн төлөвөө шалгаарай.", "Мөнгө хасагдаагүй. Хүссэн үедээ дахин оролдоорой.", "Миний бүртгэл"],
+  },
+  pay: {
+    opening: "Төлбөрийн хуудас нээж байна…", test: "Туршилт. Мөнгө бодитоор хасагдана, багц нээгдэхгүй.", scan: "Банкны аппаараа уншуулна уу.", choose: "Банкаа сонгоно уу.", other: "QR код харуулах", qr: "Төлбөрийн QR код", openQpay: "QPay нээх",
+    waiting: "Төлбөр хүлээж байна. Төлмөгц өөрөө үргэлжилнэ.", checking: "Шалгаж байна…", unpaid: "Төлбөр хараахан ороогүй байна. Мөнгө хасагдсан бол дахин төлөх хэрэггүй.", stop: "Болих", again: "Дахин оролдох", account: "Миний бүртгэл",
+    gone: ["Энэ төлбөр хаагдсан", "Багцаа дахин сонгоно уу. Төлсөн бол «Миний бүртгэл» дээр харагдана."], down: ["Төлбөрийн хуудас нээгдсэнгүй", "Түр хүлээгээд дахин оролдоорой. Төлсөн бол дахин төлөх хэрэггүй."],
   },
   auth: {
     verifyEmail: { title: "Имэйлээ\nбаталгаажуулъя.", text: "Доорх товчийг дарахад бүртгэл тань бэлэн болно.", go: "Баталгаажуулах", done: "Имэйл\nбаталгаажлаа.", next: "Одоо Zev Voice апп руугаа, эсвэл бүртгүүлсэн цонх руугаа буцаарай." },
@@ -573,7 +578,7 @@ const en: Dict = {
     month: "Speech this month", left: "{left} left", all: "of {all}", gone: "This month’s time is used up. {n} left today.", fresh: "Filled up again on {date}.", hour: "h", min: "min",
     plans: "Plans", rules: "Cancelling and refunds",
     shut: "Payment is not open yet. When it opens, you buy here.",
-    testTitle: "Byl · TEST", testNotice: "Try the Plus checkout. A real, non-refundable payment of ₮100 will be taken. Your plan will stay the same.",
+    testTitle: "QPay · TEST", testNotice: "Try the Plus checkout. A real, non-refundable payment of ₮100 will be taken. Your plan will stay the same.",
     testAgain: "A payment is pending. If you were charged, use Check my payment instead. Start a new test?",
     testButton: "Test for ₮100", testPaid: "TEST · Your ₮100 test payment was confirmed. Your plan is unchanged.", applying: "Payment confirmed. Your plan is being activated. Check again shortly.",
     check: "Check my payment", unpaid: "The payment has not arrived yet. If you have paid, check again in a minute.", paid: "Thank you! {plan} is open.", noPage: "The payment page did not open. Please try again.",
@@ -595,6 +600,11 @@ const en: Dict = {
     yes: ["Thank you!", "Now go back to the Zev Voice app. It checks the payment by itself and opens your plan."],
     no: ["Nothing was paid", "No money was taken. Go back to the Zev Voice app and try again whenever you like."],
     back: "Back to the app", site: ["Check the payment status in your account.", "No money was taken. Try again whenever you like.", "My account"],
+  },
+  pay: {
+    opening: "Opening the payment page…", test: "Test. Real money is taken and no plan opens.", scan: "Scan it with your bank’s app.", choose: "Choose your bank.", other: "Show the QR code", qr: "Payment QR code", openQpay: "Open QPay",
+    waiting: "Waiting for your payment. This page goes on by itself.", checking: "Checking…", unpaid: "The payment has not arrived yet. If the money has left your account, do not pay again.", stop: "Cancel", again: "Try again", account: "My account",
+    gone: ["This payment is closed", "Choose your plan again. If you have paid, you will see it in “My account”."], down: ["The payment page did not open", "Wait a moment and try again. If you have paid, do not pay again."],
   },
   auth: {
     verifyEmail: { title: "Confirm\nyour email.", text: "Tap the button below and your account is ready.", go: "Confirm", done: "Email\nverified.", next: "Go back to the Zev Voice app, or to the tab where you signed up." },

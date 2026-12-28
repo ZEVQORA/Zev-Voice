@@ -18,7 +18,7 @@ import httpx
 from fastapi import Depends, FastAPI, Path as PathParam, Request, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 from starlette.concurrency import run_in_threadpool
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, ConfigDict, Field
 from starlette.background import BackgroundTask
 
@@ -33,6 +33,7 @@ from .engines.base import Recognizer, TextStage
 from .errors import ApiError, install_error_handlers
 from .mail import OwnMail, trouble
 from .pay import Payments
+from .qpay import QPay
 from .multipart_form import read_form
 from .loanwords import restore
 from .numbers import write_digits
@@ -250,6 +251,9 @@ def create_app(
     if waiting is None and mail is not None and settings.quota_mode == "firebase":
         waiting = Waitlist(settings.firebase_project_id, mail)
     admin_limiter = RateLimiter(40, 10)
+    if pay is None and settings.qpay and settings.firebase_web_key:
+        pay = QPay(settings.firebase_project_id, settings.google_account, *settings.qpay,
+                   web_key=settings.firebase_web_key, live=settings.qpay_live)
     if pay is None and settings.byl and settings.firebase_web_key:
         pay = Payments(settings.firebase_project_id, settings.google_account, *settings.byl,
                        web_key=settings.firebase_web_key, live=settings.byl_live)
@@ -538,11 +542,45 @@ def create_app(
         """A plan is returned only after a verified live payment has been applied."""
         return {"request_id": errors.request_id_of(request), **await run_in_threadpool(pay.status, checkout_id, who[0])}
 
+    async def hub(request: Request, limiter: RateLimiter) -> QPay:
+        limiter.check("ip:" + (request.client.host if request.client else "unknown"))
+        if not isinstance(pay, QPay):
+            raise ApiError(404, errors.NOT_FOUND, "No such payment")
+        return pay
+
+    @app.get("/v1/pay/{reference}", summary="What the payment page shows", responses=openapi_spec.PAY_RESPONSES)
+    async def pay_page(request: Request, reference: Annotated[str, PathParam(pattern="^[a-f0-9]{32}$")]) -> dict:
+        """No sign-in: the app opens the page in a browser. The address is the secret, and it says nothing about the buyer."""
+        shop = await hub(request, open_limiter)
+        return {"request_id": errors.request_id_of(request), **await run_in_threadpool(shop.page, reference)}
+
+    @app.post("/v1/pay/{reference}", summary="Has this page been paid?", responses=openapi_spec.LOOK_RESPONSES)
+    async def pay_look(request: Request, reference: Annotated[str, PathParam(pattern="^[a-f0-9]{32}$")], check: bool = False) -> dict:
+        """The page asks every few seconds; `check` when the buyer presses the button."""
+        shop = await hub(request, open_limiter)
+        if check:
+            pay_limiter.check("page:" + reference)
+        return {"request_id": errors.request_id_of(request), "paid": await run_in_threadpool(shop.look, reference, check)}
+
+    @app.post("/v1/webhooks/qpay", include_in_schema=False)
+    @app.post("/api/webhooks/qpay", include_in_schema=False)
+    async def qpay(request: Request) -> Response:
+        body = await request.body()
+        if not isinstance(pay, QPay) or len(body) > 100_000 or not pay.signed(body, request.headers.get("x-timestamp"), request.headers.get("x-signature")):
+            raise ApiError(401, errors.UNAUTHORIZED, "Unknown sender")
+        await told(body)
+        return Response(status_code=204)
+
     @app.post("/v1/byl", include_in_schema=False)
     async def byl(request: Request) -> dict:
         body = await request.body()
-        if pay is None or len(body) > 100_000 or not pay.signed(body, request.headers.get("byl-signature")):
+        if pay is None or isinstance(pay, QPay) or len(body) > 100_000 or not pay.signed(body, request.headers.get("byl-signature")):
             raise ApiError(401, errors.UNAUTHORIZED, "Unknown sender")
+        await told(body)
+        return {"request_id": errors.request_id_of(request)}
+
+    async def told(body: bytes) -> None:
+        """A signed message of the payment service. An error makes it tell us again."""
         try:
             event = json.loads(body)
         except ValueError:
@@ -555,9 +593,8 @@ def create_app(
             done = True if not key else await asyncio.wait_for(run_in_threadpool(pay.fulfil, key), timeout=4)
         except TimeoutError:
             done = False
-        if done is False:  # Byl tells us again, and then it opens
+        if done is False:  # it tells us again, and then it opens
             raise ApiError(503, errors.PAYMENT_UNAVAILABLE, "Please retry delivery")
-        return {"request_id": errors.request_id_of(request)}
 
     @app.get("/v1/warm", summary="Get ready while the user is still speaking", responses=openapi_spec.WARM_RESPONSES)
     async def warm(request: Request) -> dict:

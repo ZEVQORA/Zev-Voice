@@ -34,7 +34,7 @@ COUNTRY = re.compile(r"^[A-Z]{2}$")
 
 def kind(status: int, code: str, message: str, path: str) -> str | None:
     """What a refusal was. None: an answer that people get in ordinary use."""
-    if path == "/v1/byl":
+    if path in ("/v1/byl", "/v1/webhooks/qpay", "/api/webhooks/qpay"):
         return "pay" if status == 401 else "crash" if status == 500 else None
     if status == 401:
         return {"Token expired": "expired", "Missing bearer token": None}.get(message, "token")  # none at all: signed out

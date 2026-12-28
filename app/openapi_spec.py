@@ -242,6 +242,25 @@ PAID_RESPONSES = {
                                "test": {"type": "boolean"}, "plan": {"type": ["string", "null"]}}}}}},
     **{k: TRANSCRIBE_RESPONSES[k] for k in ("401", "403", "429", "503")},
 }
+PAY_RESPONSES = {
+    "200": {"description": "The QR as a base64 PNG, QPay's short link and the banks' apps. `paid`: nothing more to do",
+            "content": {"application/json": {"schema": {
+                "type": "object", "required": ["request_id", "plan", "amount", "test", "paid", "qr", "link", "banks"],
+                "properties": {"request_id": {"type": "string"}, "plan": {"type": "string", "enum": ["plus", "pro"]}, "amount": {"type": "integer"},
+                               "test": {"type": "boolean"}, "paid": {"type": "boolean"}, "qr": {"type": ["string", "null"]}, "link": {"type": ["string", "null"]},
+                               "banks": {"type": "array", "items": {"type": "object", "properties": {
+                                   "name": {"type": "string"}, "link": {"type": "string"}, "logo": {"type": ["string", "null"]}}}}}}}}},
+    "404": {"description": "No such payment, or it is older than a day"},
+    **{k: TRANSCRIBE_RESPONSES[k] for k in ("429", "503")},
+}
+LOOK_RESPONSES = {
+    "200": {"description": "Paid or not yet",
+            "content": {"application/json": {"schema": {
+                "type": "object", "required": ["request_id", "paid"],
+                "properties": {"request_id": {"type": "string"}, "paid": {"type": "boolean"}}}}}},
+    "404": PAY_RESPONSES["404"],
+    **{k: TRANSCRIBE_RESPONSES[k] for k in ("429", "503")},
+}
 
 READY_RESPONSES = {
     "200": {"description": "Recognizer ready"},

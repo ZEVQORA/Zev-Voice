@@ -317,7 +317,7 @@ final class CoreTests: XCTestCase {
         vault.save(try JSONEncoder().encode(Backend.Session(access: "h.\(Data("{\"email_verified\":true}".utf8).base64EncodedString()).s", refresh: "r", expires: .distantFuture, email: "a@b.mn")))
         let b = Backend(.init(api: base, key: "AIzaTest", users: base, tokens: base), vault)
         let prices = await b.prices(); XCTAssertEqual(prices, [0, 4900, 14900])
-        let page = try await b.checkout("plus"); XCTAssertEqual(page.number, 77); XCTAssertEqual(page.page.host, "byl.mn")
+        let page = try await b.checkout("plus"); XCTAssertEqual(page.number, 77); XCTAssertEqual(page.page.host, "zev-voice.vercel.app")
         do { _ = try await b.checkout("pro"); XCTFail("another address") } catch { }
         let first = try await b.paid(77), then = try await b.paid(77); XCTAssertNil(first); XCTAssertEqual(then, "plus")
         await b.warm(); let u = await b.month(), end = await b.until; XCTAssertEqual(u?.plan, "plus"); XCTAssertEqual(end, 1_800_000_000) // only the new token has the plan

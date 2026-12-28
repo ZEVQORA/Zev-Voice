@@ -17,4 +17,4 @@ export function proxy(request: NextRequest) {
   response.headers.set("Content-Security-Policy", csp);
   return response;
 }
-export const config = { matcher: ["/account", "/admin", "/auth", "/auth/:path*"] };
+export const config = { matcher: ["/account", "/admin", "/pay/:path*", "/auth", "/auth/:path*"] };

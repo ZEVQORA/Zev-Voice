@@ -111,9 +111,9 @@ public class ApiTest {
             check(Plans.prices(c.config()) == null && c.checkout("plus") == null && c.paid(5) == null, "buying: nothing is sold here");
             says.put("/v1/config", "{\"google\":true,\"prices\":null}"); check(Plans.prices(c.config()) == null && c.google(), "buying: not open yet");
             says.put("/v1/config", "{\"prices\":{\"plus\":4900,\"pro\":14900}}"); check(Plans.prices(c.config())[1] == 4900 && !c.google(), "buying: the server says the price");
-            says.put("/v1/checkout", "{\"id\":77,\"url\":\"https://byl.mn/h/checkout/77/x\"}"); String[] page = c.checkout("plus");
-            check(page[0].equals("77") && page[1].endsWith("/77/x") && sent.get().equals("POST /v1/checkout Bearer " + token + " {\"plan\":\"plus\"}"), "buying: a page for this user");
-            says.put("/v1/checkout", "{\"id\":77,\"url\":\"https://byl.mn.evil.example/\"}"); check(c.checkout("plus") == null, "buying: no other address is opened");
+            says.put("/v1/checkout", "{\"id\":77,\"url\":\"https://zev-voice.vercel.app/pay/77\"}"); String[] page = c.checkout("plus");
+            check(page[0].equals("77") && page[1].endsWith("/pay/77") && sent.get().equals("POST /v1/checkout Bearer " + token + " {\"plan\":\"plus\"}"), "buying: a page for this user");
+            says.put("/v1/checkout", "{\"id\":77,\"url\":\"https://zev-voice.vercel.app.evil.example/pay/77\"}"); check(c.checkout("plus") == null, "buying: no other address is opened");
             says.put("/v1/checkout/77", "{\"plan\":null}"); check(c.paid(77).isEmpty(), "buying: not paid yet"); says.put("/v1/checkout/77", "{\"plan\":\"plus\"}"); check(c.paid(77).equals("plus"), "buying: paid");
         } finally { s.stop(0); }
         String kept = Plans.begun(77, 1000); check(Plans.waiting(kept, 2000) == 77 && Plans.waiting(kept, 1000 + 172_800_000L) == 0 && Plans.waiting("", 5) == 0, "buying: asked about for two days");

@@ -212,7 +212,7 @@ public class KeyboardServiceTest {
             select(0, 7); heard[0] = "Зэв ээ, үүнийг устга"; say(url, "маргааш", null); assertEquals(" уулзъя", text()); call("takeBack"); assertEquals("маргааш уулзъя", text());
             assertEquals("the server was not asked", "", asked[0]);
             // Zev's own answer is shown and goes nowhere by itself.
-            field.setText("за "); select(3, 3); heard[0] = "Зэв ээ, Монголын хамгийн өндөр уул юу вэ?"; say(url, "", null); assertEquals("за ", text()); assertTrue(asked[0], asked[0].endsWith("\"talk\":[]}")); shoot("zev-answer");
+            field.setText("за "); select(3, 3); heard[0] = "Зэв ээ, Монголын хамгийн өндөр уул юу вэ?"; say(url, "", null); assertEquals("за ", text()); assertTrue(asked[0], asked[0].endsWith("\"talk\":[]}")); settle(); shoot("zev-answer");
             heard[0] = "Зэв ээ, тэр уул хаана вэ?"; say(url, "", null); assertTrue(asked[0], asked[0].contains("\"talk\":[{\"asked\":\"Монголын хамгийн өндөр уул юу вэ?\",\"answered\":\"Монголын хамгийн өндөр уул бол"));
             call("putAnswer"); assertTrue(text(), text().startsWith("за Монголын хамгийн")); call("takeBack"); assertEquals("за ", text()); assertNull(get("answer"));
             call("keep"); field.setText(""); heard[0] = "алдагдах ёсгүй"; down[0] = true; say(url, "", null); assertEquals("", text()); assertEquals("busy", ((DraftFlow) get("flow")).errorCode); shoot("zev-retry");
@@ -674,7 +674,7 @@ public class KeyboardServiceTest {
         for (int i = 1; i < Skin.ALL.length; i++) {
             Skin.Theme t = Skin.ALL[i]; int[][] pairs = {{t.fg, t.key}, {t.fg, t.side}, {t.fg, t.top}, {t.fg, t.bottom}, {t.on, t.accent}, {t.accent, t.key}};
             for (int[] p : pairs) { float c = Skin.contrast(Skin.light(p[0]), Skin.light(p[1])); assertTrue(t.name + " " + Integer.toHexString(p[0]) + " on " + Integer.toHexString(p[1]) + " " + c, c >= 4.5f); }
-            s.number("theme", i, true); again(); type("сайн"); shoot("theme-" + i); field.setText("");
+            s.number("theme", i, true); again(); type("сайн"); settle(); shoot("theme-" + i); field.setText("");
         }
         s.number("theme", 0, true); assertTrue(Skin.needed(0, true) > .5f && Skin.needed(0, false) > .5f && Skin.needed(.7f, true) == 0);
         Bitmap sun = Bitmap.createBitmap(600, 900, Bitmap.Config.ARGB_8888); Canvas c = new Canvas(sun); android.graphics.Paint paint = new android.graphics.Paint();

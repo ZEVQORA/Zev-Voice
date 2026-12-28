@@ -2090,6 +2090,401 @@
         "summary": "Send the confirmation email in our own design"
       }
     },
+    "/v1/pay/{reference}": {
+      "get": {
+        "description": "No sign-in: the app opens the page in a browser. The address is the secret, and it says nothing about the buyer.",
+        "operationId": "pay_page_v1_pay__reference__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "reference",
+            "required": true,
+            "schema": {
+              "pattern": "^[a-f0-9]{32}$",
+              "title": "Reference",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "properties": {
+                    "amount": {
+                      "type": "integer"
+                    },
+                    "banks": {
+                      "items": {
+                        "properties": {
+                          "link": {
+                            "type": "string"
+                          },
+                          "logo": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "name": {
+                            "type": "string"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "link": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "paid": {
+                      "type": "boolean"
+                    },
+                    "plan": {
+                      "enum": [
+                        "plus",
+                        "pro"
+                      ],
+                      "type": "string"
+                    },
+                    "qr": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "test": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "request_id",
+                    "plan",
+                    "amount",
+                    "test",
+                    "paid",
+                    "qr",
+                    "link",
+                    "banks"
+                  ],
+                  "title": "Response Pay Page V1 Pay  Reference  Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "The QR as a base64 PNG, QPay's short link and the banks' apps. `paid`: nothing more to do"
+          },
+          "404": {
+            "description": "No such payment, or it is older than a day"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error": {
+                      "properties": {
+                        "code": {
+                          "enum": [
+                            "invalid_request",
+                            "audio_missing",
+                            "audio_empty",
+                            "audio_too_large",
+                            "audio_too_long",
+                            "unsupported_audio_format",
+                            "engine_not_ready",
+                            "engine_error",
+                            "busy",
+                            "timeout",
+                            "not_found",
+                            "method_not_allowed",
+                            "internal_error",
+                            "unauthorized",
+                            "forbidden",
+                            "rate_limited",
+                            "quota_exceeded",
+                            "payment_unavailable"
+                          ],
+                          "type": "string"
+                        },
+                        "message": {
+                          "description": "Developer-facing English text. Do not show to users; switch on code.",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "request_id",
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "rate_limited (Retry-After seconds): per user and per client IP; quota_exceeded: the month and today's share are used up"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error": {
+                      "properties": {
+                        "code": {
+                          "enum": [
+                            "invalid_request",
+                            "audio_missing",
+                            "audio_empty",
+                            "audio_too_large",
+                            "audio_too_long",
+                            "unsupported_audio_format",
+                            "engine_not_ready",
+                            "engine_error",
+                            "busy",
+                            "timeout",
+                            "not_found",
+                            "method_not_allowed",
+                            "internal_error",
+                            "unauthorized",
+                            "forbidden",
+                            "rate_limited",
+                            "quota_exceeded",
+                            "payment_unavailable"
+                          ],
+                          "type": "string"
+                        },
+                        "message": {
+                          "description": "Developer-facing English text. Do not show to users; switch on code.",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "request_id",
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "engine_not_ready / busy (with Retry-After; also when the sign-in keys or the counter cannot be reached: it never fails open)"
+          }
+        },
+        "summary": "What the payment page shows"
+      },
+      "post": {
+        "description": "The page asks every few seconds; `check` when the buyer presses the button.",
+        "operationId": "pay_look_v1_pay__reference__post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "reference",
+            "required": true,
+            "schema": {
+              "pattern": "^[a-f0-9]{32}$",
+              "title": "Reference",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "check",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Check",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "properties": {
+                    "paid": {
+                      "type": "boolean"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "request_id",
+                    "paid"
+                  ],
+                  "title": "Response Pay Look V1 Pay  Reference  Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Paid or not yet"
+          },
+          "404": {
+            "description": "No such payment, or it is older than a day"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error": {
+                      "properties": {
+                        "code": {
+                          "enum": [
+                            "invalid_request",
+                            "audio_missing",
+                            "audio_empty",
+                            "audio_too_large",
+                            "audio_too_long",
+                            "unsupported_audio_format",
+                            "engine_not_ready",
+                            "engine_error",
+                            "busy",
+                            "timeout",
+                            "not_found",
+                            "method_not_allowed",
+                            "internal_error",
+                            "unauthorized",
+                            "forbidden",
+                            "rate_limited",
+                            "quota_exceeded",
+                            "payment_unavailable"
+                          ],
+                          "type": "string"
+                        },
+                        "message": {
+                          "description": "Developer-facing English text. Do not show to users; switch on code.",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "request_id",
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "rate_limited (Retry-After seconds): per user and per client IP; quota_exceeded: the month and today's share are used up"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error": {
+                      "properties": {
+                        "code": {
+                          "enum": [
+                            "invalid_request",
+                            "audio_missing",
+                            "audio_empty",
+                            "audio_too_large",
+                            "audio_too_long",
+                            "unsupported_audio_format",
+                            "engine_not_ready",
+                            "engine_error",
+                            "busy",
+                            "timeout",
+                            "not_found",
+                            "method_not_allowed",
+                            "internal_error",
+                            "unauthorized",
+                            "forbidden",
+                            "rate_limited",
+                            "quota_exceeded",
+                            "payment_unavailable"
+                          ],
+                          "type": "string"
+                        },
+                        "message": {
+                          "description": "Developer-facing English text. Do not show to users; switch on code.",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "request_id",
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "engine_not_ready / busy (with Retry-After; also when the sign-in keys or the counter cannot be reached: it never fails open)"
+          }
+        },
+        "summary": "Has this page been paid?"
+      }
+    },
     "/v1/people": {
       "get": {
         "description": "Admins only. From Google's sign-in service, so it also has those who never spoke. Nothing is kept or logged.",

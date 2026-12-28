@@ -1699,6 +1699,21 @@ fn main() {
             let _ = bind(&handle, &asking, Keys::Ask);
             let _ = bind(&handle, &shortcut, Keys::Speak);
 
+            // The window people wait for comes first: the first one starts WebView2, which can take many seconds.
+            // After an update it comes back the way it was.
+            let hidden = updated.map_or_else(|| std::env::args().any(|a| ["--hidden", "--toggle", "--ask"].contains(&a.as_str())), |show| !show);
+            let main = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()));
+            // The sky reaches the top edge; the three round buttons sit on it.
+            #[cfg(target_os = "macos")]
+            let main = main.title_bar_style(tauri::TitleBarStyle::Overlay).hidden_title(true);
+            main.title("Zev Voice")
+                .inner_size(1060.0, 720.0)
+                .min_inner_size(380.0, 520.0)
+                .background_color(tauri::window::Color(207, 227, 251, 255))
+                .center()
+                .visible(!hidden)
+                .focused(!hidden && !unasked)
+                .build()?;
             WebviewWindowBuilder::new(app, "bubble", WebviewUrl::App("bubble.html".into()))
                 .title("Zev Voice")
                 .inner_size(380.0, 96.0)
@@ -1711,19 +1726,6 @@ fn main() {
                 .focusable(false)
                 .focused(false)
                 .visible(false)
-                .build()?;
-            // After an update it comes back the way it was.
-            let hidden = updated.map_or_else(|| std::env::args().any(|a| ["--hidden", "--toggle", "--ask"].contains(&a.as_str())), |show| !show);
-            let main = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()));
-            // The sky reaches the top edge; the three round buttons sit on it.
-            #[cfg(target_os = "macos")]
-            let main = main.title_bar_style(tauri::TitleBarStyle::Overlay).hidden_title(true);
-            main.title("Zev Voice")
-                .inner_size(1060.0, 720.0)
-                .min_inner_size(380.0, 520.0)
-                .center()
-                .visible(!hidden)
-                .focused(!hidden && !unasked)
                 .build()?;
 
             let item = |id: &str, text: &str| MenuItem::with_id(app, id, text, true, None::<&str>);

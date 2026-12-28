@@ -174,11 +174,11 @@ public actor Backend {
     #if !STORE
     /// Prices for the plans page. Nil while nothing is sold.
     public func prices() async -> [Int]? { await offer()?.prices.map { [0, $0.plus, $0.pro] } }
-    /// A payment page for a plan. Only Byl's own address is ever opened.
+    /// A payment page for a plan. Only our own payment page and Byl's are ever opened.
     public func checkout(_ plan: String) async throws -> (number: Int, page: URL) {
         struct R: Decodable { let id: Int, url: String }
         let r = try JSONDecoder().decode(R.self, from: await send("POST", "checkout", JSONEncoder().encode(["plan": plan])))
-        guard r.url.hasPrefix("https://byl.mn/"), let u = URL(string: r.url) else { throw BackendError("engine_error") }
+        guard ["https://zev-voice.vercel.app/pay/", "https://byl.mn/"].contains(where: r.url.hasPrefix), let u = URL(string: r.url) else { throw BackendError("engine_error") }
         return (r.id, u)
     }
     /// The plan that was paid for, nil while it is not paid. A new sign-in token then brings the plan.

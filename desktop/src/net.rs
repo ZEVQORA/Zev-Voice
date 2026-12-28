@@ -80,14 +80,14 @@ pub fn offer() -> Option<Value> {
     read(ours(AGENT.get(format!("{}/v1/config", api()))).call()).ok().filter(|(status, _)| *status == 200).map(|(_, body)| body)
 }
 
-/// A payment page for a plan: its number and address. Only Byl's own address is ever opened.
+/// A payment page for a plan: its number and address. Only our own payment page and Byl's are ever opened.
 pub fn checkout(plan: &str, token: &str) -> Result<(u64, String), &'static str> {
     page(&pay("checkout", &serde_json::json!({"plan": plan}), token)?)
 }
 
 fn page(body: &Value) -> Result<(u64, String), &'static str> {
     match (body["id"].as_u64(), body["url"].as_str()) {
-        (Some(id), Some(url)) if url.starts_with("https://byl.mn/") => Ok((id, url.into())),
+        (Some(id), Some(url)) if ["https://zev-voice.vercel.app/pay/", "https://byl.mn/"].iter().any(|p| url.starts_with(p)) => Ok((id, url.into())),
         _ => Err("not_opened"),
     }
 }
@@ -444,7 +444,8 @@ mod tests {
     fn only_the_payment_service_is_opened() {
         let page = |url: &str| page(&json!({"id": 77, "url": url}));
         assert_eq!(page("https://byl.mn/h/checkout/77/x"), Ok((77, "https://byl.mn/h/checkout/77/x".into())));
-        assert!(page("https://byl.mn.evil.example/").is_err() && page("http://byl.mn/").is_err() && page("file:///etc/passwd").is_err());
+        assert_eq!(page("https://zev-voice.vercel.app/pay/ab").unwrap().1, "https://zev-voice.vercel.app/pay/ab");
+        assert!(page("https://zev-voice.vercel.app.evil.example/pay/").is_err() && page("https://byl.mn.evil.example/").is_err() && page("http://byl.mn/").is_err() && page("file:///etc/passwd").is_err());
     }
 
     /// A small server on this computer: answers /v1/warm, then reads the sound as it comes.
