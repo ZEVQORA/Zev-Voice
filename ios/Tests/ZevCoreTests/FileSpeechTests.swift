@@ -97,19 +97,23 @@ final class FileSpeechTests: XCTestCase {
         var laces: [UInt8] = []
         for (i, p) in packets.enumerated() { laces += [UInt8](repeating: 255, count: p.count / 255); if !(goes && i == packets.count - 1) { laces.append(UInt8(p.count % 255)) } }
         func bytes(_ v: UInt32) -> [UInt8] { (0..<4).map { UInt8(truncatingIfNeeded: v >> (8 * $0)) } }
-        var p = Array("OggS".utf8) + [0, kind] + [UInt8](repeating: 0, count: 8) + bytes(serial) + bytes(UInt32(n)) + [0, 0, 0, 0, UInt8(laces.count)] + laces + packets.joined()
+        // One after the other: the Mac's compiler gives up on one long sum.
+        var p = [UInt8]("OggS".utf8); p += [0, kind]; p += [UInt8](repeating: 0, count: 8); p += bytes(serial); p += bytes(UInt32(n)); p += [0, 0, 0, 0, UInt8(laces.count)]; p += laces; for one in packets { p += one }
         let sum = p.withUnsafeBytes { Ogg.sum($0, 0, $0.count) }; p.replaceSubrange(22..<26, with: bytes(sum)); return p
     }
-    static func head(_ channels: UInt8 = 1, skip: Int = 312) -> [UInt8] { Array("OpusHead".utf8) + [1, channels, UInt8(skip & 255), UInt8(skip >> 8), 0x80, 0xBB, 0, 0, 0, 0, 0] }
-    static let tags = Array("OpusTags".utf8) + [UInt8](repeating: 0, count: 8)
+    static func head(_ channels: UInt8 = 1, skip: Int = 312) -> [UInt8] { let rest: [UInt8] = [1, channels, UInt8(skip & 255), UInt8(skip >> 8), 0x80, 0xBB, 0, 0, 0, 0, 0]; return [UInt8]("OpusHead".utf8) + rest }
+    static let tags: [UInt8] = [UInt8]("OpusTags".utf8) + [UInt8](repeating: 0, count: 8)
     /// 20 ms of speech, if the bytes meant something.
     static func packet(_ size: Int, _ fill: UInt8) -> [UInt8] { [9 << 3] + [UInt8](repeating: fill, count: size - 1) }
 
     func testOgg() throws {
         let big = Self.packet(700, 5), even = Self.packet(510, 6), small = Self.packet(20, 7)
         // A packet over three pages, one whose length is a multiple of 255, and long tags.
-        let bytes = Self.page([Self.head(2)], 0, kind: 2) + Self.page([[1, 2, 3]], 0, kind: 2, serial: 9) + Self.page([Array((Self.tags + [UInt8](repeating: 1, count: 9000))[..<5100])], 1, goes: true) + Self.page([[UInt8](repeating: 1, count: 3916)], 2, kind: 1)
-            + Self.page([[4, 5]], 1, serial: 9) + Self.page([small, even, Array(big[..<255])], 3, goes: true) + Self.page([Array(big[255..<510])], 4, kind: 1, goes: true) + Self.page([Array(big[510...]), small], 5, kind: 5)
+        let tags: [UInt8] = Self.tags + [UInt8](repeating: 1, count: 9000)
+        var bytes = Self.page([Self.head(2)], 0, kind: 2); bytes += Self.page([[1, 2, 3]], 0, kind: 2, serial: 9)
+        bytes += Self.page([Array(tags[..<5100])], 1, goes: true); bytes += Self.page([[UInt8](repeating: 1, count: 3916)], 2, kind: 1)
+        bytes += Self.page([[4, 5]], 1, serial: 9); bytes += Self.page([small, even, Array(big[..<255])], 3, goes: true)
+        bytes += Self.page([Array(big[255..<510])], 4, kind: 1, goes: true); bytes += Self.page([Array(big[510...]), small], 5, kind: 5)
         let ogg = try Ogg(Data(bytes)); XCTAssertEqual(ogg.packets, [small, even, big, small]); XCTAssertEqual([ogg.channels, ogg.skip, ogg.samples], [2, 312, 4 * 960]); XCTAssertEqual(ogg.seconds, 0.0735, accuracy: 0.0001)
         XCTAssertEqual(try Ogg(Data(bytes + [0, 0, 0])).packets.count, 4); XCTAssertTrue(Ogg.looks(Data(bytes))); XCTAssertFalse(Ogg.looks(Data("RIFF".utf8)))
         // Packets of every length.

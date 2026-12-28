@@ -409,8 +409,12 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
     }
     /// The way with the letters under it. A finger misses by the same on a narrow key as on a wide one: a tenth of the row is the measure.
     private func way(_ f: Finger) -> Glide.Way {
-        let all = keys.filter(letter), edge = all.map { ($0.x + $0.before, $0.x + $0.width - $0.after) }, wide = (edge.map(\.1).max() ?? 0) - (edge.map(\.0).min() ?? 0)
-        return .init(points: f.way, letters: all.map { $0.text.first! }, middle: zip(all, edge).map { CGPoint(x: ($1.0 + $1.1) / 2, y: $0.y + $0.height / 2) }, unit: min(wide / 10, 48))
+        var letters: [Character] = [], middle: [CGPoint] = [], from = Double(bounds.width), to = 0.0
+        for k in keys where letter(k) {
+            let a: Double = k.x + k.before, b: Double = k.x + k.width - k.after
+            letters.append(k.text.first!); middle.append(CGPoint(x: (a + b) / 2, y: k.y + k.height / 2)); from = min(from, a); to = max(to, b)
+        }
+        return Glide.Way(points: f.way, letters: letters, middle: middle, unit: min((to - from) / 10, 48))
     }
     override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
         for t in touches {

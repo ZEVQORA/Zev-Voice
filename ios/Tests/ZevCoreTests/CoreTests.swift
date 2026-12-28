@@ -392,7 +392,7 @@ final class CoreTests: XCTestCase {
     /// The way of a finger on our own keys, 360 wide and 50 a row, as in TypingTest.java.
     func way(_ points: [CGPoint], _ english: Bool) -> Glide.Way {
         let keys = Keys.layout(english ? .en : .mn, width: 360, top: 0, row: 50).filter { $0.kind == .text && $0.text.first!.isLetter }
-        return .init(points: points, letters: keys.map { $0.text.first! }, middle: keys.map { CGPoint(x: ($0.x + $0.before + $0.x + $0.width - $0.after) / 2, y: $0.y + $0.height / 2) }, unit: 36)
+        return .init(points: points, letters: keys.map { $0.text.first! }, middle: keys.map { k in let a: Double = k.x + k.before, b: Double = k.x + k.width - k.after; return CGPoint(x: (a + b) / 2, y: k.y + k.height / 2) }, unit: 36)
     }
     func slid(_ word: String, _ english: Bool = false) -> Glide.Way {
         let k = way([], english); return way(word.utf16.map { k.middle[k.letters.firstIndex(of: $0)!] }, english)
