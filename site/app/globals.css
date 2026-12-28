@@ -381,7 +381,7 @@ button:hover > .fq-ic i { height: 13px; } .fq-item[data-open] .fq-ic i:nth-child
 .ft-end { display: flex; align-items: center; gap: 8px; } .ft-top { width: 44px; height: 44px; display: grid; place-items: center; border-radius: 15px; transition: background var(--t-button); } .ft-top:hover { background: color-mix(in srgb, currentColor 10%, transparent); } .ft-top svg { width: 21px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; transition: transform var(--t-button) var(--ease-out); } .ft-top:hover svg { transform: translateY(-3px); }
 .ft-by { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 18px; opacity: 0.86; } .ft-zq { display: flex; align-items: center; gap: 10px; }
 .ft-links { display: flex; gap: 4px 24px; margin-left: auto; } .ft-links a { padding: 9px 0; } .ft-links .tl::after { opacity: 0; bottom: 7px; }
-@media (max-width: 1359px) { .ft { flex-wrap: wrap; } .ft-links { order: 5; width: 100%; margin: 0; flex-wrap: wrap; } .ft-end { margin-left: auto; } }
+@media (max-width: 1699px) { .ft { flex-wrap: wrap; } .ft-links { order: 5; width: 100%; margin: 0; flex-wrap: wrap; } .ft-end { margin-left: auto; } }
 @media (max-width: 899px) { .ft[data-on] { padding: 14px 14px 10px 20px; } .ft-by { order: 6; padding: 4px 0 8px; font-size: 14px; } .ft[data-on="sky"] { margin-inline: 22px; padding: 22px 0 8px; } .ft-links { gap: 0 22px; } .ft-links a { padding: 11px 0; } .ft-links .tl::after { bottom: 9px; } }
 
 /* ---------- head and foot of the page our emails lead to ---------- */
@@ -462,7 +462,7 @@ section[data-off] *, section[data-off] *::before, section[data-off] *::after { a
 @media (max-width: 899px) and (max-height: 620px) { .dv-phone { zoom: 0.58; } }
 @media (max-width: 899px) and (max-height: 480px) { .dv-phone { zoom: 0.48; } }
 @media (max-width: 599px) { /* two tidy columns, each line as high as a thumb */
-  .ft-links { display: grid; grid-template-columns: auto auto; grid-template-rows: repeat(4, auto); grid-auto-flow: column; justify-content: start; gap: 0 clamp(30px, 11vw, 52px); }
+  .ft-links { display: grid; grid-template-columns: auto auto; grid-template-rows: repeat(5, auto); grid-auto-flow: column; justify-content: start; gap: 0 clamp(30px, 11vw, 52px); }
 }
 
 /* ---------- calm version ---------- */

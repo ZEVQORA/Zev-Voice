@@ -7,6 +7,7 @@ import Footer from "../Footer";
 import { Head, T } from "../Type";
 import Zevqora from "../Zevqora";
 import Stars from "./Stars";
+import Phones from "../Phones";
 import "./team.css";
 
 /** Three friends, three stars: the page looks up from the steppe, visits each of them, and comes back down. */
@@ -42,6 +43,7 @@ export default function Team() {
           <div className="tm-say">
             <Head lines={[t.team.write]} className="h-m" />
             <a className="tm-mail tl" href={`mailto:${CONTACT}`}>{CONTACT}</a>
+            <p className="tm-call"><Phones /></p>
           </div>
           <Ground />
           <Footer on="sky" />

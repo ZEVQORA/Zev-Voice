@@ -6,6 +6,7 @@ import { CONTACT } from "@/lib/team";
 import Footer from "../Footer";
 import Go from "../Go";
 import { Head, T } from "../Type";
+import Phones from "../Phones";
 import "./docs.css";
 
 const Chevron = () => <svg viewBox="0 0 20 20" aria-hidden><path d="m7.500 4.500 5.500 5.500-5.500 5.500" /></svg>;
@@ -45,6 +46,7 @@ function One({ topic }: { topic: Topic }) {
     {one.try && <div className="dc-try" lang="mn"><p>{one.try[0]}</p><b>{one.try[1]}</b></div>}
     <div className="dc-ways">
       {one.more && (one.more[1] === "mail" ? <a className="dc-do" href={`mailto:${CONTACT}`}>{one.more[0]}</a> : <Go className="dc-do" href={one.more[1]}>{one.more[0]}</Go>)}
+      {topic === "help" && <p className="dc-call"><Phones /></p>}
       {next && <Go className="dc-next" href={`/docs/${next}`}><span><small>{d.next}</small>{d.topics[next].name}</span><Chevron /></Go>}
     </div>
   </>;

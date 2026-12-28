@@ -7,6 +7,7 @@ import { Mark, Wordmark } from "./Logo";
 import { LangSwitch } from "./Nav";
 import { T } from "./Type";
 import MadeBy from "./MadeBy";
+import Phones from "./Phones";
 
 /** `land`: lies on the grass, so it brings its own light ground. `sky`: stands directly on the page. */
 export default function Footer({ on = "land" }: { on?: "land" | "sky" }) {
@@ -24,6 +25,7 @@ export default function Footer({ on = "land" }: { on?: "land" | "sky" }) {
         <Go href="/privacy" className="tl"><T>{t.foot.privacy}</T></Go>
         <Go href="/refund" className="tl"><T>{t.foot.refund}</T></Go>
         <a href={`mailto:${CONTACT}`} className="tl"><T>{t.foot.contact}</T></a>
+        <Phones />
       </nav>
       <span className="ft-end">
         <LangSwitch id="foot" />
