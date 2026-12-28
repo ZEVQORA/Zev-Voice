@@ -11,6 +11,7 @@ tests/test_plans.py keeps the two in step. When `until` has passed the account i
 
 from __future__ import annotations
 
+import json
 import time
 
 # Speaking all of it still costs less than they pay, also with words shown live: docs/payments.md, tests/test_plans.py.
@@ -31,6 +32,15 @@ def of(claims: dict) -> str:
     plan, until = claims.get("plan"), claims.get("until")
     paid = plan in ("plus", "pro") and isinstance(until, int) and not isinstance(until, bool) and until > time.time()
     return plan if paid else "free"
+
+
+def claims_of(account: dict) -> dict:
+    """What is written on an account of Google's sign-in service."""
+    try:
+        claims = json.loads(account.get("customAttributes") or "{}")
+    except ValueError:
+        return {}
+    return claims if isinstance(claims, dict) else {}
 
 
 def better(bought: tuple, given: tuple) -> tuple[str, int | None]:

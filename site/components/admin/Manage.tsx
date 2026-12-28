@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import type { Day } from "@/lib/counts";
 import { API } from "@/lib/auth";
-import { FEATURES, MINUTE, MOST, PLAN, PLATFORMS, planOf, type Accounts, type Grant, type Month, type People as Found, type Person, type System as State } from "@/lib/people";
+import { FEATURES, MINUTE, MOST, PLAN, PLATFORMS, planOf, type Accounts, type Grant, type Month, type People as Found, paying, type Person, type System as State } from "@/lib/people";
 import { PLANS } from "@/lib/plans";
 import { n } from "./Admin";
 
@@ -84,7 +84,10 @@ export function People(props: Props) {
 
 export function Plans(props: Props) {
   const ask = useAsk(props), [people, setPeople] = useState<Person[] | null>(null), [busy, setBusy] = useState(true), [bad, setBad] = useState(""), [open, setOpen] = useState<string | null>(null);
-  const load = useCallback(async () => { setBusy(true); setBad(""); const r = await ask<{ people: Person[] }>("?what=plans"); if (r) setPeople(r.people); else setBad(BAD); setBusy(false); }, [ask]);
+  const load = useCallback(async () => { setBusy(true); setBad(""); 
+    const [r, a] = await Promise.all([ask<{ people: Person[] }>("?what=plans"), server<Accounts>(props.token, "/v1/people")]);
+    if (r) setPeople(paying(r.people, typeof a === "number" ? [] : a.plans ?? [])); if (!r || typeof a === "number") setBad(r ? "Дөнгөж төлсөн хүн харагдахгүй байж магадгүй. Дахин шинэчилнэ үү." : BAD); setBusy(false);
+  }, [ask, props.token]);
   useEffect(() => { void load(); }, [load]);
   const all = (people ?? []).map((p) => ({ p, now: planOf(p) })), bought = all.filter((x) => x.now.plan !== "free" && !x.now.given), given = all.filter((x) => x.now.given), stopped = all.filter((x) => x.p.grant?.blocked);
   const part = (title: string, list: typeof all, empty: string) => <><h2>{title}</h2><Folk people={list.map((x) => x.p)} open={open} onOpen={setOpen} ask={ask} empty={busy ? "Уншиж байна…" : empty}
@@ -116,7 +119,7 @@ function Folk({ people, open, onOpen, ask, onChange, empty }: { people: Person[]
             <button type="button" aria-expanded={on} onClick={() => onOpen(on ? null : p.uid)}>
               <span className="ad-who">{p.email || "Устсан бүртгэл"}</span>
               <span className="ad-tag" data-plan={now.plan}>{p.grant?.blocked ? "Зогссон" : PLAN[now.plan]}</span>
-              <small>{[...Object.keys(p.apps).map((k) => PLATFORMS[k]), p.last ? ago(p.last) : ""].filter(Boolean).join(" · ")}</small>
+              <small>{[...Object.keys(p.apps).map((k) => PLATFORMS[k]), p.last ? ago(p.last) : p.email ? "Багцаар хараахан яриагүй" : ""].filter(Boolean).join(" · ")}</small>
             </button>
             {on && <One p={p} ask={ask} onChange={(g) => onChange(p.uid, g)} />}
           </li>
