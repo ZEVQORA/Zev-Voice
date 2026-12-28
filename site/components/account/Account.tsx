@@ -211,11 +211,11 @@ function Cost({ now, full }: { now: number; full: number }) {
   return <div className="ac-cost">{now < full && <s>{money(full)}</s>}<b>{money(now)}</b><span>{t.price.month}</span></div>;
 }
 
-/** For good, so it asks for the password again. */
+/** For good, so it asks for the password again, or for a fresh sign-in with Google. */
 function Remove({ who, onKeep, onGone }: { who: Session; onKeep: () => void; onGone: () => void }) {
   const { t } = useLang(), a = t.account, [title, text, go, stay] = a.sure, [busy, setBusy] = useState(false), [bad, setBad] = useState<Trouble | null>(null);
   const submit = async (e: FormEvent<HTMLFormElement>) => {
-    e.preventDefault(); if (busy) return; const password = String(new FormData(e.currentTarget).get("password")); setBusy(true); setBad(null);
+    e.preventDefault(); if (busy) return; const password = String(new FormData(e.currentTarget).get("password") ?? ""); setBusy(true); setBad(null);
     try { await removeAccount(who, password); onGone(); } catch (x) { setBad(x as Trouble); setBusy(false); }
   };
   return (
@@ -223,7 +223,7 @@ function Remove({ who, onKeep, onGone }: { who: Session; onKeep: () => void; onG
       <h2>{title}</h2><p className="ac-small">{text}</p>
       <form onSubmit={submit}>
         <input type="email" name="username" autoComplete="username" value={who.email} readOnly hidden />
-        <Field name="password" label={a.password} type="password" autoComplete="current-password" />
+        {!who.google && <Field name="password" label={a.password} type="password" autoComplete="current-password" />}
         <div className="ac-two"><button className="ac-do is-red" disabled={busy}>{busy ? a.busy : go}</button><button type="button" className="ac-do is-soft" onClick={onKeep}>{stay}</button></div>
         {bad && <p className="ac-said" role="alert">{a.error[bad]}</p>}
       </form>

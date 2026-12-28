@@ -27,7 +27,7 @@ export const saveReset = (oobCode: string, newPassword: string) => call("resetPa
 export const API = process.env.NEXT_PUBLIC_ZEV_API ?? "https://zev-voice-api-lovat.vercel.app";
 const GOOGLE = "https://identitytoolkit.googleapis.com/v1/accounts:";
 export type Trouble = "wrong" | "exists" | "weak" | "wait" | "again" | "network" | "failed";
-export type Session = { token: string; refresh: string; email: string; until: number; confirmed: boolean };
+export type Session = { token: string; refresh: string; email: string; until: number; confirmed: boolean; /** Signed in with Google: there is no password to ask for. */ google?: boolean };
 
 async function post(url: string, body: object, token?: string): Promise<Record<string, string>> {
   let r: Response;
@@ -45,8 +45,30 @@ function claims(token: string): Record<string, unknown> {
   try { return JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0)))); } catch { return {}; }
 }
 const session = (token: string, refresh: string): Session => {
-  const c = claims(token); return { token, refresh, email: String(c.email ?? ""), until: Number(c.exp ?? 0) * 1000, confirmed: c.email_verified === true };
+  const c = claims(token); return { token, refresh, email: String(c.email ?? ""), until: Number(c.exp ?? 0) * 1000, confirmed: c.email_verified === true, google: (c.firebase as { sign_in_provider?: string } | undefined)?.sign_in_provider === "google.com" };
 };
+
+/** Google's page, and back to app/auth/google: the one address of this site that Google knows. The phones come back to it too. */
+const ASKED = "zev-google", BACK = "/auth/google";
+/** The server says whether Google is switched on. Until it does there is no button. */
+export const hasGoogle = () => fetch(API + "/v1/config").then((r) => r.json()).then((c) => c?.google === true, () => false);
+/** Firebase wants this tab's own session id back together with the answer, so an answer from anywhere else opens nothing. */
+export async function askGoogle(): Promise<void> {
+  const page = location.origin + BACK;
+  const a = await post(`${GOOGLE}createAuthUri?key=${KEY}`, { providerId: "google.com", continueUri: page, oauthScope: "email", customParameter: { prompt: "select_account" } });
+  if (!a.sessionId || !a.authUri?.startsWith("https://accounts.google.com/")) throw "failed" satisfies Trouble;
+  try { sessionStorage.setItem(ASKED, a.sessionId); } catch { throw "failed" satisfies Trouble; }
+  location.assign(a.authUri);
+}
+/** The session this tab went to Google with. Good for one answer; null when an app asked. */
+export function askedGoogle(): string | null {
+  try { const s = sessionStorage.getItem(ASKED); sessionStorage.removeItem(ASKED); return s; } catch { return null; }
+}
+export async function enterGoogle(query: string, sessionId: string): Promise<Session> {
+  const a = await post(`${GOOGLE}signInWithIdp?key=${KEY}`, { requestUri: `${location.origin}${BACK}?${query}`, sessionId, returnSecureToken: true });
+  if (!a.idToken || !a.refreshToken) throw "failed" satisfies Trouble;
+  return session(a.idToken, a.refreshToken);
+}
 /** Signs in, or makes an account and signs in. */
 export async function enter(how: "signInWithPassword" | "signUp", email: string, password: string): Promise<Session> {
   const a = await post(`${GOOGLE}${how}?key=${KEY}`, { email, password, returnSecureToken: true });
@@ -64,7 +86,9 @@ export const sendLink = (s: Session) => post(`${API}/v1/confirm-email`, {}, s.to
 export const sendReset = (email: string) => post(`${GOOGLE}sendOobCode?key=${KEY}`, { requestType: "PASSWORD_RESET", email }).catch((e: Trouble) => { if (e !== "wrong" && e !== "again") throw e; });
 /** For good. What our server keeps with the account goes first; when that fails nothing else is deleted. */
 export async function removeAccount(s: Session, password: string): Promise<void> {
-  const now = await enter("signInWithPassword", s.email, password);
+  // Without a password it has to be a fresh sign-in, or Google refuses. Looked at first, so that nothing is deleted by halves.
+  if (s.google && Date.now() / 1000 - Number(claims(s.token).auth_time ?? 0) > 240) throw "again" satisfies Trouble;
+  const now = s.google ? await renew(s) : await enter("signInWithPassword", s.email, password);
   let r: Response;
   try { r = await fetch(`${API}/v1/words`, { method: "DELETE", headers: { Authorization: "Bearer " + now.token } }); } catch { throw "network" satisfies Trouble; }
   if (!r.ok && r.status !== 403) throw "failed" satisfies Trouble; // 403: the address was never confirmed, so nothing is kept

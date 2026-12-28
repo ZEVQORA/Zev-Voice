@@ -54,6 +54,8 @@ curl -i -X POST https://<api-хаяг>/v1/text -H 'content-type: application/jso
 3. [OAuth consent screen](https://console.cloud.google.com/auth/branding?project=zev-voice): нэр Zev Voice, нууцлалын бодлого `https://zev-voice.vercel.app/privacy`, дараа нь Publish.
 4. Vercel → `zev-voice-api` → `ZEV_GOOGLE_SIGN_IN` = `true` (Production), дахин deploy хийнэ. Унтраах бол `false`.
 
+2026-12-28: 1, 2, 4 хийгдсэн. Хоёр буцах хаягийг Google хүлээж авч байгааг шалгасан, зөвшөөрөөгүй хаягийг татгалзсан. 3-р алхмын Publish-ийг гаднаас харах боломжгүй: «Testing» хэвээр бол зөвхөн жагсаалтад нэмсэн хүн нэвтэрнэ. Сайтын `/account` ч мөн `/auth/google`-ээр буцна.
+
 ## 3. Апптай холбох
 
 Хоёр нийтийн утга: API хаяг, Firebase Web API key. Түлхүүрийг нэг команд шалгаад дөрвөн апп бүгдэд нь тавина:
