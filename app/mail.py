@@ -15,6 +15,7 @@ import ssl
 import threading
 import time
 from collections import Counter
+from collections.abc import Callable
 from email.message import EmailMessage
 from pathlib import Path
 from urllib.parse import parse_qs, urlencode, urlsplit
@@ -71,6 +72,13 @@ def notice(sender: str, to: str, subject: str, text: str, language: str, tester:
     return m
 
 
+def trouble(exc: Exception) -> ApiError:
+    """What an admin is told when an email did not go: only they can change a password that Gmail does not take."""
+    if isinstance(exc, smtplib.SMTPAuthenticationError):
+        return ApiError(502, errors.MAIL_SIGN_IN, "Gmail refused ZEV_MAIL_USER with ZEV_MAIL_PASSWORD")
+    return ApiError(503, errors.MAIL_UNAVAILABLE, "The email could not be sent")
+
+
 class Allowance:
     """How many reset emails go out in a day: few to one address, and never so many that Gmail stops the confirmations too.
     Counted in this process only. Above it the apps ask Firebase, which has limits of its own."""
@@ -104,21 +112,23 @@ class OwnMail(Accounts):
         code = parse_qs(urlsplit(r["oobLink"]).query)["oobCode"][0]
         return PAGE + "?" + urlencode({"mode": KINDS[kind][0], "oobCode": code})
 
-    def _deliver(self, m: EmailMessage) -> None:
+    def _deliver(self, make: Callable[[], EmailMessage]) -> None:
+        """`make` asks Google for the link, so it runs only when Gmail has let us in. Google refuses another email to the
+        same address right after a link: made too early, it would keep Firebase's own email from going out instead."""
         with smtplib.SMTP_SSL("smtp.gmail.com", 465, timeout=10, context=ssl.create_default_context()) as s:
             s.login(self._user, self._password)
-            s.send_message(m)
+            s.send_message(make())
 
     def send(self, email: str) -> None:
         try:
-            self._deliver(message(self._user, email, self.link(email)))
+            self._deliver(lambda: message(self._user, email, self.link(email)))
         except Exception as exc:  # the type only: the text of an SMTP error can hold the address
             log.warning("confirmation_mail_failed type=%s", type(exc).__name__)
             raise ApiError(503, errors.MAIL_UNAVAILABLE, "The email could not be sent") from None
 
     def notice(self, email: str, subject: str, text: str, language: str, tester: str | None = None) -> None:
         """An admin's words to one person on the waiting list, to one tester, or to themselves to see it first. app/waitlist.py."""
-        self._deliver(notice(self._user, email, subject, text, language, tester))
+        self._deliver(lambda: notice(self._user, email, subject, text, language, tester))
 
     def reset(self, email: str) -> None:
         """Anybody may ask for any address, so nothing here tells whether it has an account: no error, no other answer."""
@@ -126,16 +136,14 @@ class OwnMail(Accounts):
             raise ApiError(503, errors.MAIL_UNAVAILABLE, "Enough emails for today")
         try:
             try:
-                link = self.link(email, "PASSWORD_RESET")
+                try:
+                    self._deliver(lambda: message(self._user, email, self.link(email, "PASSWORD_RESET"), "PASSWORD_RESET"))
+                except OSError as exc:  # every SMTP error is one, Google's are not
+                    log.warning("reset_mail_failed type=%s", type(exc).__name__)
+                    self._google("sendOobCode", {"requestType": "PASSWORD_RESET", "email": email})  # Firebase's own one goes out
             except httpx.HTTPStatusError as exc:
-                if exc.response.status_code == 400 and exc.response.json()["error"]["message"].startswith(NOBODY):
-                    return
-                raise
-            try:
-                self._deliver(message(self._user, email, link, "PASSWORD_RESET"))
-            except Exception as exc:
-                log.warning("reset_mail_failed type=%s", type(exc).__name__)
-                self._google("sendOobCode", {"requestType": "PASSWORD_RESET", "email": email})  # Firebase's own one goes out
+                if exc.response.status_code != 400 or not exc.response.json()["error"]["message"].startswith(NOBODY):
+                    raise
         except Exception as exc:
             log.warning("reset_mail_unavailable type=%s", type(exc).__name__)
             raise ApiError(503, errors.MAIL_UNAVAILABLE, "The email could not be sent") from None

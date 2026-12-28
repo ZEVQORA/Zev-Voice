@@ -214,6 +214,7 @@ WAITLIST_RESPONSES = {
                 "type": "object", "required": ["request_id", "sent", "bad", "left"],
                 "properties": {"request_id": {"type": "string"}, "sent": {"type": "integer"}, "bad": {"type": "integer"}, "left": {"type": ["integer", "null"]}}}}}},
     **{k: TRANSCRIBE_RESPONSES[k] for k in ("401", "403", "422", "429", "503") if k in TRANSCRIBE_RESPONSES},
+    "502": TRANSCRIBE_RESPONSES["503"] | {"description": "Gmail does not take the server's password; only a new one helps"},
 }
 
 CHECKOUT_RESPONSES = {

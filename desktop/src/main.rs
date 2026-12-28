@@ -1163,11 +1163,14 @@ fn state(app: AppHandle) -> Value {
 #[tauri::command(async)]
 fn account(app: AppHandle, action: &str, email: &str, password: &str) -> Result<(), String> {
     let s = app.state::<App>();
+    if action == "reset" {
+        let nobody = lock(&s.account).nobody(); // the email takes a few seconds: nothing else waits for it
+        return nobody.reset_password(email).map_err(String::from);
+    }
     let mut a = lock(&s.account);
     match action {
         "sign_in" => a.enter(false, email, password),
         "create" => a.enter(true, email, password),
-        "reset" => a.reset_password(email),
         "resend" => a.send_link(),
         "confirm" => a.confirm(),
         "sign_out" | "delete" => {
