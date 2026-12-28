@@ -23,6 +23,7 @@ import httpx
 from .. import errors, loanwords, telemetry
 from ..audio import AudioClip
 from ..errors import ApiError
+from ..net import OPEN
 from .base import FOREIGN_LETTER, ComponentStatus
 
 log = logging.getLogger("zev.asr")
@@ -70,7 +71,7 @@ class GeminiRecognizer:
         if vocabulary:
             self._config["customVocabulary"] = list(vocabulary)[:loanwords.MAX_WORDS]
         # One client per process: keeps the TLS connection warm between requests.
-        self._http = httpx.Client(base_url=base_url, timeout=timeout_seconds,
+        self._http = httpx.Client(base_url=base_url, timeout=timeout_seconds, limits=OPEN,
                                   headers={"x-goog-api-key": api_key} if api_key else {})
 
     def status(self) -> ComponentStatus:

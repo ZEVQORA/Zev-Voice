@@ -18,6 +18,7 @@ import httpx
 
 from .. import errors, telemetry
 from ..errors import ApiError
+from ..net import OPEN
 from .base import ComponentStatus
 from .gemini import BASE_URL
 
@@ -264,9 +265,9 @@ class GeminiTextStage:
     def __init__(self, task: str, api_key: str | None, *, model: str, timeout_seconds: float = 4.0,
                  hedge_seconds: float = 0.9, base_url: str = BASE_URL) -> None:
         self.name, self.task, self._api_key, self.model = f"{model}:{task}", task, api_key, model
-        self._http = httpx.Client(base_url=base_url, timeout=timeout_seconds,
+        self._http = httpx.Client(base_url=base_url, timeout=timeout_seconds, limits=OPEN,
                                   headers={"x-goog-api-key": api_key} if api_key else {})
-        self._hedge, self._pool = hedge_seconds, ThreadPoolExecutor(max_workers=32, thread_name_prefix="text")
+        self._hedge, self._pool = hedge_seconds, ThreadPoolExecutor(max_workers=100, thread_name_prefix="text")
 
     def status(self) -> ComponentStatus:
         if not self._api_key:

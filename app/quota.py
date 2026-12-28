@@ -10,6 +10,7 @@ from __future__ import annotations
 import base64
 import json
 import logging
+import random
 import threading
 import time
 
@@ -17,8 +18,14 @@ import httpx
 
 from . import errors, plans
 from .errors import ApiError
+from .net import OPEN
 
 log = logging.getLogger("zev.quota")
+
+# Everybody's day is one document, and the database lets one writer at it at a time. Who was turned away waits a little,
+# each a different time, so that they do not all come back together.
+PAUSES = (0.05, 0.1, 0.2, 0.4, 0.8)
+JUST_NOW = 15.0  # seconds
 
 
 class SupabaseQuota:
@@ -51,9 +58,10 @@ class FirestoreQuota:
                  transport: httpx.BaseTransport | None = None) -> None:
         self._root = f"projects/{project_id}/databases/(default)/documents"
         # A connection that does not open is tried again; a request that was sent never is, or it would count twice.
-        self._http = httpx.Client(base_url=base_url, timeout=httpx.Timeout(4.0, connect=1.5), transport=transport or httpx.HTTPTransport(retries=2))
+        self._http = httpx.Client(base_url=base_url, timeout=httpx.Timeout(4.0, connect=1.5), transport=transport or httpx.HTTPTransport(retries=2, limits=OPEN))
         self._grants: dict[str, tuple[float, dict]] = {}
         self._seen: set[tuple] = set()
+        self._used: dict[str, tuple[float, tuple[dict, dict]]] = {}
 
     def grant(self, authorization: str) -> dict:
         """What an admin gave this account in the dashboard ({"plan", "until", "blocked"}), or {}. Remembered for two minutes."""
@@ -96,9 +104,21 @@ class FirestoreQuota:
         self._grants[user] = (time.monotonic(), grant)
         return grant
 
-    def used(self, authorization: str) -> tuple[dict, dict] | None:
-        """What this user has used this month and today, or None when it cannot be read."""
+    def _commit(self, body: dict, headers: dict) -> httpx.Response:
+        """409: another request held the shared counter, and nothing was counted."""
+        for pause in (*PAUSES, None):
+            response = self._http.post(f"/v1/{self._root}:commit", json=body, headers=headers)
+            if response.status_code != 409 or pause is None:
+                return response
+            time.sleep(pause * random.uniform(0.5, 1.5))
+
+    def used(self, authorization: str, just_now: bool = False) -> tuple[dict, dict] | None:
+        """What this user has used this month and today, or None when it cannot be read. `just_now`: an answer from a few
+        seconds ago will do, if nothing was counted here since. Only for looking: `consume` always asks the database."""
         user = _subject(authorization)
+        at, counts = self._used.get(user, (0.0, None))
+        if just_now and counts and time.monotonic() - at < JUST_NOW:
+            return counts
         names = [*self._mine(user), f"{self._root}/voice_grants/{user}"]
         response = self._http.post(f"/v1/{self._root}:batchGet", json={"documents": names}, headers={"Authorization": authorization})
         if response.status_code != 200:
@@ -106,7 +126,11 @@ class FirestoreQuota:
         found = {d["found"]["name"]: d["found"].get("fields", {}) for d in response.json() if "found" in d}
         self._granted(user, found.get(names[2]))
         month, day = (_count(*(found.get(n, {}).get(k) for k in ("requests", "ms"))) for n in names[:2])
-        return month | {"zev": _whole(found.get(names[0], {}).get("zev"))}, day
+        counts = month | {"zev": _whole(found.get(names[0], {}).get("zev"))}, day
+        if len(self._used) > 5_000:
+            self._used.clear()
+        self._used[user] = (time.monotonic(), counts)
+        return counts
 
     def _note(self, headers: dict, app: tuple[str, str], first: bool) -> None:
         """For the dashboard, after the answer is on its way: one more person today, and who it is with which app."""
@@ -123,10 +147,7 @@ class FirestoreQuota:
                        "updateTransforms": [{"fieldPath": "since", "minimum": {"integerValue": str(today)}}]})
         for write in writes:  # apart, so that one that is refused does not take the other with it
             try:
-                for _ in range(3):
-                    status = self._http.post(f"/v1/{self._root}:commit", json={"writes": [write]}, headers=headers).status_code
-                    if status != 409:
-                        break
+                status = self._commit({"writes": [write]}, headers).status_code
                 if status != 200:
                     log.info("note_refused status=%d", status)
             except httpx.HTTPError as exc:
@@ -154,13 +175,11 @@ class FirestoreQuota:
         headers = {"Authorization": authorization}
         user = _subject(authorization)
         mine, use = self._mine(user), f"{app[0]}_{feature}"
+        self._used.pop(user, None)
         body = {"writes": [_add(mine[0], seconds, zev, use), _add(mine[1], seconds), _add(f"{self._root}/voice_totals/{_today()}", seconds, None, use)]}
         try:
-            for _ in range(3):  # 409: another request held the shared counter
-                response = self._http.post(f"/v1/{self._root}:commit", json=body, headers=headers)
-                status = response.status_code
-                if status != 409:
-                    break
+            response = self._commit(body, headers)
+            status = response.status_code
             if status == 200:
                 results = response.json().get("writeResults", [])
                 counts = [w.get("transformResults", []) for w in results[:2]]
@@ -180,6 +199,8 @@ class FirestoreQuota:
                     raise ApiError(402, errors.PLAN_REQUIRED, "This month's free uses of Zev are gone")
                 raise ApiError(429, errors.QUOTA_EXCEEDED, "Usage limit reached", {"Retry-After": "3600"})
             log.error("quota_unavailable status=%d", status)
+            if status == 409:  # too many at once, nothing else: the apps offer to try again, with the sound they still have
+                raise ApiError(503, errors.BUSY, "Too many people at once, retry shortly", {"Retry-After": "2"})
         except httpx.HTTPError as exc:
             log.error("quota_unreachable type=%s", type(exc).__name__)
         raise ApiError(503, errors.AUTH_UNAVAILABLE, "Usage limit could not be checked")

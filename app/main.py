@@ -286,11 +286,11 @@ def create_app(
         counts = await run_in_threadpool(partial(quota.consume, authorization, seconds, **taste, **use)) if quota is not None else None
         return plans.usage(request.state.plan, *counts) if counts else None
 
-    async def left(request: Request, authorization: str | None) -> tuple[dict, dict] | None:
+    async def left(request: Request, authorization: str | None, just_now: bool = False) -> tuple[dict, dict] | None:
         if not hasattr(quota, "used"):
             return None
         try:
-            counts = await run_in_threadpool(quota.used, authorization)
+            counts = await run_in_threadpool(partial(quota.used, authorization, **({"just_now": True} if just_now and isinstance(quota, FirestoreQuota) else {})))
         except Exception as exc:
             log.info("usage_unreadable type=%s", type(exc).__name__)
             return None
@@ -578,7 +578,8 @@ def create_app(
 
         spoken = clip.duration_seconds
         clip = tighten(clip)
-        usage = await spend(request, authorization, clip.duration_seconds)
+        with service.place():
+            usage = await spend(request, authorization, clip.duration_seconds)
         calls = telemetry.begin()
         result = await service.transcribe(clip, output_language=output_language,
                                           style=style, scenario=scenario, words=words)
@@ -621,7 +622,7 @@ def create_app(
             if live is None:
                 raise ApiError(503, errors.ENGINE_NOT_READY, "Live recognition is not set up")
             authorization = await check_in(ws, user_limiter)
-            before = await left(ws, authorization)
+            before = await left(ws, authorization, just_now=True)  # the app has just asked /v1/warm
             if before:
                 now = plans.usage(ws.state.plan, *before)
                 if now["left_seconds"] <= 0 and now["today_seconds"] <= 0:
@@ -663,12 +664,13 @@ def create_app(
             if clip.duration_seconds < 0.1:
                 raise ApiError(400, errors.AUDIO_EMPTY, "No audio")
             counted = True
-            usage = await spend(ws, authorization, clip.duration_seconds)
-            try:
-                heard = await asyncio.wait_for(hearing, 4)  # it gives up by itself sooner, unless Google was never reached
-            except Exception as exc:  # whatever it was, the ordinary way still works with the same sound
-                log.warning("live_failed type=%s after_ms=%d", type(exc).__name__, int((time.perf_counter() - ended) * 1000))
-                heard = None
+            with service.place():  # full: not counted here, the app sends the same sound again the ordinary way
+                usage = await spend(ws, authorization, clip.duration_seconds)
+                try:
+                    heard = await asyncio.wait_for(hearing, 4)  # it gives up by itself sooner, unless Google was never reached
+                except Exception as exc:  # whatever it was, the ordinary way still works with the same sound
+                    log.warning("live_failed type=%s after_ms=%d", type(exc).__name__, int((time.perf_counter() - ended) * 1000))
+                    heard = None
             result = await service.transcribe(clip, output_language=language, style=style, words=words, heard=heard)
             log.info("live request_id=%s spoken_ms=%d first_words_ms=%d wait_ms=%d ordinary=%s style=%s", rid, int((ended - begun) * 1000),
                      int((first - begun) * 1000) if first else -1, int((time.perf_counter() - ended) * 1000), not heard, style)
@@ -712,7 +714,8 @@ def create_app(
         if zev and request.state.tastes and not hasattr(quota, "used"):  # nobody here can count how often
             raise ApiError(402, errors.PLAN_REQUIRED, "Zev is part of Plus and Pro")
         # Free has a few calls of Zev a month, then 402 and not 403: apps take that for a lost sign-in.
-        usage = await spend(request, authorization, 0, zev=zev, task=body.task)
+        with service.place():
+            usage = await spend(request, authorization, 0, zev=zev, task=body.task)
         calls = telemetry.begin()
         result = await (service.edit(source, told or None, body.manner.model_dump() if body.manner else None,
                                       [t.model_dump() for t in body.talk] if body.talk is not None else None, body.image) if zev else service.rewrite(source, body.task))

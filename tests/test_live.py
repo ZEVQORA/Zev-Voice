@@ -166,6 +166,32 @@ def test_nobody_gets_in_who_could_not_before(app, over, counter, code):
         assert "setup" not in seen and not counter.spent
 
 
+def test_everybody_shares_one_tls_setting():
+    """Made for each person anew it held up everybody else who was speaking."""
+    import ssl
+    live = GeminiLive("key")
+    assert live._tls.verify_mode == ssl.CERT_REQUIRED and live._tls.check_hostname
+
+
+def test_live_does_not_read_again_what_warm_has_just_read(monkeypatch):
+    import httpx
+    from app.quota import FirestoreQuota
+    asked = []
+
+    def firestore(request):
+        what = request.url.path.rpartition(":")[2]
+        asked.append(what)
+        return httpx.Response(200, json=[] if what == "batchGet" else {})
+    auth = FirebaseAuth(PROJECT)
+    monkeypatch.setattr(auth, "_jwks", type("Keys", (), {"get_signing_key_from_jwt": lambda self, token: KEY.public_key()})())
+    with google() as (live, _):
+        api = TestClient(create_app(Settings.from_env(BASE | {"ZEV_GEMINI_LIVE": "false"}), recognizer=Ordinary(), auth=auth, live=live,
+                                    quota=FirestoreQuota(PROJECT, transport=httpx.MockTransport(firestore))))
+        head = {"Authorization": "Bearer " + jwt.encode(claims(), KEY, algorithm="RS256")}
+        assert api.get("/v1/warm", headers=head).json()["live"] is True
+        assert speak(api, head, tone(1))[1]["status"] == 200 and asked[:2] == ["batchGet", "commit"]
+
+
 def test_bad_use(app):
     with google() as (live, _):
         api, head, *_ = app(live)

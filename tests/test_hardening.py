@@ -13,10 +13,10 @@ from tests.conftest import FakeRecognizer, asr_settings, make_wav, unavailable_s
 from tests.test_auth import SECRET, URL, token
 
 
-def _app(rec=None, **kw):
+def _app(rec=None, quota=None, **kw):
     p, t = unavailable_stages()
     settings = asr_settings(auth_mode="supabase", supabase_url=URL, supabase_jwt_secret=SECRET, **kw)
-    return create_app(settings, recognizer=rec or FakeRecognizer("сайн уу"), polisher=p, translator=t)
+    return create_app(settings, recognizer=rec or FakeRecognizer("сайн уу"), polisher=p, translator=t, quota=quota)
 
 
 def _hdr(tok=None):
@@ -98,6 +98,28 @@ def test_unauthenticated_requests_never_take_a_slot():
     _err(busy, 503, "busy")
     assert busy.headers["retry-after"] == "1"
     assert app.state.service._in_flight == 0
+
+
+def test_who_is_turned_away_has_used_nothing():
+    """Counting takes a moment. A second person who comes meanwhile is told before anything is counted for them."""
+    import time
+
+    class Counter:
+        spent = 0
+
+        def consume(self, authorization, seconds, zev=None):
+            self.spent += 1
+            time.sleep(0.2)
+    rec, counter = FakeRecognizer("x"), Counter()
+    app = _app(rec, max_concurrency=1, quota=counter)
+
+    async def run():
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
+            say = lambda: client.post("/v1/transcribe", files=_files(), headers=_hdr(token()))  # noqa: E731
+            return sorted([r.status_code for r in await asyncio.gather(say(), say())]), await say()
+    both, later = asyncio.run(run())
+    assert both == [200, 503] and later.status_code == 200 and counter.spent == rec.calls == 2
+    assert app.state.service._in_flight == app.state.service._coming == 0
 
 
 def test_timeout_unchanged_with_auth():
