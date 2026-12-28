@@ -235,7 +235,10 @@ def test_what_could_not_be_counted_is_not_heard_again_for_free(app, day, everybo
     with google() as (live, seen):
         api, head, *_ = app(live, Refusing(month=900 if day else 0, day=day))
         assert speak(api, head, tone(4))[1]["error"]["code"] == "quota_exceeded"
-        once = seen["sound"]
+        once = -1
+        while once != seen["sound"]:  # the last of the first speech may still be on its way to the stand-in
+            once = seen["sound"]
+            time.sleep(0.2)
         with api.websocket_connect("/v1/live", headers=head) as ws:
             assert ws.receive_json()["error"]["code"] == "engine_not_ready"  # the app sends the same sound the ordinary way
         other = {"Authorization": "Bearer " + jwt.encode(claims(sub="other"), KEY, algorithm="RS256")}
