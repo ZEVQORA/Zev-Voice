@@ -22,6 +22,12 @@ export const planOf = (p: Person, now = Date.now() / 1000) => {
   const mine = rank[given] > rank[bought] || (given === bought && (p.grant?.until ?? 0) > p.until);
   return { plan: mine ? given : bought, until: mine ? p.grant!.until : bought === "free" ? 0 : p.until, given: mine && given !== "free" };
 };
+/** Our own list starts with the first use of the app, Google's sign-in service knows at once who paid: both together. */
+export const paying = (used: Person[], bought: NonNullable<Accounts["plans"]>): Person[] => {
+  const more = new Map(bought.map((b) => [b.uid, b]));
+  return [...used.map((p) => { const b = more.get(p.uid); more.delete(p.uid); return b && b.until >= p.until ? { ...p, ...b } : p; }),
+    ...[...more.values()].map((b) => ({ since: 0, last: 0, apps: {}, grant: null, ...b }))];
+};
 /** What everybody may use in a day until an admin says otherwise, and the most an admin can set (firebase/firestore.rules). */
 export const CEILING = { requests: 20000, ms: 36e6 }, MOST = { requests: 200000, ms: 36e7 };
 /** Dollars for a minute of speech with the words shown live (docs/gemini-provider.md). */
@@ -32,7 +38,7 @@ export const DOLLAR = 3625, most = (minutes: number) => (minutes + 31) * MINUTE 
 export const LISTS = { waitlist: "waitlist", testers: "voice_testers" } as const;
 export type Listed = { id: string; email: string; language: string; phone: string; joined_utc: string; notified_utc: string | null; mailed_utc: string | null; /** The last day they used the app, for testers. */ last: number | null };
 /** Everybody with an account (GET /v1/people): Google's sign-in service knows also who never spoke. */
-export type Accounts = { all: number; confirmed: number; people: { uid: string; email: string; confirmed: boolean; since: number; last: number }[] };
+export type Accounts = { all: number; confirmed: number; people: { uid: string; email: string; confirmed: boolean; since: number; last: number }[]; plans?: { uid: string; email: string; plan: "plus" | "pro"; until: number; paid: number }[] };
 /** One day of what our API refused (app/guard.py): amounts by kind, by hour ("h09") and by country ("from_MN"). Never who. */
 export type Refused = { day: number; all: Record<string, number> };
 export type Security = { days: Refused[] | null; checks: { name: string; ok: boolean | null }[]; stopped: boolean };

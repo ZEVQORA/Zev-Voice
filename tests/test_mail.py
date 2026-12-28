@@ -226,12 +226,15 @@ def test_only_an_admin(chief, over):
 
 def test_everybody_who_has_an_account(chief):
     box = Outbox()
-    box.people = [{"localId": "b", "email": "b@b.mn", "createdAt": "1798417430250", "lastLoginAt": "1798417751222"},
+    soon = int(time.time()) + 86_400
+    box.people = [{"localId": "b", "email": "b@b.mn", "createdAt": "1798417430250", "lastLoginAt": "1798417751222", "customAttributes": json.dumps({"plan": "plus", "until": soon, "paid": [7]})},
                   {"localId": "a", "email": "a@b.mn", "emailVerified": True, "createdAt": "1798127643646"},
+                  {"localId": "c", "email": "c@b.mn", "customAttributes": json.dumps({"plan": "pro", "until": 5, "paid": [1]})}, {"localId": "d", "email": "d@b.mn", "customAttributes": "{"},
                   {"localId": "x", "email": "site-counter@zev-voice.firebaseapp.com"}, {"localId": "y", "email": "w@example.invalid"}, {"localId": "z"}]
     r = chief(box).get("/v1/people").json()
-    assert (r["all"], r["confirmed"]) == (2, 1)
-    assert r["people"] == [{"uid": "b", "email": "b@b.mn", "confirmed": False, "since": 1798417430, "last": 1798417751}, {"uid": "a", "email": "a@b.mn", "confirmed": True, "since": 1798127643, "last": 0}]
+    assert (r["all"], r["confirmed"]) == (4, 1)
+    assert r["plans"] == [{"uid": "b", "email": "b@b.mn", "plan": "plus", "until": soon, "paid": 1}], "one who has just paid, before the first use; not one whose month is over"
+    assert r["people"][:2] == [{"uid": "b", "email": "b@b.mn", "confirmed": False, "since": 1798417430, "last": 1798417751}, {"uid": "a", "email": "a@b.mn", "confirmed": True, "since": 1798127643, "last": 0}]
 
 
 def test_confirmations_have_a_day_of_their_own():

@@ -11,6 +11,8 @@ import time
 
 import httpx
 
+from . import plans
+
 TOKEN = "https://oauth2.googleapis.com/token"
 ACCOUNTS = "https://identitytoolkit.googleapis.com/v1/projects/{}/accounts:{}"
 
@@ -39,7 +41,8 @@ class Accounts:
             return self._token
 
     def everybody(self) -> dict:
-        """Who has an account, the newest 200 with their address, and how many there are. For an admin only."""
+        """Who has an account, the newest 200 with their address, how many there are, and everybody who bought a plan. For an admin only.
+        The dashboard's own list starts with the first use of the app: somebody who has just paid is not in it yet."""
         def people(most: int, start: int = 0) -> list[dict]:
             return self._google("query", {"returnUserInfo": True, "limit": str(most), "offset": str(start), "sortBy": "CREATED_AT", "order": "DESC"}).get("userInfo", [])
 
@@ -47,7 +50,9 @@ class Accounts:
         while page and start < 20_000:
             found, start = found + [u for u in page if u.get("email") and not u["email"].endswith(OURS)], start + len(page)
             page = people(500, start) if len(page) == 500 else []
-        return {"all": len(found), "confirmed": sum(u.get("emailVerified") is True for u in found), "people": [
+        bought = [(u, plans.claims_of(u)) for u in found]
+        return {"plans": [{"uid": u["localId"], "email": u["email"], "plan": plans.of(c), "until": int(c.get("until") or 0), "paid": len(c["paid"]) if isinstance(c.get("paid"), list) else 0}
+                          for u, c in bought if plans.of(c) != "free"], "all": len(found), "confirmed": sum(u.get("emailVerified") is True for u in found), "people": [
             {"uid": u["localId"], "email": u["email"], "confirmed": u.get("emailVerified") is True, "since": int(u.get("createdAt") or 0) // 1000,
              "last": int(u.get("lastLoginAt") or 0) // 1000} for u in found[:200]]}
 

@@ -2532,6 +2532,41 @@
                       },
                       "type": "array"
                     },
+                    "plans": {
+                      "description": "Everybody whose bought plan is running",
+                      "items": {
+                        "properties": {
+                          "email": {
+                            "type": "string"
+                          },
+                          "paid": {
+                            "type": "integer"
+                          },
+                          "plan": {
+                            "enum": [
+                              "plus",
+                              "pro"
+                            ],
+                            "type": "string"
+                          },
+                          "uid": {
+                            "type": "string"
+                          },
+                          "until": {
+                            "type": "integer"
+                          }
+                        },
+                        "required": [
+                          "uid",
+                          "email",
+                          "plan",
+                          "until",
+                          "paid"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
                     "request_id": {
                       "type": "string"
                     }
@@ -2540,7 +2575,8 @@
                     "request_id",
                     "all",
                     "confirmed",
-                    "people"
+                    "people",
+                    "plans"
                   ],
                   "title": "Response People V1 People Get",
                   "type": "object"

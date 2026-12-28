@@ -201,8 +201,10 @@ RESET_RESPONSES = {
 PEOPLE_RESPONSES = {
     "200": {"description": "How many accounts there are, and the newest 200",
             "content": {"application/json": {"schema": {
-                "type": "object", "required": ["request_id", "all", "confirmed", "people"],
+                "type": "object", "required": ["request_id", "all", "confirmed", "people", "plans"],
                 "properties": {"request_id": {"type": "string"}, "all": {"type": "integer"}, "confirmed": {"type": "integer"},
+                               "plans": {"type": "array", "description": "Everybody whose bought plan is running", "items": {"type": "object", "required": ["uid", "email", "plan", "until", "paid"], "properties": {
+                                   "uid": {"type": "string"}, "email": {"type": "string"}, "plan": {"type": "string", "enum": ["plus", "pro"]}, "until": {"type": "integer"}, "paid": {"type": "integer"}}}},
                                "people": {"type": "array", "items": {"type": "object", "required": ["uid", "email", "confirmed", "since", "last"], "properties": {
                                    "uid": {"type": "string"}, "email": {"type": "string"}, "confirmed": {"type": "boolean"}, "since": {"type": "integer"}, "last": {"type": "integer"}}}}}}}}},
     **{k: TRANSCRIBE_RESPONSES[k] for k in ("401", "403", "429", "503")},
