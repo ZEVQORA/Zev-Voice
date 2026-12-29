@@ -183,7 +183,7 @@ Windows-ийн апп Store-ийн MSIX хэлбэрээр гарна. **Нэг 
 - **Product declarations:** «makes purchases, but does not use the Microsoft Store commerce system» гэснийг тэмдэглэнэ.
 - **Age rating:** хиймэл оюуны чаттай, апп доторх худалдан авалттай. Хэрэглэгчид хоорондоо харилцахгүй, байршил хуваалцахгүй.
 - **Live generative AI:** тийм (бодлогын 11.16). Буруу хариуг туг дээр дарж мэдэгдэнэ.
-- **Logo 1:1:** `docs/store/windows-300.png`. **Screenshot:** Desktop ажлын `store-pictures` доторх `store-app.png` (1366×768-аас том байх ёстой).
+- **Logo 1:1:** `docs/store/windows-300.png`. **Screenshot:** `docs/store/windows-1…3.png` (1920×1080). Дахин гаргах: `node tools/store/windows.js`.
 
 **runFullTrust яагаад хэрэгтэй вэ:**
 
