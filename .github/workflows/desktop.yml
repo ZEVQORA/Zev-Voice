@@ -54,8 +54,8 @@ jobs:
         run: |
           powershell -ExecutionPolicy Bypass -File desktop/store/pack.ps1 store
           if ($LASTEXITCODE) { exit 1 }
-          $tests = Get-ChildItem desktop/target/debug/deps/zev_voice-*.exe | Sort-Object LastWriteTime | Select-Object -Last 1
-          powershell -ExecutionPolicy Bypass -File desktop/tests/store.ps1 store-pictures (Get-Item store/*.msix).FullName $tests.FullName
+          $tests = cargo test --locked --no-run --message-format=json --manifest-path desktop/Cargo.toml | ConvertFrom-Json | Where-Object executable | Select-Object -Last 1 -ExpandProperty executable
+          powershell -ExecutionPolicy Bypass -File desktop/tests/store.ps1 store-pictures (Get-Item store/*.msix).FullName $tests
       - if: always() && runner.os == 'Windows'
         uses: actions/upload-artifact@v4
         with: { name: store-pictures, path: store-pictures, if-no-files-found: ignore }
