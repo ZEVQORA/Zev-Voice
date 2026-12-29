@@ -82,8 +82,15 @@ MainActor.assumeIsolated {
         let shown = ImageRenderer(content: answer.frame(width: 393, height: 214).environment(\.colorScheme, style == .dark ? .dark : .light)); shown.scale = 3
         if let png = shown.uiImage?.pngData() { try! png.write(to: URL(fileURLWithPath: "\(folder)/answer-\(look).png")) }
         let fraud = AnswerCard(text: "Залилан байж магадгүй\n\nМөнгө шилжүүлэхээсээ өмнө тэр хүн рүүгээ өөрт чинь байсан дугаараар залгаад асуу.\n\n• Танил хүн яаралтай мөнгө гуйж байна.", paint: .apple, warning: true, put: { _ in }, close: {}, report: {})
-        let warned = ImageRenderer(content: fraud.frame(width: 393, height: 252).environment(\.colorScheme, style == .dark ? .dark : .light)); warned.scale = 3
+        // ImageRenderer leaves out what scrolls, so this one is tall enough to need no scrolling.
+        let warned = ImageRenderer(content: fraud.frame(width: 393, height: 340).environment(\.colorScheme, style == .dark ? .dark : .light)); warned.scale = 3
         if let png = warned.uiImage?.pngData() { try! png.write(to: URL(fileURLWithPath: "\(folder)/fraud-\(look).png")) }
+        // The height it has on the phone, where it may scroll: a real window, as in the keyboard.
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 393, height: 252)); window.overrideUserInterfaceStyle = style
+        window.rootViewController = UIHostingController(rootView: fraud); window.isHidden = false; window.layoutIfNeeded()
+        RunLoop.main.run(until: Date().addingTimeInterval(1))
+        let drawn = UIGraphicsImageRenderer(size: window.bounds.size).pngData { c in window.layer.render(in: c.cgContext) }
+        try! drawn.write(to: URL(fileURLWithPath: "\(folder)/fraud-window-\(look).png"))
         let pick = AnswerCard(text: "Хараад хэлье", others: ["Тэгье", "Амжихгүй нь ээ, уучлаарай"], paint: .apple, more: (name: "Өөрөөр хэлэх", go: {}), put: { _ in }, close: {}, report: {})
         let picks = ImageRenderer(content: pick.frame(width: 393, height: 252).environment(\.colorScheme, style == .dark ? .dark : .light)); picks.scale = 3
         if let png = picks.uiImage?.pngData() { try! png.write(to: URL(fileURLWithPath: "\(folder)/choices-\(look).png")) }
