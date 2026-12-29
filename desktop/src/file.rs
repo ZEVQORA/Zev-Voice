@@ -284,6 +284,10 @@ mod tests {
             if n == 2 {
                 lock(&page).begin(2);
             }
+            // The page is left while the second is asked for. On a busy computer that thread may be slow: the others wait for it.
+            while n > 2 && lock(&page).turn == 1 {
+                std::thread::yield_now();
+            }
             heard(n)
         });
         assert!(read(&f, 1, &ask, &quick, &quiet).is_none());

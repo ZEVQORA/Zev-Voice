@@ -35,6 +35,7 @@ if (-not $in) { throw 'Not installed' }
 
 # 2. It opens from the Start menu, and what runs is the packaged one.
 Get-Process zev-voice -ErrorAction SilentlyContinue | Stop-Process
+(New-Object -ComObject Shell.Application).MinimizeAll() # nothing else in the pictures
 Start-Process explorer.exe "shell:AppsFolder\$($in.PackageFamilyName)!ZevVoice"
 $until = (Get-Date).AddSeconds(40)
 do { Start-Sleep -Milliseconds 500 } while (-not [Seen]::Count() -and (Get-Date) -lt $until)
