@@ -10,18 +10,23 @@ final class FileSpeechTests: XCTestCase {
     final class Server: @unchecked Sendable {
         let lock = NSLock(); var asked: [[Int16]] = [], running = 0, most = 0, waits = 0, broken: [String: String] = [:]
         func ask(_ s: [Int16], _ name: String, slow: UInt64 = 0) async throws -> String {
-            lock.withLock { asked.append(s); running += 1; most = max(most, running) }
-            defer { lock.withLock { running -= 1 } }
+            lock.withLock { asked.append(s) }
             try await Task.sleep(nanoseconds: 2_000_000 + slow)
             if let code = lock.withLock({ broken[name] }) { throw BackendError(code) }
             return name
+        }
+        /// From the moment a piece is taken: on a busy Mac it takes longer to know which one it is than to answer it.
+        func counted(_ work: () async throws -> String) async throws -> String {
+            lock.withLock { running += 1; most = max(most, running) }
+            defer { lock.withLock { running -= 1 } }
+            return try await work()
         }
     }
     static func tone(_ seconds: Double, _ loud: Double = 0.3) -> [Int16] { (0..<Int(seconds * 16000)).map { Int16(sin(Double($0) * 0.17) * loud * 32767) } }
     static func name(_ s: [Int16]) -> String { ["a", "b", "c", "d", "e"][min(4, Int((Double(s.map { abs(Int($0)) }.max()!) / 3276.7).rounded()) - 1)] }
     /// Five sentences of 21 seconds, each louder than the one before, with pauses between.
     func five(_ server: Server, slow: String = "") -> FileSpeech {
-        let f = FileSpeech(wait: { server.lock.withLock { server.waits += 1 } }) { let n = Self.name($0); return try await server.ask($0, n, slow: n == slow || slow == "all" ? 200_000_000 : 0) }
+        let f = FileSpeech(wait: { server.lock.withLock { server.waits += 1 } }) { s in try await server.counted { let n = Self.name(s); return try await server.ask(s, n, slow: n == slow || slow == "all" ? 200_000_000 : 0) } }
         for n in 1...5 { XCTAssertTrue(f.hear(Self.tone(21, Double(n) / 10))); XCTAssertTrue(f.hear(Self.tone(0.7, 0.0001))) }
         f.end(); return f
     }
