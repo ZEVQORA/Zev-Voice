@@ -15,6 +15,7 @@ mod orders;
 mod own;
 mod snippets;
 mod speech;
+mod store;
 mod style;
 mod update;
 
@@ -279,6 +280,7 @@ fn hide(app: &AppHandle) {
 }
 
 fn fail(app: &AppHandle, id: u64, code: &str) {
+    let code = if ["silent", "microphone_unavailable"].contains(&code) && store::no_microphone() { "microphone_denied" } else { code };
     let account = matches!(code, "unauthorized" | "not_configured" | "unconfirmed" | "not_agreed");
     if lock(&app.state::<App>().panel).is_some() {
         if !account {
@@ -289,9 +291,9 @@ fn fail(app: &AppHandle, id: u64, code: &str) {
         show_bubble(app);
     }
     bubble(app, "error", code);
-    // Long enough to press "Дахин".
+    // Long enough to press "Дахин", or to read where Windows keeps its switch.
     let kept = lock(&app.state::<App>().kept).is_some();
-    hide_later(app, id, Duration::from_millis(if kept { 12_000 } else { 3500 }));
+    hide_later(app, id, Duration::from_millis(if kept || code == "microphone_denied" { 12_000 } else { 3500 }));
     if account {
         open_main(app);
         let _ = app.emit("page", "speak");
@@ -631,6 +633,9 @@ fn start(app: &AppHandle, edit: bool) {
         let a = lock(&state.account);
         (a.configured(), a.ready(), a.email().is_some())
     };
+    if ready && lock(&state.config).agreed {
+        store::ask_microphone(app);
+    }
     let mut phase = lock(&state.phase);
     if !matches!(phase.1, Phase::Idle) {
         return;
@@ -1218,12 +1223,15 @@ fn keep_file(dir: &std::path::Path, name: &str, bytes: &[u8]) -> std::io::Result
 fn agree(app: AppHandle, yes: bool) {
     lock(&app.state::<App>().config).agreed = yes;
     save(&app);
+    if yes {
+        store::ask_microphone(&app);
+    }
 }
 
 #[tauri::command(async)]
 fn state(app: AppHandle) -> Value {
     let s = app.state::<App>();
-    let update = update::view(&app);
+    let update = if store::packaged() { json!({ "state": "store" }) } else { update::view(&app) };
     let mut config = lock(&s.config).clone();
     // Another program has them: pressing them does nothing here.
     let taken: Vec<&str> = [("speak", Keys::Speak), ("edit", Keys::Edit), ("letters", Keys::Letters), ("copied", Keys::Copied), ("ask", Keys::Ask)]
@@ -1233,7 +1241,7 @@ fn state(app: AppHandle) -> Value {
         "agreed": config.agreed, "taken": taken,
         "configured": account.configured(), "email": account.email(), "google": account.google(), "ready": account.ready(),
         "shortcut": config.shortcut, "edit": config.edit, "letters": config.letters, "copied": config.copied, "ask": config.ask, "mic": config.mic, "script": config.script, "follows": cfg!(windows), "mode": config.mode, "sounds": config.sounds,
-        "autostart": app.autolaunch().is_enabled().unwrap_or(false),
+        "autostart": starts(&app),
         "wayland": insert::wayland(), "words": config.words, "theme": config.theme, "loaded": *lock(&s.loaded), "color": config.color, "small": config.small, "moved": config.place.is_some(), "style": config.style, "sync": config.sync, "took": *lock(&s.took), "version": app.package_info().version.to_string(), "update": update,
     })
 }
@@ -1606,17 +1614,26 @@ fn set_options(app: AppHandle, mode: Mode, sounds: bool, autostart: bool) -> Res
         (c.mode, c.sounds) = (mode, sounds);
     }
     save(&app);
-    let launch = app.autolaunch();
-    if launch.is_enabled().unwrap_or(false) != autostart {
-        if autostart { launch.enable() } else { launch.disable() }.map_err(|_| "autostart".to_string())?;
+    if starts(&app) == autostart {
+        return Ok(());
     }
-    Ok(())
+    if store::packaged() {
+        return store::start(autostart).map_err(String::from);
+    }
+    let launch = app.autolaunch();
+    if autostart { launch.enable() } else { launch.disable() }.map_err(|_| "autostart".to_string())
+}
+
+/// Whether it starts with the computer.
+fn starts(app: &AppHandle) -> bool {
+    if store::packaged() { store::starts() } else { app.autolaunch().is_enabled().unwrap_or(false) }
 }
 
 /// The update part of the settings: look for one, put it in, or choose whether that happens by itself.
 #[tauri::command(async)]
 fn update(app: AppHandle, action: &str) {
     match action {
+        _ if store::packaged() => {}
         "look" => update::look(&app),
         "install" => update::install(&app, true, true),
         "by_itself" | "by_hand" => {
@@ -1653,6 +1670,13 @@ fn main() {
     if std::env::var_os("GDK_BACKEND").is_none() {
         // Wayland does not let a window choose its place or stay on top; through XWayland both work.
         std::env::set_var("GDK_BACKEND", "x11,*");
+    }
+    // Our installer brings it, the Store cannot. Nearly every Windows has it, and without it there is no window to say this in.
+    #[cfg(windows)]
+    if tauri::webview_version().is_err() {
+        store::say("Zev Voice нээгдэхэд Microsoft Edge WebView2 хэрэгтэй. OK дарахад татаж эхэлнэ. Суулгаад Zev Voice-оо дахин нээгээрэй.");
+        browse("https://go.microsoft.com/fwlink/p/?LinkId=2124703");
+        return;
     }
     tauri::Builder::default()
         // Must come first: a second start only passes its request to the running app.
@@ -1705,7 +1729,7 @@ fn main() {
 
             // The window people wait for comes first: the first one starts WebView2, which can take many seconds.
             // After an update it comes back the way it was.
-            let hidden = updated.map_or_else(|| std::env::args().any(|a| ["--hidden", "--toggle", "--ask"].contains(&a.as_str())), |show| !show);
+            let hidden = updated.map_or_else(|| std::env::args().any(|a| ["--hidden", "--toggle", "--ask"].contains(&a.as_str())) || store::by_windows(), |show| !show);
             let main = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()));
             // The sky reaches the top edge; the three round buttons sit on it.
             #[cfg(target_os = "macos")]
@@ -1760,8 +1784,8 @@ fn main() {
                     _ => app.exit(0),
                 })
                 .build(app)?;
-            // A build on a developer's computer is not an installed app.
-            if !cfg!(debug_assertions) {
+            // A build on a developer's computer is not an installed app, and the Store brings its own updates.
+            if !cfg!(debug_assertions) && !store::packaged() {
                 update::watch(&handle);
             }
             Ok(())

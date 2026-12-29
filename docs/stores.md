@@ -1,4 +1,6 @@
-# App Store, Google Play (2026-12-28)
+# App Store, Google Play, Microsoft Store (2026-12-29)
+
+Microsoft Store: [доор](#microsoft-store-2026-12-29).
 
 Дэлгүүрийн хувилбарын код, зураг, тайлбар, маягтын хариулт бэлэн. **Нэг ч удаа илгээж үзээгүй**, жинхэнэ утсан дээр дэлгүүрийн хувилбарыг туршаагүй.
 
@@ -150,3 +152,89 @@ The app sells nothing and shows no prices or links to buy. Paid plans (more dict
 - **App signing (Google):** одоогийн түлхүүрээ оруулна. Эс бөгөөс сайтаас татсан хүмүүсийн апп Play-ээс шинэчлэгдэхгүй.
 - **Gemini-ийн төлбөртэй багц**, дараа нь аппын «Google … ашиглаж болно» өгүүлбэрийг засна.
 - Жинхэнэ iPhone, Android дээр тест.
+
+## Microsoft Store (2026-12-29)
+
+Windows-ийн апп Store-ийн MSIX хэлбэрээр гарна. **Нэг ч удаа илгээж үзээгүй.** Яагаад Store: Microsoft өөрөө гарын үсэг зурдаг тул «Windows protected your PC» [гарахгүй](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/smartscreen-reputation), сертификат худалдаж авахгүй. Сайтын `.exe` анхааруулгатай хэвээр.
+
+| | Сайтын `.exe` | Store |
+|---|---|---|
+| Програм | Адилхан | Адилхан: өөрөө хаанаас суусан гэдгээ мэднэ (`desktop/src/store.rs`) |
+| Шинэчлэлт | Апп өөрөө | Microsoft Store |
+| Компьютер асахад нээгдэх | Манай бичлэг | Windows-ийн Startup. Тэнд унтраавал зөвхөн тэндээс асаана |
+| Багц, QPay | Тийм | Тийм: тоглоом биш компьютерийн апп [өөрийн төлбөрөө ашиглаж болно](https://learn.microsoft.com/en-us/windows/apps/publish/store-policies) (10.8.1) |
+| Дугаар | 0.15.0 | 1.15.0.0: Store 0-оор эхэлсэн дугаар [авдаггүй](https://learn.microsoft.com/en-us/windows/apps/publish/publish-your-app/msix/app-package-requirements) |
+
+Файл: GitHub → Actions → **Desktop** → `ZevVoice-microsoft-store`. Жинхэнэ Windows Server 2025 дээр суулгаж, нээж, өөр програмд бичүүлж, арилгаж шалгадаг (`desktop/tests/store.ps1`). Тэнд микрофон байхгүй тул яриаг шалгаагүй. Windows микрофоны зөвшөөрлийг аппын нэрээр асууна; хаалттай бол апп хаанаас асаахыг хэлнэ.
+
+### Хүний хийх алхам
+
+1. **Данс:** https://storedeveloper.microsoft.com → Company, «Асуу Цэг Апп ХХК», [үнэгүй](https://learn.microsoft.com/en-us/windows/apps/publish/partner-center/open-a-developer-account). D-U-N-S, эсвэл компанийн гэрчилгээ; `@asuu.app` имэйл. Хувь хүний дансыг компани болгож, улсыг солих боломжгүй. Монголоос компани бүртгүүлж болохыг албан хуудаснаас баталж чадаагүй.
+2. **Нэр:** Partner Center → New product → MSIX or PWA app → `Zev Voice`.
+3. **Product identity** хуудасны гурван утгыг `desktop/store/identity.json`-д бичнэ: `Package/Identity/Name` → `name`, `Package/Identity/Publisher` → `publisher`, `PublisherDisplayName` → `publisherName`. Нууц биш. Push хийхэд жинхэнэ файл гарна. **Одоогийн файл туршилтын нэртэй, Store авахгүй.**
+4. Файлаа оруулж, доорх бичвэр, хариултыг бөглөнө. Шалгалт [3 хүртэл ажлын өдөр](https://learn.microsoft.com/en-us/windows/apps/publish/faq/get-started-with-the-microsoft-store).
+5. Гарсны дараа сайтын Windows товчийг Store руу заана.
+
+Илгээхээс өмнө: Gemini-ийн төлбөртэй багц (дээрх 4-р шалтгаан), жинхэнэ компьютер дээр микрофоноор ярьж үзэх.
+
+### Маягтын хариулт
+
+- **Category:** Productivity. **Price:** Free. **Markets:** Монгол орсон байх. **Privacy policy:** `https://zev-voice.xyz/privacy`. **Website:** `https://zev-voice.xyz`. **Support:** `info@zev-voice.xyz`.
+- **Product declarations:** «makes purchases, but does not use the Microsoft Store commerce system» гэснийг тэмдэглэнэ.
+- **Age rating:** хиймэл оюуны чаттай, апп доторх худалдан авалттай. Хэрэглэгчид хоорондоо харилцахгүй, байршил хуваалцахгүй.
+- **Live generative AI:** тийм (бодлогын 11.16). Буруу хариуг туг дээр дарж мэдэгдэнэ.
+- **Logo 1:1:** `docs/store/windows-300.png`. **Screenshot:** `docs/store/windows-1…3.png` (1920×1080). Дахин гаргах: `node tools/store/windows.js`.
+
+**runFullTrust яагаад хэрэгтэй вэ:**
+
+```text
+Zev Voice is a desktop dictation tool (Win32, Rust/Tauri). The user presses a global keyboard shortcut in any program, speaks, and the text is pasted at the cursor of that program. Registering a global shortcut, reading the text the user selected and sending the paste keystroke to another window need a full-trust desktop process.
+```
+
+**Notes for certification** (туршилтын Pro бүртгэлийн нэр, нууц үгийг зөвхөн маягтад):
+
+```text
+1. Sign in with the test account (Нэвтрэх = Sign in) and allow sending when asked (Зөвшөөрөх = Allow).
+2. Open Notepad, press Ctrl+Alt+Z, speak Mongolian or English, press Ctrl+Alt+Z again. The text appears at the cursor.
+3. Without an account and offline: type "sain bnuu" in Notepad and press Ctrl+Alt+C. It becomes Cyrillic.
+4. Ctrl+Alt+A asks the AI assistant. The answer goes into the document only after "Оруулах" (Insert). The flag reports a wrong answer.
+Speech and questions are processed by Google Gemini and Anthropic Claude; the app names both and asks first. Nothing is recorded before the shortcut.
+Paid plans (more dictation time) open in the browser and are paid with QPay, a Mongolian bank payment service. The app itself takes no card or bank details.
+The app's language is Mongolian. Closing the window leaves it in the notification area; "Гарах" there quits.
+```
+
+**Тайлбар, mn:**
+
+```text
+Zev Voice бол Windows дээр монголоор ярьж бичих апп. Хаана ч Ctrl+Alt+Z дараад ярь, дахин дарахад бичвэр чинь курсор дээр орно.
+
+• Word, хөтөч, чат, имэйл: бичиж болдог газар бүрт
+• Монгол, англи хольж ярьж болно. Тоо цифрээр гарна
+• «sain bnuu» гэж латинаар бичээд Ctrl+Alt+C дарахад кирилл болно. Интернэтгүй
+• Зэвээс асууж, бичсэнээ засуулж, орчуулуулна. Хариуг шалгаад өөрөө оруулна
+• Дуут мессеж, бичлэгийн файлыг бичвэр болгоно
+
+Ярих, Зэвээс асуухад интернэт, бүртгэл хэрэгтэй. Ярих хугацаа сарын хязгаартай, илүү хугацааг багцаар авч болно.
+
+Zev чиний өмнөөс юу ч илгээдэггүй. Дуу, асуултыг Google Gemini, Anthropic Claude боловсруулна: эхлээд чамаас зөвшөөрөл асууна. Хиймэл оюуны хариу буруу байж болно, туг дээр дараад мэдэгдээрэй.
+
+18 ба түүнээс дээш насныханд.
+```
+
+**Тайлбар, en:**
+
+```text
+Zev Voice lets you dictate in Mongolian in any Windows program. Press Ctrl+Alt+Z, speak, press it again: your words appear at the cursor.
+
+• Works in Word, browsers, chat and email: wherever you can type
+• Mongolian mixed with English is fine, and numbers come out as digits
+• Type "sain bnuu" in Latin letters, press Ctrl+Alt+C, and it becomes Cyrillic. Works offline
+• Ask Zev, or have your text corrected and translated. You check the answer and insert it yourself
+• Turns voice messages and recordings into text
+
+Dictation and questions need the internet and an account. Dictation has a monthly limit; paid plans give more time. The app's language is Mongolian.
+
+Zev never sends anything for you. Speech and questions are processed by Google Gemini and Anthropic Claude, and the app asks for your permission first. AI answers can be wrong: use the flag to report one.
+
+For people aged 18 and over.
+```

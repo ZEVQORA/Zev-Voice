@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The package for the Microsoft Store. pack.ps1 fills in what stands between { }: identity.json and the version in Cargo.toml. -->
+<Package xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+  xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+  xmlns:uap5="http://schemas.microsoft.com/appx/manifest/uap/windows10/5"
+  xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+  IgnorableNamespaces="uap uap5 rescap">
+  <Identity Name="{name}" Publisher="{publisher}" Version="{version}" ProcessorArchitecture="x64" />
+  <Properties>
+    <DisplayName>Zev Voice</DisplayName>
+    <PublisherDisplayName>{publisherName}</PublisherDisplayName>
+    <Logo>Assets\StoreLogo.png</Logo>
+  </Properties>
+  <Dependencies>
+    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.19041.0" MaxVersionTested="10.0.26100.0" />
+  </Dependencies>
+  <Resources>
+    <Resource Language="mn-MN" />
+  </Resources>
+  <Applications>
+    <Application Id="ZevVoice" Executable="zev-voice.exe" EntryPoint="Windows.FullTrustApplication">
+      <uap:VisualElements DisplayName="Zev Voice" Description="Монголоор ярь, бичвэр болно" BackgroundColor="transparent"
+        Square150x150Logo="Assets\Square150x150Logo.png" Square44x44Logo="Assets\Square44x44Logo.png" />
+      <Extensions>
+        <!-- Off until the user turns it on in the app: src/store.rs. -->
+        <uap5:Extension Category="windows.startupTask" Executable="zev-voice.exe" EntryPoint="Windows.FullTrustApplication">
+          <uap5:StartupTask TaskId="ZevVoice" Enabled="false" DisplayName="Zev Voice" />
+        </uap5:Extension>
+      </Extensions>
+    </Application>
+  </Applications>
+  <Capabilities>
+    <Capability Name="internetClient" />
+    <rescap:Capability Name="runFullTrust" />
+    <DeviceCapability Name="microphone" />
+  </Capabilities>
+</Package>
