@@ -15,7 +15,7 @@ Mongolian-first keyboard with voice typing. Speak or type, check the text, inser
 | `firebase/` | Firestore rules: usage limits, download links | `sh firebase/test.sh` runs them in Google's emulator |
 | `supabase/` | Not used since 2026-12-22, kept as a fallback | `supabase/README.md` |
 | `benchmark/`, `training/`, `tools/` | Measurements, own-model work, word list builder | Not deployed |
-| `docs/` | `deploy.md`, `api-contract.md`, `gemini-provider.md` | `payments.md`: buying with QPay, open on the site since 2026-12-29. `stores.md`: what the App Store and Google Play still need. `roadmap.md`: what to build next, measured and read. User-facing docs are in Mongolian |
+| `docs/` | `deploy.md`, `api-contract.md`, `gemini-provider.md` | `payments.md`: buying with QPay, open on the site since 2026-12-29. `stores.md`: what the App Store, Google Play and Microsoft Store still need. `roadmap.md`: what to build next, measured and read. User-facing docs are in Mongolian |
 
 Voice: phone → `wss /v1/live` (sound while speaking; nothing is written in the field before it is finished) → `gemini-transcribe-live-1`; if anything fails, the same sound goes `POST /v1/transcribe` (WAV + Firebase ID token) → `gemini-transcribe-1` → text → straight into the field at the cursor, with a button that takes exactly that back.
 Tidy, translate, hard Latin text: `POST /v1/text` → `gemini-3.1-flash-lite`, checked by `gemini_text.check`.
@@ -66,6 +66,7 @@ cd desktop && cargo test
 - A recording made into text: `FileSpeech.java`, `FileSpeech.swift`, `file.rs`. Cut and resampled on the device, sent piece by piece to `/v1/transcribe`, at most five in ten seconds and twenty a minute; the file is never written or kept. Same words and order on all three.
 - New phone versions: `scripts/release_phones.py <apk> <ipa>`. Android puts them in after a tap (`Updater.java`), the only place that may install, and only this app. It is in `src/site`; the Google Play build (`-PzevStore`, `src/store`) has neither it nor its two permissions.
 - The builds for the stores (`Channel.java`, `Channel.swift`): no updating itself, no prices, no buying, 18+. New code that sells or updates asks `Channel` first. `docs/stores.md`.
+- The Windows app in the Microsoft Store is the same program in Microsoft's package (`desktop/store/`, `store.rs`). In it: no updating itself, and starting with the computer goes through Windows. It may sell with QPay, Microsoft allows that.
 - Nothing that was spoken, typed for Zev or copied goes to the server before the user said yes on the page that names Google and Anthropic (`ZevKeyboard.agreed`, `Shared.maySend`, `Config.agreed` in the desktop's `main.rs`).
 - What Zev does without the server ("Зэв ээ, буцаа"): `orders.rs`, `Orders.java`, `Orders.swift` change together; `shared/orders.tsv` and `shared/copied.tsv` must pass in all three.
 - The name "Зэв ээ" when it is misheard ("Заве", "Zevee"): `called` in `app/spoken.py`. An ordinary sentence ("За, явъя", "Завтай юу") stays as heard; add both sides to `tests/test_spoken.py`.
