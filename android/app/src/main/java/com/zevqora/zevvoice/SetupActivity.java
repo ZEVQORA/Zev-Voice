@@ -520,14 +520,17 @@ public final class SetupActivity extends Activity {
         recording.show = () -> {
             Recording r = recording; boolean working = r.step == Recording.Step.WORKING, empty = r.step == Recording.Step.EMPTY, failed = r.step == Recording.Step.FAILED, words = !r.text.isEmpty(), out = !account.signedIn();
             lead.setText(empty ? "Дуут мессеж эсвэл бичлэгээ сонгоно уу. 10 минут хүртэл." : r.whole > 0 ? "Сонсож байна… " + clock(r.at) + " / " + clock(r.whole) : "Сонсож байна…"); lead.setTextColor(ui.fg); see(lead, empty || working); see(bar, working); bar.setProgress((int) (1000 * r.at / Math.max(1, r.whole)));
-            if (!r.text.contentEquals(text.getText())) text.setText(r.text); see(text, words); if (!r.problem.contentEquals(problem.getText())) problem.setText(r.problem); see(problem, !r.problem.isEmpty());
+            if (!r.shown().contentEquals(text.getText())) text.setText(r.shown()); see(text, words); if (!r.problem.contentEquals(problem.getText())) problem.setText(r.problem); see(problem, !r.problem.isEmpty());
             ((LinearLayout.LayoutParams) text.getLayoutParams()).topMargin = working ? ui.dp(12) : 0; ((LinearLayout.LayoutParams) problem.getLayoutParams()).topMargin = words ? ui.dp(12) : 0; stage.setKeepScreenOn(working); // a phone that falls asleep would cut the connection
-            String now = r.step + (failed && words ? "+" : "") + r.again + out; if (now.equals(drawn[0])) return; drawn[0] = now; low.removeAllViews();
+            String now = r.step + (failed && words ? "+" : "") + r.again + out + r.brief + r.making; if (now.equals(drawn[0])) return; drawn[0] = now; low.removeAllViews();
             Runnable enter = () -> setup(Step.ACCOUNT);
             if (empty && out) { TextView why = body("Дуугаар бичихэд бүртгэл хэрэгтэй", 14); why.setGravity(Gravity.CENTER); add(low, why, 0); add(low, button("Нэвтрэх", true, enter), 8); }
             else if (empty) add(low, button("Файл сонгох", true, this::chooseSound), 0);
             else if (working) add(low, button("Болих", false, () -> { recording.stop(); recording.show.run(); }), 0);
-            else if (!failed) pair(low, button("Өөр файл", false, this::chooseSound), copying(true));
+            else if (!failed) {
+                if (r.isLong()) { Button less = button(r.making ? "Товчилж байна…" : r.brief ? "Бүтнээр" : "Товчлох", false, () -> r.shorten(meta("ZEV_API_BASE_URL"), debuggable(), account)); less.setEnabled(!r.making); add(low, less, 0); }
+                pair(low, button("Өөр файл", false, this::chooseSound), copying(true));
+            }
             else {
                 if (out) add(low, button("Нэвтрэх", true, enter), 0); else if (r.again) add(low, button("Дахин оролдох", true, () -> recording.retry(meta("ZEV_API_BASE_URL"), debuggable(), account)), 0);
                 boolean first = !out && !r.again; Button other = button(first ? "Файл сонгох" : "Өөр файл", first, this::chooseSound); if (words) pair(low, first ? copying(false) : other, first ? other : copying(false)); else add(low, other, 0);
@@ -540,7 +543,7 @@ public final class SetupActivity extends Activity {
         LinearLayout row = new LinearLayout(this); add(low, row, low.getChildCount() > 0 ? 8 : 0); row.addView(left, new LinearLayout.LayoutParams(0, ui.dp(56), 1)); LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, ui.dp(56), 1); p.leftMargin = ui.dp(8); row.addView(right, p);
     }
     private Button copying(boolean main) {
-        Button b = button("Хуулах", main, () -> {}); b.setOnClickListener(v -> { getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("", recording.text)); b.setText("Хуулсан"); b.postDelayed(() -> b.setText("Хуулах"), 2000); }); return b;
+        Button b = button("Хуулах", main, () -> {}); b.setOnClickListener(v -> { getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("", recording.shown())); b.setText("Хуулсан"); b.postDelayed(() -> b.setText("Хуулах"), 2000); }); return b;
     }
     private static String clock(double seconds) { int s = (int) seconds; return s / 60 + (s % 60 < 10 ? ":0" : ":") + s % 60; }
 

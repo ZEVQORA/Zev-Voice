@@ -78,6 +78,20 @@ fn remember(told: &str) -> Option<Order> {
     (!write.is_empty() && !say.is_empty() && say.chars().count() <= 60).then_some(Order::Remember(say, write))
 }
 
+const RISKY: [&str; 26] = ["://", "www.", ".com", ".mn", "₮", "төгрөг", "мөнгө", "шилжүүл", "зээл", "хожсон", "хожлоо", "хонжвор", "нууц үг", "карт", "банк", "mungu", "mongo ", "shiljuul", "zeel", "password", "bitcoin", "crypto", "крипто", "prize", "loan", "bank"];
+
+/// Money, a link, a code or an account number in it: worth the button «Залилан уу?». Same as Clips.java and Clips.swift, shared/risky.tsv.
+pub fn risky(text: &str) -> bool {
+    let s = text.to_lowercase();
+    let mut run = 0;
+    s.split_whitespace().count() > 3
+        && (RISKY.iter().any(|w| s.contains(w))
+            || s.chars().any(|c| {
+                run = if c.is_ascii_digit() { run + 1 } else { 0 };
+                run == 8
+            }))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -99,6 +113,10 @@ mod tests {
         for line in include_str!("../../shared/copied.tsv").lines().filter(|l| !l.starts_with('#')) {
             let (said, want) = line.split_once('\t').unwrap();
             assert_eq!(copied(said), want == "yes", "{said}");
+        }
+        for line in include_str!("../../shared/risky.tsv").lines().filter(|l| !l.starts_with('#')) {
+            let (text, want) = line.split_once('\t').unwrap();
+            assert_eq!(risky(text), want == "yes", "{text}");
         }
         assert!(of("").is_none() && of("сана").is_none());
     }

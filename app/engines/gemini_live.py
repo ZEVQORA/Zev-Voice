@@ -25,7 +25,10 @@ URL = ("wss://generativelanguage.googleapis.com/ws/"
 # "анда" and "бро" were heard as "андаа" and "хандаа" without a hint (docs/gemini-provider.md).
 # "Зэв ээ" calls our helper. Without the hint it came out as "За", "Заве" or "Завь" in 7 of 8 clips, with it in 1 of 12, and
 # "За, маргааш…" stayed as it was in 8 of 8 (made-up voices, 2026-12-27).
-SPOKEN = ("Зэв ээ", "анда", "бро")
+# The rest is how people talk: "шдээ" came out as "шүү дээ" and "болно оо" as "болно уу". With both the statement and the
+# question in the list, 14 of 38 everyday clips were wrong instead of 21, no question turned into a statement, and 60 clips
+# of real people reading (FLEURS) were as good as before: 12.5% and 11.9% of the words wrong (2026-12-29).
+SPOKEN = ("Зэв ээ", "анда", "бро", "байна уу", "байна аа", "шдээ", "шүү дээ", "явах уу", "явна аа", "юу", "ээ")
 WORDS = (*SPOKEN, "GitHub", "Google Drive", "ChatGPT", "Claude Code", "Vercel", "Figma", "Firebase", "Slack", "Zoom", "Instagram",
          "Facebook", "Messenger", "push", "pull request", "merge", "main branch", "deploy", "review", "commit", "fix", "bug",
          "feature", "sprint", "backend", "frontend", "API key", "budget", "deadline", "meeting", "error", "app", "link",

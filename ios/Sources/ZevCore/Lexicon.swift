@@ -10,7 +10,7 @@ public final class Lexicon: @unchecked Sendable {
     /// Of the sorted words: looking up thousands of them held the first letter up.
     private var mnScore: [Int] = [], enScore: [Int] = []
 
-    public init(words: Data, chat chatWords: Data) {
+    public init(words: Data, chat chatWords: Data, english: Data) {
         mn.reserveCapacity(52_000); en.reserveCapacity(13_000); pairs.reserveCapacity(42_000)
         for line in words.split(separator: 10) {
             guard let a = line.firstIndex(of: 9), let z = line.lastIndex(of: 9), a < z, let score = Int(String(decoding: line[(z + 1)...], as: UTF8.self)) else { continue }
@@ -28,6 +28,11 @@ public final class Lexicon: @unchecked Sendable {
         for line in String(decoding: chatWords, as: UTF8.self).split(separator: "\n") where !line.hasPrefix("#") {
             let p = line.split(separator: "\t"); if p.count == 2 { for s in p[1].split(separator: " ") { chat[String(s)] = String(p[0]) } }
         }
+        var known: [String: String] = [:]
+        for line in String(decoding: english, as: UTF8.self).split(separator: "\n") where !line.hasPrefix("#") {
+            let p = line.split(separator: "\t"); if p.count == 2 { for s in p[1].split(separator: " ") { known[String(s)] = String(p[0]) } }
+        }
+        Translit.english = known
     }
     private static func before(_ a: String, _ b: String) -> Bool { a.utf8.lexicographicallyPrecedes(b.utf8) }
 
@@ -138,7 +143,7 @@ public final class Lexicon: @unchecked Sendable {
         let m = mnSorted.count, e = enSorted.count, sh = String("ш"), mine = mnScore.map(Int32.init)
         let c = Glide(count: m, path: { mnSorted[$0].contains("щ") ? mnSorted[$0].replacingOccurrences(of: "щ", with: sh) : mnSorted[$0] }, common: mine) // no key of its own
         let short = chat.keys.filter { chat[$0] != "=" && Translit.latinWord($0) }.sorted(by: Lexicon.before)
-        let l = Glide(count: m + e + short.count, path: { $0 < m ? Translit.toLatin(mnSorted[$0], nil) : $0 < m + e ? enSorted[$0 - m] : short[$0 - m - e] },
+        let l = Glide(count: m + e + short.count, path: { $0 < m ? Translit.slid(mnSorted[$0]) : $0 < m + e ? enSorted[$0 - m] : short[$0 - m - e] },
                       common: mine + enScore.map { Int32($0) - Int32(Lexicon.english) } + short.map { Int32((mn[chat[$0]!] ?? 60) + 10) }) // "bna"
         return Slides(c, l, short)
     }

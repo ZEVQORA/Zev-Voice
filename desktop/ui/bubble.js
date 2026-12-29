@@ -61,11 +61,13 @@ addEventListener("keydown", (e) => {
 });
 addEventListener("focus", () => typing() && line.focus());
 
+let warned = false; // the answer is about a message that may be a fraud
 const PUT = ["done", "raw", "copied", "cut", "changed", "look", "check", "cyrillic", "latin"];
 function show({ phase, text, others = [], sounds, took, usage, again, panel }) {
   clearInterval(clock); clearTimeout(forget); clearTimeout(back);
   answered = phase === "answer" ? { phase, text, others, panel } : null;
   open = !!panel;
+  if (phase === "ask" || phase === "listening") warned = false;
   // Done or answered: the line is free again. Closed by the user: what they typed waits five minutes, in memory only.
   if (!["ask", "gone", "error", "listening", "writing"].includes(phase)) line.value = "";
   else if (!open && line.value) forget = setTimeout(() => (line.value = ""), 300_000);
@@ -82,7 +84,8 @@ function show({ phase, text, others = [], sounds, took, usage, again, panel }) {
   if (phase === "answer") { $("answertext").textContent = text; $("answertext").scrollTop = 0; }
   // Replies to a message: the person picks one, and it goes into the field.
   const pick = phase === "answer" && others.length > 0;
-  $("answertext").hidden = $("putin").hidden = pick; $("choices").hidden = !pick;
+  $("answertext").hidden = pick; $("putin").hidden = pick || warned; // what is said about a fraud is not for the field
+   $("choices").hidden = !pick;
   $("choices").replaceChildren(...(pick ? [text, ...others] : []).map((t, i) => Object.assign(document.createElement("button"), { textContent: t, onclick: () => invoke("answer_click", { putIn: true, other: i ? i - 1 : null }) })));
   $("again").hidden = !again;
   const more = phase !== "error" ? null : text === "plan_required" ? "Plus" : text === "quota_exceeded" ? (usage ? month(usage).next : "Plus") : null;
@@ -115,6 +118,8 @@ function show({ phase, text, others = [], sounds, took, usage, again, panel }) {
     clock = setInterval(tick, 250);
   }
 }
+/** The selected text speaks of money, a link or a code: then this fits better than a gentler tone. */
+listen("risky", ({ payload }) => { $("polite").dataset.what = payload ? "scam" : "polite"; $("polite").textContent = payload ? "Залилан уу?" : "Эелдэг болгох"; });
 listen("bubble", ({ payload }) => show(payload));
 /** The words so far: the end of them, because that is what was just said. */
 listen("said", ({ payload }) => {
@@ -141,7 +146,7 @@ $("putin").onclick = async () => {
   if (now === answered) beside(sent ? "Илгээлээ. Баярлалаа" : "Болсонгүй. Цагт нэг хариулт мэдэгдэж болно, дараа дахин оролдоорой", "", "Хаах");
 };
 $("close").onclick = () => (flagging ? show(answered) : invoke("answer_click", { putIn: false }));
-for (const b of document.querySelectorAll(".mends button")) b.onclick = () => invoke("ask_mend", { what: b.dataset.what });
+for (const b of document.querySelectorAll(".mends button")) b.onclick = () => { warned = b.dataset.what === "scam"; invoke("ask_mend", { what: b.dataset.what }); };
 $("undo").onclick = () => invoke("take_back");
 $("cancel").onclick = () => (typing() ? invoke("ask_close") : invoke("bubble_click", { stop: false }));
 $("speak").onclick = () => invoke("ask_speak");

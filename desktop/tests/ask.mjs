@@ -119,6 +119,11 @@ try {
     answer = () => [200, { final_text: "өөр", warnings: [] }];
     key("Return"); await until("the second try", async () => (await field()) === "өөр"); assert.equal(texts().at(-1).body.instruction, "more");
   });
+  await step("a selected message about money: «Залилан уу?» shows what it found and leaves the message alone", async () => {
+    const message = "Анаа яаралтай 350000 төгрөг явуулаач"; answer = () => [200, { final_text: "Залилангийн шинж байна:\n• Танил хүн яаралтай мөнгө гуйж байна.\n\nМөнгө шилжүүлэхээсээ өмнө залгаад асуу.", warnings: [] }];
+    await fill(message, true); await open(); await wait(500); await shot("13-risky"); key("shift+Tab", "shift+Tab"); key("space"); await until("asked", async () => texts().at(-1).body.task === "scam"); assert.equal(texts().at(-1).body.text, message); await wait(900); await shot("13-scam"); assert.equal(await field(), message);
+    key("Escape"); await wait(500); await fill("маргааш уулзах уу", true); await open(); await wait(500); await shot("13-calm"); key("Escape"); await wait(400);
+  });
   await step("the buttons over the empty line change all that is in the field, or what is selected", async () => {
     const mend = async (back) => { key(...Array(back).fill("shift+Tab")); key("space"); };
     answer = (b) => [200, { final_text: b.task === "proofread" ? "Чи хэзээ ирэх вэ?" : b.task === "translate" ? "When will you come?" : "Та хэзээ ирэх вэ?", warnings: [] }];

@@ -15,9 +15,9 @@ read	gemini api key	gemini api key
 read	holbochihood	холбочихоод
 write	сайн байна уу	sain baina uu
 write	Маргааш 10 цагт ирнэ.	Margaash 10 tsagt irne.
-write	хүн өнөөдөр ирэхгүй	hun unuudur irehgui
+write	хүн өнөөдөр ирэхгүй	hun onoodor irehgui
 write	УИХ-ын гишүүн	UIH-iin gishuun
-write	ёстой юу	yostoi yuu
+write	ёстой юу	yostoi yu
 read	enee git deer hiisen	энэ git дээр хийсэн
 read	slackaar yavuulsan githubd bga	slackaar явуулсан githubd байгаа
 read	margaash saind sainaar	маргааш сайнд сайнаар
@@ -29,3 +29,17 @@ read	za bro bi yum avchihlaa	за бро би юм авчихлаа
 read	taarla shd anda	таарлаа шүү дээ анда
 read	untchihlaa bi	унтчихлаа би
 read	haha yahav de	хаха яахав дээ
+write	гэртээ байна өө	gertee baina oo
+write	Болно оо, өөрөө ирсэн шдээ	Bolno oo, ooroo irsen shdee
+write	ерөнхий нь ер нь ерөөсөө биш	eronhii ni er ni eroosoo bish
+write	үеийнхэн хүлээе, нээе, тавья, явъя, хийе	ueiinhen huleeye, neeye, tavya, yavya, hiie
+write	яаж юугаар явах вэ	yaj yugaar yavah ve
+write	Серверийн дизайн, вэбсайтын код	Serveriin design, website iin code
+write	сайтаа компьютерээр тестлэх	site aa computereer testleh
+write	айфоноор Айфон ФАЙЛ	iPhone oor iPhone FILE
+write	sprint-ийн push-лаарай YouTube-ээс API-ийн	sprintiin pushlaarai YouTube ees API-iin
+write	багийн банкны кино минут	bagiin banknii kino minut
+write	хоёр групптэй, видеог фэйсбүүкээс	hoyor grouptei, videog facebookees
+read	baina oo za bolno oo	байна оо за болно оо
+read	bi irne shdee bnaa	би ирнэ шдээ байна аа
+read	saihan bnlee bhad n	сайхан байна лээ байхад нь

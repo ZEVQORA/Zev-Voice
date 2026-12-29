@@ -1,6 +1,22 @@
 # Cyrillic<TAB>chat spellings the dictionary cannot guess, separated by spaces. Written by hand.
-байна	bna bn bnaa bain
+байна	bna bn bain bayn bnaaa
+байна аа	bnaa bainaa
+байна оо	bnoo bainoo
+байна даа	bnadaa bndaa bnda
+байна лээ	bnlee bnle
 байгаа	bga bgaa bgaan
+байгааг	bgaag bgag
+байгаад	bgaad bgad
+байж	bj baij
+байвал	bval bwal
+байхад	bhad bhd
+байхдаа	bhdaa bhda
+байхаа	bhaa
+байхаар	bhaar
+байхыг	bhiig
+байлаа	blaa bla
+байлгүй	blgui
+байнга	bnga
 байгаа юм	bgam bgaim
 байдаг	bdg bdag baidg
 байсан	bsn bsan bsaan
@@ -13,7 +29,7 @@
 сайн байна уу	sainbnu sbnu
 зүгээр	zgr zger zgeer zugr zugeer zvgeer
 ямар	ymr yamr
-юм	ym yum
+юм	ym yum um uym
 юм уу	ymu yumu yumuu ymuu
 юм аа	ymaa yumaa yuma
 юм байна	ymbna
@@ -21,10 +37,13 @@
 юугаа	yugaa
 вэ	ve we wee vee
 бэ	be bee
+юм бэ	yumbe ymbe
+нөгөө	nogoo nuguu
 ч	ch
 л	l
 шүү	shu shuu shv shvv
-шүү дээ	shd shde shdee shudee shuude
+шдээ	shdee shde
+шүү дээ	shd shudee shuude
 дээ	dee de
 даа	daa da
 за	za zaa ze zaza zz
@@ -39,6 +58,8 @@
 гэж	gj gej
 гэх	geh
 гэхдээ	gehdee ghde gehde
+гэдэг	gdg gedeg
+гэнэ	gene gen
 болох уу	bolhu bolhuu bolohu bolohuu
 болохгүй	bolku bolkgui bolohgu bolhgu
 болно	bln bolno
@@ -46,6 +67,13 @@
 мэдэхгүй	medku medkgui medehgu medhgui medhq medqu
 чадахгүй	chdku chadku chadkgui
 хүн	hn hun hvn
+хүмүүс	humuus hymyys
+дээр	dr deer
+хийж	hj hiij
+чинь	chn chin chini
+бүх	bx buh bvh
+бүгд	bgd bugd
+мөн	mn mon mun
 одоо	odo odoo
 монгол	mgl mongol
 яг	yg yag

@@ -26,6 +26,8 @@ struct AnswerCard: View {
     /// Other replies to the same message: the person picks one with a tap.
     var others: [String] = []
     let paint: Palette
+    /// About a message that may be a fraud: to be read, not for the field.
+    var warning = false
     /// One thing more that fits this answer.
     var more: (name: String, go: () -> Void)?
     let put: (String) -> Void
@@ -51,9 +53,9 @@ struct AnswerCard: View {
                     button("Илгээх", Color(uiColor: paint.accent), Color(uiColor: paint.onAccent), report)
                     button("Болих", Color(uiColor: paint.text).opacity(0.1), Color(uiColor: paint.text)) { flagging = false }
                 } else {
-                if others.isEmpty { button("Оруулах", Color(uiColor: paint.accent), Color(uiColor: paint.onAccent)) { put(text) } }
+                if others.isEmpty, !warning { button("Оруулах", Color(uiColor: paint.accent), Color(uiColor: paint.onAccent)) { put(text) } }
                 if let more { button(more.name, Color(uiColor: paint.text).opacity(0.1), Color(uiColor: paint.text), more.go) }
-                button("Хаах", Color(uiColor: paint.text).opacity(0.1), Color(uiColor: paint.text), close)
+                button("Хаах", warning ? Color(uiColor: paint.accent) : Color(uiColor: paint.text).opacity(0.1), Color(uiColor: warning ? paint.onAccent : paint.text), close)
                 if !others.isEmpty, report != nil { flag }
                 }
             }

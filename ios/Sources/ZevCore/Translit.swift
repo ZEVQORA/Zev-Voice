@@ -200,27 +200,72 @@ public enum Translit {
 
     // MARK: Cyrillic -> Latin in the user's own spelling
 
+    /// Cyrillic -> the English word it is, shared/english.tsv: "сервер" is written "server" in Latin letters. Set once, with the word list.
+    nonisolated(unsafe) static var english: [String: String] = [:]
+    private static let endings = Set(("ууд үүд нууд нүүд чууд чүүд ийн ын йн ийг ыг йг г н д т ас эс ос өс аас ээс оос өөс гаас гээс гоос гөөс "
+        + "аар ээр оор өөр гаар гээр гоор гөөр тай тэй той гүй руу рүү луу лүү аа ээ оо өө гаа гээ гоо гөө хан хэн хон ч ийнх ынх").split(separator: " "))
+
+    /// Mongolian endings, at most three after each other ("ууд" + "аас" + "аа"), or a verb made of the word ("тест" + "лэх").
+    private static func ends(_ rest: Substring, _ most: Int = 3) -> Bool {
+        if rest.isEmpty || most == 3 && rest.count > 2 && rest.first == "л" && "аэиоуөүяёюеыйьъ".contains(rest.dropFirst().first!) { return true }
+        guard most > 0 else { return false }
+        return stride(from: min(4, rest.count), to: 0, by: -1).contains { endings.contains(rest.prefix($0)) && ends(rest.dropFirst($0), most - 1) }
+    }
+    /// "site" + "iin" is hard to read, so people leave a space after a vowel: "site iin", but "serveriin", "sited".
+    private static func join(_ word: String, _ ending: String) -> String {
+        guard let z = word.last?.lowercased(), let a = ending.first, "aeiouy".contains(z), "aeiouy".contains(a) else { return word + ending }
+        return word + " " + ending
+    }
+    /// Letter by letter, as most people spell it: counted in public Mongolian text in Latin letters, docs/latin.md.
+    private static func letters(_ word: String, _ style: Style?) -> String {
+        let all = units(word); var w = ""
+        for (i, u) in all.enumerated() {
+            if u == "ь", i + 1 < all.count, "яёю".contains(all[i + 1].first!) { continue } // "тавья" is "tavya"
+            if u == "е", i > 0, all[i - 1] == "ээ" { w += "ye"; continue } // "нээе" is "neeye"
+            w += style?.write(u) ?? standard(u)
+        }
+        return w
+    }
+    private static func word(_ lower: String, _ style: Style?) -> String {
+        if let own = style?.spelling(lower) { return own }
+        if !english.isEmpty {
+            for n in stride(from: lower.count, to: 1, by: -1) {
+                if let e = english[String(lower.prefix(n))], ends(lower.dropFirst(n)) { return join(e, letters(String(lower.dropFirst(n)), style)) }
+            }
+        }
+        return letters(lower, style)
+    }
+
     public static func toLatin(_ text: String, _ style: Style?) -> String {
         let c = Array(text.utf16); var out = "", i = 0
         while i < c.count {
             var j = i; let inside = cyrillic(c[i])
             while j < c.count && cyrillic(c[j]) == inside { j += 1 }
-            let word = String(decoding: c[i..<j], as: UTF16.self); i = j
-            if !inside { out += word; continue }
-            let lower = word.lowercased()
-            let w = style?.spelling(lower) ?? units(lower).map { style?.write($0) ?? standard($0) }.joined()
-            if word.count > 1 && word == word.uppercased() { out += w.uppercased() }
-            else if word.first!.isUppercase { out += w.prefix(1).uppercased() + w.dropFirst() }
+            let piece = String(decoding: c[i..<j], as: UTF16.self), start = i; i = j
+            if !inside { out += piece; continue }
+            let lower = piece.lowercased()
+            if start > 1, c[start - 1] == 45, (97...122).contains(c[start - 2]), ends(lower[...]) { // "sprint-ийн" is "sprintiin", "API-ийн" keeps its line
+                out.removeLast(); let before = String(out.removeLast()); out += join(before, letters(lower, style)); continue
+            }
+            let w = word(lower, style)
+            if piece.count > 1 && piece == piece.uppercased() { out += w.uppercased() }
+            else if piece.first!.isUppercase && w == w.lowercased() { out += w.prefix(1).uppercased() + w.dropFirst() }
             else { out += w }
         }
         return out
     }
+    /// What a finger slides for a word on the Latin keys: its letters, ө as u, never an English word.
+    static func slid(_ word: String) -> String { letters(word.replacingOccurrences(of: "ө", with: "ү"), nil) }
+
     static func standard(_ unit: String) -> String {
         switch unit {
-        case "ө": return "u"
-        case "өө": return "uu"
+        case "ө": return "o"
+        case "өө": return "oo"
         case "ы": return "ii"
-        case "е": return "ye"
+        case "е": return "e"
+        case "еэ": return "ee"
+        case "яа": return "ya"
+        case "юу": return "yu"
         case "щ": return "sh"
         case "ь": return "i"
         default: return spellings[unit]?[0].string ?? unit

@@ -13,7 +13,7 @@ final class Field: Editor {
 }
 final class CoreTests: XCTestCase {
     static let shared = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../../shared").standardized
-    static let words = Lexicon(words: try! Data(contentsOf: shared.appendingPathComponent("lexicon.tsv")), chat: try! Data(contentsOf: shared.appendingPathComponent("chat.tsv")))
+    static let words = Lexicon(words: try! Data(contentsOf: shared.appendingPathComponent("lexicon.tsv")), chat: try! Data(contentsOf: shared.appendingPathComponent("chat.tsv")), english: try! Data(contentsOf: shared.appendingPathComponent("english.tsv")))
 
     func make(_ english: Bool, _ convert: Bool = false) -> (Typist, Field) {
         let t = Typist(), f = Field(); t.words = Self.words; t.english = english; t.convert = convert; t.editor = f; return (t, f)
@@ -222,6 +222,9 @@ final class CoreTests: XCTestCase {
         XCTAssertEqual(c.list(now: 3100).map(\.text), ["нэг", "хоёр\nмөр"]); XCTAssertTrue(c.pin("хоёр\nмөр", true)); XCTAssertEqual(c.list(now: 3100).map(\.text), ["хоёр\nмөр", "нэг"])
         XCTAssertEqual(c.list(now: 3000 + Clips.life + 1).map(\.text), ["хоёр\nмөр"]); XCTAssertEqual(Clips(pinned: c.pinned).pinned, ["хоёр\nмөр"])
         for i in 0..<50 { c.add("бичвэр \(i)", now: 9000 + Double(i)) }; XCTAssertEqual(c.list(now: 9100).count, 21); c.drop("хоёр\nмөр"); XCTAssertEqual(c.pinned, [])
+        for line in try String(contentsOf: Self.shared.appendingPathComponent("risky.tsv"), encoding: .utf8).split(separator: "\n") where !line.hasPrefix("#") {
+            let p = line.split(separator: "\t"); XCTAssertEqual(Clips.risky(String(p[0])), p[1] == "yes", String(p[0]))
+        }
         for t in ["See you at the meeting", "明日の会議は何時ですか"] { XCTAssertTrue(Clips.foreign(t), t) }
         for t in ["https://zev-voice.vercel.app", "99112233", "AB12", "name@mail.com", "Маргааш ok"] { XCTAssertFalse(Clips.foreign(t), t) }
         XCTAssertTrue(Clips.several("чи хэзээ")); for t in ["", "за ?", "10 20", "сайн "] { XCTAssertFalse(Clips.several(t), t) }

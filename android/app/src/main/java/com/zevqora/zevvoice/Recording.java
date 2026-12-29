@@ -30,6 +30,24 @@ final class Recording {
     double at, whole;
     /** Only pieces are missing: another try sends just those. */
     boolean again;
+    /** The same in a few lines, once asked for, and which of the two is on the page. */
+    String gist = ""; boolean brief, making;
+    /** Enough to be worth it: about a minute of speech. */
+    static final int LONG = 400;
+    boolean isLong() { return step == Step.DONE && text.length() >= LONG && text.length() <= 16_000; }
+    String shown() { return brief ? gist : text; }
+    void shorten(String base, boolean debuggable, Account a) {
+        if (making) return; problem = ""; if (brief || !gist.isEmpty()) { brief = !brief; show.run(); return; }
+        String all = text; making = true; show.run();
+        new Thread(() -> {
+            AsrClient.Result r = AsrClient.check(base, debuggable) != null ? null : new AsrClient(base, 10_000, 30_000, debuggable, a).rewrite(all, "gist");
+            main.post(() -> {
+                if (step != Step.DONE || !all.equals(text)) return; making = false;
+                if (r != null && r.cleaned != null) { gist = r.cleaned; brief = true; } else problem = r == null || r.code == null ? "Товчилж чадсангүй. Дахин оролдоорой" : DraftFlow.why(r.code);
+                show.run();
+            });
+        }, "zev-gist").start();
+    }
     /** Chosen or shared, and not read yet: it waits for the account or for the yes. */
     Uri file;
     /** The page draws itself. */
@@ -70,7 +88,7 @@ final class Recording {
     }
     /** Nothing stays. */
     void stop() {
-        FileSpeech old = speech; speech = null; file = null; step = Step.EMPTY; text = problem = ""; at = whole = 0; again = false; if (old == null) return;
+        FileSpeech old = speech; speech = null; file = null; step = Step.EMPTY; text = problem = gist = ""; brief = making = false; at = whole = 0; again = false; if (old == null) return;
         old.cancel(); List<AsrClient> all; synchronized (open) { all = new ArrayList<>(open); open.clear(); } for (AsrClient c : all) c.markCanceled();
         if (!all.isEmpty()) new Thread(() -> { for (AsrClient c : all) c.disconnectActive(); }, "zev-cancel").start();
     }

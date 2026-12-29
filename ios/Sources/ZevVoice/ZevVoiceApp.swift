@@ -128,7 +128,8 @@ final class Recorder {
     /// The keyboard's question that is being answered now.
     private var take: String?, lent = Date(), tail: [NSObjectProtocol] = []
     let shared = Shared(isExtension: false), configured: Bool
-    private let backend: Backend, recorder = Recorder()
+    let backend: Backend
+    private let recorder = Recorder()
     init() {
         func info(_ k: String) -> String { Bundle.main.object(forInfoDictionaryKey: k) as? String ?? "" }
         let c = Backend.Config(api: info("ZevAPIBaseURL"), key: info("ZevFirebaseWebKey"))

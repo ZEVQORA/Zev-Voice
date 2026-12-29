@@ -199,7 +199,7 @@ button:disabled { opacity: .5; cursor: default; }
 .pill[data-phase=answer], .small .pill[data-phase=answer] { width: 364px; height: auto; max-height: 244px; border-radius: 30px; align-items: flex-start; padding: 14px 18px 14px 12px; }
 .pill[data-phase=answer] > :is(.words, .clock, #undo, #again, #more, .round, .wave) { display: none; }
 .answer { flex: 1; min-width: 0; max-height: 216px; display: flex; flex-direction: column; } .answer[hidden] { display: none; }
-.answer p { flex: 0 1 auto; min-height: 0; margin: 6px 0 12px; overflow: auto; font-size: 15px; line-height: 1.45; user-select: text; cursor: text; outline: none; }
+.answer p { flex: 0 1 auto; min-height: 0; margin: 6px 0 12px; overflow: auto; font-size: 15px; line-height: 1.45; white-space: pre-line; user-select: text; cursor: text; outline: none; }
 .answer div { display: flex; gap: 8px; } .answer .undo { display: block; } .answer .quiet { background: rgba(255, 255, 255, .16); color: #fff; }
 .pill { cursor: grab; } .pill:active { cursor: grabbing; } .pill img { pointer-events: none; }
 .small .pill { width: 200px; height: 58px; gap: 8px; padding: 0 10px 0 6px; }

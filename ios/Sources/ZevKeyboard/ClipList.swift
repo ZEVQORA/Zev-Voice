@@ -6,7 +6,7 @@ import ZevCore
 
 /// The list in place of the keys. A tap puts a text into the field; "⋯" shows what else can be done with it.
 struct ClipList: View {
-    enum Act { case put, answer, mongolian, pin, drop }
+    enum Act { case put, answer, mongolian, scam, pin, drop }
     let clips: [Clips.Clip]
     /// Something was copied that Zev has not read: iOS asks the user first.
     let text: Bool, picture: Bool
@@ -27,7 +27,7 @@ struct ClipList: View {
                     if text || picture {
                         card {
                             Text(picture ? "Саяхан хуулсан зураг" : "Саяхан хуулсан бичвэр").font(.system(size: 16)).foregroundStyle(ink).frame(maxWidth: .infinity, minHeight: 40, alignment: .leading).padding(.horizontal, 8)
-                            HStack(spacing: 6) { button(picture ? "Монголоор" : "Оруулах", false) { copied(picture ? .mongolian : .put) }; button("Хариулах", true) { copied(.answer) } }
+                            HStack(spacing: 6) { button(picture ? "Монголоор" : "Оруулах", false) { copied(picture ? .mongolian : .put) }; button("Хариулах", true) { copied(.answer) }; button("Залилан уу?", false) { copied(.scam) } }
                         }
                     }
                     ForEach(clips) { c in
@@ -43,8 +43,8 @@ struct ClipList: View {
                             if open == c.id {
                                 HStack(spacing: 6) {
                                     button("Хариулах", true) { act(.answer, c) }
-                                    if Clips.foreign(c.text) { button("Монголоор", false) { act(.mongolian, c) } } else { button("Устгах", false) { act(.drop, c) } }
-                                    button(c.pinned ? "Болих" : "Тогтоох", false) { open = nil; act(.pin, c) }
+                                    if Clips.foreign(c.text) { button("Монголоор", false) { act(.mongolian, c) } } else if Clips.risky(c.text) { button("Залилан уу?", false) { act(.scam, c) } } else { button("Устгах", false) { act(.drop, c) } }
+                                    if Clips.foreign(c.text), Clips.risky(c.text) { button("Залилан уу?", false) { act(.scam, c) } } else { button(c.pinned ? "Болих" : "Тогтоох", false) { open = nil; act(.pin, c) } }
                                 }
                             }
                         }

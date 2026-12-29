@@ -4,7 +4,7 @@ import type { Lang } from "./dict";
  * How to use Zev Voice. One subject, one page, at most four steps, and a step is one sentence. The facts are those of
  * desktop/README.md, android/README.md and lib/guide.ts: change them together. `keys` are shown as key caps.
  */
-export const TOPICS = ["start", "speak", "file", "slide", "zev", "fix", "reply", "words", "latin", "plan", "help"] as const;
+export const TOPICS = ["start", "speak", "file", "slide", "zev", "fix", "reply", "scam", "words", "latin", "plan", "help"] as const;
 export type Topic = (typeof TOPICS)[number];
 export type Step = string | { text: string; keys: string[] };
 export type Doc = { name: string; short: string; steps: Step[] | { phone: Step[]; computer: Step[] }; try?: [string, string]; more?: [string, string] };
@@ -22,8 +22,8 @@ export const DOCS: Record<Lang, Docs> = {
         computer: [{ text: "Бичих газраа дараад энэ товчлолыг дарж ярина.", keys: ["Ctrl", "Alt", "Z"] }, "Дахин дарахад бичвэр орно."] },
         try: ["Маргааш гурван цагт уулзъя, асуултын тэмдэг", "Маргааш 3 цагт уулзъя?"] },
       file: { name: "Бичлэгийг бичвэр болгох", short: "Дуут мессеж, бичлэгийн файл", steps: {
-        phone: ["Апп дотор «Гар» → «Бичлэгийг бичвэр болгох» нээнэ.", "Бичлэгээ сонгоно.", "Дуусахад «Хуулах» дарна."],
-        computer: ["Апп дотор «Гар» хэсэг нээнэ.", "Бичлэгээ чирж оруулна эсвэл сонгоно.", "Дуусахад «Хуулах» дарна."] } },
+        phone: ["Апп дотор «Гар» → «Бичлэгийг бичвэр болгох» нээнэ.", "Бичлэгээ сонгоно.", "Дуусахад «Хуулах» дарна.", "Урт бол «Товчлох» гол санааг нь гаргана."],
+        computer: ["Апп дотор «Гар» хэсэг нээнэ.", "Бичлэгээ чирж оруулна эсвэл сонгоно.", "Дуусахад «Хуулах» дарна.", "Урт бол «Товчлох» гол санааг нь гаргана."] } },
       slide: { name: "Гулсуулж бичих", short: "Утсан дээр, хуруугаа авалгүй", steps: ["Үгийн эхний үсгийг дарна.", "Хуруугаа авалгүй дараагийн үсгүүд дээр гулсуулна.", "Авахад үг, зай хамт орно.", "Өөр үг гарвал дээрх саналаас сонгоно."] },
       zev: { name: "Зэвээс асуух", short: "Бичүүлэх, асуух", steps: {
         phone: ["Ярихдаа «Зэв ээ» гэж эхэлнэ.", "Эсвэл гар дээрх Temuge-г дараад бичнэ.", "Хариу таалагдвал «Оруулах» дарна."],
@@ -37,6 +37,10 @@ export const DOCS: Record<Lang, Docs> = {
         phone: ["Мессежээ хуулна.", "Гар дээр гарсан «Хариулах»-ыг дарна.", "Гурван хариунаас нэгийг сонгоно."],
         computer: [{ text: "Мессежээ хуулаад энэ товчлолыг дарна.", keys: ["Ctrl", "Alt", "V"] }, "Гурван хариунаас нэгийг сонгоно."] },
         try: ["Маргааш кино үзэх үү?", "Тэгье"] },
+      scam: { name: "Залилан уу?", short: "Сэжигтэй мессежийг шалгах", steps: {
+        phone: ["Мессежээ хуулна.", "Гар дээр «Залилан уу?» дарна, iPhone дээр «Хуулсан» дотор бий.", "Гарсан шинжийг уншаад, эргэлзвэл тэр хүн рүүгээ өөрөө залгана."],
+        computer: [{ text: "Мессежээ сонгоод энэ товчлолыг дарна.", keys: ["Ctrl", "Alt", "A"] }, "Мөнгө, линк, кодтой бол «Залилан уу?» гарна, дарна.", "Эргэлзвэл тэр хүн рүүгээ өөрөө залгана."] },
+        try: ["Анаа яаралтай 350000 төгрөг явуулаач, шинэ данс", "Залилангийн шинж байна: танил хүн гэнэт мөнгө гуйж байна"] },
       words: { name: "Миний үгс, товч үг", short: "Нэр, хаягаа заах", steps: ["Апп дотор «Хэв маяг» нээнэ.", "«Миний үгс»-д нэр, нэр томьёогоо нэмнэ.", "«Товч үг»-д хаяг, дугаараа хадгална."], try: ["миний хаяг", "Сүхбаатар дүүрэг, 8-р хороо"] },
       latin: { name: "Латин, кирилл", short: "sain bnuu → сайн байна уу", steps: {
         phone: ["Гар дээрээ «Кирилл» горимыг сонгоно.", "Латинаар шивэхэд кирилл болно."],
@@ -57,8 +61,8 @@ export const DOCS: Record<Lang, Docs> = {
         computer: [{ text: "Click where you write, press these keys and speak.", keys: ["Ctrl", "Alt", "Z"] }, "Press again and the text goes in."] },
         try: ["Маргааш гурван цагт уулзъя, асуултын тэмдэг", "Маргааш 3 цагт уулзъя?"] },
       file: { name: "Recording to text", short: "Voice messages, audio files", steps: {
-        phone: ["In the app open “Гар” → “Бичлэгийг бичвэр болгох”.", "Choose your recording.", "When it is done, press “Хуулах” to copy."],
-        computer: ["Open “Гар” in the app.", "Drop your recording there, or choose it.", "When it is done, press “Хуулах” to copy."] } },
+        phone: ["In the app open “Гар” → “Бичлэгийг бичвэр болгох”.", "Choose your recording.", "When it is done, press “Хуулах” to copy.", "If it is long, “Товчлох” makes it short."],
+        computer: ["Open “Гар” in the app.", "Drop your recording there, or choose it.", "When it is done, press “Хуулах” to copy.", "If it is long, “Товчлох” makes it short."] } },
       slide: { name: "Slide to type", short: "On the phone, without lifting", steps: ["Touch the first letter of a word.", "Slide over the other letters without lifting.", "Lift, and the word goes in with a space.", "Not the word? Pick another one above the keys."] },
       zev: { name: "Ask Zev", short: "Have it write or answer", steps: {
         phone: ["Start with “Зэв ээ” when you speak.", "Or tap Temuge on the keyboard and type.", "Press “Оруулах” to put the answer in."],
@@ -72,6 +76,10 @@ export const DOCS: Record<Lang, Docs> = {
         phone: ["Copy the message.", "Tap “Хариулах” on the keyboard.", "Pick one of three replies."],
         computer: [{ text: "Copy the message and press these keys.", keys: ["Ctrl", "Alt", "V"] }, "Pick one of three replies."] },
         try: ["Маргааш кино үзэх үү?", "Тэгье"] },
+      scam: { name: "Is it a scam?", short: "Check a suspicious message", steps: {
+        phone: ["Copy the message.", "Tap “Залилан уу?” on the keyboard; on iPhone it is inside “Хуулсан”.", "Read the signs, and if in doubt call the person yourself."],
+        computer: [{ text: "Select the message and press these keys.", keys: ["Ctrl", "Alt", "A"] }, "If it is about money, a link or a code, press “Залилан уу?”.", "If in doubt, call the person yourself."] },
+        try: ["Анаа яаралтай 350000 төгрөг явуулаач, шинэ данс", "Залилангийн шинж байна: танил хүн гэнэт мөнгө гуйж байна"] },
       words: { name: "Your words and phrases", short: "Names, addresses", steps: ["Open “Хэв маяг” in the app.", "Add names and terms to “Миний үгс”.", "Keep your address or number in “Товч үг”."], try: ["миний хаяг", "Сүхбаатар дүүрэг, 8-р хороо"] },
       latin: { name: "Latin and Cyrillic", short: "sain bnuu → сайн байна уу", steps: {
         phone: ["Choose “Кирилл” on the keyboard.", "Type in Latin letters and it turns into Cyrillic."],

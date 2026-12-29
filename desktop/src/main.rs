@@ -455,6 +455,7 @@ fn ask(app: &AppHandle) {
     });
     // From the tray's menu that window is not in front yet.
     let chosen = window.filter(|w| !insert::wayland() && insert::bring(*w)).and_then(|w| insert::selected_within(Some(w), Duration::from_millis(400)));
+    let _ = app.emit("risky", chosen.as_deref().is_some_and(orders::risky)); // which button fits the text
     if let Some(p) = &mut *lock(&state.panel) {
         p.chosen = chosen;
     }
@@ -524,6 +525,7 @@ fn ask_mend(app: AppHandle, what: &str) {
     } else {
         let text = latin.as_deref().unwrap_or(bare);
         with_token(&state, |token| match what {
+            "scam" => net::rewrite("scam", bare, token),
             "polite" => net::edit(text, "Илүү эелдэг болго", None, None, &[], token),
             "translate" => net::rewrite(if text.chars().any(|c| ('\u{400}'..='\u{52f}').contains(&c)) { "translate" } else { "mongolian" }, text, token),
             _ => net::rewrite("proofread", text, token),
@@ -532,7 +534,7 @@ fn ask_mend(app: AppHandle, what: &str) {
             if new.text == text {
                 return Err(if what == "proofread" { "no_mistakes" } else { "nothing_changed" }.into());
             }
-            if latin.is_some() && what != "translate" {
+            if latin.is_some() && !["translate", "scam"].contains(&what) {
                 new.text = letters::to_latin(&new.text); // in the letters it was written in
             }
             Ok(new)
@@ -546,6 +548,9 @@ fn ask_mend(app: AppHandle, what: &str) {
         Ok(new) => {
             if new.usage.is_some() {
                 *lock(&state.usage) = new.usage;
+            }
+            if what == "scam" {
+                return answered(app, id, Vec::new(), bare, new.text, Vec::new()); // to be read, the message stays as it is
             }
             let text = if insert::terminal(panel.window) { insert::one_line(&new.text) } else { insert::in_place_of(&old, &new.text) };
             let window = if whole { panel.window } else { still(app, panel.window, &old) };
@@ -1687,7 +1692,7 @@ fn main() {
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, Some(vec!["--hidden"])))
-        .invoke_handler(tauri::generate_handler![state, agree, account, restore, connect, web, plans, prices, buy, paid, has_google, google, plan, set_look, set_style, learn, set_sync, pet, set_pet, bubble_drag, set_key, set_shortcut, set_script, mics, set_mic, set_options, update, bubble_again, bubble_click, answer_click, report, take_back, ask_send, ask_mend, ask_speak, ask_close, ask_room, file::file_open, file::file_sound, file::file_read, file::file_close, file::file_copy])
+        .invoke_handler(tauri::generate_handler![state, agree, account, restore, connect, web, plans, prices, buy, paid, has_google, google, plan, set_look, set_style, learn, set_sync, pet, set_pet, bubble_drag, set_key, set_shortcut, set_script, mics, set_mic, set_options, update, bubble_again, bubble_click, answer_click, report, take_back, ask_send, ask_mend, ask_speak, ask_close, ask_room, file::file_open, file::file_sound, file::file_read, file::file_close, file::file_copy, file::file_gist])
         .setup(|app| {
             let handle = app.handle().clone();
             let mut config: Config = app

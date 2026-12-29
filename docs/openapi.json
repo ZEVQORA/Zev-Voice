@@ -349,13 +349,15 @@
               "mongolian",
               "proofread",
               "edit",
-              "reply"
+              "reply",
+              "scam",
+              "gist"
             ],
             "title": "Task",
             "type": "string"
           },
           "text": {
-            "maxLength": 2000,
+            "maxLength": 16000,
             "title": "Text",
             "type": "string"
           }
@@ -3338,7 +3340,9 @@
                         "mongolian",
                         "proofread",
                         "edit",
-                        "reply"
+                        "reply",
+                        "scam",
+                        "gist"
                       ],
                       "type": "string"
                     },

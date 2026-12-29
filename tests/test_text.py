@@ -435,3 +435,35 @@ def test_a_message_gets_replies_to_choose_from(stub):
     assert (ask()["answer"], ask()["others"]) == (True, [])
     stub.reply = edited("WRITE", "Хараад хэлье")
     assert ask()["others"] == []
+
+
+def test_a_message_is_checked_for_a_fraud_and_never_called_safe(stub, caplog):
+    editor = GeminiTextStage("edit", KEY, model="m", base_url=f"http://127.0.0.1:{stub.server_port}")
+    c, picture = app_with(stub, editor=editor), "/9j/" + "A" * 40
+    ask = lambda **kw: c.post("/v1/text", json={"text": "Анаа яаралтай 500000 явуулаач", "task": "scam"} | kw)
+    found = lambda signs, step: said(json.dumps({"signs": signs, "step": step}))
+    stub.reply = found(["Яаралтай 500000 гуйж байна."], "CALL")
+    text = ask().json()["final_text"]
+    assert text.startswith("Залилангийн шинж байна:\n• Яаралтай") and "дугаараар залгаад" in text and "102" in text
+    stub.reply = found([], "NONE")
+    assert "тод шинж харагдсангүй" in (none := ask(text="", image=picture).json()["final_text"]) and "залгаж" in none and "аюулгүй" not in none.lower()
+    assert stub.seen[-1][2]["contents"][0]["parts"][0]["inlineData"]["data"] == picture
+    for bad in (["900000 гуйж байна."], ["They ask for money."], ["а" * 301]):
+        stub.reply = found(bad, "MONEY")
+        body = ask().json()
+        assert body["final_text"] is None and body["warnings"][0]["code"] == "scam_failed", bad
+    assert "500000" not in caplog.text
+
+
+def test_a_long_voice_message_in_a_few_lines(stub):
+    editor = GeminiTextStage("edit", KEY, model="m", base_url=f"http://127.0.0.1:{stub.server_port}")
+    c, long = app_with(stub, editor=editor), "Маргааш 10 цагт уулзаж чадахгүй нь ээ, тэгэхээр нөгөөдөр болох уу. " * 60
+    ask = lambda text=long, task="gist": c.post("/v1/text", json={"text": text, "task": task})
+    short = lambda points, todo="": said(json.dumps({"points": points, "todo": todo}))
+    stub.reply = short(["Маргааш 10 цагт уулзаж чадахгүй."], "Нөгөөдөр болох эсэхийг хэлэх.")
+    assert ask().json()["final_text"] == "• Маргааш 10 цагт уулзаж чадахгүй.\n\nХийх зүйл: Нөгөөдөр болох эсэхийг хэлэх."
+    stub.reply = short(["Маргааш 11 цагт уулзана."])
+    assert ask().json()["final_text"] is None, "an hour that nobody said"
+    stub.reply = short([])
+    assert ask().json()["warnings"][0]["code"] == "gist_failed"
+    assert ask("а" * 16_001).status_code == 422 and ask("а" * 2001, "scam").status_code == 422

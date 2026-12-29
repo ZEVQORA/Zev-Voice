@@ -2,7 +2,7 @@
 //! sound (ui/main.js); here it is cut at the pauses like a long dictation and sent, two pieces at a time. A voice in a
 //! file never gives orders. All of it is in memory only, until the page is left.
 
-use super::{asker, insert, lock, net, App, Mode};
+use super::{asker, insert, lock, net, with_token, App, Mode};
 use crate::apps::Kind;
 use crate::mic::RATE;
 use crate::speech::{self, failed, Ask, Piece, Whole};
@@ -167,6 +167,17 @@ pub fn file_read(app: AppHandle, turn: u64) -> Option<Value> {
 #[tauri::command(async)]
 pub fn file_close(app: AppHandle, turn: u64) {
     lock(&app.state::<App>().file).begin(turn);
+}
+
+/// The same in a few lines, after a tap.
+#[tauri::command(async)]
+pub fn file_gist(app: AppHandle, text: &str) -> Result<String, String> {
+    let s = app.state::<App>();
+    if !lock(&s.config).agreed {
+        return Err("not_agreed".into());
+    }
+    let new = with_token(&s, |token| net::rewrite("gist", text, token)).map_err(|code| if code == "edit_failed" { "gist_failed".into() } else { code })?;
+    Ok(written(&app, &new.text))
 }
 
 #[tauri::command(async)]
