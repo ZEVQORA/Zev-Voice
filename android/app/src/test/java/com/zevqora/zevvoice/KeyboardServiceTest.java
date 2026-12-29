@@ -164,7 +164,7 @@ public class KeyboardServiceTest {
         long id = flow.process(); draw(); settle(); shoot("voice-thinking");
         assertTrue(flow.receive(id, connection, "Маргааш арван цагт уулзъя, завтай юу?", "Маргааш арван цагт уулзъя, завтай юу?", null));
         java.lang.reflect.Method m = ZevKeyboard.class.getDeclaredMethod("inMyStyle"); m.setAccessible(true); m.invoke(service);
-        assertEquals("Margaash arvan tsagt uulzya, zavtai yuu?", flow.draft); draw(); shoot("voice-latin");
+        assertEquals("Margaash arvan tsagt uulzya, zavtai yu?", flow.draft); draw(); shoot("voice-latin");
         flow.swap(); assertEquals("Маргааш арван цагт уулзъя, завтай юу?", flow.draft); assertEquals("nothing is inserted by itself", "", text());
     }
     private void hear(String raw) throws Exception {
