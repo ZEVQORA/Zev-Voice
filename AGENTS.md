@@ -19,7 +19,7 @@ Mongolian-first keyboard with voice typing. Speak or type, check the text, inser
 
 Voice: phone → `wss /v1/live` (sound while speaking; nothing is written in the field before it is finished) → `gemini-transcribe-live-1`; if anything fails, the same sound goes `POST /v1/transcribe` (WAV + Firebase ID token) → `gemini-transcribe-1` → text → straight into the field at the cursor, with a button that takes exactly that back.
 Tidy, translate, hard Latin text: `POST /v1/text` → `gemini-3.1-flash-lite`, checked by `gemini_text.check`.
-"Зэв ээ" (`task=edit`, `reply`): Claude when `ZEV_CLAUDE_API_KEY` is set, with the same prompts and checks; without credit or an answer, Gemini (`app/engines/claude_text.py`, `docs/claude.md`).
+"Зэв ээ" (`task=edit`, `reply`): Claude when `ZEV_CLAUDE_API_KEY` is set, with the same prompts and checks: Haiku writes, changes and answers messages, Opus takes questions and pictures; without credit or an answer, Gemini (`app/engines/claude_text.py`, `docs/claude.md`).
 Typing, Latin ↔ Cyrillic and the learned style run on the phone, offline and free.
 
 ## Rules that must not break

@@ -53,9 +53,28 @@ def both():
     server.shutdown()
 
 
-def stage(server, model="claude-opus-5-6"):
+def stage(server, model="claude-opus-5-6", **kw):
     url = f"http://127.0.0.1:{server.server_port}"
-    return ClaudeTextStage("edit", "g", model="gemini-3.1-flash-lite", base_url=url, claude_key=CLAUDE_KEY, claude_model=model, claude_url=url)
+    return ClaudeTextStage("edit", "g", model="gemini-3.1-flash-lite", base_url=url, claude_key=CLAUDE_KEY, claude_model=model, claude_url=url, **kw)
+
+
+@pytest.mark.parametrize("text, said, fast", [
+    ("", "Монголын хамгийн өндөр уул аль вэ?", False), ("", "«Бичих» гэж яаж бичих вэ?", False), ("", "affect, effect хоёрын ялгаа", False),
+    ("", "Найздаа хоцорно гэж бич.", True), ("", "ээждээ мэндчилгээ бичээд өгөөч", True), ("", "bagshdaa uvchtei gej bicheed ugooch", True),
+    ("Уулзъя", "Эелдэг болго", True), ("Би явлаа", "Англиар орчуул", True)])
+def test_writing_goes_to_the_fast_model_and_questions_to_the_careful_one(both, text, said, fast):
+    both.claude = [(200, {"kind": "ANSWER", "told": False, "result": "За."})]
+    stage(both, claude_fast="claude-haiku-5-5").edit(text, said, talk=[])
+    assert both.asked[0][1]["model"] == ("claude-haiku-5-5" if fast else "claude-opus-5-6")
+
+
+def test_a_message_is_answered_fast_and_a_picture_carefully(both):
+    both.claude = [(200, {"kind": "ANSWER", "result": "За."})]
+    s = stage(both, claude_fast="claude-haiku-5-5")
+    s.reply("Маргааш ирэх үү?")
+    s.reply("", "iVBORw0KGgo=")
+    assert [b["model"] for _, b in both.asked] == ["claude-haiku-5-5", "claude-opus-5-6"]
+    assert both.asked[0][1]["output_config"]["effort"] == "low" and "fallbacks" not in both.asked[0][1] and "anthropic-beta" not in both.asked[0][0]
 
 
 def test_answers_a_question(both):
@@ -148,4 +167,4 @@ def test_settings(caplog):
         assert type(editor(ZEV_CLAUDE_API_KEY=f"sk-ant-{kind}-" + "x" * 40)) is GeminiTextStage
     assert type(editor(ZEV_CLAUDE_API_KEY="AIzaWrong")) is GeminiTextStage and "claude_key_unusable" in caplog.text and "AIzaWrong" not in caplog.text
     claude = editor(ZEV_CLAUDE_API_KEY=CLAUDE_KEY, ZEV_CLAUDE_MODEL="claude-haiku-5-5")
-    assert type(claude) is ClaudeTextStage and claude._claude_model == "claude-haiku-5-5"
+    assert type(claude) is ClaudeTextStage and claude._claude_model == claude._claude_fast == "claude-haiku-5-5"

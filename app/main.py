@@ -612,9 +612,8 @@ def create_app(
             except Exception as exc:
                 log.info("warm_failed type=%s", type(exc).__name__)
 
-        ready = getattr(recognizer, "warm", None)
-        counts, _ = await asyncio.gather(left(request, authorization),
-                                         run_in_threadpool(quietly, ready) if ready else asyncio.sleep(0))
+        ready = [w for w in (getattr(recognizer, "warm", None), getattr(service.editor, "warm", None)) if w]
+        counts, *_ = await asyncio.gather(left(request, authorization), *(run_in_threadpool(quietly, w) for w in ready))
         return {"request_id": errors.request_id_of(request), "stream": True, "words": True, "live": live is not None,
                 "usage": plans.usage(request.state.plan, *counts) if counts else None}
 

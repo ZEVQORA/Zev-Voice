@@ -48,7 +48,7 @@ Root Directory **хоосон** (repo-гийн үндэс), framework FastAPI, `
 | `ZEV_ENV`, `ZEV_GEMINI_TIER` | Багийн тест: `development`, `free`. Жинхэнэ хэрэглэгч: `production`, `paid` |
 | `ZEV_ZEVQORA_TOKEN` | Заавал биш |
 | `ZEV_GEMINI_LIVE` | `false` бол ярьж байхад үг гарахгүй, минут нь хоёр дахин хямд. Өгөөгүй бол `true` |
-| `ZEV_CLAUDE_API_KEY`, `ZEV_CLAUDE_MODEL` | Заавал биш. «Зэв ээ»-д Claude хариулна: [claude.md](claude.md). Түлхүүр нь Sensitive |
+| `ZEV_CLAUDE_API_KEY`, `ZEV_CLAUDE_MODEL`, `ZEV_CLAUDE_FAST_MODEL` | Заавал биш. «Зэв ээ»-д Claude хариулна: [claude.md](claude.md). Түлхүүр нь Sensitive |
 | `ZEV_GOOGLE_SIGN_IN` | Заавал биш. `true` бол апп «Google-ээр нэвтрэх» товч гаргана. «Google нэвтрэлт» хэсгийг дуусгасны дараа л |
 | `ZEV_MAIL_USER`, `ZEV_MAIL_PASSWORD`, `ZEV_MAIL_GOOGLE_ACCOUNT` | Заавал биш, гурвуулаа хамт. «Имэйл» хэсгийг үз. Sensitive |
 | `ZEV_BYL_PROJECT`, `ZEV_BYL_TOKEN`, `ZEV_BYL_SECRET` | Заавал биш. `ZEV_MAIL_GOOGLE_ACCOUNT`-тай хамт байвал апп дотор Plus, Pro авна: [payments.md](payments.md). Sensitive |
