@@ -2,6 +2,7 @@
 //! Zev Voice for Windows, Linux and Mac. One shortcut starts listening, the same one stops,
 //! and the text appears where the user was typing. Nothing is ever sent for the user.
 
+mod about;
 mod account;
 mod apps;
 mod file;
@@ -526,7 +527,7 @@ fn ask_mend(app: AppHandle, what: &str) {
         let text = latin.as_deref().unwrap_or(bare);
         with_token(&state, |token| match what {
             "scam" => net::rewrite("scam", bare, token),
-            "polite" => net::edit(text, "Илүү эелдэг болго", None, None, &[], token),
+            "polite" => net::edit(text, "Илүү эелдэг болго", None, None, "", &[], token),
             "translate" => net::rewrite(if text.chars().any(|c| ('\u{400}'..='\u{52f}').contains(&c)) { "translate" } else { "mongolian" }, text, token),
             _ => net::rewrite("proofread", text, token),
         })
@@ -577,7 +578,7 @@ fn ask_close(app: AppHandle) {
 #[tauri::command(async)]
 fn ask_room(app: AppHandle, height: f64) {
     if lock(&app.state::<App>().panel).is_some() {
-        room(&app, PANEL, height.clamp(72.0, 268.0));
+        room(&app, PANEL, height.clamp(72.0, 352.0));
     }
 }
 
@@ -834,14 +835,14 @@ fn obey(app: &AppHandle, id: u64, order: Order, chosen: Option<String>, window: 
 /// Does what the user said with the selected text: changes it in its place, or writes something new, such as a reply.
 fn change(app: &AppHandle, id: u64, speech: Kept, how: &str, chosen: Option<String>, window: Option<u64>) {
     let state = app.state::<App>();
-    let manner = lock(&state.config).style.manner();
+    let (manner, about) = { let c = lock(&state.config); (c.style.manner(), c.style.about.clone()) };
     let talk = Some(lock(&state.talk).clone()).filter(|t| t.0.is_some_and(|at| at.elapsed() < Duration::from_secs(300))).map(|t| t.1).unwrap_or_default();
     let ask = |old: &str, picture: Option<&str>| -> Result<net::Edited, String> {
         if old.trim().chars().count() > insert::LONGEST {
             return Err("selection_long".into());
         }
         let latin = letters::mongolian(old.trim());
-        let mut new = with_token(&state, |token| net::edit(latin.as_deref().unwrap_or(old.trim()), how, picture, manner.clone(), &talk, token))?;
+        let mut new = with_token(&state, |token| net::edit(latin.as_deref().unwrap_or(old.trim()), how, picture, manner.clone(), &about, &talk, token))?;
         let how = how.to_lowercase();
         if latin.is_some() && !new.new && !["кирил", "cyril", "kiril"].iter().any(|w| how.contains(w)) {
             new.text = letters::to_latin(&new.text); // in the letters it was written in
@@ -930,8 +931,8 @@ fn reply(app: &AppHandle) {
         insert::Copied::Text(t) => (t.trim(), None),
         insert::Copied::Picture(p) => ("", Some(p.as_str())),
     };
-    let manner = lock(&state.config).style.manner();
-    let result = if text.chars().count() > insert::LONGEST { Err("copied_long".into()) } else { with_token(&state, |token| net::reply(text, picture, manner.clone(), token)) };
+    let (manner, about) = { let c = lock(&state.config); (c.style.manner(), c.style.about.clone()) };
+    let result = if text.chars().count() > insert::LONGEST { Err("copied_long".into()) } else { with_token(&state, |token| net::reply(text, picture, manner.clone(), &about, token)) };
     settle(app, id, |app| match result {
         Err(code) => fail(app, id, if code == "edit_failed" { "reply_failed" } else { &code }),
         Ok(new) => {
@@ -1329,6 +1330,21 @@ fn web(page: &str) {
     }
 }
 
+/// Takes the question of «Миний тухай» to the user's own assistant: copied, and its page opened.
+#[tauri::command(async)]
+fn ask_about(who: &str) -> bool {
+    about::place(who).is_some_and(|address| insert::copy(about::ASK) && browse(address))
+}
+
+/// The answer the user copied there. Read only on their tap.
+#[tauri::command(async)]
+fn about_copied() -> Option<String> {
+    match insert::copied() {
+        Some(insert::Copied::Text(t)) => about::brought(&t),
+        _ => None,
+    }
+}
+
 /// From the small window: the plans page of the app.
 #[tauri::command(async)]
 fn plans(app: AppHandle) {
@@ -1446,6 +1462,7 @@ fn set_style(app: AppHandle, mut style: style::Style) {
     style.words.retain(|(a, b)| !a.trim().is_empty() && !b.trim().is_empty() && a.len() < 200 && b.len() < 400);
     style.words.truncate(200);
     style.snippets = snippets::clean(style.snippets);
+    style.about = about::cut(style.about.trim());
     let changed = {
         let s = app.state::<App>();
         let mut c = lock(&s.config);
@@ -1692,7 +1709,7 @@ fn main() {
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, Some(vec!["--hidden"])))
-        .invoke_handler(tauri::generate_handler![state, agree, account, restore, connect, web, plans, prices, buy, paid, has_google, google, plan, set_look, set_style, learn, set_sync, pet, set_pet, bubble_drag, set_key, set_shortcut, set_script, mics, set_mic, set_options, update, bubble_again, bubble_click, answer_click, report, take_back, ask_send, ask_mend, ask_speak, ask_close, ask_room, file::file_open, file::file_sound, file::file_read, file::file_close, file::file_copy, file::file_gist])
+        .invoke_handler(tauri::generate_handler![state, agree, account, restore, connect, web, ask_about, about_copied, plans, prices, buy, paid, has_google, google, plan, set_look, set_style, learn, set_sync, pet, set_pet, bubble_drag, set_key, set_shortcut, set_script, mics, set_mic, set_options, update, bubble_again, bubble_click, answer_click, report, take_back, ask_send, ask_mend, ask_speak, ask_close, ask_room, file::file_open, file::file_sound, file::file_read, file::file_close, file::file_copy, file::file_gist])
         .setup(|app| {
             let handle = app.handle().clone();
             let mut config: Config = app
@@ -1853,16 +1870,17 @@ mod tests {
         let mut c = Config::default();
         c.style.words.push(("клауд".into(), "Claude".into()));
         c.style.snippets.push(("миний хаяг".into(), "Сүхбаатар дүүрэг".into()));
+        c.style.about = "Дарханы сурагч".into();
         let text = |c: &Config| serde_json::to_string(c).unwrap();
         assert!(text(&c.clone().locked(None)).contains("Claude"), "no keyring: as before");
         let disk = text(&c.clone().locked(Some(&key)));
-        assert!(!disk.contains("Claude") && !disk.contains("Сүхбаатар") && !disk.contains("клауд"));
+        assert!(!disk.contains("сурагч") && !disk.contains("Claude") && !disk.contains("Сүхбаатар") && !disk.contains("клауд"));
         let mut back: Config = serde_json::from_str(&disk).unwrap();
         // Saved before the key is there: what is locked stays, what is new is not lost.
         back.style.words.push(("витэ".into(), "Vite".into()));
         let mut back: Config = serde_json::from_str(&text(&back.locked(None))).unwrap();
         back.unlock(&key);
-        assert_eq!((back.style.words.len(), back.style.snippets.len(), back.own.is_none()), (2, 1, true));
+        assert_eq!((back.style.words.len(), back.style.snippets.len(), back.own.is_none(), back.style.about.as_str()), (2, 1, true, "Дарханы сурагч"));
         // Another key: the settings open all the same.
         let mut other: Config = serde_json::from_str(&disk).unwrap();
         other.unlock(&super::own::new_key());

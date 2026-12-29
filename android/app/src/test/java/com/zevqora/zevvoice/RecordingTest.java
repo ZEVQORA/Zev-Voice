@@ -145,12 +145,12 @@ public class RecordingTest {
     /** A long one in a few lines after a tap, and back. A short one has no such button. */
     @Test public void shortened() throws Exception {
         String first = SAID[0]; try {
-            open(share(friend(1000))); signIn(); waitFor(String.join(" ", SAID)); assertFalse(shows("Товчлох"));
-            StringBuilder b = new StringBuilder(); while (b.length() < 420) b.append("Маргааш 10 цагт уулзахаар болсон, гэрээгээ аваад ирээрэй. "); SAID[0] = b.toString().trim(); choose(friend(1000)); waitFor(String.join(" ", SAID)); assertTrue(shows("Товчлох")); look("file-long-done");
-            String all = recording().text; press("Товчлох"); waitFor("Товчлох"); for (int i = 0; i < 300 && recording().making; i++) { Thread.sleep(10); idle(); } assertFalse("why it did not work", recording().problem.isEmpty()); assertTrue(shows(all));
-            gist = "• Маргааш 10 цагт уулзана.\\n\\nХийх зүйл: Гэрээгээ авч ирэх."; press("Товчлох"); waitFor("Бүтнээр"); String few = "• Маргааш 10 цагт уулзана.\n\nХийх зүйл: Гэрээгээ авч ирэх."; assertTrue(shows(few)); look("file-gist"); assertTrue(asked.get(asked.size() - 1).startsWith("{\"task\":\"gist\""));
+            open(share(friend(1000))); signIn(); waitFor(String.join(" ", SAID)); assertFalse(shows("Гол санааг нь харах"));
+            StringBuilder b = new StringBuilder(); while (b.length() < 420) b.append("Маргааш 10 цагт уулзахаар болсон, гэрээгээ аваад ирээрэй. "); SAID[0] = b.toString().trim(); choose(friend(1000)); waitFor(String.join(" ", SAID)); assertTrue(shows("Гол санааг нь харах")); look("file-long-done");
+            String all = recording().text; press("Гол санааг нь харах"); waitFor("Гол санааг нь харах"); for (int i = 0; i < 300 && recording().making; i++) { Thread.sleep(10); idle(); } assertFalse("why it did not work", recording().problem.isEmpty()); assertTrue(shows(all));
+            gist = "• Маргааш 10 цагт уулзана.\\n\\nХийх зүйл: Гэрээгээ авч ирэх."; press("Гол санааг нь харах"); waitFor("Бүтнээр нь харах"); String few = "• Маргааш 10 цагт уулзана.\n\nХийх зүйл: Гэрээгээ авч ирэх."; assertTrue(shows(few)); look("file-gist"); assertTrue(asked.get(asked.size() - 1).startsWith("{\"task\":\"gist\""));
             press("Хуулах"); assertEquals("what is on the page", few, app.getSystemService(android.content.ClipboardManager.class).getPrimaryClip().getItemAt(0).getText().toString());
-            int now = asked.size(); press("Бүтнээр"); assertTrue(shows(all)); press("Товчлох"); assertTrue(shows(few)); assertEquals("asked once", now, asked.size()); press("Өөр файл"); choose(friend(1000)); waitFor(all); assertEquals("", recording().gist);
+            int now = asked.size(); press("Бүтнээр нь харах"); assertTrue(shows(all)); press("Гол санааг нь харах"); assertTrue(shows(few)); assertEquals("asked once", now, asked.size()); press("Өөр файл"); choose(friend(1000)); waitFor(all); assertEquals("", recording().gist);
         } finally { SAID[0] = first; }
     }
     private void choose(Uri u) throws Exception { java.lang.reflect.Method m = SetupActivity.class.getDeclaredMethod("onActivityResult", int.class, int.class, Intent.class); m.setAccessible(true); m.invoke(a, 10, -1, new Intent().setData(u)); signIn(); }

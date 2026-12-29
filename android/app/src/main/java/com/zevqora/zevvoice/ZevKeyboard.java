@@ -474,7 +474,7 @@ public final class ZevKeyboard extends InputMethodService implements KeyboardVie
     }
     private void answerCard() {
         if (reading == null && !flagging && !others.isEmpty()) { replies(); return; }
-        TextView says = ui.text(reading != null ? reading : flagging ? "Энэ хариуг буруу, доромж гэж Zev-ийн багт илгээх үү? Зөвхөн энэ хариулт очно, хүн уншина." : answer, 16, ui.fg, false); says.setPadding(dp(16),dp(12),dp(16),dp(12)); says.setLineSpacing(0, 1.15f); says.setMaxLines(Math.max(2, Math.min(7, (getResources().getConfiguration().screenHeightDp - 480) / 22))); // never the whole screen of a small phone
+        TextView says = ui.text(reading != null ? reading : flagging ? "Энэ хариуг буруу, доромж гэж Zev-ийн багт илгээх үү? Зөвхөн энэ хариулт очно, хүн уншина." : answer, 16, ui.fg, false); if (warning && reading == null && !flagging) says.setText(verdict(answer)); says.setPadding(dp(16),dp(12),dp(16),dp(12)); says.setLineSpacing(0, 1.15f); says.setMaxLines(Math.max(2, Math.min(warning ? 11 : 7, (getResources().getConfiguration().screenHeightDp - 480) / 22))); // never the whole screen of a small phone
         says.setMovementMethod(new android.text.method.ScrollingMovementMethod());
         says.setBackground(ui.shape(ui.panel,18,false)); says.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE); LinearLayout.LayoutParams room = new LinearLayout.LayoutParams(-1,-2); room.setMargins(0,0,0,dp(4));
         if (reading != null || flagging) panel.addView(says, room);
@@ -489,6 +489,11 @@ public final class ZevKeyboard extends InputMethodService implements KeyboardVie
             if (about != null) action(under,"Өөрөөр хэлэх","Яаж хариулахыг дуугаар хэлэх",1.15f,false,() -> startVoice(new Ask(about)));
             action(under,"Хаах","Хариултыг хаах",1,warning,() -> { answer = null; draw(); });
         }
+    }
+    /** What was found stands first and bold: it must be understood at a glance. */
+    private CharSequence verdict(String text) {
+        android.text.SpannableString s = new android.text.SpannableString(text); int end = text.indexOf('\n'); if (end < 0) return s;
+        s.setSpan(new android.text.style.StyleSpan(android.graphics.Typeface.BOLD), 0, end, 0); s.setSpan(new android.text.style.RelativeSizeSpan(1.15f), 0, end, 0); return s;
     }
     /** What to answer to a message: the person picks, and only a tap puts one in. */
     private void replies() {
@@ -708,7 +713,7 @@ public final class ZevKeyboard extends InputMethodService implements KeyboardVie
         if (f.picture) t.add(tool("Зургийг орчуулах","Зурган дээрх бичвэрийг монгол болгох",false,() -> about(null, f.chosen, MONGOLIAN)));
         else if (Clips.foreign(f.text) && (typist.words == null || typist.words.mongolian(f.text.trim()) == null)) t.add(tool("Монголоор","Хуулсан бичвэрийг монгол болгох",false,() -> about(f.text, false, MONGOLIAN)));
         else t.add(tool(Clips.brief(f.text, 14),"Буулгах: " + Clips.brief(f.text, 80),true,() -> paste(f.text)));
-        if (!f.picture && Clips.risky(f.text)) { t.add(tool("Залилан уу?","Хуулсан мессеж залилан эсэхийг шалгах",false,() -> about(f.text, false, SCAM))); return t; }
+        if (!f.picture && Clips.risky(f.text)) { t.add(tool("Залилан шалгах","Хуулсан мессеж залилан эсэхийг шалгах",false,() -> about(f.text, false, SCAM))); return t; }
         t.add(tool(f.picture ? "Зурагт хариулах" : "Хариулах","Хуулсан асуулт, мессежид хариулах",false,() -> about(f.text, f.chosen, REPLY))); return t;
     }
     private void paste(String text) {
@@ -724,7 +729,7 @@ public final class ZevKeyboard extends InputMethodService implements KeyboardVie
         String no = refusal(); if (no == null && text != null && text.codePointCount(0, text.length()) > 2000) no = "copied_long";
         if (no != null) { flow.refuse(ic, no); draw(); return; }
         String picked = chosen ? clips.picture : null; android.net.Uri uri = text == null && picked == null ? clipPicture() : null; clips.picture = null;
-        AsrClient client = client(); client.manner = typist.style.manner(); request = client; answer = null; warning = what == SCAM; others = new ArrayList<>(); reading = what == SCAM ? "Шалгаж байна…" : text == null ? "Зургийг уншиж байна…" : mongolian ? "Орчуулж байна…" : "Хариу бодож байна…"; draw();
+        AsrClient client = client(); client.manner = typist.style.manner(); client.about = () -> store.secret("about"); request = client; answer = null; warning = what == SCAM; others = new ArrayList<>(); reading = what == SCAM ? "Шалгаж байна…" : text == null ? "Зургийг уншиж байна…" : mongolian ? "Орчуулж байна…" : "Хариу бодож байна…"; draw();
         network.execute(() -> {
             String picture = picked != null ? picked : uri == null ? null : PickActivity.read(this, uri);
             AsrClient.Result r = text == null && picture == null ? new AsrClient.Result(0, null, null, "nothing_copied") : what == SCAM ? client.scam(text, picture) : text == null ? client.edit("", mongolian ? PICTURE : null, picture) : mongolian ? client.rewrite(text, "mongolian") : client.edit(text, null, null);
@@ -759,13 +764,13 @@ public final class ZevKeyboard extends InputMethodService implements KeyboardVie
     }
     private void buttons(LinearLayout card, Clips.Clip c) {
         LinearLayout line = new LinearLayout(this); line.setPadding(dp(6),0,dp(6),dp(3)); card.addView(line);
-        if (c == null) { action(line,"Хариулах","Зураг дээрх асуулт, мессежид хариулах",1,true,() -> about(null, false, REPLY)); action(line,"Монголоор","Зурган дээрх бичвэрийг монгол болгох",1,false,() -> about(null, false, MONGOLIAN)); action(line,"Залилан уу?","Зураг дээрх мессеж залилан эсэхийг шалгах",1.1f,false,() -> about(null, false, SCAM)); return; }
+        if (c == null) { action(line,"Хариулах","Зураг дээрх асуулт, мессежид хариулах",1,true,() -> about(null, false, REPLY)); action(line,"Монголоор","Зурган дээрх бичвэрийг монгол болгох",1,false,() -> about(null, false, MONGOLIAN)); action(line,"Залилан шалгах","Зураг дээрх мессеж залилан эсэхийг шалгах",1.1f,false,() -> about(null, false, SCAM)); return; }
         boolean foreign = Clips.foreign(c.text), risky = Clips.risky(c.text); Runnable check = () -> about(c.text, false, SCAM);
         action(line,"Хариулах","Энэ асуулт, мессежид хариулах",1,true,() -> about(c.text, false, REPLY));
         if (foreign) action(line,"Монголоор","Монгол болгох",1.05f,false,() -> about(c.text, false, MONGOLIAN));
-        else if (risky) action(line,"Залилан уу?","Залилан эсэхийг шалгах",1.1f,false,check);
+        else if (risky) action(line,"Залилан шалгах","Залилан эсэхийг шалгах",1.1f,false,check);
         else action(line,"Устгах","Жагсаалтаас устгах",1,false,() -> { clips.drop(c); pins(); draw(); });
-        if (foreign && risky) action(line,"Залилан уу?","Залилан эсэхийг шалгах",1.1f,false,check);
+        if (foreign && risky) action(line,"Залилан шалгах","Залилан эсэхийг шалгах",1.1f,false,check);
         else action(line,c.pinned ? "Болих" : "Тогтоох",c.pinned ? "Тогтоосныг болих" : "Энд үргэлж байлгах",1,false,() -> { if (!clips.pin(c, !c.pinned)) toast("20-оос олныг тогтоохгүй"); else if (!pins()) { clips.pin(c, false); toast("Хадгалж чадсангүй"); } opened = null; draw(); });
     }
     /** The setting was turned on or off. */
@@ -923,7 +928,7 @@ public final class ZevKeyboard extends InputMethodService implements KeyboardVie
     private void send(long id, Speech speaking) { send(id, speaking, null); }
     /** `typed`: what was written to Zev in place of speech. */
     private void send(long id, Speech speaking, String typed) {
-        Ask about = ask; DraftFlow.Said before = earlier; String selection = chosen; AsrClient client = client(); client.manner = typist.style.manner(); client.talk = SystemClock.elapsedRealtime() - talked < 300_000 ? new ArrayList<>(talk) : new ArrayList<>(); String field = field(); request = client;
+        Ask about = ask; DraftFlow.Said before = earlier; String selection = chosen; AsrClient client = client(); client.manner = typist.style.manner(); client.about = () -> store.secret("about"); client.talk = SystemClock.elapsedRealtime() - talked < 300_000 ? new ArrayList<>(talk) : new ArrayList<>(); String field = field(); request = client;
         network.execute(() -> {
             AsrClient.Result heard = typed != null ? new AsrClient.Result(200, typed, typed, null) : speaking.answer(); String called = heard.raw == null ? null : Speech.told(heard.raw), told = about != null && called == null ? heard.raw : called;
             // "Хуулсныг орчуул": only then what was copied is read.

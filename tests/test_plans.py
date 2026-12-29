@@ -140,6 +140,18 @@ def test_every_app_says_the_same_about_the_plans():
     assert str(plans.TASTE) in lines[3]
 
 
+def test_every_app_asks_the_same_about_the_user():
+    """«Миний тухай»: one page and one question on the phones and the computer."""
+    root = Path(__file__).resolve().parents[1]
+    java, swift, desktop = root / "android/app/src/main/java/com/zevqora/zevvoice", root / "ios/Sources", root / "desktop"
+    apps = {"android": (java / "About.java", java / "SetupActivity.java"), "ios": (swift / "ZevCore/About.swift", swift / "ZevVoice/Home.swift"), "desktop": (desktop / "src/about.rs", desktop / "ui/index.html", desktop / "ui/main.js")}
+    lines = [line for line in (root / "shared/about.tsv").read_text(encoding="utf-8").splitlines() if line and not line.startswith("#")]
+    assert len(lines) == 8
+    for name, files in apps.items():
+        text = "".join(f.read_text(encoding="utf-8") for f in files)
+        assert not [line for line in lines if line not in text], name
+
+
 def test_what_an_admin_gives_counts_when_it_is_more():
     soon, later = 4e9, 5e9
     assert plans.better(("free", None), (None, None)) == ("free", None) == plans.better(("plus", 5), ("pro", 5))

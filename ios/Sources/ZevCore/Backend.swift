@@ -302,11 +302,11 @@ public actor Backend {
     }
     /// Does what the user said with a text they chose: changes, translates or answers it, or writes a new one when it is empty.
     /// `look`: a number or a "not" changed, the user should read it again. `new`: not a change of the text but a new one.
-    /// `picture`: what they copied, JPEG in base64. Without `told`: answers the text or the picture.
-    public func edit(_ text: String, _ told: String?, picture: String? = nil, manner: Manner? = nil, talk: [Turn]? = nil) async throws -> Edited {
+    /// `about`: what they told Zev about themselves. `picture`: what they copied, JPEG in base64. Without `told`: answers the text or the picture.
+    public func edit(_ text: String, _ told: String?, picture: String? = nil, manner: Manner? = nil, about: String? = nil, talk: [Turn]? = nil) async throws -> Edited {
         let t = text.trimmingCharacters(in: .whitespacesAndNewlines); if t.unicodeScalars.count > 2000 { throw BackendError("selection_long") }
-        struct Ask: Encodable { let text, task: String; let instruction, image: String?; let manner: Manner?; let talk: [Turn]? }
-        let r = try await api("text", JSONEncoder().encode(Ask(text: t, task: told == nil ? "reply" : "edit", instruction: told, image: picture, manner: manner, talk: talk)), "application/json")
+        struct Ask: Encodable { let text, task: String; let instruction, image, about: String?; let manner: Manner?; let talk: [Turn]? }
+        let r = try await api("text", JSONEncoder().encode(Ask(text: t, task: told == nil ? "reply" : "edit", instruction: told, image: picture, about: about?.isEmpty == false ? about : nil, manner: manner, talk: talk)), "application/json")
         guard let out = r.final, !out.isEmpty else { throw BackendError(r.warnings.contains("no_selection") ? "no_selection" : told == nil ? "reply_failed" : "edit_failed") }
         return Edited(text: out, look: r.warnings.contains("check_meaning"), new: r.new, answer: r.answer, others: r.others)
     }

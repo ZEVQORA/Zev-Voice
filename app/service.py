@@ -165,14 +165,14 @@ class TranscriptionService:
         return await self._run(run)
 
     async def edit(self, text: str, instruction: str | None, style: dict | None = None,
-                   talk: list[dict] | None = None, image: str | None = None) -> TranscriptionResult:
+                   talk: list[dict] | None = None, image: str | None = None, about: str | None = None) -> TranscriptionResult:
         """Changes a text the user chose the way they said. Refused or failed: the original stays. Without an
         instruction: what to answer to what they copied."""
         def run() -> TranscriptionResult:
             seen: list[tuple] = []
 
             def change(source: str) -> str:
-                more = {k: v for k, v in (("style", style), ("talk", talk if instruction else None), ("image", image)) if v is not None}
+                more = {k: v for k, v in (("style", style), ("talk", talk if instruction else None), ("image", image), ("about", about)) if v is not None}
                 out, *flags = self.editor.edit(source, instruction, **more) if instruction else self.editor.reply(source, **more)
                 seen.append(tuple(flags))
                 return out

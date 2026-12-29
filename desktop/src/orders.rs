@@ -80,7 +80,7 @@ fn remember(told: &str) -> Option<Order> {
 
 const RISKY: [&str; 26] = ["://", "www.", ".com", ".mn", "₮", "төгрөг", "мөнгө", "шилжүүл", "зээл", "хожсон", "хожлоо", "хонжвор", "нууц үг", "карт", "банк", "mungu", "mongo ", "shiljuul", "zeel", "password", "bitcoin", "crypto", "крипто", "prize", "loan", "bank"];
 
-/// Money, a link, a code or an account number in it: worth the button «Залилан уу?». Same as Clips.java and Clips.swift, shared/risky.tsv.
+/// Money, a link, a code or an account number in it: worth the button «Залилан шалгах». Same as Clips.java and Clips.swift, shared/risky.tsv.
 pub fn risky(text: &str) -> bool {
     let s = text.to_lowercase();
     let mut run = 0;

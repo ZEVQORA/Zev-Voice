@@ -75,6 +75,9 @@ class TextRequest(BaseModel):
     task: Literal[TEXT_TASKS]
     instruction: str | None = Field(default=None, min_length=1, max_length=500)
     manner: Manner | None = None
+    #: Who the user is and how they write, in their own words or brought from another assistant. They wrote it into the app
+    #: for this; it lies locked on their device and is not kept here.
+    about: str | None = Field(default=None, min_length=1, max_length=1500)
     #: The app can show an answer beside the field. What was said before comes from its memory; nothing is kept here.
     talk: list[Turn] | None = Field(default=None, max_length=4)
     #: A picture the user copied or chose, often a screenshot: JPEG or PNG in base64, up to 1.5 MB. Passed on, never kept.
@@ -834,6 +837,8 @@ def create_app(
             raise ApiError(422, errors.INVALID_REQUEST, f"text is longer than {MAX_TEXT_CHARS} characters")
         if body.image and not zev and body.task != "scam":
             raise ApiError(422, errors.INVALID_REQUEST, "image goes with task=edit, reply or scam")
+        if body.about and not zev:
+            raise ApiError(422, errors.INVALID_REQUEST, "about goes with task=edit or reply")
         if not source and body.task != "edit" and not body.image:  # an edit without a text writes a new one
             raise ApiError(422, errors.INVALID_REQUEST, "text must not be blank")
         told = write_digits((body.instruction or "").strip())
@@ -846,7 +851,8 @@ def create_app(
             usage = await spend(request, authorization, 0, zev=zev, task=body.task)
         calls = telemetry.begin()
         result = await (service.edit(source, told or None, body.manner.model_dump() if body.manner else None,
-                                      [t.model_dump() for t in body.talk] if body.talk is not None else None, body.image) if zev else service.rewrite(source, body.task, body.image))
+                                      [t.model_dump() for t in body.talk] if body.talk is not None else None, body.image,
+                                      (body.about or "").strip() or None) if zev else service.rewrite(source, body.task, body.image))
         if result.final_text is None and any(w["code"].endswith("_failed") for w in result.warnings):
             give_back(request, calls)
         return reply(request, {

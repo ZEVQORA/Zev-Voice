@@ -23,6 +23,8 @@ pub struct Style {
     pub emoji: Vec<String>,
     /// Which of the four beginnings was chosen, 0 none. It stays on this computer.
     pub age: u8,
+    /// Who the user is and how they write, as they told Zev on «Миний тухай». It goes along only when Zev writes.
+    pub about: String,
 }
 
 /// Short forms of chats that no dictionary has. Only these, emoji and the number of words are looked at.

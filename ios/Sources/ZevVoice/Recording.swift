@@ -85,7 +85,7 @@ import ZevCore
         guard Self.sample > 1 else { return }
         step = [.working, .done, .failed][min(Self.sample, 4) - 2]; whole = 185; at = step == .done ? 185 : 40; again = step == .failed
         text = "Сайн байна уу? Маргааш 10 цагт уулзахаар болсон. Та ирэхдээ гэрээгээ аваад ирээрэй."
-        if step == .done { text = Array(repeating: text, count: 6).joined(separator: " ") } // long enough for «Товчлох»
+        if step == .done { text = Array(repeating: text, count: 6).joined(separator: " ") } // long enough for «Гол санааг нь харах»
         if again { problem = BackendError("no_network").message }
     }
     #else
@@ -148,7 +148,7 @@ struct RecordingPage: View {
         case .working: Button("Болих") { m.leaveRecording() }.buttonStyle(Press(main: false))
         case .done:
             copy(main: true)
-            if recording.isLong { Button(recording.making ? "Товчилж байна…" : recording.brief ? "Бүтнээр" : "Товчлох") { m.shorten() }.buttonStyle(Press(main: false)).disabled(recording.making) }
+            if recording.isLong { Button(recording.making ? "Товчилж байна…" : recording.brief ? "Бүтнээр нь харах" : "Гол санааг нь харах") { m.shorten() }.buttonStyle(Press(main: false)).disabled(recording.making) }
             choose("Өөр файл", main: false)
         case .failed:
             if out { enter } else if recording.again { Button("Дахин оролдох") { recording.retry() }.buttonStyle(Press()) }

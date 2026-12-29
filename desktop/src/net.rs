@@ -263,7 +263,7 @@ pub fn lists(body: Option<&Value>, token: &str) -> Result<Value, String> {
 /// `talk`: what the person and Zev said to each other before.
 /// What to answer to a text or a picture the user copied (JPEG in base64). No instruction: Zev sees by itself whether it is
 /// a question or a message.
-pub fn reply(text: &str, picture: Option<&str>, manner: Option<Value>, token: &str) -> Result<Edited, String> {
+pub fn reply(text: &str, picture: Option<&str>, manner: Option<Value>, about: &str, token: &str) -> Result<Edited, String> {
     let mut ask = serde_json::json!({"task": "reply", "text": text});
     if let Some(p) = picture {
         ask["image"] = p.into();
@@ -271,12 +271,15 @@ pub fn reply(text: &str, picture: Option<&str>, manner: Option<Value>, token: &s
     if let Some(m) = manner {
         ask["manner"] = m;
     }
+    if !about.is_empty() {
+        ask["about"] = about.into();
+    }
     let (status, body) = post_json(&format!("{}/v1/text", api()), &[("Authorization", &format!("Bearer {token}"))], &ask)?;
     edited(status, &body)
 }
 
 /// `picture`: what the instruction is about, when the user copied one and speaks of it.
-pub fn edit(text: &str, instruction: &str, picture: Option<&str>, manner: Option<Value>, talk: &[(String, String)], token: &str) -> Result<Edited, String> {
+pub fn edit(text: &str, instruction: &str, picture: Option<&str>, manner: Option<Value>, about: &str, talk: &[(String, String)], token: &str) -> Result<Edited, String> {
     let bearer = format!("Bearer {token}");
     let mut ask = serde_json::json!({"task": "edit", "text": text, "instruction": instruction,
         "talk": talk.iter().map(|(asked, answered)| serde_json::json!({"asked": asked, "answered": answered})).collect::<Vec<_>>()});
@@ -285,6 +288,9 @@ pub fn edit(text: &str, instruction: &str, picture: Option<&str>, manner: Option
     }
     if let Some(m) = manner {
         ask["manner"] = m;
+    }
+    if !about.is_empty() {
+        ask["about"] = about.into();
     }
     let (status, body) = post_json(&format!("{}/v1/text", api()), &[("Authorization", &bearer)], &ask)?;
     edited(status, &body)

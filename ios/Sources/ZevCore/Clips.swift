@@ -28,7 +28,7 @@ public struct Clips: Sendable {
     public var pinned: [String] { all.filter(\.pinned).map(\.text) }
 
     private static let risks = ["://", "www.", ".com", ".mn", "₮", "төгрөг", "мөнгө", "шилжүүл", "зээл", "хожсон", "хожлоо", "хонжвор", "нууц үг", "карт", "банк", "mungu", "mongo ", "shiljuul", "zeel", "password", "bitcoin", "crypto", "крипто", "prize", "loan", "bank"]
-    /// Money, a link, a code or an account number in it: worth the button «Залилан уу?». shared/risky.tsv
+    /// Money, a link, a code or an account number in it: worth the button «Залилан шалгах». shared/risky.tsv
     public static func risky(_ text: String) -> Bool {
         let s = text.lowercased(); guard s.split(whereSeparator: \.isWhitespace).count > 3 else { return false }
         if risks.contains(where: s.contains) { return true }

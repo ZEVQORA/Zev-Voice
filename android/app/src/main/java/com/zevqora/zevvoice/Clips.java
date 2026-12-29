@@ -43,7 +43,7 @@ final class Clips {
     /** One line of it, for a button. */
     static String brief(String text, int most) { String s = text.trim().replaceAll("\\s+", " "); return s.length() <= most ? s : s.substring(0, most).trim() + "…"; }
     private static final String[] RISKY = {"://", "www.", ".com", ".mn", "₮", "төгрөг", "мөнгө", "шилжүүл", "зээл", "хожсон", "хожлоо", "хонжвор", "нууц үг", "карт", "банк", "mungu", "mongo ", "shiljuul", "zeel", "password", "bitcoin", "crypto", "крипто", "prize", "loan", "bank"};
-    /** Money, a link, a code or an account number in it: worth the button «Залилан уу?». shared/risky.tsv */
+    /** Money, a link, a code or an account number in it: worth the button «Залилан шалгах». shared/risky.tsv */
     static boolean risky(String text) {
         String s = text.trim().toLowerCase(java.util.Locale.ROOT); if (s.split("\\s+").length < 4) return false;
         for (String w : RISKY) if (s.contains(w)) return true;
