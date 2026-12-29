@@ -43,6 +43,8 @@ const open = async (theme = "day", wide = 1060) => {
       if (cmd === "set_style") return void Object.assign(style, args.style);
       if (cmd === "ask_about") return (app.who = args.who), true;
       if (cmd === "about_copied") return app.brought || null;
+      if (cmd === "about_came") return app.came || null;
+      if (cmd === "about_read") return void (app.came = null);
       if (cmd === "file_copy") return (app.copied = args.text), true;
       if (cmd === "file_read") {
         const all = app.sound.reduce((n, s) => n + s.length, 0) / 16000, { code = null, upto = text.length } = app.fail || {}; let said = "";
@@ -106,7 +108,12 @@ try {
     await page.click("#aboutwho button"); assert.equal(await page.evaluate(() => app.who), "ChatGPT"); assert.deepEqual(await seen(), ["Хариуг буулгах"]); await shot(page, `8-about-asked-${theme}`);
     await page.click("#aboutpaste"); assert.equal(await page.textContent("#about .note"), "Эхлээд хариугаа хуулаарай");
     await page.evaluate((me) => (app.brought = me), me); await page.click("#aboutpaste"); assert.deepEqual(await seen(), ["Хадгалах"]); assert.equal(await page.inputValue("#abouttext"), me); await page.click("#aboutkeep"); assert.deepEqual(await seen(), ["Устгах"]); await shot(page, `8-about-kept-${theme}`);
-    await page.click("#about .back"); assert.equal(await page.textContent("#isabout"), "✓"); await page.click(".open[value=about]"); await page.click("#aboutdrop"); assert.equal(await page.inputValue("#abouttext"), ""); assert.deepEqual(await seen(), ["ChatGPT", "Gemini", "Claude"]); await page.close();
+    await page.click("#about .back"); assert.equal(await page.textContent("#isabout"), "✓"); await page.click(".open[value=about]"); await page.click("#aboutdrop"); assert.equal(await page.inputValue("#abouttext"), ""); assert.deepEqual(await seen(), ["ChatGPT", "Gemini", "Claude"]);
+    // Sent by the assistant through the link: shown, and kept only by a tap. Then it is gone from the server.
+    const come = async (text) => { await page.click("#about .back"); await page.evaluate((t) => (app.came = t), text); await page.click(".open[value=about]"); }, left = () => page.evaluate(() => app.came);
+    await come(me); assert.deepEqual(await seen(), ["Хадгалах", "Болих"]); assert.equal(await page.inputValue("#abouttext"), me); assert.match(await page.textContent("#aboutsay"), /ирлээ/); assert.equal(await page.evaluate(() => style.about || ""), ""); await shot(page, `8-about-came-${theme}`);
+    await page.click("#aboutnot"); assert.deepEqual([await seen(), await page.inputValue("#abouttext"), await left()], [["ChatGPT", "Gemini", "Claude"], "", null]);
+    await come(me); await page.click("#aboutkeep"); assert.deepEqual([await seen(), await left()], [["Устгах"], null]); await come(me); assert.deepEqual([await seen(), await left()], [["Устгах"], null], "the same again says nothing"); await page.close();
   });
   for (const theme of ["day", "night"]) await step(`the way from the file to the text, ${theme}`, async () => {
     page = await open(theme); await page.click(".open[value=file]"); if (theme === "night") await shot(page, "1-empty-night");

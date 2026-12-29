@@ -6,6 +6,8 @@ public enum About {
     public static let longest = 1500
     public static let why = "Zev чамайг таньдаг болбол хариуг чинь чам шиг бичнэ. Чамайг мэддэг AI-аас асуугаад авчир."
     public static let copied = "Асуулт хуулагдлаа. Тэнд буулгаад илгээ. Хариуг нь хуулаад энд буцаж ир."
+    /// It came through the link that the user added to their assistant (GET /v1/about).
+    public static let came = "AI-аас чинь чиний тухай шинэ бичвэр ирлээ. Уншаад зөв бол хадгал."
     public static let paste = "Хариуг буулгах"
     public static let hint = "Эсвэл өөрөө бич: Би Дарханд амьдардаг сурагч. Найздаа товч, багшдаа хүндэтгэлтэй бичдэг."
     public static let place = "Шифрлэж зөвхөн энэ төхөөрөмжид хадгална. Зэвээр бичүүлэх бүрд Claude эсвэл Gemini-д хамт очно, Google уншиж болзошгүй. Нууц үг, регистр, картын дугаар бүү оруул."

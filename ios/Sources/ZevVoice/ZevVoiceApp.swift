@@ -205,7 +205,7 @@ final class Recorder {
             do {
                 switch how {
                 case .signIn: try await backend.signIn(a, password)
-                case .create: try await backend.create(a, password)
+                case .create: again = .now + 30; try await backend.create(a, password)
                 case .reset:
                     defer { sending = false }
                     problem = "Түр хүлээнэ үү…"; try await backend.resetPassword(a); problem = "Бүртгэлтэй бол нууц үг солих холбоос имэйлд очно"
@@ -214,7 +214,11 @@ final class Recorder {
             await look(); refreshUsage()
         }
     }
-    func sendLink() { run { [self] in try await backend.sendLink(); problem = "Дахин илгээлээ" } }
+    /// A letter has just gone: a second one makes no sense before this.
+    @Published var again = Date.distantPast
+    func sendLink() { run { [self] in try await backend.sendLink(); again = .now + 30; problem = "Дахин илгээлээ" } }
+    func came() async -> String? { await backend.came() }
+    func cameRead() { Task { await backend.cameRead() } }
     /// `quietly`: the app came back to the front, perhaps from the email.
     func confirm(quietly: Bool = false) {
         guard pending != nil else { return }

@@ -259,6 +259,22 @@ pub fn lists(body: Option<&Value>, token: &str) -> Result<Value, String> {
     }
 }
 
+/// What the user's own assistant wrote about them through their link. None: nothing is waiting.
+pub fn came(token: &str) -> Result<Option<String>, String> {
+    let r = ours(AGENT.get(format!("{}/v1/about", api()))).header("Authorization", format!("Bearer {token}")).call();
+    match read(r)? {
+        (200, answer) => Ok(answer["text"].as_str().map(str::to_owned)),
+        (401 | 403, _) => Err("unauthorized".into()),
+        _ => Err("engine_error".into()),
+    }
+}
+
+/// They read it and kept it or not: it goes from the server.
+pub fn came_read(token: &str) -> Result<(), String> {
+    read(ours(AGENT.delete(format!("{}/v1/about", api()))).header("Authorization", format!("Bearer {token}")).call())?;
+    Ok(())
+}
+
 /// `manner`: how the user writes in chats (Style::manner), for a new text in their name.
 /// `talk`: what the person and Zev said to each other before.
 /// What to answer to a text or a picture the user copied (JPEG in base64). No instruction: Zev sees by itself whether it is
