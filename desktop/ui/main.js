@@ -87,7 +87,8 @@ function renew(u) {
   $("fresh").querySelector("small").textContent = ready ? `${u.version} · Шинэчлэх` : "";
   $("running").textContent = `Zev Voice ${now.version}`;
   $("newer").textContent = u.state === "busy" ? "Түр хүлээнэ үү…" : u.state === "failed" ? (u.version ? "Шинэчилж чадсангүй. Дахин оролдоно уу" : "Шалгаж чадсангүй. Интернэтээ шалгана уу")
-    : ready ? `${u.version} бэлэн. ${mac ? "Дараа нь микрофон, Accessibility-г дахин зөвшөөрнө" : "Апп хаагдаад өөрөө нээгдэнэ"}` : u.state === "newest" ? "Хамгийн шинэ хувилбар" : "";
+    : ready ? `${u.version} бэлэн. ${mac ? "Дараа нь микрофон, Accessibility-г дахин зөвшөөрнө" : "Апп хаагдаад өөрөө нээгдэнэ"}` : u.state === "newest" ? "Хамгийн шинэ хувилбар" : u.state === "store" ? "Microsoft Store шинэчилнэ" : "";
+  $("look4").hidden = u.state === "store";
   $("look4").textContent = ready ? "Шинэчлэх" : "Шалгах";
   $("look4").disabled = $("fresh").disabled = u.state === "busy";
   $("auto").hidden = !u.can;

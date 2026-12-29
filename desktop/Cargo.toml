@@ -31,6 +31,7 @@ tauri-plugin-updater = { version = "2.14.1", default-features = false, features 
 [target.'cfg(windows)'.dependencies]
 keyring = { version = "3", features = ["windows-native"] }
 windows-sys = { version = "0.61", features = ["Win32_UI_WindowsAndMessaging", "Win32_UI_Input_KeyboardAndMouse", "Win32_Foundation", "Win32_System_Threading", "Win32_Graphics_Dwm"] }
+windows = { version = "0.61", features = ["ApplicationModel_Activation", "Security_Authorization_AppCapabilityAccess"] } # the Microsoft Store's package; Tauri brings it anyway
 
 [target.'cfg(target_os = "linux")'.dependencies]
 keyring = { version = "3", default-features = false, features = ["async-secret-service", "tokio", "crypto-rust"] }

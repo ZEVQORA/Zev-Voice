@@ -49,6 +49,20 @@ jobs:
             desktop/target/release/bundle/appimage/*.AppImage
           if-no-files-found: error
       - if: runner.os == 'Windows'
+        name: The package for the Microsoft Store
+        shell: pwsh
+        run: |
+          powershell -ExecutionPolicy Bypass -File desktop/store/pack.ps1 store
+          if ($LASTEXITCODE) { exit 1 }
+          $tests = Get-ChildItem desktop/target/debug/deps/zev_voice-*.exe | Sort-Object LastWriteTime | Select-Object -Last 1
+          powershell -ExecutionPolicy Bypass -File desktop/tests/store.ps1 store-pictures (Get-Item store/*.msix).FullName $tests.FullName
+      - if: always() && runner.os == 'Windows'
+        uses: actions/upload-artifact@v4
+        with: { name: store-pictures, path: store-pictures, if-no-files-found: ignore }
+      - if: runner.os == 'Windows'
+        uses: actions/upload-artifact@v4
+        with: { name: ZevVoice-microsoft-store, path: store/*.msix, if-no-files-found: error }
+      - if: runner.os == 'Windows'
         name: An older version updates itself to this one
         shell: pwsh
         run: powershell -ExecutionPolicy Bypass -File desktop/tests/update.ps1 (Get-Item desktop/target/release/bundle/nsis/*-setup.exe).FullName

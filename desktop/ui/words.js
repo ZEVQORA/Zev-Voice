@@ -44,6 +44,7 @@ const WORDS = {
   file_long: "Бичлэг 10 минутаас урт байна. Богино хэсгийг нь сонгоно уу.",
   file_silent: "Яриа олдсонгүй.",
   autostart: "Автомат асаалтыг өөрчилж чадсангүй",
+  autostart_windows: "Windows-ийн Settings → Apps → Startup дотор асаана уу",
 };
 const say = (code) => WORDS[code] || "Болсонгүй. Дахин оролдоно уу";
 
