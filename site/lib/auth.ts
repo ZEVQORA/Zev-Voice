@@ -99,5 +99,5 @@ export async function removeAccount(s: Session, password: string): Promise<void>
 }
 
 /** For the dashboard only. The sign-in token is good for an hour; whether it opens anything is decided by the database. */
-export const signIn = (email: string, password: string): Promise<{ token: string } | "wrong" | "network"> =>
-  enter("signInWithPassword", email, password).then((s) => ({ token: s.token }), (e: Trouble) => (e === "network" ? "network" : "wrong"));
+export const signIn = (email: string, password: string): Promise<Session | "wrong" | "network"> =>
+  enter("signInWithPassword", email, password).catch((e: Trouble) => (e === "network" ? "network" : "wrong"));

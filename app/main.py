@@ -262,7 +262,7 @@ def create_app(
         codes = FirestoreCodes(settings.firebase_project_id)
 
     if guard is None and settings.quota_mode == "firebase" and settings.google_account and settings.firebase_web_key:
-        guard = guard_of.Guard(settings.firebase_project_id, json.loads(settings.google_account), settings.firebase_web_key)
+        guard = guard_of.Guard(settings.firebase_project_id, json.loads(settings.google_account), settings.firebase_web_key, tell=mail.alarm if mail is not None else None)
 
     def prices(percent: int = 0) -> dict[str, int]:
         return codes.prices(percent) if codes is not None else plans.PRICES
@@ -476,7 +476,7 @@ def create_app(
 
     @app.post("/v1/waitlist", summary="For the dashboard: write to the waiting list or to the testers", responses=openapi_spec.WAITLIST_RESPONSES)
     async def waitlist(request: Request, body: NoticeRequest, email: str = Depends(chief)) -> dict:
-        """Admins only. One call reaches the next ten people who have not got it yet; `left` says how many still wait. The waiting list gets one email ever, testers each text once."""
+        """Admins only. One call reaches the next ten people who have not got it yet; `left` says how many still wait. `wait`: the mailbox may send no more this hour, ask again after so many seconds. The waiting list gets one email ever, testers each text once."""
         words = body.subject.strip(), body.text.strip(), body.language
         if body.test:
             try:
@@ -484,7 +484,7 @@ def create_app(
             except Exception as exc:
                 logging.getLogger("zev.waitlist").warning("waitlist_test_failed type=%s", type(exc).__name__)
                 raise trouble(exc) from None
-            return {"request_id": errors.request_id_of(request), "sent": 1, "bad": 0, "left": None}
+            return {"request_id": errors.request_id_of(request), "sent": 1, "bad": 0, "left": None, "wait": 0}
         if waiting is None:
             raise ApiError(503, errors.MAIL_UNAVAILABLE, "There is no waiting list here")
         return {"request_id": errors.request_id_of(request), **await run_in_threadpool(waiting.send, request.headers["authorization"], *words, body.to)}

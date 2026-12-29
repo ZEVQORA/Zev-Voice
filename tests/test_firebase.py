@@ -572,9 +572,12 @@ class TestRules:
         with pytest.raises(ApiError):
             waiting.send(ADMIN, *words)
         mail.trouble = {"p3@b.mn": smtplib.SMTPRecipientsRefused({"x": (550, b"nobody")})}
-        assert waiting.send(ADMIN, *words) == {"sent": 9, "bad": 1, "left": 1}
-        assert waiting.send(ADMIN, *words) == {"sent": 1, "bad": 0, "left": 0} == waiting.send(ADMIN, *words) | {"sent": 1}
+        assert waiting.send(ADMIN, *words) == {"sent": 9, "bad": 1, "left": 1, "wait": 0}
+        assert waiting.send(ADMIN, *words) == {"sent": 1, "bad": 0, "left": 0, "wait": 0} == waiting.send(ADMIN, *words) | {"sent": 1}
         assert sorted(mail.sent) == sorted(f"p{i}@b.mn" for i in range(11) if i != 3), "once each, and not in the other language"
+        waitlist.AN_HOUR, hour = 11, waitlist.AN_HOUR
+        assert waiting.send(ADMIN, "Open", "Hello", "en") == {"sent": 0, "bad": 0, "left": 1, "wait": waitlist.WAIT}, "the hour is full: they wait, nobody is lost"
+        waitlist.AN_HOUR = hour
         waitlist.A_DAY, before = 11, waitlist.A_DAY
         try:
             with pytest.raises(ApiError) as e:
@@ -607,14 +610,19 @@ class TestRules:
 
         mail = Mail()
         waiting = Waitlist(PROJECT, mail, base_url=f"http://{HOST}")
-        assert waiting.send(ADMIN, "1-р өдөр", "Сайн уу", "mn", "testers") == {"sent": 10, "bad": 0, "left": 1}
+        assert waiting.send(ADMIN, "1-р өдөр", "Сайн уу", "mn", "testers") == {"sent": 10, "bad": 0, "left": 1, "wait": 0}
         mail.trouble = OSError()
         with pytest.raises(ApiError):
             waiting.send(ADMIN, "1-р өдөр", "Сайн уу", "mn", "testers")
         mail.trouble = None
         assert [waiting.send(ADMIN, "1-р өдөр", "Сайн уу", "mn", "testers")["sent"] for _ in range(2)] == [1, 0], "who did not get it still waits"
         assert sorted(mail.sent) == sorted((f"t{n}@b.mn", "1-р өдөр", i) for n, i in enumerate(ids[:11]))
-        assert waiting.send(ADMIN, "2-р өдөр", "Сайн уу", "mn", "testers") == {"sent": 10, "bad": 0, "left": 1}, "the next day's news goes to all again"
+        assert waiting.send(ADMIN, "2-р өдөр", "Сайн уу", "mn", "testers") == {"sent": 4, "bad": 0, "left": 7, "wait": waitlist.WAIT}, "fifteen an hour"
+        waitlist.AN_HOUR, hour = 100, waitlist.AN_HOUR
+        try:
+            assert waiting.send(ADMIN, "2-р өдөр", "Сайн уу", "mn", "testers") == {"sent": 7, "bad": 0, "left": 0, "wait": 0}, "the next day's news goes to all again"
+        finally:
+            waitlist.AN_HOUR = hour
 
     def test_own_words_are_the_owners_only(self):
         phone = laptop = FirestoreWords(PROJECT, base_url=f"http://{HOST}")

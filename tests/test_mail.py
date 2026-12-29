@@ -202,7 +202,7 @@ NOTICE = {"subject": "Zev Voice <нээгдлээ>", "text": "Сайн уу?\nО
 def test_an_admin_sees_the_email_first(chief):
     box = Outbox()
     r = chief(box).post("/v1/waitlist", json=NOTICE | {"test": True})
-    assert (r.status_code, r.json()["sent"], r.json()["left"]) == (200, 1, None)
+    assert (r.status_code, r.json()["sent"], r.json()["left"]) == (200, 1, None) and r.json()["wait"] == 0
     [m] = box.sent
     plain, page = (m.get_body((kind,)).get_content() for kind in ("plain", "html"))
     assert m["To"] == "chief@example.com" and m["Subject"] == NOTICE["subject"] and "Сайн уу?\nОдоо татаарай." in plain

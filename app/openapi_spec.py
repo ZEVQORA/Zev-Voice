@@ -211,10 +211,10 @@ PEOPLE_RESPONSES = {
 }
 
 WAITLIST_RESPONSES = {
-    "200": {"description": "How many it reached now, addresses that do not exist, and how many still wait (null for a test)",
+    "200": {"description": "How many it reached now, addresses that do not exist, how many still wait (null for a test), and after how many seconds the mailbox takes more",
             "content": {"application/json": {"schema": {
-                "type": "object", "required": ["request_id", "sent", "bad", "left"],
-                "properties": {"request_id": {"type": "string"}, "sent": {"type": "integer"}, "bad": {"type": "integer"}, "left": {"type": ["integer", "null"]}}}}}},
+                "type": "object", "required": ["request_id", "sent", "bad", "left", "wait"],
+                "properties": {"request_id": {"type": "string"}, "sent": {"type": "integer"}, "bad": {"type": "integer"}, "left": {"type": ["integer", "null"]}, "wait": {"type": "integer"}}}}}},
     **{k: TRANSCRIBE_RESPONSES[k] for k in ("401", "403", "422", "429", "503") if k in TRANSCRIBE_RESPONSES},
     "502": TRANSCRIBE_RESPONSES["503"] | {"description": "The mail server does not take the server's password; only a new one helps"},
 }
