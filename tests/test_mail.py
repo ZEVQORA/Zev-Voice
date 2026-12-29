@@ -124,6 +124,44 @@ def test_the_link_is_made_only_after_gmail_lets_us_in(monkeypatch):
     assert done == ["mail.privateemail.com", "in", "made", "letter", "bye"]
 
 
+class Quick(Outbox):
+    """Resend is stood in for too."""
+
+    def __init__(self, status=200, **over):
+        super().__init__(**over)
+        self._quick, google, self.posted = "re_test", self._http, []
+
+        def web(request: httpx.Request) -> httpx.Response:
+            if request.url.host != "api.resend.com":
+                assert "re_test" not in str(request.headers)
+                return google.send(request)
+            self.posted.append(request)
+            return httpx.Response(status, json={"id": "1"})
+        self._http = httpx.Client(transport=httpx.MockTransport(web))
+
+
+def test_the_quick_way_first_and_our_mailbox_when_it_fails(ask, caplog):
+    box = Quick()
+    assert ask(box)().status_code == 200 and reset(box).status_code == 200 and not box.sent
+    first, second = (json.loads(r.content) for r in box.posted)
+    assert first["to"] == ["bat@example.com"] and first["from"] == "Zev Voice <zev@example.com>" and "mode=verifyEmail" in first["text"] and "mode=verifyEmail" in first["html"]
+    assert "mode=resetPassword" in second["html"] and box.posted[0].headers["authorization"] == "Bearer re_test"
+    box = Quick(status=429)
+    assert ask(box)().status_code == 200 and len(box.sent) == 1 and "bat@" not in caplog.text
+    assert sum("sendOobCode" in str(r.url) for r in box.asked) == 1, "the same link: Google would refuse a second one"
+    box = Quick(says="EMAIL_NOT_FOUND")
+    assert reset(box).status_code == 200 and not box.posted and not box.sent
+
+
+def test_send_again_sends_the_same_link_for_a_minute(monkeypatch):
+    box = Outbox()
+    box.send("a@b.mn"), box.send("A@b.mn")
+    assert len(box.sent) == 2 and sum("sendOobCode" in str(r.url) for r in box.asked) == 1
+    monkeypatch.setattr(time, "time", lambda now=time.time(): now + 80)
+    box.send("a@b.mn")
+    assert sum("sendOobCode" in str(r.url) for r in box.asked) == 2
+
+
 def test_a_password_goes_only_to_the_server_of_its_mailbox():
     assert server("zev.voice@gmail.com") == "smtp.gmail.com" and server("info@zev-voice.xyz") == server("a@gmail.com.evil.mn") == "mail.privateemail.com"
 

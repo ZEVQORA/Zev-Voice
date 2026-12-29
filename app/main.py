@@ -250,7 +250,7 @@ def create_app(
     zevqora = telemetry.Zevqora(settings.zevqora_url, settings.zevqora_token) if settings.zevqora_token else None
 
     if mail is None and settings.mail_user:
-        mail = OwnMail(settings.firebase_project_id, settings.google_account, settings.mail_user, settings.mail_password)
+        mail = OwnMail(settings.firebase_project_id, settings.google_account, settings.mail_user, settings.mail_password, settings.resend_key)
     mail_limiter, reset_limiter = RateLimiter(2, 1), RateLimiter(5, 2)
     if waiting is None and mail is not None and settings.quota_mode == "firebase":
         waiting = Waitlist(settings.firebase_project_id, mail)
