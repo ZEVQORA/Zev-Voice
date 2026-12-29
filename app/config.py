@@ -206,6 +206,7 @@ class Settings:
     gemini_live: bool = True
     mail_user: str | None = None
     mail_password: str | None = field(default=None, repr=False)
+    resend_key: str | None = field(default=None, repr=False)  # the quick way for the letters of an account, app/mail.py
     google_account: str | None = field(default=None, repr=False)  # may change accounts, nothing else
     #: Byl's project number, token and signing secret (app/pay.py). None: nothing is sold and the apps say so.
     byl_live: bool = False
@@ -346,6 +347,7 @@ class Settings:
             gemini_live=_get_bool(env, "ZEV_GEMINI_LIVE", True),
             mail_user=mail[0],
             mail_password=mail[1],
+            resend_key=opt("ZEV_RESEND_API_KEY"),
             google_account=account,
             byl=byl,
             byl_live=opt("BYL_LIVE") == "true",

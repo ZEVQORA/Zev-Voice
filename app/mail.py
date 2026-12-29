@@ -1,6 +1,6 @@
 """The two emails of an account in our own design: confirm the address, choose a new password.
 
-Google makes the link (`returnOobLink`), our own mailbox delivers it (`server`). Off until all three settings are there; the apps then use
+Google makes the link (`returnOobLink`), Resend delivers it (ZEV_RESEND_API_KEY) or our own mailbox (`server`). Off until all three settings are there; the apps then use
 Firebase's plain email, and they do the same whenever this one does not go out. No address is logged or kept.
 """
 
@@ -29,6 +29,8 @@ from .google import Accounts
 
 log = logging.getLogger("zev.mail")
 
+#: Our mailbox's own server looks at every letter for 12-14 seconds before it goes on (two letters, 2026-12-28), and lets 20 an hour out.
+RESEND = "https://api.resend.com/emails"
 PAGE = "https://zev-voice.xyz/auth"  # site/app/auth: waits for a tap, because mail scanners open links
 # What Google calls it: (what our page calls it, subject, design, the same in plain text)
 KINDS = {
@@ -119,8 +121,11 @@ class OwnMail(Accounts):
     #: A reset is answered after this many seconds, whether somebody has the address or not.
     LEAST = 4.0
 
-    def __init__(self, project: str, account: str, user: str, password: str, *, client: httpx.Client | None = None) -> None:
+    def __init__(self, project: str, account: str, user: str, password: str, quick: str | None = None, *, client: httpx.Client | None = None) -> None:
         super().__init__(project, account, client=client)
+        self._quick, self._links = quick, {}
+        if quick:
+            self.LEAST = 2.5
         self._user, self._password, self._allowance, self._confirming = user, password, Allowance(), Allowance(all_=200)
 
     def link(self, email: str, kind: str = "VERIFY_EMAIL") -> str:
@@ -131,15 +136,43 @@ class OwnMail(Accounts):
     def _deliver(self, make: Callable[[], EmailMessage]) -> None:
         """`make` asks Google for the link, so it runs only when the mail server has let us in. Google refuses another email to the
         same address right after a link: made too early, it would keep Firebase's own email from going out instead."""
+        threading.Thread(target=self._ready, daemon=True).start()  # Google's token meanwhile: both take a second
         with smtplib.SMTP_SSL(server(self._user), 465, timeout=10, context=ssl.create_default_context()) as s:
             s.login(self._user, self._password)
             s.send_message(make())
+
+    def _ready(self) -> None:
+        try:
+            self._access()
+        except Exception as exc:  # `link` meets the same trouble and says so
+            log.info("google_not_ready type=%s", type(exc).__name__)
+
+    def _same(self, email: str, kind: str) -> str:
+        """The link, and for a minute the same one: Google refuses a second so soon (after 37 s, not after 61), and then "send again" sent nothing. In memory only."""
+        now, who = time.time(), (kind, email.lower())
+        self._links = {k: v for k, v in self._links.items() if v[0] > now - 75}
+        if who not in self._links:
+            self._links[who] = (now, self.link(email, kind))
+        return self._links[who][1]
+
+    def _write(self, email: str, kind: str) -> None:
+        """One of the two letters of an account, the quick way first."""
+        if self._quick:
+            m = message(self._user, email, self._same(email, kind), kind)
+            plain, page = (m.get_body((k,)).get_content() for k in ("plain", "html"))
+            try:
+                self._http.post(RESEND, headers={"Authorization": "Bearer " + self._quick}, json={
+                    "from": m["From"], "to": [email], "subject": m["Subject"], "text": plain, "html": page}).raise_for_status()
+                return
+            except httpx.HTTPError as exc:  # also when the day's 100 are used up: our mailbox takes it
+                log.warning("quick_mail_failed type=%s status=%s", type(exc).__name__, getattr(getattr(exc, "response", None), "status_code", 0))
+        self._deliver(lambda: message(self._user, email, self._same(email, kind), kind))
 
     def send(self, email: str) -> None:
         if not self._confirming.take(email):
             raise ApiError(503, errors.MAIL_UNAVAILABLE, "Enough emails for today")
         try:
-            self._deliver(lambda: message(self._user, email, self.link(email)))
+            self._write(email, "VERIFY_EMAIL")
         except Exception as exc:  # the type only: the text of an SMTP error can hold the address
             log.warning("confirmation_mail_failed type=%s", type(exc).__name__)
             raise ApiError(503, errors.MAIL_UNAVAILABLE, "The email could not be sent") from None
@@ -162,7 +195,7 @@ class OwnMail(Accounts):
         try:
             try:
                 try:
-                    self._deliver(lambda: message(self._user, email, self.link(email, "PASSWORD_RESET"), "PASSWORD_RESET"))
+                    self._write(email, "PASSWORD_RESET")
                 except OSError as exc:  # every SMTP error is one, Google's are not
                     log.warning("reset_mail_failed type=%s", type(exc).__name__)
                     self._google("sendOobCode", {"requestType": "PASSWORD_RESET", "email": email})  # Firebase's own one goes out
