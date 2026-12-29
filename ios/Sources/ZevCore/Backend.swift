@@ -278,6 +278,12 @@ public actor Backend {
     public func rewrite(_ text: String, _ task: String) async throws -> Text {
         try await api("text", JSONSerialization.data(withJSONObject: ["text": text, "task": task]), "application/json")
     }
+    /// Is somebody trying to cheat the user with this message? The signs and what to do, in words.
+    public func scam(_ text: String?, _ picture: String?) async throws -> String {
+        var ask = ["task": "scam", "text": text ?? ""]; if let picture { ask["image"] = picture }
+        guard let out = try await api("text", JSONSerialization.data(withJSONObject: ask), "application/json").final else { throw BackendError("reply_failed") }
+        return out
+    }
     public struct Edited: Sendable {
         public let text: String
         public let look: Bool

@@ -352,6 +352,7 @@ async function microphones() {
     sends it. Nothing is kept: leaving the page, «Болих» and another file free the sound and the text. */
 const RATE = 16000, LONGEST = 601, HEAVY = 200 << 20, PART = 20 * RATE;
 const clock = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+let whole = "", gist = ""; // the text, and the same in a few lines once asked for
 let run = Date.now(), record = null; // the number of the file on the page, also in file.rs, and how much of it is done
 
 /** What the page shows. `step`: pick, work or done. `again`: the missing part can be asked for once more. */
@@ -359,6 +360,7 @@ function paper(step, { text = "", note: code = "", again = false } = {}) {
   const work = step === "work";
   $("filepick").hidden = step !== "pick"; $("filestop").hidden = !work; $("fileother").hidden = step !== "done";
   $("fileagain").hidden = !again; $("filecopy").hidden = step !== "done" || !text;
+  whole = text; gist = ""; $("fileless").hidden = step !== "done" || again || text.length < 400 || text.length > 16000; $("fileless").disabled = false; $("fileless").textContent = "Товчлох";
   $("filecopy").className = again ? "plain" : "go"; $("filecopy").textContent = "Хуулах";
   $("filesay").hidden = step === "done"; $("filefar").hidden = !work;
   if (step === "pick") $("filesay").textContent = "Дуут мессеж эсвэл бичлэгээ сонгоно уу. 10 минут хүртэл.";
@@ -438,6 +440,19 @@ $("filecopy").onclick = async () => {
   const b = $("filecopy"), ok = await invoke("file_copy", { text: $("filetext").textContent }).catch(() => false);
   if (!ok) return note("filecard", say(""), true);
   b.textContent = "Хуулсан"; clearTimeout(b.late); b.late = setTimeout(() => (b.textContent = "Хуулах"), 2000);
+};
+$("fileless").onclick = async () => {
+  const b = $("fileless"), id = run, long = whole, full = b.textContent === "Бүтнээр";
+  note("filecard", "", true);
+  if (!full && !gist) {
+    b.disabled = true; b.textContent = "Товчилж байна…";
+    const [made, wrong] = await invoke("file_gist", { text: long }).then((t) => [t, null], (code) => ["", code]);
+    if (id !== run || long !== whole) return;
+    b.disabled = false; b.textContent = "Товчлох";
+    if (wrong) return note("filecard", say(wrong), true);
+    gist = made;
+  }
+  words(full ? whole : gist); b.textContent = full ? "Товчлох" : "Бүтнээр";
 };
 /** A file dropped anywhere else would open in place of the app. */
 for (const what of ["dragover", "dragleave", "drop"]) addEventListener(what, (e) => {

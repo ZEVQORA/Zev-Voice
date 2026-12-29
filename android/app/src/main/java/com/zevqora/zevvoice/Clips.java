@@ -42,6 +42,13 @@ final class Clips {
     }
     /** One line of it, for a button. */
     static String brief(String text, int most) { String s = text.trim().replaceAll("\\s+", " "); return s.length() <= most ? s : s.substring(0, most).trim() + "…"; }
+    private static final String[] RISKY = {"://", "www.", ".com", ".mn", "₮", "төгрөг", "мөнгө", "шилжүүл", "зээл", "хожсон", "хожлоо", "хонжвор", "нууц үг", "карт", "банк", "mungu", "mongo ", "shiljuul", "zeel", "password", "bitcoin", "crypto", "крипто", "prize", "loan", "bank"};
+    /** Money, a link, a code or an account number in it: worth the button «Залилан уу?». shared/risky.tsv */
+    static boolean risky(String text) {
+        String s = text.trim().toLowerCase(java.util.Locale.ROOT); if (s.split("\\s+").length < 4) return false;
+        for (String w : RISKY) if (s.contains(w)) return true;
+        int run = 0; for (int i = 0; i < s.length(); i++) if ((run = s.charAt(i) >= '0' && s.charAt(i) <= '9' ? run + 1 : 0) == 8) return true; return false;
+    }
     /** Written in another language: worth a button that turns it into Mongolian. A link, a code or one word is not. */
     static boolean foreign(String text) {
         String s = text.trim(); if (Translit.hasCyrillic(s) || s.matches("(?i)\\S*(://|www\\.|@)\\S*")) return false;

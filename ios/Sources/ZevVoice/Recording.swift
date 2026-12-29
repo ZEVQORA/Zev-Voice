@@ -17,6 +17,25 @@ import ZevCore
     @Published private(set) var whole = 0.0
     /// Only pieces are missing: another try sends just those.
     @Published private(set) var again = false
+    /// The same in a few lines, once asked for, and which of the two is on the page.
+    @Published private(set) var brief = false
+    @Published private(set) var making = false
+    private var gist = ""
+    var shown: String { brief ? gist : text }
+    /// Enough to be worth it: about a minute of speech.
+    var isLong: Bool { step == .done && (400...16_000).contains(text.unicodeScalars.count) }
+    func shorten(_ ask: @escaping (String) async throws -> String?) {
+        guard !making else { return }; problem = ""
+        if brief || !gist.isEmpty { brief.toggle(); return }
+        let all = text; making = true
+        Task { [weak self] in
+            var out: String?, failed: BackendError?
+            do { out = try await ask(all) } catch { failed = error as? BackendError }
+            guard let self, step == .done, text == all else { return }
+            making = false
+            if let out { gist = out; brief = true } else { problem = failed?.message ?? "Товчилж чадсангүй. Дахин оролдоорой" }
+        }
+    }
     private var speech: FileSpeech?, work: Task<Void, Never>?, write: (String) -> String = { $0 }, ended: (BackendError?) async -> Void = { _ in }
 
     /// `write`: the text the user's own way. `ended`: after every try, with what went wrong.
@@ -53,7 +72,7 @@ import ZevCore
     /// Nothing stays.
     func stop() {
         if step == .working { UIApplication.shared.isIdleTimerDisabled = false }
-        work?.cancel(); work = nil; speech = nil; step = .empty; text = ""; problem = ""; at = 0; whole = 0; again = false
+        work?.cancel(); work = nil; speech = nil; step = .empty; text = ""; gist = ""; brief = false; making = false; problem = ""; at = 0; whole = 0; again = false
     }
     /// The copy iOS made for us when another app shared the file. The user's own file is never touched.
     nonisolated static func forget(_ file: URL) {
@@ -66,6 +85,7 @@ import ZevCore
         guard Self.sample > 1 else { return }
         step = [.working, .done, .failed][min(Self.sample, 4) - 2]; whole = 185; at = step == .done ? 185 : 40; again = step == .failed
         text = "Сайн байна уу? Маргааш 10 цагт уулзахаар болсон. Та ирэхдээ гэрээгээ аваад ирээрэй."
+        if step == .done { text = Array(repeating: text, count: 6).joined(separator: " ") } // long enough for «Товчлох»
         if again { problem = BackendError("no_network").message }
     }
     #else
@@ -88,6 +108,7 @@ extension Model {
             await self?.heard()
         }
     }
+    func shorten() { recording.shorten { [backend] in try await backend.rewrite($0, "gist").final } }
     func leaveRecording() { recording.stop(); if let file { Recording.forget(file) }; file = nil }
 }
 
@@ -116,7 +137,7 @@ struct RecordingPage: View {
             Text(recording.whole > 0 ? "Сонсож байна… \(clock(recording.at)) / \(clock(recording.whole))" : "Сонсож байна…").font(.zev(17, "Medium")).monospacedDigit().foregroundStyle(Brand.ink)
             ProgressView(value: min(recording.at, recording.whole), total: max(recording.whole, 1)).tint(Brand.blue).accessibilityHidden(true)
         }
-        if !recording.text.isEmpty { Text(recording.text).font(.zev(17)).foregroundStyle(Brand.ink).textSelection(.enabled).fixedSize(horizontal: false, vertical: true) }
+        if !recording.text.isEmpty { Text(recording.shown).font(.zev(17)).foregroundStyle(Brand.ink).textSelection(.enabled).fixedSize(horizontal: false, vertical: true) }
         if !recording.problem.isEmpty { words(recording.problem) }
     }
     @ViewBuilder private var buttons: some View {
@@ -125,7 +146,10 @@ struct RecordingPage: View {
         case .empty:
             if out { words("Дуугаар бичихэд бүртгэл хэрэгтэй", 14); enter } else { choose("Файл сонгох", main: true) }
         case .working: Button("Болих") { m.leaveRecording() }.buttonStyle(Press(main: false))
-        case .done: copy(main: true); choose("Өөр файл", main: false)
+        case .done:
+            copy(main: true)
+            if recording.isLong { Button(recording.making ? "Товчилж байна…" : recording.brief ? "Бүтнээр" : "Товчлох") { m.shorten() }.buttonStyle(Press(main: false)).disabled(recording.making) }
+            choose("Өөр файл", main: false)
         case .failed:
             if out { enter } else if recording.again { Button("Дахин оролдох") { recording.retry() }.buttonStyle(Press()) }
             if !recording.text.isEmpty { copy(main: false) }
@@ -138,7 +162,7 @@ struct RecordingPage: View {
     }
     private func copy(main: Bool) -> some View {
         Button(copied ? "Хуулсан" : "Хуулах") {
-            UIPasteboard.general.string = recording.text; copied = true
+            UIPasteboard.general.string = recording.shown; copied = true
             Task { try? await Task.sleep(for: .seconds(2)); copied = false }
         }.buttonStyle(Press(main: main))
     }

@@ -96,7 +96,7 @@ public final class ZevKeyboard extends InputMethodService implements KeyboardVie
         typist.english = store.flag("english", false); typist.convert = store.flag("convert", false);
         if (lexicon == null) disk.execute(() -> {
             try {
-                Lexicon loaded = Lexicon.load(getAssets().open("lexicon.tsv"), getAssets().open("chat.tsv"));
+                Lexicon loaded = Lexicon.load(getAssets().open("lexicon.tsv"), getAssets().open("chat.tsv"), getAssets().open("english.tsv"));
                 new Handler(Looper.getMainLooper()).post(() -> { lexicon = typist.words = loaded; refresh(); });
                 loaded.slides();
             } catch (java.io.IOException e) { /* typing works without suggestions */ }
@@ -485,9 +485,9 @@ public final class ZevKeyboard extends InputMethodService implements KeyboardVie
         if (reading != null) action(under,"Цуцлах","Цуцлах",1,false,() -> { stopWork(); draw(); });
         else if (flagging) { action(under,"Илгээх","Энэ хариуг Zev-ийн багт илгээх",1,true,this::report); action(under,"Болих","Илгээхгүй",1,false,() -> { flagging = false; draw(); }); }
         else {
-            action(under,"Оруулах","Хариултыг талбарт оруулах",1,true,this::putAnswer); String about = answering;
+            if (!warning) action(under,"Оруулах","Хариултыг талбарт оруулах",1,true,this::putAnswer); String about = answering;
             if (about != null) action(under,"Өөрөөр хэлэх","Яаж хариулахыг дуугаар хэлэх",1.15f,false,() -> startVoice(new Ask(about)));
-            action(under,"Хаах","Хариултыг хаах",1,false,() -> { answer = null; draw(); });
+            action(under,"Хаах","Хариултыг хаах",1,warning,() -> { answer = null; draw(); });
         }
     }
     /** What to answer to a message: the person picks, and only a tap puts one in. */
@@ -705,29 +705,33 @@ public final class ZevKeyboard extends InputMethodService implements KeyboardVie
     private List<KeyboardView.Tool> tools() {
         Fresh f = copied; List<KeyboardView.Tool> t = new ArrayList<>();
         if (f == null) { t.add(tool("Хуулсан","Хуулсан бичвэрүүд, зураг сонгох",true,() -> { listing = true; opened = null; remember(); draw(); })); return t; }
-        if (f.picture) t.add(tool("Зургийг орчуулах","Зурган дээрх бичвэрийг монгол болгох",false,() -> about(null, f.chosen, true)));
-        else if (Clips.foreign(f.text) && (typist.words == null || typist.words.mongolian(f.text.trim()) == null)) t.add(tool("Монголоор","Хуулсан бичвэрийг монгол болгох",false,() -> about(f.text, false, true)));
+        if (f.picture) t.add(tool("Зургийг орчуулах","Зурган дээрх бичвэрийг монгол болгох",false,() -> about(null, f.chosen, MONGOLIAN)));
+        else if (Clips.foreign(f.text) && (typist.words == null || typist.words.mongolian(f.text.trim()) == null)) t.add(tool("Монголоор","Хуулсан бичвэрийг монгол болгох",false,() -> about(f.text, false, MONGOLIAN)));
         else t.add(tool(Clips.brief(f.text, 14),"Буулгах: " + Clips.brief(f.text, 80),true,() -> paste(f.text)));
-        t.add(tool(f.picture ? "Зурагт хариулах" : "Хариулах","Хуулсан асуулт, мессежид хариулах",false,() -> about(f.text, f.chosen, false))); return t;
+        if (!f.picture && Clips.risky(f.text)) { t.add(tool("Залилан уу?","Хуулсан мессеж залилан эсэхийг шалгах",false,() -> about(f.text, false, SCAM))); return t; }
+        t.add(tool(f.picture ? "Зурагт хариулах" : "Хариулах","Хуулсан асуулт, мессежид хариулах",false,() -> about(f.text, f.chosen, REPLY))); return t;
     }
     private void paste(String text) {
         InputConnection ic = getCurrentInputConnection(); seen(); listing = false; if (ic != null) { ic.commitText(text, 1); typist.forget(); } draw();
     }
-    /** Answers what the user copied or chose, or turns it into Mongolian. text null: the picture. The answer is only shown. */
-    private String answering;
-    private void about(String text, boolean chosen, boolean mongolian) {
+    private static final int REPLY = 0, MONGOLIAN = 1, SCAM = 2;
+    /** Answers what the user copied or chose, turns it into Mongolian or looks for the signs of a fraud. text null: the picture.
+     *  The answer is only shown; a warning is not for the field at all. */
+    private String answering; private boolean warning;
+    private void about(String text, boolean chosen, int what) {
+        boolean mongolian = what == MONGOLIAN;
         if (!beginAllowed()) return; InputConnection ic = getCurrentInputConnection(); seen(); listing = false;
         String no = refusal(); if (no == null && text != null && text.codePointCount(0, text.length()) > 2000) no = "copied_long";
         if (no != null) { flow.refuse(ic, no); draw(); return; }
         String picked = chosen ? clips.picture : null; android.net.Uri uri = text == null && picked == null ? clipPicture() : null; clips.picture = null;
-        AsrClient client = client(); client.manner = typist.style.manner(); request = client; answer = null; others = new ArrayList<>(); reading = text == null ? "Зургийг уншиж байна…" : mongolian ? "Орчуулж байна…" : "Хариу бодож байна…"; draw();
+        AsrClient client = client(); client.manner = typist.style.manner(); request = client; answer = null; warning = what == SCAM; others = new ArrayList<>(); reading = what == SCAM ? "Шалгаж байна…" : text == null ? "Зургийг уншиж байна…" : mongolian ? "Орчуулж байна…" : "Хариу бодож байна…"; draw();
         network.execute(() -> {
             String picture = picked != null ? picked : uri == null ? null : PickActivity.read(this, uri);
-            AsrClient.Result r = text == null && picture == null ? new AsrClient.Result(0, null, null, "nothing_copied") : text == null ? client.edit("", mongolian ? PICTURE : null, picture) : mongolian ? client.rewrite(text, "mongolian") : client.edit(text, null, null);
+            AsrClient.Result r = text == null && picture == null ? new AsrClient.Result(0, null, null, "nothing_copied") : what == SCAM ? client.scam(text, picture) : text == null ? client.edit("", mongolian ? PICTURE : null, picture) : mongolian ? client.rewrite(text, "mongolian") : client.edit(text, null, null);
             store.usage(client.usage);
             handler.post(() -> {
                 if (request != client) return; request = null; reading = null; if (!valid()) { reset(null); return; }
-                if (r.cleaned != null) { answering = text != null && !mongolian ? text : null; answer = r.cleaned; others = r.others; sfx.play(sfx.ready); }
+                if (r.cleaned != null) { answering = text != null && what == REPLY ? text : null; answer = r.cleaned; others = r.others; sfx.play(sfx.ready); }
                 else flow.refuse(getCurrentInputConnection(), r.code == null || r.code.equals("edit_failed") ? "reply_failed" : r.code);
                 draw();
             });
@@ -755,11 +759,14 @@ public final class ZevKeyboard extends InputMethodService implements KeyboardVie
     }
     private void buttons(LinearLayout card, Clips.Clip c) {
         LinearLayout line = new LinearLayout(this); line.setPadding(dp(6),0,dp(6),dp(3)); card.addView(line);
-        if (c == null) { action(line,"Хариулах","Зураг дээрх асуулт, мессежид хариулах",1,true,() -> about(null, false, false)); action(line,"Монголоор","Зурган дээрх бичвэрийг монгол болгох",1,false,() -> about(null, false, true)); return; }
-        action(line,"Хариулах","Энэ асуулт, мессежид хариулах",1,true,() -> about(c.text, false, false));
-        if (Clips.foreign(c.text)) action(line,"Монголоор","Монгол болгох",1.05f,false,() -> about(c.text, false, true));
+        if (c == null) { action(line,"Хариулах","Зураг дээрх асуулт, мессежид хариулах",1,true,() -> about(null, false, REPLY)); action(line,"Монголоор","Зурган дээрх бичвэрийг монгол болгох",1,false,() -> about(null, false, MONGOLIAN)); action(line,"Залилан уу?","Зураг дээрх мессеж залилан эсэхийг шалгах",1.1f,false,() -> about(null, false, SCAM)); return; }
+        boolean foreign = Clips.foreign(c.text), risky = Clips.risky(c.text); Runnable check = () -> about(c.text, false, SCAM);
+        action(line,"Хариулах","Энэ асуулт, мессежид хариулах",1,true,() -> about(c.text, false, REPLY));
+        if (foreign) action(line,"Монголоор","Монгол болгох",1.05f,false,() -> about(c.text, false, MONGOLIAN));
+        else if (risky) action(line,"Залилан уу?","Залилан эсэхийг шалгах",1.1f,false,check);
         else action(line,"Устгах","Жагсаалтаас устгах",1,false,() -> { clips.drop(c); pins(); draw(); });
-        action(line,c.pinned ? "Болих" : "Тогтоох",c.pinned ? "Тогтоосныг болих" : "Энд үргэлж байлгах",1,false,() -> { if (!clips.pin(c, !c.pinned)) toast("20-оос олныг тогтоохгүй"); else if (!pins()) { clips.pin(c, false); toast("Хадгалж чадсангүй"); } opened = null; draw(); });
+        if (foreign && risky) action(line,"Залилан уу?","Залилан эсэхийг шалгах",1.1f,false,check);
+        else action(line,c.pinned ? "Болих" : "Тогтоох",c.pinned ? "Тогтоосныг болих" : "Энд үргэлж байлгах",1,false,() -> { if (!clips.pin(c, !c.pinned)) toast("20-оос олныг тогтоохгүй"); else if (!pins()) { clips.pin(c, false); toast("Хадгалж чадсангүй"); } opened = null; draw(); });
     }
     /** The setting was turned on or off. */
     static void forgetClips() { clips.forget(); }
@@ -953,7 +960,7 @@ public final class ZevKeyboard extends InputMethodService implements KeyboardVie
     private String answer; private List<String> others = new ArrayList<>(); private boolean flagging; private long talked; private final List<String[]> talk = new ArrayList<>();
     private void answered(String asked, String text) {
         if (SystemClock.elapsedRealtime() - talked > 300_000) talk.clear(); talk.add(new String[]{asked.length() > 500 ? asked.substring(0, 500) : asked, text}); while (talk.size() > 4) talk.remove(0);
-        talked = SystemClock.elapsedRealtime(); flagging = false; answer = text; others = new ArrayList<>(); answering = null; if (asking) { line.put(""); typist.forget(); } draw(); sfx.play(sfx.ready);
+        talked = SystemClock.elapsedRealtime(); flagging = false; answer = text; warning = false; others = new ArrayList<>(); answering = null; if (asking) { line.put(""); typist.forget(); } draw(); sfx.play(sfx.ready);
     }
     /** The user has just said yes to sending this one answer. Nothing else goes along. */
     private void report() {

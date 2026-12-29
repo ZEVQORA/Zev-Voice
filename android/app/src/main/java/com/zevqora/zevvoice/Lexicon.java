@@ -32,7 +32,7 @@ final class Lexicon {
     private String[] mnSorted = {}, enSorted = {};
     private int[] mnScore = {}, enScore = {}; // of the sorted words: looking up thousands of them held the first letter up
 
-    static Lexicon load(InputStream words, InputStream chatWords) throws IOException {
+    static Lexicon load(InputStream words, InputStream chatWords, InputStream english) throws IOException {
         Lexicon x = new Lexicon();
         Map<String, List<String>> keys = new HashMap<>(), next = new HashMap<>();
         try (BufferedReader r = new BufferedReader(new InputStreamReader(words, StandardCharsets.UTF_8), 1 << 16)) {
@@ -57,6 +57,11 @@ final class Lexicon {
                 if (p.length == 2 && !line.startsWith("#")) for (String s : p[1].split(" ")) x.chat.put(s, p[0]);
             }
         }
+        Map<String, String> known = new HashMap<>();
+        try (BufferedReader r = new BufferedReader(new InputStreamReader(english, StandardCharsets.UTF_8))) {
+            for (String line; (line = r.readLine()) != null; ) if (!line.startsWith("#")) { String[] p = line.split("\t"); for (String s : p[1].split(" ")) known.put(s, p[0]); }
+        }
+        Translit.english = known;
         return x;
     }
     private static int[] scores(String[] words, Map<String, Integer> of) { int[] s = new int[words.length]; for (int i = 0; i < s.length; i++) s[i] = of.get(words[i]); return s; }
@@ -186,7 +191,7 @@ final class Lexicon {
         cyrillic = new Glide(c, mnScore);
         short_ = chat.keySet().stream().filter(k -> !"=".equals(chat.get(k)) && Translit.latinWord(k)).sorted().toArray(String[]::new);
         int m = mnSorted.length, e = enSorted.length; String[] l = new String[m + e + short_.length]; int[] s = new int[l.length];
-        for (int i = 0; i < m; i++) { l[i] = Translit.toLatin(mnSorted[i], null); s[i] = mnScore[i]; }
+        for (int i = 0; i < m; i++) { l[i] = Translit.slid(mnSorted[i]); s[i] = mnScore[i]; }
         for (int i = 0; i < e; i++) { l[m + i] = enSorted[i]; s[m + i] = enScore[i] - (int) ENGLISH; }
         for (int i = 0; i < short_.length; i++) { l[m + e + i] = short_[i]; s[m + e + i] = mn.getOrDefault(chat.get(short_[i]), 60) + 10; } // "bna"
         latin = new Glide(l, s);

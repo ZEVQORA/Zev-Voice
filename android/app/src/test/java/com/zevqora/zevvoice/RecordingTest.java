@@ -53,7 +53,7 @@ public class RecordingTest {
     private static final String ROW = "Бичлэгийг бичвэр болгох", ASK = "Дуут мессеж эсвэл бичлэгээ сонгоно уу. 10 минут хүртэл.";
     private static final String[] SAID = {"Сайн байна уу? Маргааш 10 цагт уулзахаар болсон.", "Та ирэхдээ гэрээгээ аваад ирээрэй.", "Дараа нь тайлангаа хамт харъя."};
     private final android.app.Application app = RuntimeEnvironment.getApplication(); private final List<String> asked = Collections.synchronizedList(new ArrayList<>());
-    private final java.util.concurrent.atomic.AtomicInteger open = new java.util.concurrent.atomic.AtomicInteger(9); private volatile String failing = ""; private java.net.ServerSocket server; private ActivityController<SetupActivity> c; private SetupActivity a;
+    private final java.util.concurrent.atomic.AtomicInteger open = new java.util.concurrent.atomic.AtomicInteger(9); private volatile String failing = "", gist; private java.net.ServerSocket server; private ActivityController<SetupActivity> c; private SetupActivity a;
 
     /** Another app's files. The name is how long the file is, and that is how the stand-in for the extractor knows it. */
     public static final class Friend extends ContentProvider {
@@ -86,7 +86,8 @@ public class RecordingTest {
                 int from = new String(body, StandardCharsets.ISO_8859_1).indexOf("RIFF") + 44, top = 0; for (int i = from; i + 1 < body.length - 80; i += 2) top = Math.max(top, Math.abs((short) (body[i] & 255 | body[i + 1] << 8))); int n = Math.max(0, Math.min(2, Math.round(top / 3276.7f) - 1)); asked.add(String.valueOf(n));
                 for (int i = 0; i < 4000 && n >= open.get(); i++) Thread.sleep(5);
                 if (failing.startsWith(String.valueOf(n))) { status = 429; say = "{\"error\":{\"code\":\"" + failing.substring(1) + "\"}}"; } else say = "{\"mode\":\"asr\",\"raw_text\":\"" + SAID[n] + "\",\"final_text\":null,\"warnings\":[]}";
-            } else asked.add(path);
+            } else if (path.equals("/v1/text")) { asked.add(new String(body, StandardCharsets.UTF_8)); say = gist == null ? "{\"error\":{\"code\":\"busy\"}}" : "{\"raw_text\":\"\",\"final_text\":\"" + gist + "\",\"warnings\":[]}"; status = gist == null ? 503 : 200; }
+            else asked.add(path);
             byte[] b = say.getBytes(StandardCharsets.UTF_8); x.getOutputStream().write(("HTTP/1.1 " + status + " X\r\nContent-Length: " + b.length + "\r\nConnection: close\r\n\r\n").getBytes()); x.getOutputStream().write(b);
         }
     }
@@ -140,6 +141,17 @@ public class RecordingTest {
         int now = sent(); choose(friend(2000)); waitFor("Бичлэг 10 минутаас урт байна. Богино хэсгийг нь сонгоно уу."); assertEquals("nothing is sent", now, sent()); if (how.isEmpty()) look("file-long");
         failing = "1quota_exceeded"; choose(friend(1000)); waitFor(DraftFlow.why("quota_exceeded")); assertTrue(shows(SAID[0]) && shows("Хуулах")); assertFalse(shows("Дахин оролдох")); look("file-month" + how);
         a.onBackPressed(); idle(); assertEquals("", recording().text); assertTrue("back where it was opened", shows("Бичих") && a.tab == 1);
+    }
+    /** A long one in a few lines after a tap, and back. A short one has no such button. */
+    @Test public void shortened() throws Exception {
+        String first = SAID[0]; try {
+            open(share(friend(1000))); signIn(); waitFor(String.join(" ", SAID)); assertFalse(shows("Товчлох"));
+            StringBuilder b = new StringBuilder(); while (b.length() < 420) b.append("Маргааш 10 цагт уулзахаар болсон, гэрээгээ аваад ирээрэй. "); SAID[0] = b.toString().trim(); choose(friend(1000)); waitFor(String.join(" ", SAID)); assertTrue(shows("Товчлох")); look("file-long-done");
+            String all = recording().text; press("Товчлох"); waitFor("Товчлох"); for (int i = 0; i < 300 && recording().making; i++) { Thread.sleep(10); idle(); } assertFalse("why it did not work", recording().problem.isEmpty()); assertTrue(shows(all));
+            gist = "• Маргааш 10 цагт уулзана.\\n\\nХийх зүйл: Гэрээгээ авч ирэх."; press("Товчлох"); waitFor("Бүтнээр"); String few = "• Маргааш 10 цагт уулзана.\n\nХийх зүйл: Гэрээгээ авч ирэх."; assertTrue(shows(few)); look("file-gist"); assertTrue(asked.get(asked.size() - 1).startsWith("{\"task\":\"gist\""));
+            press("Хуулах"); assertEquals("what is on the page", few, app.getSystemService(android.content.ClipboardManager.class).getPrimaryClip().getItemAt(0).getText().toString());
+            int now = asked.size(); press("Бүтнээр"); assertTrue(shows(all)); press("Товчлох"); assertTrue(shows(few)); assertEquals("asked once", now, asked.size()); press("Өөр файл"); choose(friend(1000)); waitFor(all); assertEquals("", recording().gist);
+        } finally { SAID[0] = first; }
     }
     private void choose(Uri u) throws Exception { java.lang.reflect.Method m = SetupActivity.class.getDeclaredMethod("onActivityResult", int.class, int.class, Intent.class); m.setAccessible(true); m.invoke(a, 10, -1, new Intent().setData(u)); signIn(); }
     @Test public void states() throws Exception { states(""); }

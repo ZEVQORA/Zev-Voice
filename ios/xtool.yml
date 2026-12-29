@@ -31,5 +31,6 @@ extensions:
       - ../shared/fonts/Onest-Medium.ttf
       - ../shared/lexicon.tsv
       - ../shared/chat.tsv
+      - ../shared/english.tsv
       - ../shared/emoji.tsv
       - ../android/app/src/main/res/drawable-nodpi/temuge_wink.webp

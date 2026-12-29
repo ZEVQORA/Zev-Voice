@@ -290,18 +290,59 @@ pub fn to_cyrillic(text: &str) -> String {
     out
 }
 
+/// Cyrillic -> the English word it is: "сервер" is written "server" in Latin letters.
+fn english() -> &'static HashMap<&'static str, &'static str> {
+    static WORDS: OnceLock<HashMap<&'static str, &'static str>> = OnceLock::new();
+    WORDS.get_or_init(|| include_str!("../../shared/english.tsv").lines().filter(|l| !l.starts_with('#')).filter_map(|l| l.split_once('\t')).flat_map(|(e, all)| all.split(' ').map(move |c| (c, e))).collect())
+}
+const ENDINGS: &str = "ууд үүд нууд нүүд чууд чүүд ийн ын йн ийг ыг йг г н д т ас эс ос өс аас ээс оос өөс гаас гээс гоос гөөс \
+    аар ээр оор өөр гаар гээр гоор гөөр тай тэй той гүй руу рүү луу лүү аа ээ оо өө гаа гээ гоо гөө хан хэн хон ч ийнх ынх";
+/// Mongolian endings, at most three after each other ("ууд" + "аас" + "аа"), or a verb made of the word ("тест" + "лэх").
+fn ends(rest: &str, most: u8) -> bool {
+    let mut c = rest.chars();
+    rest.is_empty()
+        || most == 3 && rest.chars().count() > 2 && c.next() == Some('л') && c.next().is_some_and(|v| VOWELS.contains(v))
+        || most > 0 && ENDINGS.split(' ').any(|e| rest.strip_prefix(e).is_some_and(|r| ends(r, most - 1)))
+}
+/// "site" + "iin" is hard to read, so people leave a space after a vowel: "site iin", but "serveriin", "sited".
+fn join(word: &str, ending: &str) -> String {
+    let vowel = |c: Option<char>| c.is_some_and(|c| "aeiouy".contains(c.to_ascii_lowercase()));
+    format!("{word}{}{ending}", if vowel(word.chars().last()) && vowel(ending.chars().next()) { " " } else { "" })
+}
+/// Letter by letter, as most people spell it: counted in public Mongolian text in Latin letters, docs/latin.md.
+fn spelled(word: &str) -> String {
+    let all = units(word);
+    all.iter().enumerate().map(|(i, u)| match *u {
+        "ь" if all.get(i + 1).is_some_and(|n| n.starts_with(['я', 'ё', 'ю'])) => "", // "тавья" is "tavya"
+        "е" if i > 0 && all[i - 1] == "ээ" => "ye", // "нээе" is "neeye"
+        "ө" => "o", "өө" => "oo", "ы" => "ii", "е" => "e", "еэ" => "ee", "яа" => "ya", "юу" => "yu", "щ" => "sh", "ь" => "i",
+        _ => unit(u).map_or(*u, |s| s[0].0),
+    }).collect()
+}
+fn latin_of(lower: &str) -> String {
+    let cuts = lower.char_indices().map(|(i, _)| i).skip(2).chain([lower.len()]).collect::<Vec<_>>();
+    cuts.into_iter().rev().find_map(|i| english().get(&lower[..i]).filter(|_| ends(&lower[i..], 3)).map(|e| join(e, &spelled(&lower[i..])))).unwrap_or_else(|| spelled(lower))
+}
+
 pub fn to_latin(text: &str) -> String {
-    pieces(text, cyrillic).into_iter().map(|(piece, word)| {
+    let mut out = String::new();
+    for (piece, word) in pieces(text, cyrillic) {
         if !word {
-            return piece.to_owned();
+            out.push_str(piece);
+            continue;
         }
         let lower = piece.to_lowercase();
-        let made: String = units(&lower).into_iter().map(|u| match u {
-            "ө" => "u", "өө" => "uu", "ы" => "ii", "е" => "ye", "щ" => "sh", "ь" => "i",
-            _ => unit(u).map_or(u, |s| s[0].0),
-        }).collect();
-        case_like(piece, &made)
-    }).collect()
+        // "sprint-ийн" is "sprintiin", "API-ийн" keeps its line.
+        if out.strip_suffix('-').is_some_and(|o| o.ends_with(|c: char| c.is_ascii_lowercase())) && ends(&lower, 3) {
+            out.pop();
+            out = join(&out, &spelled(&lower));
+            continue;
+        }
+        let made = latin_of(&lower);
+        let own = made != made.to_lowercase() && piece != piece.to_uppercase(); // iPhone
+        out.push_str(&if own { made } else { case_like(piece, &made) });
+    }
+    out
 }
 
 /// Mongolian typed in Latin letters, in Cyrillic: the server changes that without spoiling words. None: it is English, or

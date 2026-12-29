@@ -1,6 +1,6 @@
 // Ships atomically with the site. The file the iOS job builds (.github/workflows/ios.yml), installed by the steps on /iphone.
 export const iphoneBeta = {
-  version: "0.25",
-  url: "/downloads/Zev-Voice-0.25-iPhone.ipa",
-  sha256: "72584255c0184c796e8ae6cec9d75b3b44c8939c96538e77a5eb273248e33de0",
+  version: "0.26",
+  url: "/downloads/Zev-Voice-0.26-iPhone.ipa",
+  sha256: "c5a7d2285bf21be87407ea2d23b37b7905300972a491f8aec2bb6c95690625a4",
 };

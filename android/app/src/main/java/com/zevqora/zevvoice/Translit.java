@@ -209,29 +209,63 @@ final class Translit {
 
     // ---- Cyrillic -> Latin in the user's own spelling ----
 
+    /** Cyrillic -> the English word it is, shared/english.tsv: "сервер" is written "server" in Latin letters. Set once, with the word list. */
+    static volatile Map<String, String> english = new HashMap<>();
+    private static final java.util.Set<String> ENDINGS = new java.util.HashSet<>(Arrays.asList(("ууд үүд нууд нүүд чууд чүүд ийн ын йн ийг ыг йг г н д т ас эс ос өс аас ээс оос өөс гаас гээс гоос гөөс "
+            + "аар ээр оор өөр гаар гээр гоор гөөр тай тэй той гүй руу рүү луу лүү аа ээ оо өө гаа гээ гоо гөө хан хэн хон ч ийнх ынх").split(" ")));
+
+    /** Mongolian endings, at most three after each other ("ууд" + "аас" + "аа"), or a verb made of the word ("тест" + "лэх"). */
+    private static boolean endings(String rest, int most) {
+        if (rest.isEmpty() || most == 3 && rest.length() > 2 && rest.charAt(0) == 'л' && VOWELS.indexOf(rest.charAt(1)) >= 0) return true;
+        if (most > 0) for (int i = Math.min(4, rest.length()); i > 0; i--) if (ENDINGS.contains(rest.substring(0, i)) && endings(rest.substring(i), most - 1)) return true;
+        return false;
+    }
+    /** "site" + "iin" is hard to read, so people leave a space after a vowel: "site iin", but "serveriin", "sited". */
+    private static String join(String word, String ending) {
+        return !ending.isEmpty() && "aeiouy".indexOf(Character.toLowerCase(word.charAt(word.length() - 1))) >= 0 && "aeiouy".indexOf(ending.charAt(0)) >= 0 ? word + " " + ending : word + ending;
+    }
+    /** Letter by letter, as most people spell it: counted in public Mongolian text in Latin letters, docs/latin.md. */
+    private static String letters(String word, Style style) {
+        StringBuilder w = new StringBuilder(); List<String> units = units(word);
+        for (int i = 0; i < units.size(); i++) {
+            String u = units.get(i);
+            if (u.equals("ь") && i + 1 < units.size() && "яёю".indexOf(units.get(i + 1).charAt(0)) >= 0) continue; // "тавья" is "tavya"
+            if (u.equals("е") && i > 0 && units.get(i - 1).equals("ээ")) { w.append("ye"); continue; } // "нээе" is "neeye"
+            w.append(style == null ? standard(u) : style.write(u));
+        }
+        return w.toString();
+    }
+    private static String word(String lower, Style style) {
+        String own = style == null ? null : style.spelling(lower); if (own != null) return own;
+        for (int i = lower.length(); i > 1; i--) {
+            String e = english.get(lower.substring(0, i));
+            if (e != null && endings(lower.substring(i), 3)) return join(e, letters(lower.substring(i), style));
+        }
+        return letters(lower, style);
+    }
+
     static String toLatin(String text, Style style) {
         StringBuilder out = new StringBuilder();
         for (int i = 0; i < text.length(); ) {
             if (!cyrillic(text.charAt(i))) { out.append(text.charAt(i++)); continue; }
-            int j = i;
+            int j = i, n = out.length();
             while (j < text.length() && cyrillic(text.charAt(j))) j++;
-            String word = text.substring(i, j), lower = word.toLowerCase(Locale.ROOT);
-            String own = style == null ? null : style.spelling(lower);
-            StringBuilder w = new StringBuilder();
-            if (own != null) w.append(own);
-            else for (String u : units(lower)) w.append(style == null ? standard(u) : style.write(u));
-            boolean upper = word.length() > 1 && word.equals(word.toUpperCase(Locale.ROOT));
-            if (upper) out.append(w.toString().toUpperCase(Locale.ROOT));
-            else {
-                if (w.length() > 0 && Character.isUpperCase(word.charAt(0))) w.setCharAt(0, Character.toUpperCase(w.charAt(0)));
-                out.append(w);
+            String word = text.substring(i, j), lower = word.toLowerCase(Locale.ROOT); i = j;
+            if (n > 2 && out.charAt(n - 1) == '-' && out.charAt(n - 2) >= 'a' && out.charAt(n - 2) <= 'z' && endings(lower, 3)) { // "sprint-ийн" is "sprintiin", "API-ийн" keeps its line
+                String before = out.substring(n - 2, n - 1); out.setLength(n - 2); out.append(join(before, letters(lower, style))); continue;
             }
-            i = j;
+            String w = word(lower, style);
+            if (word.length() > 1 && word.equals(word.toUpperCase(Locale.ROOT))) out.append(w.toUpperCase(Locale.ROOT));
+            else if (Character.isUpperCase(word.charAt(0)) && w.equals(w.toLowerCase(Locale.ROOT))) out.append(w.substring(0, 1).toUpperCase(Locale.ROOT)).append(w.substring(1));
+            else out.append(w);
         }
         return out.toString();
     }
+    /** What a finger slides for a word on the Latin keys: its letters, ө as u, never an English word. */
+    static String slid(String word) { return letters(word.replace('ө', 'ү'), null); }
+
     static String standard(String unit) {
-        switch (unit) { case "ө": return "u"; case "өө": return "uu"; case "ы": return "ii"; case "е": return "ye"; case "щ": return "sh"; case "ь": return "i"; default: }
+        switch (unit) { case "ө": return "o"; case "өө": return "oo"; case "ы": return "ii"; case "е": return "e"; case "еэ": return "ee"; case "яа": return "ya"; case "юу": return "yu"; case "щ": return "sh"; case "ь": return "i"; default: }
         String[] sp = UNITS.get(unit);
         return sp == null ? unit : sp[0];
     }

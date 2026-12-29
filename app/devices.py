@@ -9,7 +9,7 @@ from typing import Mapping
 PLATFORMS = ("android", "iphone", "windows", "mac", "linux", "computer", "other")
 FEATURES = ("speech", "tidy", "translate", "letters", "zev")
 _APP = re.compile(r"^(android|iphone|windows|mac|linux)/(\d{1,3}(?:\.\d{1,3}){0,2})$")
-_TASKS = {"natural": "tidy", "proofread": "tidy", "translate": "translate", "mongolian": "translate", "cyrillic": "letters", "edit": "zev", "reply": "zev"}
+_TASKS = {"natural": "tidy", "proofread": "tidy", "translate": "translate", "mongolian": "translate", "cyrillic": "letters", "gist": "tidy", "scam": "zev", "edit": "zev", "reply": "zev"}
 
 
 def app_of(headers: Mapping[str, str]) -> tuple[str, str]:

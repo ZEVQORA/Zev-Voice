@@ -27,6 +27,14 @@ public struct Clips: Sendable {
     public mutating func drop(_ text: String) { all.removeAll { $0.text == text } }
     public var pinned: [String] { all.filter(\.pinned).map(\.text) }
 
+    private static let risks = ["://", "www.", ".com", ".mn", "₮", "төгрөг", "мөнгө", "шилжүүл", "зээл", "хожсон", "хожлоо", "хонжвор", "нууц үг", "карт", "банк", "mungu", "mongo ", "shiljuul", "zeel", "password", "bitcoin", "crypto", "крипто", "prize", "loan", "bank"]
+    /// Money, a link, a code or an account number in it: worth the button «Залилан уу?». shared/risky.tsv
+    public static func risky(_ text: String) -> Bool {
+        let s = text.lowercased(); guard s.split(whereSeparator: \.isWhitespace).count > 3 else { return false }
+        if risks.contains(where: s.contains) { return true }
+        var run = 0; for c in s.unicodeScalars { run = (48...57).contains(c.value) ? run + 1 : 0; if run == 8 { return true } }
+        return false
+    }
     /// Written in another language: worth a button that turns it into Mongolian. A link, a code or one word is not.
     public static func foreign(_ text: String) -> Bool {
         let s = text.trimmingCharacters(in: .whitespacesAndNewlines), letters = s.unicodeScalars.filter(\.properties.isAlphabetic)

@@ -42,7 +42,7 @@ public class TypingTest {
 
     public static void main(String[] a) throws Exception {
         long started = System.nanoTime();
-        words = Lexicon.load(new FileInputStream("../shared/lexicon.tsv"), new FileInputStream("../shared/chat.tsv"));
+        words = Lexicon.load(new FileInputStream("../shared/lexicon.tsv"), new FileInputStream("../shared/chat.tsv"), new FileInputStream("../shared/english.tsv"));
         for (String line : Files.readAllLines(Paths.get("../shared/translit.tsv"), StandardCharsets.UTF_8)) {
             String[] p = line.split("\t"); if (line.startsWith("#")) continue;
             same(p[2], p[0].equals("read") ? words.toCyrillic(p[1], null) : Translit.toLatin(p[1], null), p[0] + " " + p[1]);
@@ -58,6 +58,7 @@ public class TypingTest {
             String[] p = line.split("\t"); Orders o = Orders.of(p[0]); same(p[1].equals("-") ? null : p[1], o == null ? null : o.kind.name().toLowerCase(java.util.Locale.ROOT), "order " + p[0]); if (p.length > 2) { same(p[2], o.say, "said for short"); same(p[3], o.write, "the whole text"); }
         }
         for (String line : Files.readAllLines(Paths.get("../shared/copied.tsv"), StandardCharsets.UTF_8)) if (!line.startsWith("#")) { String[] p = line.split("\t"); same(p[1].equals("yes"), Orders.copied(p[0]), "about what was copied: " + p[0]); }
+        for (String line : Files.readAllLines(Paths.get("../shared/risky.tsv"), StandardCharsets.UTF_8)) if (!line.startsWith("#")) { String[] p = line.split("\t"); same(p[1].equals("yes"), Clips.risky(p[0]), "risky: " + p[0]); }
         Clips clips = new Clips(); clips.add("нэг", 1000); clips.add("хоёр\nмөр \\ зураас", 2000); clips.add("гурав", 3000); clips.add("нэг", 4000); clips.add("  ", 5000);
         same(3, clips.list(5000).size(), "the same text once, nothing empty"); same("нэг", clips.list(5000).get(0).text, "the newest first"); clips.pin(clips.list(5000).get(2), true); same("хоёр\nмөр \\ зураас", clips.list(5000).get(0).text, "pinned ones on top");
         same(1, clips.list(5000 + Clips.LIFE).size(), "only the pinned one after an hour"); Clips other = new Clips(); other.decode(clips.encode()); same("хоёр\nмөр \\ зураас", other.list(0).get(0).text, "as it was, lines and all");

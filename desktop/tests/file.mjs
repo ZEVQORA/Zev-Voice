@@ -39,6 +39,7 @@ const open = async (theme = "day", wide = 1060) => {
       if (cmd === "plan") return { plan: "free", left_seconds: 640, today_seconds: 0, share: 0.29, resets: "2027-01-01" };
       if (cmd === "file_open") { app.sound = []; app.turn = args.turn; if (app.no) throw app.no; }
       if (cmd === "file_sound") { if (+options.headers.turn !== app.turn) throw "another file"; app.sound.push(new Float32Array(args)); }
+      if (cmd === "file_gist") { app.asked = args.text; if (!app.gist) throw "gist_failed"; return app.gist; }
       if (cmd === "file_copy") return (app.copied = args.text), true;
       if (cmd === "file_read") {
         const all = app.sound.reduce((n, s) => n + s.length, 0) / 16000, { code = null, upto = text.length } = app.fail || {}; let said = "";
@@ -68,12 +69,19 @@ try {
   for (const [file, seconds, loud] of [[wav, 185, 0.0625], [opus, 185, 0.125], [mp3, 47.5, 0.125], [webm, 21, 0.125], [ten, 600, 0.125]]) await step(`${file.split("/").pop()} becomes 16 kHz, one channel`, async () => {
     const t = Date.now(); await pick(page, file); await page.waitForFunction(() => document.querySelector("#filecopy").offsetWidth, null, { timeout: 60000 });
     const s = await sound(page); assert.ok(Math.abs(s.n - seconds * 16000) < 1600, `${s.n} samples`); assert.ok(Math.abs(s.hertz - 440) < 1, `${s.hertz} Hz`); assert.ok(Math.abs(s.loud / loud - 1) < 0.25, `loud ${s.loud}`);
-    assert.deepEqual(await buttons(page), ["Хуулах", "Өөр файл"]); return `${s.n} samples, ${Math.round(s.hertz)} Hz, ${Date.now() - t} ms`;
+    assert.deepEqual(await buttons(page), ["Хуулах", ...(text.join(" ").length < 400 ? [] : ["Товчлох"]), "Өөр файл"]); return `${s.n} samples, ${Math.round(s.hertz)} Hz, ${Date.now() - t} ms`;
   });
   for (const [file, sentence] of [[long, "Бичлэг 10 минутаас урт байна. Богино хэсгийг нь сонгоно уу."], [at("broken.mp3"), "Энэ файлыг уншиж чадсангүй. Өөр файл сонгоно уу."], [at("heavy.wav"), "Энэ файлыг уншиж чадсангүй. Өөр файл сонгоно уу."]]) await step(`${file.split("/").pop()} is refused and nothing goes out`, async () => {
     await page.evaluate(() => (app.calls = [])); await pick(page, file); await page.waitForFunction(() => document.querySelector("#filecard .note").textContent, null, { timeout: 15000 });
     assert.equal(await note(page), sentence); assert.deepEqual(await buttons(page), ["Файл сонгох"]); assert.ok(!(await page.evaluate(() => app.calls)).some((c) => ["file_sound", "file_read"].includes(c)));
     if (file === at("broken.mp3")) await shot(page, "4-unread-day");
+  });
+  await step("a long one in a few lines and back, asked for once", async () => {
+    const long = text.join(" ") + " " + "Дараа нь тайлангаа хамт харъя. ".repeat(15).trim();
+    await page.evaluate((long) => paper("done", { text: long }), long); assert.deepEqual(await buttons(page), ["Хуулах", "Товчлох", "Өөр файл"]);
+    await page.click("#fileless"); await page.waitForFunction(() => document.querySelector("#filecard .note").textContent); assert.equal(await note(page), "Товчилж чадсангүй. Дахин оролдоорой"); assert.equal(await words(page), long);
+    await page.evaluate(() => (app.gist = "• Хурал 15:00 цагт.\n\nХийх зүйл: Танилцуулгаа өнөө орой илгээх.")); await page.click("#fileless"); await page.waitForFunction(() => document.querySelector("#fileless").textContent === "Бүтнээр"); assert.ok((await words(page)).startsWith("• Хурал")); assert.equal(await note(page), ""); assert.equal(await page.evaluate(() => app.asked), long); await shot(page, "7-gist-day");
+    await page.click("#filecopy"); assert.ok((await page.evaluate(() => app.copied)).startsWith("• Хурал")); await page.click("#fileless"); assert.equal(await words(page), long); await page.evaluate(() => (app.calls = [])); await page.click("#fileless"); assert.ok((await words(page)).startsWith("• Хурал")); assert.deepEqual(await page.evaluate(() => app.calls), []);
   });
   await step("copied, and says so for two seconds", async () => { await pick(page, mp3); await page.click("#filecopy"); assert.equal(await page.textContent("#filecopy"), "Хуулсан"); assert.equal(await page.evaluate(() => app.copied), text.join(" ")); await page.waitForTimeout(2200); assert.equal(await page.textContent("#filecopy"), "Хуулах"); });
   await step("nobody speaks; the month is over; not agreed yet", async () => {

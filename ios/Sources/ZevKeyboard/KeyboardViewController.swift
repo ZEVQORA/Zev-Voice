@@ -9,8 +9,8 @@ import ZevCore
 final class KeyboardViewController: UIInputViewController, @preconcurrency Editor, KeyboardViewDelegate {
     nonisolated private static let loader = Task.detached(priority: .userInitiated) { () -> Lexicon? in
         func read(_ n: String) -> Data? { Bundle.main.url(forResource: n, withExtension: "tsv").flatMap { try? Data(contentsOf: $0, options: .mappedIfSafe) } }
-        guard let w = read("lexicon"), let c = read("chat") else { return nil }
-        return Lexicon(words: w, chat: c)
+        guard let w = read("lexicon"), let c = read("chat"), let e = read("english") else { return nil }
+        return Lexicon(words: w, chat: c, english: e)
     }
     private let mic = Mic()
     /// What this keyboard asked for, and whether the user pressed "done" here: only then the text goes in by itself.
@@ -222,16 +222,17 @@ final class KeyboardViewController: UIInputViewController, @preconcurrency Edito
         refresh()
     }
     /// Answers what was copied, or turns it into Mongolian. It is only shown: the user puts it in.
-    private func about(_ text: String?, _ picture: String?, mongolian: Bool) {
+    private func about(_ text: String?, _ picture: String?, mongolian: Bool, scam: Bool = false) {
         copyThere = .none; closeAnswer(); guard !busy else { return }
         guard text != nil || picture != nil else { tell(BackendError("nothing_copied").message); watch(); refresh(); return }
         guard (text ?? "").unicodeScalars.count <= 2000 else { tell(BackendError("copied_long").message); watch(); refresh(); return }
-        busy = true; tell(text == nil ? "Зургийг уншиж байна…" : mongolian ? "Орчуулж байна…" : "Хариу бодож байна…", for: 40); refresh(); watch()
+        busy = true; tell(scam ? "Шалгаж байна…" : text == nil ? "Зургийг уншиж байна…" : mongolian ? "Орчуулж байна…" : "Хариу бодож байна…", for: 40); refresh(); watch()
         let field = textDocumentProxy.documentIdentifier, manner = typist.style.manner(), backend = backend
         asking = Task { [weak self] in
             let out: Result<Backend.Edited, Error>
             do {
-                if let text, mongolian { let made = try await backend.rewrite(text, "mongolian"); guard let new = made.final else { throw BackendError("reply_failed") }; out = .success(.init(text: new, look: false, new: true)) }
+                if scam { out = .success(.init(text: try await backend.scam(text, picture), look: false, new: true, answer: true)) }
+                else if let text, mongolian { let made = try await backend.rewrite(text, "mongolian"); guard let new = made.final else { throw BackendError("reply_failed") }; out = .success(.init(text: new, look: false, new: true)) }
                 else { out = .success(try await backend.edit(text ?? "", mongolian ? "Энэ зурган дээрх бичвэрийг монгол руу орчуул" : nil, picture: picture, manner: manner)) }
             } catch { out = .failure(error) }
             guard let self, !Task.isCancelled else { return }
@@ -240,11 +241,12 @@ final class KeyboardViewController: UIInputViewController, @preconcurrency Edito
             case .success(let new):
                 guard here(field) else { break }
                 var more: (name: String, go: () -> Void)?
-                if let text, !mongolian {
-                    if Clips.foreign(text), typist.words?.mongolian(text) == nil { more = (name: "Монголоор", go: { [weak self] in self?.about(text, nil, mongolian: true) }) }
+                if let text, !mongolian, !scam {
+                    if Clips.risky(text) { more = (name: "Залилан уу?", go: { [weak self] in self?.about(text, nil, mongolian: false, scam: true) }) }
+                    else if Clips.foreign(text), typist.words?.mongolian(text) == nil { more = (name: "Монголоор", go: { [weak self] in self?.about(text, nil, mongolian: true) }) }
                     else { more = (name: "Өөрөөр хэлэх", go: { [weak self] in self?.closeAnswer(); self?.listenHere(.init(asked: true, text: text)) }) }
                 }
-                card(new.text, more, new.others)
+                card(new.text, more, new.others, warning: scam)
             case .failure(let e): let e = e as? BackendError ?? BackendError("engine_error"); tell(e.code == "edit_failed" ? BackendError("reply_failed") : e)
             }
             watch(); refresh()
@@ -257,6 +259,7 @@ final class KeyboardViewController: UIInputViewController, @preconcurrency Edito
             switch act {
             case .put: paste(copiedText())
             case .mongolian: about(nil, Paper.picture(), mongolian: true)
+            case .scam: if UIPasteboard.general.hasImages { about(nil, Paper.picture(), mongolian: false, scam: true) } else { about(copiedText(), nil, mongolian: false, scam: true) }
             default: if UIPasteboard.general.hasImages { about(nil, Paper.picture(), mongolian: false) } else { about(copiedText(), nil, mongolian: false) }
             }
         }, act: { [weak self] act, c in
@@ -265,6 +268,7 @@ final class KeyboardViewController: UIInputViewController, @preconcurrency Edito
             case .put: paste(c.text)
             case .answer: about(c.text, nil, mongolian: false)
             case .mongolian: about(c.text, nil, mongolian: true)
+            case .scam: about(c.text, nil, mongolian: false, scam: true)
             case .pin: edit { $0.pin(c.text, !c.pinned) }; openClips()
             case .drop: edit { $0.drop(c.text) }; openClips()
             }
@@ -724,8 +728,8 @@ final class KeyboardViewController: UIInputViewController, @preconcurrency Edito
         talk = Array((talk + [Backend.Turn(asked, text)]).suffix(4)); talked = Date()
         card(text, nil)
     }
-    private func card(_ text: String, _ more: (name: String, go: () -> Void)?, _ others: [String] = []) {
-        over(UIHostingController(rootView: AnswerCard(text: text, others: others, paint: board.paint, more: more, put: { [weak self] in self?.closeAnswer(); self?.place($0, About()) }, close: { [weak self] in self?.closeAnswer(); self?.refresh() }, report: { [weak self] in self?.report(([text] + others).joined(separator: "\n")) })), from: 46)
+    private func card(_ text: String, _ more: (name: String, go: () -> Void)?, _ others: [String] = [], warning: Bool = false) {
+        over(UIHostingController(rootView: AnswerCard(text: text, others: others, paint: board.paint, warning: warning, more: more, put: { [weak self] in self?.closeAnswer(); self?.place($0, About()) }, close: { [weak self] in self?.closeAnswer(); self?.refresh() }, report: { [weak self] in self?.report(([text] + others).joined(separator: "\n")) })), from: 46)
     }
     /// The user has just said yes to sending this one answer. Nothing else goes along.
     private func report(_ text: String) {
