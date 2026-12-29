@@ -388,7 +388,7 @@ button:hover > .fq-ic i { height: 13px; } .fq-item[data-open] .fq-ic i:nth-child
 /* ---------- head and foot of the page our emails lead to ---------- */
 .lg-top, .lg-end { display: flex; align-items: center; justify-content: space-between; gap: 24px; max-width: 46rem; margin: 0 auto; padding: 22px; }
 .lg-end { justify-content: flex-start; flex-wrap: wrap; border-top: 1px solid rgb(2 34 89 / 0.14); padding-block: 28px; } .lg-end .zq { margin-right: auto; color: #0f1115; } .lg-end a { padding: 8px 0; font-weight: 600; } .lg-end a:hover { color: #0a5fc0; }
-@media (max-width: 479px) { .lg-end { gap: 6px 24px; } .lg-end .zq { flex-basis: 100%; } }
+@media (max-width: 479px) { .lg-end { gap: 6px 20px; } .lg-end a { font-size: 0.95rem; } .lg-end .zq { flex-basis: 100%; } }
 
 /* ---------- where the links in our emails land ---------- */
 .ea { min-height: 100svh; display: flex; flex-direction: column; color: #022259; background: linear-gradient(200deg, #8cc4fb, #cfe3fb 42%, #fdf6ea); }

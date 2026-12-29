@@ -11,6 +11,7 @@ import { Mark, Wordmark } from "../Logo";
 import { LangSwitch } from "../Nav";
 import Zevqora from "../Zevqora";
 import Door from "./Door";
+import Link from "./Link";
 import Scene, { Quiet, type Say } from "./Scene";
 import Shop, { Thanks, type Bill, type Cut, type Paid } from "./Shop";
 import Wait, { Proved } from "./Wait";
@@ -24,7 +25,7 @@ const TRY = "zev-pay-test", PAGES = [OLD + "/pay/", "https://byl.mn/"];
 /** When to ask whether it was paid, in seconds after the person is back. The word of the payment service takes a moment. */
 const ASK_AT = [0, 3, 6, 10, 15, 22, 30, 45];
 type Usage = { share: number; left_seconds: number; today_seconds: number; resets: string };
-type Mine = { test: boolean; plan: "free" | "plus" | "pro"; until: number | null; limit: { seconds: number }; usage: Usage | null; prices: Record<"plus" | "pro", number> | null };
+type Mine = { linked: boolean | null; test: boolean; plan: "free" | "plus" | "pro"; until: number | null; limit: { seconds: number }; usage: Usage | null; prices: Record<"plus" | "pro", number> | null };
 
 const PAUSE = 30_000, REST = 60_000, NONE: Letter = { is: "none" }; // between two letters: a pause for the hand, not a limit (the servers keep their own)
 
@@ -149,7 +150,7 @@ function Mine({ who, onChange }: { who: Session; onChange: (s: Session | null, w
   const leave = useCallback((why = "") => onChange(null, why), [onChange]);
 
   /** Asks our server as this person. A token that has run out is renewed first; `fresh` renews it anyway. */
-  const ask = useCallback(async <V,>(method: "GET" | "POST", path: string, body?: object, fresh = false): Promise<V> => {
+  const ask = useCallback(async <V,>(method: "GET" | "POST" | "DELETE", path: string, body?: object, fresh = false): Promise<V> => {
     if (fresh || now.current.until < Date.now() + 60_000) { now.current = await refreshLogin(now.current); }
     let r: Response;
     try { r = await fetch(API + path, { method, headers: { Authorization: "Bearer " + now.current.token, ...(body ? { "Content-Type": "application/json" } : {}) }, body: body && JSON.stringify(body), signal: AbortSignal.timeout(20000) }); } catch { throw "network" satisfies Trouble; }
@@ -161,8 +162,9 @@ function Mine({ who, onChange }: { who: Session; onChange: (s: Session | null, w
   const load = useCallback(async (fresh = false) => {
     setGone(false);
     try {
-      const [m, c] = await Promise.all([ask<Omit<Mine, "prices" | "test">>("GET", "/v1/account", undefined, fresh), fetch(API + "/v1/config").then((r) => r.json()).catch(() => null)]);
-      setMine({ ...m, prices: c?.prices ?? null, test: c?.byl_test === true && kept(TRY) === true });
+      const [m, c] = await Promise.all([ask<Omit<Mine, "prices" | "test" | "linked">>("GET", "/v1/account", undefined, fresh), fetch(API + "/v1/config").then((r) => r.json()).catch(() => null)]);
+      setMine((old) => ({ ...m, linked: old?.linked ?? null, prices: c?.prices ?? null, test: c?.byl_test === true && kept(TRY) === true }));
+      if (c?.mcp) ask<{ linked: boolean }>("GET", "/v1/about").then(({ linked }) => setMine((old) => old && { ...old, linked }), () => {}); // the page does not wait for it
     } catch (x) { if (x === "again") leave(words.current.error.again); else setGone(true); }
   }, [ask, leave]);
   /** The return URL is never proof of payment: the server is asked for what the payment service told it. True when there is nothing more to ask. */
@@ -241,6 +243,7 @@ function Mine({ who, onChange }: { who: Session; onChange: (s: Session | null, w
           <button type="button" className="ac-do" disabled={!!busy} onClick={() => { if (!kept<number>(PAYING) || confirm(a.testAgain)) void buy("plus"); }}>{busy === "plus" ? a.busy : a.testButton}</button>
         </section>}
         {!first && !bill && shop}
+        {mine.linked !== null && <Link linked={mine.linked} ask={ask} onAgain={() => leave(a.error.again)} />}
       </>}
       <div className="ac-ways"><a className="tl" href="/download">{a.get}</a>{!sure && <button type="button" className="tl" onClick={() => setSure(true)}>{a.remove}</button>}</div>
       {sure && <Remove who={now.current} onKeep={() => setSure(false)} onGone={() => leave(a.removed)} />}
