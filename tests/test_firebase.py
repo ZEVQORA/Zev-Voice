@@ -765,9 +765,10 @@ class TestRules:
     def test_what_was_refused_is_written_by_the_api_and_read_by_an_admin(self):
         day, api = f"voice_guard/{self.day}", bearer("zev-guard", firebase={"sign_in_provider": "custom"}, guard=True, email_verified=False)
         adds = [{"fieldPath": k, "increment": {"integerValue": "2"}} for k in ("token", "h12", "from_MN")]
-        for _ in range(2):
-            assert self.http.post(f"/v1/{DOCS}:commit", headers={"Authorization": api}, json={"writes": [
-                {"update": {"name": f"{DOCS}/{day}", "fields": {}}, "updateMask": {"fieldPaths": []}, "updateTransforms": adds}]}).status_code == 200
+        for n in (2, 4):
+            r = self.http.post(f"/v1/{DOCS}:commit", headers={"Authorization": api}, json={"writes": [
+                {"update": {"name": f"{DOCS}/{day}", "fields": {}}, "updateMask": {"fieldPaths": []}, "updateTransforms": adds}]})
+            assert r.status_code == 200 and r.json()["writeResults"][0]["transformResults"] == [{"integerValue": str(n)}] * 3, "app/alarm.py goes by these"
         assert self.read(day, ADMIN) == {"token": 4, "h12": 4, "from_MN": 4}
         for who in (bearer(), bearer("zev-guard"), bearer("zev-guard", guard=True), bearer("other", firebase={"sign_in_provider": "custom"}, guard=True), ADMIN):
             assert self.put(day, who, token=0) == 403
