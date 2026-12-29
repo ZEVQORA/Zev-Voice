@@ -73,12 +73,21 @@ Stop-Process $app.Id
 # 4. Inside the package: does it know where it is, and may it start with the computer?
 [void](New-Item -Force HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\AppModelUnlock)
 Set-ItemProperty HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\AppModelUnlock AllowDevelopmentWithoutDevLicense 1
+# A server keeps the microphone closed to everybody. People's computers have it open, and Windows asks about each program.
+foreach ($root in 'HKLM:', 'HKCU:') {
+  $key = "$root\SOFTWARE\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\microphone"
+  "$root microphone: $((Get-ItemProperty $key -ErrorAction SilentlyContinue).Value)"
+  if (-not (Test-Path $key)) { [void](New-Item -Force $key) }
+  Set-ItemProperty $key Value Allow
+}
 $said = "$Out\inside.txt"
 Invoke-CommandInDesktopPackage -PackageFamilyName $in.PackageFamilyName -AppId ZevVoice -PreventBreakaway -Command cmd.exe `
   -Args "/c set ZEV_SAID=$said&& `"$Tests`" inside_the_package --ignored > `"$Out\inside.log`" 2>&1"
 $until = (Get-Date).AddSeconds(30)
 do { Start-Sleep -Milliseconds 500 } while (-not (Test-Path $said) -and (Get-Date) -lt $until)
-Start-Sleep 1
+Start-Sleep 4
+Shot 'store-microphone'
+Start-Sleep 7
 if (-not (Test-Path $said)) { throw "Nothing from inside: $(Get-Content "$Out\inside.log" -Raw -ErrorAction SilentlyContinue)" }
 $said = Get-Content $said; $said
 foreach ($line in 'packaged true', 'starts false', 'on Ok(()) true', 'off Ok(()) false') { if ($said -notcontains $line) { throw "Missing: $line" } }

@@ -36,6 +36,7 @@ const WORDS = {
   nothing_kept: "Дахин бичих яриа алга",
   silent: "Микрофон чимээгүй байна",
   microphone_unavailable: "Микрофон нээгдсэнгүй",
+  microphone_denied: "Settings → Privacy → Microphone дотор Zev Voice-ыг асаа",
   clipboard: "Бичвэрийг оруулж чадсангүй",
   undo: "Цонх солигдсон тул устгаж чадсангүй",
   shortcut_taken: "Энэ товчийг өөр апп ашиглаж байна",

@@ -280,6 +280,7 @@ fn hide(app: &AppHandle) {
 }
 
 fn fail(app: &AppHandle, id: u64, code: &str) {
+    let code = if ["silent", "microphone_unavailable"].contains(&code) && store::no_microphone() { "microphone_denied" } else { code };
     let account = matches!(code, "unauthorized" | "not_configured" | "unconfirmed" | "not_agreed");
     if lock(&app.state::<App>().panel).is_some() {
         if !account {
@@ -290,9 +291,9 @@ fn fail(app: &AppHandle, id: u64, code: &str) {
         show_bubble(app);
     }
     bubble(app, "error", code);
-    // Long enough to press "Дахин".
+    // Long enough to press "Дахин", or to read where Windows keeps its switch.
     let kept = lock(&app.state::<App>().kept).is_some();
-    hide_later(app, id, Duration::from_millis(if kept { 12_000 } else { 3500 }));
+    hide_later(app, id, Duration::from_millis(if kept || code == "microphone_denied" { 12_000 } else { 3500 }));
     if account {
         open_main(app);
         let _ = app.emit("page", "speak");
@@ -632,6 +633,9 @@ fn start(app: &AppHandle, edit: bool) {
         let a = lock(&state.account);
         (a.configured(), a.ready(), a.email().is_some())
     };
+    if ready && lock(&state.config).agreed {
+        store::ask_microphone(app);
+    }
     let mut phase = lock(&state.phase);
     if !matches!(phase.1, Phase::Idle) {
         return;
@@ -1219,6 +1223,9 @@ fn keep_file(dir: &std::path::Path, name: &str, bytes: &[u8]) -> std::io::Result
 fn agree(app: AppHandle, yes: bool) {
     lock(&app.state::<App>().config).agreed = yes;
     save(&app);
+    if yes {
+        store::ask_microphone(&app);
+    }
 }
 
 #[tauri::command(async)]
