@@ -165,7 +165,7 @@ Windows-ийн апп Store-ийн MSIX хэлбэрээр гарна. **Нэг 
 | Багц, QPay | Тийм | Тийм: тоглоом биш компьютерийн апп [өөрийн төлбөрөө ашиглаж болно](https://learn.microsoft.com/en-us/windows/apps/publish/store-policies) (10.8.1) |
 | Дугаар | 0.15.0 | 1.15.0.0: Store 0-оор эхэлсэн дугаар [авдаггүй](https://learn.microsoft.com/en-us/windows/apps/publish/publish-your-app/msix/app-package-requirements) |
 
-Файл: GitHub → Actions → **Desktop** → `ZevVoice-microsoft-store`. Жинхэнэ Windows Server 2025 дээр суулгаж, нээж, өөр програмд бичүүлж, арилгаж шалгадаг (`desktop/tests/store.ps1`). Микрофон тэнд байхгүй.
+Файл: GitHub → Actions → **Desktop** → `ZevVoice-microsoft-store`. Жинхэнэ Windows Server 2025 дээр суулгаж, нээж, өөр програмд бичүүлж, арилгаж шалгадаг (`desktop/tests/store.ps1`). Тэнд микрофон байхгүй тул яриаг шалгаагүй. Windows микрофоны зөвшөөрлийг аппын нэрээр асууна; хаалттай бол апп хаанаас асаахыг хэлнэ.
 
 ### Хүний хийх алхам
 
