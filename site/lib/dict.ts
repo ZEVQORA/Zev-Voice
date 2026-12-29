@@ -5,7 +5,7 @@ const mn = {
     home: ["Zev Voice: монголоор ярьж бичих гар, voice typing", "Монгол, англиар ярихад бичиж байгаа газар тань шууд бичвэр болно. Дуугаар бичих монгол гар: Android, iPhone, Windows, Mac, Linux дээр үнэгүй эхэл."],
     pricing: ["Үнэ: үнэгүй, Plus, Pro · Zev Voice", "30 хоногт {free.time} үнэгүй ярина. Plus {plus.price}, Pro {pro.price}: илүү их ярьж, Temuge-г ашиглана."],
     download: ["Татах: Android, iPhone, Windows, Mac, Linux · Zev Voice", "Zev Voice-ийг Android, iPhone, Windows, Mac, Linux дээрээ татаж, алхам алхмаар суулгана."],
-    features: ["Дуугаар бичих, засах, орчуулах · Zev Voice", "Ярьж бичих, засах, орчуулах, Zev-ээс асуух, монголоор хурдан шивэх. Zev Voice юу хийдэг, аль төхөөрөмж дээр ажилладаг вэ?"],
+    features: ["Дуугаар бичих, засах, орчуулах · Zev Voice", "Ярьж бичих, дуут мессежийг бичвэр болгох, засах, орчуулах, залилан шалгах, монголоор хурдан шивэх. Zev Voice юу хийдэг, аль төхөөрөмж дээр ажилладаг вэ?"],
     faq: ["Асуулт, хариулт · Zev Voice", "Zev Voice яаж ажилладаг, дуу тань хаашаа явдаг, үнэ нь ямар байдаг вэ? Товч хариултууд."],
     team: ["Манай баг · ZEVQORA", "Zev Voice-ийг бүтээсэн ZEVQORA бол Монголын гурван залуугийн үүсгэсэн стартап."],
   },
@@ -22,6 +22,7 @@ const mn = {
   story: { speak: "Та ярина.", write: "Zev Voice бичнэ." },
   bi: { a: "Хоёр хэл.", b: "Нэг яриа.", p: "Монгол, англи үгээ хольж ярь. Англи нь латинаар, монгол нь кириллээр бичигдэнэ." },
   own: {
+    all: "Бүх боломжийг харах",
     a: "Таны үгийг",
     b: "ойлгодог.",
     rows: [
@@ -35,6 +36,7 @@ const mn = {
     note: "Android, iPhone, Windows, Mac, Linux дээр. iPhone хувилбар туршилтынх, App Store-д хараахан байхгүй.",
     alt: "Анхааралтай сонсож байгаа Temuge",
     play: "Дахин үзэх",
+    how: "Яаж хийх вэ?",
     on: { all: "Бүх төхөөрөмж", phones: "Android, iPhone", open: "Android, компьютер", android: "Android" },
     parts: {
       speak: {
@@ -44,6 +46,7 @@ const mn = {
         rows: [
           ["Тэмдэг, эможи", "«Шинэ мөр», «асуултын тэмдэг», «зүрхэн эможи» гэж хэлэхэд тэмдэг нь өөрөө орно."],
           ["Урт яриа", "5 минут хүртэл тасралтгүй ярина. Интернэт тасарвал дахин ярихгүй, нэг товчоор дахин илгээнэ."],
+          ["Дуут мессеж, бичлэг", "Файлаа сонгоход 10 минут хүртэлх яриа бичвэр болно. Урт бол гол санааг нь гаргаж өгнө."],
           ["Таны үгс", "Нэр, нэр томьёогоо зааж өгнө. Хаяг, дугаараа хадгалаад «миний хаяг» гэж хэлэхэд бүтнээрээ орно."],
           ["Апп бүрт өөрөөр", "Чатад төгсгөлийн цэггүй, захидалд цэгцтэй бичнэ. Хүсвэл асаана."],
         ],
@@ -68,15 +71,28 @@ const mn = {
         rows: [
           ["Дуугаар эсвэл бичиж", "«Зэв ээ, баярын мэндчилгээ бич» гэж хэлнэ, эсвэл Temuge-г дараад бичнэ."],
           ["Зураг дээрхийг асуух", "Дэлгэцийн зургаа хуулаад юу гэсэн үг болохыг, яаж хариулахыг асууна."],
+          ["Миний тухай", "ChatGPT, Gemini, Claude-ийн таны тухай мэддэгийг авчирч болно. Дараа нь Zev найз, багш хоёрт тань өөр өөрөөр, яг тан шиг бичнэ."],
           ["Шууд биелэх үг", "«Зэв ээ, буцаа», «латинаар бич», «миний дугаар бол … гэж сана». Эдгээр нь сарын тоонд орохгүй."],
         ],
         note: "Free-д сард {n} удаа, Plus, Pro-д хүссэнээрээ. «Эелдэг болгох», «Дуугаар засах» энд тоологдоно. Zev андуурч болно, чухал зүйлээ нягтлаарай.",
+      },
+      check: {
+        name: "Шалгах", short: "Мессеж залилан эсэхийг хэлнэ", a: "Мөнгөө явуулахаас", b: "өмнө.",
+        p: "Мессежээ хуулаад «Залилан шалгах» дарна. Юу нь сэжигтэй, одоо яахыг энгийнээр хэлнэ.",
+        said: "Анаа яаралтай 350000 төгрөг явуулаач, шинэ данс", meant: "Залилан байж магадгүй. Өөрөө залгаад асуу.", what: "Zev-ийн хариуг товчилсон жишээ.",
+        rows: [
+          ["Хэзээ гарах вэ", "Хуулсан мессежид мөнгө, линк, код, дансны дугаар байвал товч нь өөрөө гарна."],
+          ["Юу хэлэх вэ", "Эхлээд дүгнэлт, дараа нь юу хийх, эцэст нь яагаад сэжигтэй вэ гэдгийг."],
+          ["Аль хэдийн явуулсан бол", "Банк, цагдаа (102) руу шууд залгахыг сануулна."],
+        ],
+        note: "Zev андуурч болно. «Аюулгүй» гэж хэзээ ч хэлэхгүй тул эргэлзвэл тэр хүн рүүгээ өөрөө залгаарай.",
       },
       type: {
         name: "Шивэх", short: "Интернэтгүй ажилладаг монгол гар", a: "Гараараа ч", b: "хурдан.",
         p: "Монгол, англи хоёр гар нэг дор. Интернэтгүй, хязгааргүй.",
         said: "margaash heden tsagt uulzah ve", meant: "маргааш хэдэн цагт уулзах вэ", what: "Латинаар бичсэн нь кирилл боллоо.",
         rows: [
+          ["Гулсуулж бичих", "Хуруугаа авалгүй үсгүүд дээр гулсуулахад үг бүтнээрээ гарна."],
           ["Танил гар", "Zev, iPhone, Samsung-ийн гар шиг байрлалаас сонгоно. Үгийн санал дээр нь гарна."],
           ["Өөрийн загвар", "Өнгө, товчны хэлбэрээ сонгоно, эсвэл өөрийн зургаа ард нь тавина."],
           ["Нэг гараар", "Гараа нэг тал руу шахах, эсвэл хоёр хуваана."],
@@ -92,7 +108,7 @@ const mn = {
         rows: [
           ["Микрофон", "Таныг дарахад л асна. Дуусгахад шууд унтарна."],
           ["Дуу, бичвэр", "Бид хадгалахгүй. Яриаг Google-ийн Gemini, «Зэв ээ»-г Gemini эсвэл Anthropic-ийн Claude боловсруулна."],
-          ["Хэв маяг", "Асаавал таны бичдэгийг сурна. Сурсан нь төхөөрөмж дээр тань хадгалагдана. Zev хариу бичихэд эможи, товчлол зэрэг зуршил тань л хамт очно."],
+          ["Хэв маяг", "Асаавал таны бичдэгийг сурна. Сурсан нь төхөөрөмж дээр тань хадгалагдана. Zev хариу бичихэд эможи, товчлол зэрэг зуршил тань, мөн «Миний тухай»-д бичсэн зүйл тань хамт очно."],
           ["Нууц үг", "Нууц үгийн талбарт яриа, сурах хоёр ажиллахгүй."],
           ["Бүртгэл", "Апп дотроосоо хүссэн үедээ бүрмөсөн устгана."],
         ],
@@ -332,6 +348,7 @@ const en: Dict = {
   story: { speak: "You speak.", write: "Zev Voice writes." },
   bi: { a: "Two languages.", b: "One conversation.", p: "Mix Mongolian and English as you speak. English comes out in Latin letters, Mongolian in Cyrillic." },
   own: {
+    all: "See everything it does",
     a: "It understands",
     b: "your words.",
     rows: [
@@ -345,6 +362,7 @@ const en: Dict = {
     note: "On Android, iPhone, Windows, Mac and Linux. The iPhone version is a test version and not in the App Store yet.",
     alt: "Temuge listening closely",
     play: "Show it again",
+    how: "How do I do it?",
     on: { all: "All devices", phones: "Android, iPhone", open: "Android, computer", android: "Android" },
     parts: {
       speak: {
@@ -354,6 +372,7 @@ const en: Dict = {
         rows: [
           ["Signs and emoji", "Say “new line”, “question mark” or “heart emoji” in Mongolian and the sign itself goes in."],
           ["Long speech", "Up to five minutes without a break. If the internet drops, one button sends it again and you don’t repeat yourself."],
+          ["Voice messages, recordings", "Choose a file and up to ten minutes of speech become text. If it is long, Zev gives you the main points."],
           ["Your words", "Teach it names and terms. Save your address, say “my address”, and all of it goes in."],
           ["Different in each app", "No full stop at the end of a chat, tidy sentences in a letter. You turn it on if you want it."],
         ],
@@ -378,15 +397,28 @@ const en: Dict = {
         rows: [
           ["By voice or in writing", "Say “Zev ee, write a holiday greeting”, or tap Temuge and type it."],
           ["Ask about a picture", "Copy a screenshot, then ask what it means or how to answer it."],
+          ["About you", "Bring what ChatGPT, Gemini or Claude knows about you. Zev then writes like you, and differently to a friend and to a teacher."],
           ["Done on the spot", "“Zev ee, take it back”, “in Latin letters”, “remember my number is …”. These don’t count towards the month."],
         ],
         note: "{n} times a month in Free, as often as you like in Plus and Pro. “Make it kinder” and “Fix it by voice” count too. Zev can be wrong, so check what matters.",
+      },
+      check: {
+        name: "Check", short: "Says if a message may be a scam", a: "Before you send", b: "the money.",
+        p: "Copy the message and press “Залилан шалгах”. Zev says in plain words what looks wrong and what to do now.",
+        said: "Анаа яаралтай 350000 төгрөг явуулаач, шинэ данс", meant: "Залилан байж магадгүй. Өөрөө залгаад асуу.", what: "“Send me 350,000 tögrög, it’s urgent, new account.” “This may be a scam. Call them yourself and ask.”",
+        rows: [
+          ["When it is there", "The button comes by itself when the copied message has money, a link, a code or an account number in it."],
+          ["What it tells you", "The verdict first, then what to do, then why it looks suspicious."],
+          ["If you already paid", "It tells you to call your bank and the police (102) right away."],
+        ],
+        note: "Zev can be wrong. It never says that a message is safe, so if in doubt, call the person yourself.",
       },
       type: {
         name: "Type", short: "A Mongolian keyboard that works offline", a: "Quick by", b: "hand, too.",
         p: "Mongolian and English in one keyboard. No internet, no limit.",
         said: "margaash heden tsagt uulzah ve", meant: "маргааш хэдэн цагт уулзах вэ", what: "“What time do we meet tomorrow?” typed in Latin letters, now in Cyrillic.",
         rows: [
+          ["Slide to type", "Slide over the letters without lifting your finger, and the whole word comes out."],
           ["A keyboard you know", "Choose Zev’s layout, or one like an iPhone’s or a Samsung’s. Words are suggested above it."],
           ["Your own look", "Pick colours and the shape of the keys, or put your own picture behind them."],
           ["One-handed", "Move the keyboard to one side, or split it in two."],
@@ -402,7 +434,7 @@ const en: Dict = {
         rows: [
           ["Microphone", "It starts only when you press it, and stops as soon as you finish."],
           ["Sound and text", "We don’t keep them. Google’s Gemini handles speech. “Zev ee” goes to Gemini or to Claude, by Anthropic."],
-          ["Your style", "Turn it on and it learns how you write. What it learned is kept on your device. When Zev writes a reply, only habits such as emoji and short forms go along."],
+          ["Your style", "Turn it on and it learns how you write. What it learned is kept on your device. When Zev writes a reply, habits such as emoji and short forms go along, and what you wrote on “About you”."],
           ["Passwords", "In password fields, speaking and learning are off."],
           ["Your account", "Delete it for good in the app, whenever you like."],
         ],

@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useLang } from "@/lib/i18n";
 import { isReduced } from "@/lib/motion";
+import Go from "../Go";
 import { Chars, Head, T } from "../Type";
 
 /** What was said closes into sound bars and opens again as what was meant. Scroll tells it once, a tap tells it again. */
@@ -11,6 +12,7 @@ export default function OwnWords() {
     <section className="ow" data-sky="night">
       <Head lines={[t.own.a, t.own.b]} className="h-l" />
       <ul>{t.own.rows.map((r, i) => <Row key={i} row={r} />)}</ul>
+      <Go href="/features" className="tl ow-all"><T>{t.own.all}</T></Go>
     </section>
   );
 }
