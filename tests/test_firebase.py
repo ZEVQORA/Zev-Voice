@@ -12,7 +12,7 @@ import pytest
 from cryptography.hazmat.primitives.asymmetric import rsa
 from fastapi.testclient import TestClient
 
-from app import plans, waitlist
+from app import mcp, plans, waitlist
 from app.auth import FirebaseAuth
 from app.codes import FirestoreCodes
 from app.config import ConfigError, Settings
@@ -774,6 +774,23 @@ class TestRules:
             assert self.put(day, who, token=0) == 403
         assert self.read(day, api) == self.read(day, bearer()) == self.read(day, None) == 403
         assert self.put("voice_guard/other", api, token=1) == self.put("voice_settings/limits", api, requests=1) == self.put(f"voice_totals/{self.day}", api, requests=1, ms=0) == 403
+
+    def test_what_an_assistant_wrote_is_for_the_server_and_deleted_by_its_owner(self, monkeypatch):
+        monkeypatch.setattr(mcp, "FIRESTORE", f"http://{HOST}/v1/")
+        inbox = mcp.Inbox(PROJECT, {"client_email": "x", "private_key": "y"}, "key")
+        inbox.token, inbox.expires = bearer("zev-mcp", firebase={"sign_in_provider": "custom"}, mcp=True, email_verified=False)[7:], time.time() + 600
+        url = inbox.link("user123")
+        token = url.rsplit("/", 1)[1]
+        assert inbox.whose(token) == "user123" and inbox.put("user123", "Би сурагч") and inbox.waiting("user123")["text"] == "Би сурагч"
+        assert inbox.whose("user123-" + "a" * 32) is None and not inbox.put("nobody", "x")
+        for who in (bearer(), bearer("user123"), ADMIN, bearer("zev-mcp", mcp=True), bearer("zev-mcp", firebase={"sign_in_provider": "custom"}), bearer("other", firebase={"sign_in_provider": "custom"}, mcp=True)):
+            assert self.read("voice_about/user123", who) == 403 and self.put("voice_about/user123", who, link="a" * 64, text="", at=0) == 403
+        inbox.clear("user123")
+        assert inbox.waiting("user123") == {"linked": True, "text": None, "at": None} and inbox.whose(token) == "user123"
+        gone = lambda who: self.http.delete(f"/v1/{DOCS}/voice_about/user123", headers={"Authorization": who}).status_code
+        assert gone(bearer("other")) == 403 and gone(bearer("user123")) == 200 and inbox.whose(token) is None
+        inbox.drop("user123")
+        assert self.put("voice_totals/1", "Bearer " + inbox.token, requests=1, ms=0) == 403
 
     def test_releases(self):
         past, future = {"timestampValue": "2026-01-01T00:00:00Z"}, {"timestampValue": "2099-01-01T00:00:00Z"}

@@ -22,7 +22,7 @@ from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, ConfigDict, Field
 from starlette.background import BackgroundTask
 
-from . import __version__, devices, errors, guard as guard_of, openapi_spec, plans, telemetry
+from . import __version__, devices, errors, guard as guard_of, mcp, openapi_spec, plans, telemetry
 from . import words as words_of
 from .audio import AudioClip, decode_audio, tighten
 from .auth import FirebaseAuth, NoAuth, SupabaseAuth
@@ -38,7 +38,7 @@ from .multipart_form import read_form
 from .loanwords import restore
 from .numbers import write_digits
 from .spoken import signs
-from .quota import FirestoreQuota, SupabaseQuota
+from .quota import FirestoreQuota, SupabaseQuota, _subject
 from .ratelimit import RateLimiter
 from .waitlist import Waitlist
 from .service import MOCK_SCENARIOS, OUTPUT_LANGUAGES, STYLES, TEXT_TASKS, TranscriptionService
@@ -175,7 +175,7 @@ class RequestContextMiddleware:
         finally:
             log.info(
                 "request request_id=%s method=%s path=%s status=%d duration_ms=%d",
-                rid, scope.get("method"), scope.get("path"), status_holder["status"],
+                rid, scope.get("method"), "/mcp/..." if scope.get("path", "").startswith("/mcp/") else scope.get("path"), status_holder["status"],
                 int((time.perf_counter() - started) * 1000),
             )
             if self.zevqora is not None and (calls := scope["state"].get("unanswered")):
@@ -204,6 +204,7 @@ def create_app(
     auth=None,
     quota=None,
     mail=None,
+    inbox=None,
     waiting=None,
     pay=None,
     live=None,
@@ -267,6 +268,10 @@ def create_app(
 
     if guard is None and settings.quota_mode == "firebase" and settings.google_account and settings.firebase_web_key:
         guard = guard_of.Guard(settings.firebase_project_id, json.loads(settings.google_account), settings.firebase_web_key, tell=mail.alarm if mail is not None else None)
+
+    if inbox is None and settings.quota_mode == "firebase" and settings.google_account and settings.firebase_web_key:
+        inbox = mcp.Inbox(settings.firebase_project_id, json.loads(settings.google_account), settings.firebase_web_key)
+    link_limiter, tool_limiter = RateLimiter(6, 3), RateLimiter(60, 20)
 
     def prices(percent: int = 0) -> dict[str, int]:
         return codes.prices(percent) if codes is not None else plans.PRICES
@@ -409,7 +414,7 @@ def create_app(
         open_limiter.check("ip:" + (request.client.host if request.client else "unknown"))
         return {"request_id": errors.request_id_of(request), "firebase_web_key": settings.firebase_web_key,
                 "google": settings.google_sign_in, "prices": await run_in_threadpool(prices) if pay and pay.live else None,
-                "byl_test": bool(pay and not pay.live)}
+                "byl_test": bool(pay and not pay.live), "mcp": inbox is not None}
 
     @app.get("/v1/account", summary="The user's plan and this month's use", responses=openapi_spec.ACCOUNT_RESPONSES)
     async def account(request: Request) -> dict:
@@ -438,7 +443,61 @@ def create_app(
         await run_in_threadpool(lists.forget, authorization)
         if isinstance(quota, FirestoreQuota):
             await run_in_threadpool(quota.forget, authorization)
+        if inbox is not None:
+            await kept(inbox.drop, _subject(authorization))
         return {"request_id": errors.request_id_of(request), "words": [], "snippets": []}
+
+    async def kept(what, *args):
+        """What the database keeps for the link to the user's own assistant. app/mcp.py."""
+        try:
+            return await run_in_threadpool(what, *args)
+        except (httpx.HTTPError, KeyError) as exc:
+            log.warning("about_unreachable type=%s", type(exc).__name__)
+            raise ApiError(503, errors.BUSY, "Try again", {"Retry-After": "5"}) from None
+
+    async def mine(request: Request) -> str:
+        """The signed-in user, for their own link and text."""
+        authorization = await check_in(request, warm_limiter)
+        if inbox is None or not authorization:
+            raise ApiError(503, errors.ENGINE_NOT_READY, "Not here")
+        return _subject(authorization)
+
+    @app.post("/v1/link", summary="A private link that adds Zev Voice to the user's own ChatGPT or Claude", responses=openapi_spec.LINK_RESPONSES)
+    async def new_link(request: Request, uid: str = Depends(mine)) -> dict:
+        """Shown once: only its hash is kept. The one before stops working."""
+        link_limiter.check("sub:" + uid)
+        return {"request_id": errors.request_id_of(request), "url": await kept(inbox.link, uid)}
+
+    @app.get("/v1/about", summary="What the user's own assistant wrote about them, waiting to be read", responses=openapi_spec.ABOUT_RESPONSES)
+    async def about(request: Request, uid: str = Depends(mine)) -> dict:
+        return {"request_id": errors.request_id_of(request), **await kept(inbox.waiting, uid)}
+
+    @app.delete("/v1/about", summary="It was read: delete it here", responses=openapi_spec.ABOUT_RESPONSES)
+    async def about_read(request: Request, link: bool = False, uid: str = Depends(mine)) -> dict:
+        """`link=true` closes the link too."""
+        await kept(inbox.drop if link else inbox.clear, uid)
+        return {"request_id": errors.request_id_of(request), "linked": not link, "text": None, "at": None}
+
+    @app.post("/mcp/{token}", include_in_schema=False)
+    async def mcp_server(request: Request, token: str) -> Response:
+        """For ChatGPT and Claude, not for the apps. The secret address is the sign-in, and it is never logged."""
+        address = "ip:" + (request.client.host if request.client else "unknown")
+        if ip_limiter.full(address):
+            raise ApiError(429, errors.RATE_LIMITED, "Too many requests", {"Retry-After": "10"})
+        if not request.headers.get("origin", "https://").startswith("https://"):
+            raise ApiError(403, errors.FORBIDDEN, "Not from there")
+        uid = await kept(inbox.whose, token) if inbox is not None else None
+        if uid is None:
+            ip_limiter.check(address)
+            raise ApiError(404, errors.INVALID_REQUEST, "Not found")
+        tool_limiter.check("mcp:" + uid)
+        raw = await request.body()
+        try:
+            message = json.loads(raw) if len(raw) <= 65_536 else None
+        except ValueError:
+            message = None
+        status, body = await run_in_threadpool(mcp.answer, message, request.headers, partial(inbox.put, uid))
+        return Response(status_code=status) if body is None else JSONResponse(body, status_code=status)
 
     @app.post("/v1/confirm-email", summary="Send the confirmation email in our own design", responses=openapi_spec.CONFIRM_RESPONSES)
     async def confirm_email(request: Request) -> dict:
@@ -542,9 +601,14 @@ def create_app(
         return {"request_id": errors.request_id_of(request), **out}
 
     @app.post("/v1/checkout/{checkout_id}", summary="Has it been paid?", responses=openapi_spec.PAID_RESPONSES)
-    async def paid(request: Request, checkout_id: Annotated[int, PathParam(ge=1, le=10**15)], who: tuple = Depends(buyer)) -> dict:
+    async def paid(request: Request, checkout_id: Annotated[int, PathParam(ge=1, le=10**15)], who: tuple = Depends(buyer)) -> Response:
         """A plan is returned only after a verified live payment has been applied."""
-        return {"request_id": errors.request_id_of(request), **await run_in_threadpool(pay.status, checkout_id, who[0])}
+        return written({"request_id": errors.request_id_of(request), **await run_in_threadpool(pay.status, checkout_id, who[0])})
+
+    def written(body: dict | None) -> Response:
+        """The answer first, then the letter to who has just paid."""
+        after = BackgroundTask(pay.tell, mail.receipt) if pay.done and hasattr(mail, "receipt") else None
+        return Response(status_code=204, background=after) if body is None else JSONResponse(body, background=after)
 
     async def hub(request: Request, limiter: RateLimiter) -> QPay:
         limiter.check("ip:" + (request.client.host if request.client else "unknown"))
@@ -553,18 +617,18 @@ def create_app(
         return pay
 
     @app.get("/v1/pay/{reference}", summary="What the payment page shows", responses=openapi_spec.PAY_RESPONSES)
-    async def pay_page(request: Request, reference: Annotated[str, PathParam(pattern="^[a-f0-9]{32}$")]) -> dict:
+    async def pay_page(request: Request, reference: Annotated[str, PathParam(pattern="^[a-f0-9]{32}$")]) -> Response:
         """No sign-in: the app opens the page in a browser. The address is the secret, and it says nothing about the buyer."""
         shop = await hub(request, open_limiter)
-        return {"request_id": errors.request_id_of(request), **await run_in_threadpool(shop.page, reference)}
+        return written({"request_id": errors.request_id_of(request), **await run_in_threadpool(shop.page, reference)})
 
     @app.post("/v1/pay/{reference}", summary="Has this page been paid?", responses=openapi_spec.LOOK_RESPONSES)
-    async def pay_look(request: Request, reference: Annotated[str, PathParam(pattern="^[a-f0-9]{32}$")], check: bool = False) -> dict:
+    async def pay_look(request: Request, reference: Annotated[str, PathParam(pattern="^[a-f0-9]{32}$")], check: bool = False) -> Response:
         """The page asks every few seconds; `check` when the buyer presses the button."""
         shop = await hub(request, open_limiter)
         if check:
             pay_limiter.check("page:" + reference)
-        return {"request_id": errors.request_id_of(request), "paid": await run_in_threadpool(shop.look, reference, check)}
+        return written({"request_id": errors.request_id_of(request), "paid": await run_in_threadpool(shop.look, reference, check)})
 
     @app.post("/v1/webhooks/qpay", include_in_schema=False)
     @app.post("/api/webhooks/qpay", include_in_schema=False)
@@ -573,15 +637,15 @@ def create_app(
         if not isinstance(pay, QPay) or len(body) > 100_000 or not pay.signed(body, request.headers.get("x-timestamp"), request.headers.get("x-signature")):
             raise ApiError(401, errors.UNAUTHORIZED, "Unknown sender")
         await told(body)
-        return Response(status_code=204)
+        return written(None)
 
     @app.post("/v1/byl", include_in_schema=False)
-    async def byl(request: Request) -> dict:
+    async def byl(request: Request) -> Response:
         body = await request.body()
         if pay is None or isinstance(pay, QPay) or len(body) > 100_000 or not pay.signed(body, request.headers.get("byl-signature")):
             raise ApiError(401, errors.UNAUTHORIZED, "Unknown sender")
         await told(body)
-        return {"request_id": errors.request_id_of(request)}
+        return written({"request_id": errors.request_id_of(request)})
 
     async def told(body: bytes) -> None:
         """A signed message of the payment service. An error makes it tell us again."""

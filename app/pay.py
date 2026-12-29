@@ -41,9 +41,13 @@ def extended(claims: dict, plan: str, checkout: int, now: float | None = None, c
 
 
 class Payments(Accounts):
+    #: Paid and opened, and the buyer was not written to yet: (account, plan, amount, until, number).
+    done: list[tuple[str, str, int, int, int]]
+
     def __init__(self, project: str, account: str, byl_project: str, token: str, secret: str,
                  *, web_key: str, live: bool = False, client: httpx.Client | None = None) -> None:
         super().__init__(project, account, client=client)
+        self.done = []
         self.live, self.project = live, int(byl_project)
         self.orders = Orders(project, self._account, web_key, self._http)
         self._url, self._secret = BYL.format(byl_project), secret.encode()
@@ -135,7 +139,7 @@ class Payments(Accounts):
         Serialize claim changes per user. A failed write can be retried with the same checkout."""
         if not self.live:
             return False
-        lock = stamp = None
+        lock = stamp = opened = None
         try:
             order, _ = self.orders.get(key)
             if not order.get("paid") or order["test"] or order["project"] != self.project:
@@ -164,7 +168,11 @@ class Payments(Accounts):
                 after = extended(claims, order["plan"], checkout, code=order["code"] or None, amount=order["amount"])
                 if after is not claims:
                     self._google("update", {"localId": uid, "customAttributes": json.dumps(after)})
-            return self.orders.commit((key, order | {"applied": True}, version), (lock, {"until": 0}, stamp))
+                opened = after
+            good = self.orders.commit((key, order | {"applied": True}, version), (lock, {"until": 0}, stamp))
+            if good and opened:
+                self.done.append((uid, order["plan"], order["amount"], opened["until"], checkout))
+            return good
         except FAILURES as exc:
             _down("fulfil", exc)
             if lock:  # the next try does not have to wait a minute
@@ -173,6 +181,17 @@ class Payments(Accounts):
                 except FAILURES:
                     pass
             return False
+
+    def tell(self, receipt) -> None:
+        """A letter to each who has just paid, after the answer has gone. The plan is open already, so nothing here is tried again."""
+        while self.done:
+            uid, *said = self.done.pop()
+            try:
+                users = self._google("lookup", {"localId": [uid]}).get("users")
+                if users and users[0].get("email"):
+                    receipt(users[0]["email"], *said)
+            except Exception as exc:  # the type only: the text of an SMTP error can hold the address
+                log.warning("receipt_unsent type=%s", type(exc).__name__)
 
     def _claims_of(self, uid: str) -> dict | None:
         users = self._google("lookup", {"localId": [uid]}).get("users")

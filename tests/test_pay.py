@@ -67,7 +67,7 @@ class World:
             return httpx.Response(200, json={"data": page}) if page else httpx.Response(404)
         assert request.headers["authorization"] == "Bearer google-token" and body["localId"] in ("user123", ["user123"])
         if url.endswith(":lookup"):
-            return httpx.Response(200, json={} if self.gone else {"users": [{"localId": "user123", "customAttributes": json.dumps(self.claims)}]})
+            return httpx.Response(200, json={} if self.gone else {"users": [{"localId": "user123", "email": "bat@example.com", "customAttributes": json.dumps(self.claims)}]})
         self.claims, self.writes = json.loads(body["customAttributes"]), self.writes + 1
         return httpx.Response(200, json={})
 

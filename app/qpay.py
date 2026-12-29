@@ -32,6 +32,7 @@ class QPay(Payments):
     def __init__(self, project: str, account: str, url: str, key: str, secret: str,
                  *, web_key: str, live: bool = False, client: httpx.Client | None = None) -> None:
         Accounts.__init__(self, project, account, client=client)
+        self.done = []
         self.live, self.project = live, OURS
         self.orders = Orders(project, self._account, web_key, self._http)
         self._url, self._key, self._secret = url, key, secret.encode()

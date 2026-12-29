@@ -159,6 +159,7 @@ CONFIG_RESPONSES = {
                 "type": "object", "required": ["request_id", "firebase_web_key"],
                 "properties": {"request_id": {"type": "string"}, "firebase_web_key": {"type": ["string", "null"]},
                                "google": {"type": "boolean", "description": "Sign-in with Google works"},
+                               "mcp": {"type": "boolean", "description": "/v1/link works"},
                                "byl_test": {"type": "boolean", "description": "Test payments charge 100 MNT and never give a plan"},
                                "prices": {"type": ["object", "null"], "description": "Tögrög for 30 days of each plan; null while nothing is sold",
                                           "properties": {"plus": {"type": "integer"}, "pro": {"type": "integer"}}}}}}}},
@@ -181,6 +182,20 @@ WORDS_RESPONSES = {
             "content": {"application/json": {"schema": {
                 "type": "object", "required": ["request_id", "words", "snippets"],
                 "properties": {"request_id": {"type": "string"}, "words": _PAIRS, "snippets": _PAIRS}}}}},
+    **{k: TRANSCRIBE_RESPONSES[k] for k in ("401", "403", "429", "503")},
+}
+
+LINK_RESPONSES = {
+    "200": {"description": "The secret address, shown this once. A new one closes the old one",
+            "content": {"application/json": {"schema": {
+                "type": "object", "required": ["request_id", "url"], "properties": {"request_id": {"type": "string"}, "url": {"type": "string"}}}}}},
+    **{k: TRANSCRIBE_RESPONSES[k] for k in ("401", "403", "429", "503")},
+}
+ABOUT_RESPONSES = {
+    "200": {"description": "`linked`: there is a link. `text`: what came through it and was not read yet, at most seven days old, `at` in unix seconds",
+            "content": {"application/json": {"schema": {
+                "type": "object", "required": ["request_id", "linked", "text", "at"],
+                "properties": {"request_id": {"type": "string"}, "linked": {"type": "boolean"}, "text": {"type": ["string", "null"]}, "at": {"type": ["integer", "null"]}}}}}},
     **{k: TRANSCRIBE_RESPONSES[k] for k in ("401", "403", "429", "503")},
 }
 

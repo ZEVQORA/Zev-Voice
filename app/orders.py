@@ -13,6 +13,8 @@ FIRESTORE = "https://firestore.googleapis.com/v1/"
 
 
 class Orders:
+    WHO, CLAIMS = "zev-byl-orders", {"byl_writer": True}
+
     def __init__(self, project: str, account: dict, key: str, http: httpx.Client):
         self.root = f"projects/{project}/databases/(default)/documents"
         self.account, self.key, self.http = account, key, http
@@ -26,7 +28,7 @@ class Orders:
                 assertion = jwt.encode({
                     "iss": email, "sub": email, "iat": now, "exp": now + 300,
                     "aud": "https://identitytoolkit.googleapis.com/google.identity.identitytoolkit.v1.IdentityToolkit",
-                    "uid": "zev-byl-orders", "claims": {"byl_writer": True},
+                    "uid": self.WHO, "claims": self.CLAIMS,
                 }, self.account["private_key"], algorithm="RS256")
                 result = self.http.post(SIGN_IN, params={"key": self.key}, timeout=1.5,
                                         json={"token": assertion, "returnSecureToken": True}).raise_for_status().json()
