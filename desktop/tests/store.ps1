@@ -23,8 +23,8 @@ $who = (Get-Content "$PSScriptRoot\..\store\identity.json" -Raw | ConvertFrom-Js
 $cert = New-SelfSignedCertificate -Type Custom -Subject $who.publisher -KeyUsage DigitalSignature -CertStoreLocation Cert:\CurrentUser\My `
   -TextExtension @('2.5.29.37={text}1.3.6.1.5.5.7.3.3', '2.5.29.19={text}')
 $public = Join-Path $env:TEMP 'zev-store-test.cer'
-[void](Export-Certificate $cert $public)
-[void](Import-Certificate $public -CertStoreLocation Cert:\LocalMachine\TrustedPeople)
+[void](Export-Certificate -Cert $cert -FilePath $public)
+[void](Import-Certificate -FilePath $public -CertStoreLocation Cert:\LocalMachine\TrustedPeople)
 $kit = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\signtool.exe" | Sort-Object { [version]$_.Directory.Parent.Name } | Select-Object -Last 1
 & $kit sign /fd SHA256 /sha1 $cert.Thumbprint $copy
 if ($LASTEXITCODE) { throw 'Not signed' }
@@ -74,7 +74,7 @@ Stop-Process $app.Id
 [void](New-Item -Force HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\AppModelUnlock)
 Set-ItemProperty HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\AppModelUnlock AllowDevelopmentWithoutDevLicense 1
 $said = "$Out\inside.txt"
-Invoke-CommandInDesktopPackage -PackageFamilyName $in.PackageFamilyName -AppId ZevVoice -Command cmd.exe `
+Invoke-CommandInDesktopPackage -PackageFamilyName $in.PackageFamilyName -AppId ZevVoice -PreventBreakaway -Command cmd.exe `
   -Args "/c set ZEV_SAID=$said&& `"$Tests`" inside_the_package --ignored > `"$Out\inside.log`" 2>&1"
 $until = (Get-Date).AddSeconds(30)
 do { Start-Sleep -Milliseconds 500 } while (-not (Test-Path $said) -and (Get-Date) -lt $until)
