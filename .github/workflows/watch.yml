@@ -1,6 +1,7 @@
 name: Watch
 # Somebody must hear about it when the site or the server stops. Every half hour it asks like a visitor, three times before
-# it says so. One issue is opened, GitHub mails who watches the repository, and it closes itself when all is well again.
+# it says so. One issue is opened, GitHub mails the one it is given to
+# (TELL) and who watches the repository, and it closes itself when all is well again.
 on:
   schedule: [{ cron: "11,41 * * * *" }]
   workflow_dispatch:
@@ -14,6 +15,7 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
       TITLE: Zev Voice хариу өгөхгүй байна
+      TELL: BeBecpp
     steps:
       - run: |
           ask() { # name, address, word that must be in the answer
@@ -32,7 +34,10 @@ jobs:
           open=$(gh issue list --state open --search "in:title \"$TITLE\"" --json number --jq '.[0].number // empty')
           if [ -s down.txt ]; then
             cat down.txt
-            [ -n "$open" ] || gh issue create --title "$TITLE" --body "$(cat down.txt)"$'\n\nЮу хийх вэ: docs/deploy.md, «Унасан үед».'
+            if [ -z "$open" ]; then
+              new=$(gh issue create --title "$TITLE" --body "$(cat down.txt)"$'\n\nЮу хийх вэ: docs/deploy.md, «Унасан үед».')
+              gh issue edit "$new" --add-assignee "$TELL" || true
+            fi
             exit 1
           fi
           [ -z "$open" ] || gh issue close "$open" --comment "Дахин хэвийн ажиллаж байна."

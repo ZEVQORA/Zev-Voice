@@ -68,16 +68,20 @@ AROUND = {
     "en": {"BUTTON": "Get Zev Voice", "WHY": "You asked to hear when Zev Voice opens. This is the only email we send for that.", "TEST": "You signed up to test Zev Voice on Android, so you get news of the test.", "LEAVE": "Stop testing", "MADE": "Zev Voice, made by the startup ZEVQORA", "PRIVACY": "Privacy"},
 }
 
+TO_ADMIN = {"BUTTON": "Самбар нээх", "WHY": "Та Zev Voice-ийн админ тул энэ мэдэгдлийг авлаа. Хэн болох нь бүртгэгддэггүй, зөвхөн тоо."}
 
-def notice(sender: str, to: str, subject: str, text: str, language: str, tester: str | None = None) -> EmailMessage:
-    """`tester`: their place on the list, which nobody can guess. With it they can leave."""
-    m, link, around = letter(sender, to, subject), "https://zev-voice.xyz/download", dict(AROUND[language])
+
+def notice(sender: str, to: str, subject: str, text: str, language: str, tester: str | None = None, admin: bool = False) -> EmailMessage:
+    """`tester`: their place on the list, which nobody can guess. With it they can leave. `admin`: something happened, and the button leads to the dashboard."""
+    m, link, around = letter(sender, to, subject), "https://zev-voice.xyz/" + ("admin" if admin else "download"), dict(AROUND[language]) | (TO_ADMIN if admin else {})
     test, leave, stop = around.pop("TEST"), around.pop("LEAVE"), f"https://zev-voice.xyz/test?leave={tester}"
     if tester:
         around["WHY"] = test
         m["List-Unsubscribe"] = f"<{stop}>"
     m.set_content(f"{text}\n\n{around['BUTTON']}: {link}\n\n{around['WHY']}\n" + (f"{leave}: {stop}\n" if tester else ""))
     body = Path(__file__).with_name("notice-email.html").read_text(encoding="utf-8").replace("%LINK%", link)
+    if admin:  # no laughing Temuge above bad news
+        body = "\n".join(row for row in body.split("\n") if "welcome.jpg" not in row)
     for name, value in around.items():
         body = body.replace(f"%{name}%", html.escape(value) + (f'<br><a href="{stop}" style="color:#33507f">{html.escape(leave)}</a>' if tester and name == "WHY" else ""))
     m.add_alternative(body.replace("%TITLE%", html.escape(subject)).replace("%TEXT%", html.escape(text).replace("\n", "<br>")), subtype="html")
@@ -143,6 +147,13 @@ class OwnMail(Accounts):
     def notice(self, email: str, subject: str, text: str, language: str, tester: str | None = None) -> None:
         """An admin's words to one person on the waiting list, to one tester, or to themselves to see it first. app/waitlist.py."""
         self._deliver(lambda: notice(self._user, email, subject, text, language, tester))
+
+    def alarm(self, said: list[tuple[str, str]]) -> None:
+        """Something happened that every admin should hear about now. app/alarm.py."""
+        subject = "Zev Voice: " + said[0][0] + (f", бас {len(said) - 1}" if len(said) > 1 else "")
+        text = "\n\n".join(words if len(said) == 1 else f"{what}. {words}" for what, words in said)
+        for email in self.admins():
+            self._deliver(lambda: notice(self._user, email, subject, text, "mn", admin=True))
 
     def reset(self, email: str) -> None:
         """Anybody may ask for any address, so nothing here tells whether it has an account: no error, no other answer."""

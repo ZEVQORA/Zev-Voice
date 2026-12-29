@@ -1,6 +1,6 @@
 "use client";
-import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { signIn } from "@/lib/auth";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { renew, signIn, type Session } from "@/lib/auth";
 import { DOWNLOADS, type Day } from "@/lib/counts";
 import { Mark, Wordmark } from "../Logo";
 import Zevqora from "../Zevqora";
@@ -28,7 +28,8 @@ const minutes = (d: Day) => d.app.ms / 6e4, visits = (d: Day) => d.site.visits ?
 export default function Admin() {
   const [token, setToken] = useState<string | null>(), [days, setDays] = useState<Day[] | null>(null);
   const [trouble, setTrouble] = useState(""), [busy, setBusy] = useState(false), [period, setPeriod] = useState<number>(7), [page, setPage] = useState<(typeof PAGES)[number][0]>("all");
-  const leave = useCallback((why = "") => { sessionStorage.removeItem(KEEP); setToken(null); setDays(null); setTrouble(why); }, []);
+  const own = useRef<Session | null>(null); // in memory only: a long sending needs more than the hour that a sign-in lasts
+  const leave = useCallback((why = "") => { sessionStorage.removeItem(KEEP); own.current = null; setToken(null); setDays(null); setTrouble(why); }, []);
   const load = useCallback(async (t: string) => {
     setBusy(true);
     try {
@@ -40,12 +41,16 @@ export default function Admin() {
     setBusy(false);
   }, [leave]);
   useEffect(() => { const t = sessionStorage.getItem(KEEP); setToken(t); if (t) void load(t); }, [load]);
+  const fresh = useCallback(async () => {
+    const s = own.current; if (!s || s.until > Date.now() + 120_000) return s?.token ?? null;
+    try { own.current = await renew(s); return own.current.token; } catch { return s.token; }
+  }, []);
   const enter = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault(); if (busy) return;
     const f = new FormData(e.currentTarget); setBusy(true); setTrouble("");
     const a = await signIn(String(f.get("email")).trim(), String(f.get("password")));
     if (typeof a === "string") { setBusy(false); setTrouble(a === "wrong" ? "Имэйл эсвэл нууц үг буруу байна." : "Интернэт алга. Дахин оролдоно уу."); return; }
-    sessionStorage.setItem(KEEP, a.token); setToken(a.token); await load(a.token);
+    own.current = a; sessionStorage.setItem(KEEP, a.token); setToken(a.token); await load(a.token);
   };
 
   return (
@@ -56,7 +61,7 @@ export default function Admin() {
       </header>
       {days && <nav className="ad-tabs" aria-label="Самбар">{PAGES.map(([id, name]) => <button key={id} type="button" aria-current={id === page ? "page" : undefined} onClick={() => setPage(id)}>{name}</button>)}</nav>}
       {token === undefined ? <main className="ea-main" /> : days && token ? (
-        page === "people" ? <People token={token} onLeave={leave} /> : page === "plans" ? <Plans token={token} onLeave={leave} /> : page === "lists" ? <Lists token={token} onLeave={leave} /> : page === "codes" ? <Codes token={token} onLeave={leave} /> : page === "security" ? <Security token={token} onLeave={leave} onSystem={() => setPage("system")} /> : page === "system" ? <System token={token} onLeave={leave} />
+        page === "people" ? <People token={token} onLeave={leave} /> : page === "plans" ? <Plans token={token} onLeave={leave} /> : page === "lists" ? <Lists token={token} onLeave={leave} fresh={fresh} /> : page === "codes" ? <Codes token={token} onLeave={leave} /> : page === "security" ? <Security token={token} onLeave={leave} onSystem={() => setPage("system")} /> : page === "system" ? <System token={token} onLeave={leave} />
           : page === "devices" ? <Devices days={days} /> : <Board days={days} period={period} onPeriod={setPeriod} busy={busy} trouble={trouble} onAgain={() => void load(token)} />
       ) : (
         <main className="ea-main">

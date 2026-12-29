@@ -572,9 +572,12 @@ class TestRules:
         with pytest.raises(ApiError):
             waiting.send(ADMIN, *words)
         mail.trouble = {"p3@b.mn": smtplib.SMTPRecipientsRefused({"x": (550, b"nobody")})}
-        assert waiting.send(ADMIN, *words) == {"sent": 9, "bad": 1, "left": 1}
-        assert waiting.send(ADMIN, *words) == {"sent": 1, "bad": 0, "left": 0} == waiting.send(ADMIN, *words) | {"sent": 1}
+        assert waiting.send(ADMIN, *words) == {"sent": 9, "bad": 1, "left": 1, "wait": 0}
+        assert waiting.send(ADMIN, *words) == {"sent": 1, "bad": 0, "left": 0, "wait": 0} == waiting.send(ADMIN, *words) | {"sent": 1}
         assert sorted(mail.sent) == sorted(f"p{i}@b.mn" for i in range(11) if i != 3), "once each, and not in the other language"
+        waitlist.AN_HOUR, hour = 11, waitlist.AN_HOUR
+        assert waiting.send(ADMIN, "Open", "Hello", "en") == {"sent": 0, "bad": 0, "left": 1, "wait": waitlist.WAIT}, "the hour is full: they wait, nobody is lost"
+        waitlist.AN_HOUR = hour
         waitlist.A_DAY, before = 11, waitlist.A_DAY
         try:
             with pytest.raises(ApiError) as e:
@@ -607,14 +610,19 @@ class TestRules:
 
         mail = Mail()
         waiting = Waitlist(PROJECT, mail, base_url=f"http://{HOST}")
-        assert waiting.send(ADMIN, "1-р өдөр", "Сайн уу", "mn", "testers") == {"sent": 10, "bad": 0, "left": 1}
+        assert waiting.send(ADMIN, "1-р өдөр", "Сайн уу", "mn", "testers") == {"sent": 10, "bad": 0, "left": 1, "wait": 0}
         mail.trouble = OSError()
         with pytest.raises(ApiError):
             waiting.send(ADMIN, "1-р өдөр", "Сайн уу", "mn", "testers")
         mail.trouble = None
         assert [waiting.send(ADMIN, "1-р өдөр", "Сайн уу", "mn", "testers")["sent"] for _ in range(2)] == [1, 0], "who did not get it still waits"
         assert sorted(mail.sent) == sorted((f"t{n}@b.mn", "1-р өдөр", i) for n, i in enumerate(ids[:11]))
-        assert waiting.send(ADMIN, "2-р өдөр", "Сайн уу", "mn", "testers") == {"sent": 10, "bad": 0, "left": 1}, "the next day's news goes to all again"
+        assert waiting.send(ADMIN, "2-р өдөр", "Сайн уу", "mn", "testers") == {"sent": 4, "bad": 0, "left": 7, "wait": waitlist.WAIT}, "fifteen an hour"
+        waitlist.AN_HOUR, hour = 100, waitlist.AN_HOUR
+        try:
+            assert waiting.send(ADMIN, "2-р өдөр", "Сайн уу", "mn", "testers") == {"sent": 7, "bad": 0, "left": 0, "wait": 0}, "the next day's news goes to all again"
+        finally:
+            waitlist.AN_HOUR = hour
 
     def test_own_words_are_the_owners_only(self):
         phone = laptop = FirestoreWords(PROJECT, base_url=f"http://{HOST}")
@@ -757,9 +765,10 @@ class TestRules:
     def test_what_was_refused_is_written_by_the_api_and_read_by_an_admin(self):
         day, api = f"voice_guard/{self.day}", bearer("zev-guard", firebase={"sign_in_provider": "custom"}, guard=True, email_verified=False)
         adds = [{"fieldPath": k, "increment": {"integerValue": "2"}} for k in ("token", "h12", "from_MN")]
-        for _ in range(2):
-            assert self.http.post(f"/v1/{DOCS}:commit", headers={"Authorization": api}, json={"writes": [
-                {"update": {"name": f"{DOCS}/{day}", "fields": {}}, "updateMask": {"fieldPaths": []}, "updateTransforms": adds}]}).status_code == 200
+        for n in (2, 4):
+            r = self.http.post(f"/v1/{DOCS}:commit", headers={"Authorization": api}, json={"writes": [
+                {"update": {"name": f"{DOCS}/{day}", "fields": {}}, "updateMask": {"fieldPaths": []}, "updateTransforms": adds}]})
+            assert r.status_code == 200 and r.json()["writeResults"][0]["transformResults"] == [{"integerValue": str(n)}] * 3, "app/alarm.py goes by these"
         assert self.read(day, ADMIN) == {"token": 4, "h12": 4, "from_MN": 4}
         for who in (bearer(), bearer("zev-guard"), bearer("zev-guard", guard=True), bearer("other", firebase={"sign_in_provider": "custom"}, guard=True), ADMIN):
             assert self.put(day, who, token=0) == 403

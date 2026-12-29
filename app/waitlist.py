@@ -23,7 +23,10 @@ from .mail import OwnMail, trouble
 log = logging.getLogger("zev.waitlist")
 
 AT_ONCE = 10  # one call has to end before the server's minute is over
-A_DAY = 300  # Gmail sends a few hundred a day, a trial Private Email 20 an hour, and confirmations and new passwords need some of them
+A_DAY = 300  # Gmail sends a few hundred a day, and confirmations and new passwords need some of them
+#: A trial Private Email sends 20 an hour (a paid one 500): the other five are for those who open an account after this email.
+AN_HOUR = 15
+WAIT = 600  # seconds until the dashboard asks again
 
 
 class Waitlist:
@@ -56,6 +59,12 @@ class Waitlist:
             raise ApiError(503, errors.BUSY, "Try again", {"Retry-After": "3"})
         return int(r.json()[0]["result"]["aggregateFields"]["n"]["integerValue"])
 
+    def _gone(self, authorization: str, ago: timedelta) -> int:
+        """How many of these emails went since then, to both lists."""
+        since = (datetime.now(timezone.utc) - ago).strftime("%Y-%m-%dT%H:%M:%SZ")
+        return sum(self._count(authorization, {"from": [{"collectionId": name}], "where": {"fieldFilter": {
+            "field": {"fieldPath": at}, "op": "GREATER_THAN", "value": {"timestampValue": since}}}}) for name, at in (("waitlist", "notified_utc"), ("voice_testers", "mailed_utc")))
+
     def _mark(self, authorization: str, doc: dict, words: str | None, back: bool = False) -> bool:
         """It counts as sent from now on; `back`: it did not go, so they wait again. `words` is for testers only."""
         at = "notified_utc" if words is None else "mailed_utc"
@@ -71,10 +80,11 @@ class Waitlist:
     def send(self, authorization: str, subject: str, text: str, language: str, to: str = "waitlist") -> dict:
         """The next few people. The dashboard calls again until nobody is left."""
         words = hashlib.sha256(f"{subject}\n{text}".encode()).hexdigest()[:32] if to == "testers" else None
-        day = (datetime.now(timezone.utc) - timedelta(days=1)).strftime("%Y-%m-%dT%H:%M:%SZ")
-        today = sum(self._count(authorization, {"from": [{"collectionId": name}], "where": {"fieldFilter": {
-            "field": {"fieldPath": at}, "op": "GREATER_THAN", "value": {"timestampValue": day}}}}) for name, at in (("waitlist", "notified_utc"), ("voice_testers", "mailed_utc")))
-        few, waiting = min(AT_ONCE, A_DAY - today), self._waiting(to, language, words or "")
+        waiting, today, hour = self._waiting(to, language, words or ""), self._gone(authorization, timedelta(days=1)), self._gone(authorization, timedelta(hours=1))
+        few = min(AT_ONCE, A_DAY - today, AN_HOUR - hour)
+        if today < A_DAY and few <= 0:
+            left = self._count(authorization, waiting)
+            return {"sent": 0, "bad": 0, "left": left, "wait": WAIT if left else 0}
         if few <= 0:
             raise ApiError(429, errors.QUOTA_EXCEEDED, "Enough emails for today", {"Retry-After": "3600"})
         r = self._ask("runQuery", authorization, {"structuredQuery": waiting | {"limit": few}})
@@ -98,4 +108,5 @@ class Waitlist:
                 if not sent:
                     raise trouble(exc) from None
                 break
-        return {"sent": sent, "bad": bad, "left": self._count(authorization, waiting)}
+        left = self._count(authorization, waiting)
+        return {"sent": sent, "bad": bad, "left": left, "wait": WAIT if left and hour + sent + bad >= AN_HOUR else 0}

@@ -53,7 +53,7 @@ export default function Security({ onSystem, ...props }: Props & { onSystem: () 
           <li><b>Үндсэн сайтыг хамгаалах</b><p>Vercel → zev-voice → Firewall → Attack Mode. zev-voice-api дээр бүү асаа, аппууд зогсоно.</p><a className="tl" href="https://vercel.com/dashboard" target="_blank" rel="noreferrer">Vercel нээх</a></li>
           <li><b>Нэг хүнийг зогсоох</b><p>«Хэрэглэгчид» → имэйл → «Бүртгэлийг зогсоох».</p></li>
         </ol>
-        <p className="ad-note">Зөвхөн тоо, хэн гэдгийг хадгалахгүй. 10 минут хүртэл хоцорно.</p>
+        <p className="ad-note">Зөвхөн тоо, хэн гэдгийг хадгалахгүй. 10 минут хүртэл хоцорно. Халдлага, серверийн алдаа гарвал админы имэйл рүү шууд мэдэгдэнэ.</p>
       </>}
     </main>
   );

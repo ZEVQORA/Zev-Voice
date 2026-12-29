@@ -11,11 +11,12 @@ import re
 import threading
 import time
 from collections import Counter
+from collections.abc import Callable
 
 import httpx
 import jwt
 
-from . import errors
+from . import alarm, errors
 from .orders import FIRESTORE, SIGN_IN
 
 log = logging.getLogger("zev.guard")
@@ -56,9 +57,10 @@ def kind(status: int, code: str, message: str, path: str) -> str | None:
 class Guard:
     """Adds to voice_guard/{day}. It signs in as a writer that can do nothing else (firebase/firestore.rules)."""
 
-    def __init__(self, project: str, account: dict, key: str, http: httpx.Client | None = None) -> None:
+    def __init__(self, project: str, account: dict, key: str, http: httpx.Client | None = None,
+                 tell: Callable[[list[tuple[str, str]]], None] | None = None) -> None:
         self.root = f"projects/{project}/databases/(default)/documents"
-        self.account, self.key, self.http = account, key, http or httpx.Client(timeout=3)
+        self.account, self.key, self.http, self.tell = account, key, http or httpx.Client(timeout=3), tell
         self.token, self.expires = "", 0.0
         self.waiting: Counter[tuple[int, str]] = Counter()
         self.next, self.every, self.lock = 0.0, EVERY, threading.Lock()
@@ -84,14 +86,22 @@ class Guard:
     def send(self) -> None:
         with self.lock:
             mine, self.waiting = self.waiting, Counter()
+        said: list[tuple[str, str]] = []
         try:
             for day in {d for d, _ in mine}:
                 adds = [{"fieldPath": k, "increment": {"integerValue": str(n)}} for (d, k), n in sorted(mine.items()) if d == day]
-                self.http.post(FIRESTORE + self.root + ":commit", headers={"Authorization": "Bearer " + self._sign_in()}, json={"writes": [
+                r = self.http.post(FIRESTORE + self.root + ":commit", headers={"Authorization": "Bearer " + self._sign_in()}, json={"writes": [
                     {"update": {"name": f"{self.root}/voice_guard/{day}", "fields": {}}, "updateMask": {"fieldPaths": []}, "updateTransforms": adds}]}).raise_for_status()
-        except (httpx.HTTPError, KeyError, ValueError) as exc:  # the count is lost, nothing else is
+                now = [int(v.get("integerValue", 0)) for v in r.json()["writeResults"][0]["transformResults"]]
+                said += alarm.passed({a["fieldPath"]: int(a["increment"]["integerValue"]) for a in adds}, {a["fieldPath"]: v for a, v in zip(adds, now)})
+        except (httpx.HTTPError, KeyError, IndexError, ValueError) as exc:  # the count is lost, nothing else is
             self.next = time.time() + MOST
             log.warning("guard_unwritten type=%s", type(exc).__name__)
+        if said and self.tell:
+            try:
+                self.tell(said)
+            except Exception as exc:  # the type only: the text of an SMTP error can hold the address
+                log.error("alarm_unsent type=%s", type(exc).__name__)
 
     def _sign_in(self) -> str:
         now = int(time.time())

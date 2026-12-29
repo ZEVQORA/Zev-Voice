@@ -4561,7 +4561,7 @@
     },
     "/v1/waitlist": {
       "post": {
-        "description": "Admins only. One call reaches the next ten people who have not got it yet; `left` says how many still wait. The waiting list gets one email ever, testers each text once.",
+        "description": "Admins only. One call reaches the next ten people who have not got it yet; `left` says how many still wait. `wait`: the mailbox may send no more this hour, ask again after so many seconds. The waiting list gets one email ever, testers each text once.",
         "operationId": "waitlist_v1_waitlist_post",
         "requestBody": {
           "content": {
@@ -4594,20 +4594,24 @@
                     },
                     "sent": {
                       "type": "integer"
+                    },
+                    "wait": {
+                      "type": "integer"
                     }
                   },
                   "required": [
                     "request_id",
                     "sent",
                     "bad",
-                    "left"
+                    "left",
+                    "wait"
                   ],
                   "title": "Response Waitlist V1 Waitlist Post",
                   "type": "object"
                 }
               }
             },
-            "description": "How many it reached now, addresses that do not exist, and how many still wait (null for a test)"
+            "description": "How many it reached now, addresses that do not exist, how many still wait (null for a test), and after how many seconds the mailbox takes more"
           },
           "401": {
             "content": {

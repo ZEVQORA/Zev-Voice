@@ -1,6 +1,7 @@
 """What was refused is counted by kind, hour and country. Google is stood in for; the rules themselves run in test_firebase.py."""
 
 import json
+from collections import Counter
 
 import httpx
 import jwt
@@ -9,17 +10,18 @@ from fastapi.testclient import TestClient
 
 from app import errors
 from app.config import Settings
+from app.alarm import passed
 from app.guard import KINDS, MOST, Guard, kind
 from app.main import create_app
 from tests.test_firebase import KEY, PROJECT
-from tests.test_mail import ACCOUNT
+from tests.test_mail import ACCOUNT, Outbox
 
 NOON = 1_800_000_000 // 86400 * 86400 + 4 * 3600  # twelve o'clock in Ulaanbaatar
 
 
 class Google:
     def __init__(self):
-        self.commits, self.status = [], 200
+        self.commits, self.status, self.day = [], 200, Counter()
 
     def __call__(self, request):
         body = json.loads(request.content)
@@ -29,7 +31,8 @@ class Google:
             return httpx.Response(200, json={"idToken": "guard-only", "expiresIn": "3600"})
         assert request.headers["authorization"] == "Bearer guard-only"
         self.commits.append({t["fieldPath"]: int(t["increment"]["integerValue"]) for w in body["writes"] for t in w["updateTransforms"]})
-        return httpx.Response(self.status, json={})
+        self.day.update(self.commits[-1])
+        return httpx.Response(self.status, json={"writeResults": [{"transformResults": [{"integerValue": str(self.day[k])} for k in self.commits[-1]]}]})
 
 
 @pytest.fixture
@@ -103,3 +106,38 @@ def test_a_crash_is_counted(guard, google):
 
     api = TestClient(app, raise_server_exceptions=False)
     assert api.get("/broken").status_code == 500 and google.commits[0]["crash"] == 1
+
+
+def test_a_level_is_told_once_and_by_one_server():
+    assert passed({"crash": 1}, {"crash": 1})[0][0] == "Серверт алдаа гарлаа" and not passed({"crash": 1}, {"crash": 2})
+    assert not passed({"down": 4}, {"down": 4}) and passed({"down": 3}, {"down": 7})[0][1].startswith("Өнөөдөр 7 удаа")
+    assert not passed({"h00": 346, "scan": 364, "from_US": 9_000}, {"h00": 346, "scan": 364, "from_US": 9_000}), "robots of an ordinary day"
+    assert "1'200 хүсэлт" in passed({"h09": 300}, {"h09": 1_200})[0][1]
+
+
+def test_admins_hear_about_it_at_once_and_nobody_else(google):
+    box = Outbox()
+    box.people = [{"localId": "a", "email": "chief@example.com", "emailVerified": True, "customAttributes": json.dumps({"admin": True, "plan": "pro"})},
+                  {"localId": "b", "email": "unproved@example.com", "customAttributes": json.dumps({"admin": True})},
+                  {"localId": "c", "email": "bat@example.com", "emailVerified": True}, {"localId": "d", "email": "x@example.com", "emailVerified": True, "customAttributes": json.dumps({"admin": "true"})}]
+    guard = Guard(PROJECT, json.loads(ACCOUNT), "key", httpx.Client(transport=httpx.MockTransport(google)), tell=box.alarm)
+    guard.note("crash", "MN", NOON)
+    for _ in range(6):
+        guard.note("down", "MN", NOON)
+    guard.send()
+    [m] = box.sent
+    page = m.get_body(("html",)).get_content()
+    assert (m["To"], m["Subject"]) == ("chief@example.com", "Zev Voice: Серверт алдаа гарлаа, бас 1") and "https://zev-voice.xyz/admin" in page and "Өнөөдөр 6 удаа" in page
+    assert "%" not in page.replace("100%", "") and "нэг удаа явууллаа" not in page and "download" not in page and "welcome.jpg" not in page
+    guard.note("crash", "MN", NOON)
+    guard.send()
+    assert len(box.sent) == 1
+
+
+def test_a_mailbox_that_says_no_never_reaches_the_person(google, caplog):
+    box = Outbox(broken=OSError("chief@example.com"))
+    box.people = [{"localId": "a", "email": "chief@example.com", "emailVerified": True, "customAttributes": json.dumps({"admin": True})}]
+    guard = Guard(PROJECT, json.loads(ACCOUNT), "key", httpx.Client(transport=httpx.MockTransport(google)), tell=box.alarm)
+    guard.note("crash", "MN", NOON)
+    guard.send()
+    assert "alarm_unsent type=OSError" in caplog.text and "chief@" not in caplog.text

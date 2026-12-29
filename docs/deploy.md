@@ -122,9 +122,11 @@ Root Directory **үргэлж `site`**: `main` руу нэгтгэх бүрд Ve
 - Firestore-ийн үнэгүй өдрийн хязгаарыг гаднаас дуусгаж болно, дүрмээр хаах боломжгүй. Олон хүнд нээхээс өмнө Blaze багц, төсвийн анхааруулгатай болгоно.
 - Нэвтрэх, төлөх, админ хуудас дээр зөвхөн манай script ажиллана (`site/proxy.ts`, nonce CSP) бөгөөд хаана ч хадгалагдахгүй (`no-store`).
 
+**Шууд мэдэгдэл.** Админ эрхтэй, имэйл нь баталгаажсан бүртгэл бүрт `info@zev-voice.xyz`-оос захидал очно (`app/alarm.py`): серверийн алдаа (өдрийн эхнийх), яриа хариу өгөөгүй (5), хуурамч нэвтрэлт (20), админ руу орох оролдлого (5), хуурамч төлбөрийн мэдэгдэл (10), промо код таах (30), нэг цагт 1'000 хаасан хүсэлт. Дараагийнх нь арав дахин ихсэхэд л очно. Шинэ тохиргоо, дүрэм хэрэггүй. Сервер бүхэлдээ унавал үүнийг явуулж чадахгүй: тэр үед «Унасан үед»-ийн GitHub мэдэгдэл очно.
+
 ### Унасан үед
 
-`.github/workflows/watch.yml` хагас цаг тутам сайт, «Миний бүртгэл», апп шинэчлэлт, сервер, нэвтрэлтийн тохиргоог асууна. Гурван удаа дараалан хариу өгөхгүй бол GitHub дээр асуудал (issue) нээнэ: репог Watch хийсэн хүнд имэйл очно. Сэргэмэгц өөрөө хаана. Яриа танилтыг өөрийг нь шалгадаггүй, учир нь шалгалт бүр Gemini-ийн үнэгүй хэмжээнээс иднэ.
+`.github/workflows/watch.yml` хагас цаг тутам сайт, «Миний бүртгэл», апп шинэчлэлт, сервер, нэвтрэлтийн тохиргоог асууна. Гурван удаа дараалан хариу өгөхгүй бол GitHub дээр асуудал (issue) нээж `TELL` хүнд оноодог: түүнд болон репог Watch хийсэн хүнд GitHub имэйл явуулна. Сэргэмэгц өөрөө хаана. Яриа танилтыг өөрийг нь шалгадаггүй, учир нь шалгалт бүр Gemini-ийн үнэгүй хэмжээнээс иднэ.
 
 1. [Vercel](https://www.vercel-status.com), [Firebase](https://status.firebase.google.com) өөрсдөө унасан эсэхийг хар. Тийм бол хүлээнэ: бичих, латин ↔ кирилл утсан дээр ажилласаар байна.
 2. Сүүлийн deploy-ийн дараа эхэлсэн бол Vercel → төсөл → Deployments → өмнөх нь → **Instant Rollback**. Хэдэн секундэд хуучин хувилбар руу буцна.
@@ -134,6 +136,8 @@ Root Directory **үргэлж `site`**: `main` руу нэгтгэх бүрд Ve
 ### Хүлээлгийн жагсаалт, Android тестлэгч (`/admin` → «Хүлээлт, тест»)
 
 Шинэ тохиргоо хэрэггүй: захидал `ZEV_MAIL_*`-аар, тестлэгчийн бүртгэл (`/test`) сайтын `ZEV_COUNTER_*` бүртгэлээр ажиллана. `ZEV_COUNTER_PASSWORD` солибол өмнө явсан захидлын «Тестлэгчээс гарах» холбоос хэвээр ажиллах боловч нэг хүн хоёр удаа бүртгэгдэж болно. Дараалал: эхлээд `firestore.rules`, дараа нь API, сайт.
+
+Илгээж байхад хуудсыг нээлттэй байлгана: цагийн хэмжээ дүүрвэл 10 минут тутам өөрөө үргэлжилнэ, 100 хүнд 7 цаг орчим. Хаавал зогсоно, дахин нэвтэрч дарахад үлдсэн хүнээс үргэлжилнэ.
 
 ### Хандалт, даралтын самбар (`/admin`)
 
@@ -212,7 +216,7 @@ Firebase Console → **Security → Authentication → Templates**:
 
 Баталгаажуулах: `POST /v1/confirm-email`, загвар `app/confirm-email.html`. Нууц үг солих: `POST /v1/reset-password`, загвар `app/reset-email.html`. Хоёулаа `app/mail.py`. Google холбоосыг үүсгэж, манай шуудан хүргэнэ. Тохируулаагүй, эсвэл илгээж чадаагүй үед апп Firebase-ийн энгийн захидлыг өөрөө хүснэ. 2026-12-28-нд `info@zev-voice.xyz`-оос админы мэдэгдэл, нууц үг сэргээх захидал хоёр Gmail-ийн Inbox-д ирсэн; мэдэгдэл дээр DKIM, SPF, DMARC гурвуулаа pass. Бусад шуудан (Outlook, Yahoo) дээр шалгаагүй. Шалгах: `/admin` → «Хүлээлт, тест» → «Эхлээд өөртөө илгээж харах». Шуудангийн сервер нууц үгийг зөвшөөрөөгүй бол тэнд шууд хэлнэ (502 `mail_sign_in`).
 
-**Өөрийн домэйнээс (`info@zev-voice.xyz`, Namecheap Private Email).** [privateemail.com](https://privateemail.com) → Settings → Launch Security Center → App passwords → Create new password. Vercel-ийн API төсөлд `ZEV_MAIL_USER` = `info@zev-voice.xyz`, `ZEV_MAIL_PASSWORD` = тэр нууц үг: хоёуланг нь зэрэг сольж, дахин deploy. Серверийг хаягаар нь `app/mail.py` → `server` өөрөө сонгоно. DNS дээр SPF, DMARC, DKIM (`privateemail._domainkey`) гурвуулаа байх ёстой. Туршилтын 30 хоногт цагт 20 захидал, төлбөртэйд 500. Хэтэрвэл Firebase-ийн захидал явна. Доорх 1-р алхам Gmail-ээс явуулах үед л хэрэгтэй.
+**Өөрийн домэйнээс (`info@zev-voice.xyz`, Namecheap Private Email).** [privateemail.com](https://privateemail.com) → Settings → Launch Security Center → App passwords → Create new password. Vercel-ийн API төсөлд `ZEV_MAIL_USER` = `info@zev-voice.xyz`, `ZEV_MAIL_PASSWORD` = тэр нууц үг: хоёуланг нь зэрэг сольж, дахин deploy. Серверийг хаягаар нь `app/mail.py` → `server` өөрөө сонгоно. DNS дээр SPF, DMARC, DKIM (`privateemail._domainkey`) гурвуулаа байх ёстой. Туршилтын 30 хоногт цагт 20 захидал, төлбөртэйд [500](https://www.namecheap.com/support/knowledgebase/article.aspx/10719/2179/email-sending-and-usage-limits-for-private-email/). Тиймээс жагсаалтын захидал цагт 15-аас хэтрэхгүй (`AN_HOUR`: `app/waitlist.py`, `Lists.tsx`): 5 нь шинэ бүртгэлд үлдэнэ. Төлбөртэй болмогц хоёуланг нь өсгөнө. Хэтэрвэл Firebase-ийн захидал явна. Доорх 1-р алхам Gmail-ээс явуулах үед л хэрэгтэй.
 
 1. `zev.voice@gmail.com` дээр 2-Step Verification асаагаад [App Password](https://myaccount.google.com/apppasswords) үүсгэ. `ZEV_MAIL_USER` = хаяг, `ZEV_MAIL_PASSWORD` = 16 тэмдэгт.
 2. Google Cloud Console → IAM → Service Accounts: шинэ account, зөвхөн **Firebase Authentication Admin** эрхтэй. Keys → Add key → JSON. Файлын бүх агуулга = `ZEV_MAIL_GOOGLE_ACCOUNT`. Энэ түлхүүр хэрэглэгчдийн бүртгэлийг өөрчилж чадна: чат, Git, утсанд бүү тавь.
