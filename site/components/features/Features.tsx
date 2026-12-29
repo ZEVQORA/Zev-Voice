@@ -2,6 +2,7 @@
 import { useLang } from "@/lib/i18n";
 import { scrollToId } from "@/lib/motion";
 import { TASTE } from "@/lib/plans";
+import Go from "../Go";
 import Finale from "../scenes/Finale";
 import Temuge from "../Temuge";
 import { Chars, Head, T } from "../Type";
@@ -9,16 +10,17 @@ import Company from "./Company";
 import { useTurn } from "./turn";
 import "./features.css";
 
-/** What a person wants to do, under which sky it is told, and where each of its rows works (android/, ios/ and desktop/README.md). */
+/** What a person wants to do, under which sky it is told, where each of its rows works (android/, ios/ and desktop/README.md), and its guide. */
 const PARTS = [
-  ["speak", "clear", ["all", "all", "all", "open"]],
-  ["fix", "white", ["all", "all", "all", "all"]],
-  ["ask", "cloudy", ["all", "all", "all"]],
-  ["type", "night", ["phones", "phones", "phones", "android", "all"]],
-  ["keep", "night", ["all", "all", "all", "phones", "all"]],
+  ["speak", "clear", ["all", "all", "all", "all", "open"], "/docs/speak"],
+  ["fix", "white", ["all", "all", "all", "all"], "/docs/fix"],
+  ["ask", "cloudy", ["all", "all", "all", "all"], "/docs/zev"],
+  ["check", "cloudy", ["all", "all", "all"], "/docs/scam"],
+  ["type", "night", ["phones", "phones", "phones", "phones", "android", "all"], "/docs/slide"],
+  ["keep", "night", ["all", "all", "all", "phones", "all"], ""],
 ] as const;
 
-/** Everything Zev Voice does, from the morning to the night. The first screen is its contents: five things, in five words. */
+/** Everything Zev Voice does, from the morning to the night. The first screen is its contents: six things, in six words. */
 export default function Features() {
   const { t } = useLang(), f = t.fx;
   return (
@@ -37,13 +39,14 @@ export default function Features() {
         </div>
         <div className="fx-tem"><div className="tem-float"><Temuge pose="listen" alt={f.alt} eager /></div></div>
       </section>
-      {PARTS.map(([id, sky, where]) => {
+      {PARTS.map(([id, sky, where, guide]) => {
         const p = f.parts[id];
         return (
           <section key={id} id={id} className="fx-part" data-sky={sky}>
             <div className="fx-side">
               <Head lines={[p.a, p.b]} className="h-l" />
               <T as="p" className="lead">{p.p}</T>
+              {id !== "keep" && <Go href={guide} className="tl fx-how"><T>{f.how}</T></Go>}
             </div>
             <div>
               <Example key={id} said={p.said} meant={p.meant} what={p.what} own={id === "keep"} />

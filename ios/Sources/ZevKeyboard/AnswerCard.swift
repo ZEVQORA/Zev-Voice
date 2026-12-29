@@ -82,8 +82,14 @@ struct AnswerCard: View {
             }
         }
     }
+    /// What was found stands first and bold: it must be understood at a glance.
+    private var verdict: AttributedString {
+        guard let end = text.firstIndex(of: "\n") else { return AttributedString(text) }
+        var first = AttributedString(String(text[..<end])); first.font = .system(size: 20, weight: .semibold)
+        return first + AttributedString(String(text[end...]))
+    }
     private var words: some View {
-        Text(flagging ? "Энэ хариуг буруу, доромж гэж Zev-ийн багт илгээх үү? Зөвхөн энэ хариулт очно, хүн уншина." : text).font(.system(size: 17)).lineSpacing(3).foregroundStyle(Color(uiColor: paint.text)).frame(maxWidth: .infinity, alignment: .leading).padding(.trailing, report == nil || flagging ? 0 : 30)
+        Text(flagging ? AttributedString("Энэ хариуг буруу, доромж гэж Zev-ийн багт илгээх үү? Зөвхөн энэ хариулт очно, хүн уншина.") : warning ? verdict : AttributedString(text)).font(.system(size: 17)).lineSpacing(3).foregroundStyle(Color(uiColor: paint.text)).frame(maxWidth: .infinity, alignment: .leading).padding(.trailing, report == nil || flagging ? 0 : 30)
     }
     private func button(_ name: String, _ back: Color, _ ink: Color, _ go: @escaping () -> Void) -> some View {
         Button(action: go) {

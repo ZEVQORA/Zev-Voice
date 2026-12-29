@@ -40,6 +40,9 @@ const open = async (theme = "day", wide = 1060) => {
       if (cmd === "file_open") { app.sound = []; app.turn = args.turn; if (app.no) throw app.no; }
       if (cmd === "file_sound") { if (+options.headers.turn !== app.turn) throw "another file"; app.sound.push(new Float32Array(args)); }
       if (cmd === "file_gist") { app.asked = args.text; if (!app.gist) throw "gist_failed"; return app.gist; }
+      if (cmd === "set_style") return void Object.assign(style, args.style);
+      if (cmd === "ask_about") return (app.who = args.who), true;
+      if (cmd === "about_copied") return app.brought || null;
       if (cmd === "file_copy") return (app.copied = args.text), true;
       if (cmd === "file_read") {
         const all = app.sound.reduce((n, s) => n + s.length, 0) / 16000, { code = null, upto = text.length } = app.fail || {}; let said = "";
@@ -69,7 +72,7 @@ try {
   for (const [file, seconds, loud] of [[wav, 185, 0.0625], [opus, 185, 0.125], [mp3, 47.5, 0.125], [webm, 21, 0.125], [ten, 600, 0.125]]) await step(`${file.split("/").pop()} becomes 16 kHz, one channel`, async () => {
     const t = Date.now(); await pick(page, file); await page.waitForFunction(() => document.querySelector("#filecopy").offsetWidth, null, { timeout: 60000 });
     const s = await sound(page); assert.ok(Math.abs(s.n - seconds * 16000) < 1600, `${s.n} samples`); assert.ok(Math.abs(s.hertz - 440) < 1, `${s.hertz} Hz`); assert.ok(Math.abs(s.loud / loud - 1) < 0.25, `loud ${s.loud}`);
-    assert.deepEqual(await buttons(page), ["Хуулах", ...(text.join(" ").length < 400 ? [] : ["Товчлох"]), "Өөр файл"]); return `${s.n} samples, ${Math.round(s.hertz)} Hz, ${Date.now() - t} ms`;
+    assert.deepEqual(await buttons(page), ["Хуулах", ...(text.join(" ").length < 400 ? [] : ["Гол санааг нь харах"]), "Өөр файл"]); return `${s.n} samples, ${Math.round(s.hertz)} Hz, ${Date.now() - t} ms`;
   });
   for (const [file, sentence] of [[long, "Бичлэг 10 минутаас урт байна. Богино хэсгийг нь сонгоно уу."], [at("broken.mp3"), "Энэ файлыг уншиж чадсангүй. Өөр файл сонгоно уу."], [at("heavy.wav"), "Энэ файлыг уншиж чадсангүй. Өөр файл сонгоно уу."]]) await step(`${file.split("/").pop()} is refused and nothing goes out`, async () => {
     await page.evaluate(() => (app.calls = [])); await pick(page, file); await page.waitForFunction(() => document.querySelector("#filecard .note").textContent, null, { timeout: 15000 });
@@ -78,9 +81,9 @@ try {
   });
   await step("a long one in a few lines and back, asked for once", async () => {
     const long = text.join(" ") + " " + "Дараа нь тайлангаа хамт харъя. ".repeat(15).trim();
-    await page.evaluate((long) => paper("done", { text: long }), long); assert.deepEqual(await buttons(page), ["Хуулах", "Товчлох", "Өөр файл"]);
+    await page.evaluate((long) => paper("done", { text: long }), long); assert.deepEqual(await buttons(page), ["Хуулах", "Гол санааг нь харах", "Өөр файл"]);
     await page.click("#fileless"); await page.waitForFunction(() => document.querySelector("#filecard .note").textContent); assert.equal(await note(page), "Товчилж чадсангүй. Дахин оролдоорой"); assert.equal(await words(page), long);
-    await page.evaluate(() => (app.gist = "• Хурал 15:00 цагт.\n\nХийх зүйл: Танилцуулгаа өнөө орой илгээх.")); await page.click("#fileless"); await page.waitForFunction(() => document.querySelector("#fileless").textContent === "Бүтнээр"); assert.ok((await words(page)).startsWith("• Хурал")); assert.equal(await note(page), ""); assert.equal(await page.evaluate(() => app.asked), long); await shot(page, "7-gist-day");
+    await page.evaluate(() => (app.gist = "• Хурал 15:00 цагт.\n\nХийх зүйл: Танилцуулгаа өнөө орой илгээх.")); await page.click("#fileless"); await page.waitForFunction(() => document.querySelector("#fileless").textContent === "Бүтнээр нь харах"); assert.ok((await words(page)).startsWith("• Хурал")); assert.equal(await note(page), ""); assert.equal(await page.evaluate(() => app.asked), long); await shot(page, "7-gist-day");
     await page.click("#filecopy"); assert.ok((await page.evaluate(() => app.copied)).startsWith("• Хурал")); await page.click("#fileless"); assert.equal(await words(page), long); await page.evaluate(() => (app.calls = [])); await page.click("#fileless"); assert.ok((await words(page)).startsWith("• Хурал")); assert.deepEqual(await page.evaluate(() => app.calls), []);
   });
   await step("copied, and says so for two seconds", async () => { await pick(page, mp3); await page.click("#filecopy"); assert.equal(await page.textContent("#filecopy"), "Хуулсан"); assert.equal(await page.evaluate(() => app.copied), text.join(" ")); await page.waitForTimeout(2200); assert.equal(await page.textContent("#filecopy"), "Хуулах"); });
@@ -97,6 +100,14 @@ try {
     await page.click("#nav [value=keys]"); await page.click(".open[value=file]"); assert.ok(await drop()); await page.waitForFunction(() => document.querySelector("#filecopy").offsetWidth);
   });
   await page.close();
+  for (const theme of ["day", "night"]) await step(`«Миний тухай»: asked elsewhere, brought back and kept only by a tap, ${theme}`, async () => {
+    const page = await open(theme), seen = () => page.$$eval("#about button", (all) => all.filter((b) => b.offsetWidth && !b.matches(".back")).map((b) => b.textContent)), me = "Хэн бэ: Тэмүүлэн, 10-р ангийн сурагч\nЯаж бичдэг: найздаа товч, багшдаа хүндэтгэлтэй\nСүүлийн үед: робот хийж байгаа";
+    await page.click("#nav [value=mine]"); await shot(page, `8-style-${theme}`); await page.click(".open[value=about]"); assert.deepEqual(await seen(), ["ChatGPT", "Gemini", "Claude"]); await shot(page, `8-about-empty-${theme}`);
+    await page.click("#aboutwho button"); assert.equal(await page.evaluate(() => app.who), "ChatGPT"); assert.deepEqual(await seen(), ["Хариуг буулгах"]); await shot(page, `8-about-asked-${theme}`);
+    await page.click("#aboutpaste"); assert.equal(await page.textContent("#about .note"), "Эхлээд хариугаа хуулаарай");
+    await page.evaluate((me) => (app.brought = me), me); await page.click("#aboutpaste"); assert.deepEqual(await seen(), ["Хадгалах"]); assert.equal(await page.inputValue("#abouttext"), me); await page.click("#aboutkeep"); assert.deepEqual(await seen(), ["Устгах"]); await shot(page, `8-about-kept-${theme}`);
+    await page.click("#about .back"); assert.equal(await page.textContent("#isabout"), "✓"); await page.click(".open[value=about]"); await page.click("#aboutdrop"); assert.equal(await page.inputValue("#abouttext"), ""); assert.deepEqual(await seen(), ["ChatGPT", "Gemini", "Claude"]); await page.close();
+  });
   for (const theme of ["day", "night"]) await step(`the way from the file to the text, ${theme}`, async () => {
     page = await open(theme); await page.click(".open[value=file]"); if (theme === "night") await shot(page, "1-empty-night");
     await pick(page, opus); await next(page); assert.equal(await say(page), "Сонсож байна… 0:46 / 3:05"); await next(page); await shot(page, `2-working-${theme}`);

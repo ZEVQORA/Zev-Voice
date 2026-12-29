@@ -364,13 +364,13 @@ public final class SetupActivity extends Activity {
     /** Each tab is a short menu; one subject is behind each row. */
     private enum Sub {
         LOOK("Загвар", R.drawable.row_look, "Өнгө, өөрийн зураг"), KEYS("Товч ба байрлал", R.drawable.row_keys, "Хэлбэр, нэг гарын байрлал"), TYPE("Бичих", R.drawable.row_type, "Автомат засвар, үгийн санал"),
-        VOICE("Ярих", R.drawable.row_voice, "Шууд оруулах, микрофон"), FEEL("Дуу, чичиргээ", R.drawable.row_feel, "Товч дарах, ярих үед"), OWN("Бичдэгээс минь сур", R.drawable.row_own, "Чиний чатын хэв маягаар бичнэ"),
+        VOICE("Ярих", R.drawable.row_voice, "Шууд оруулах, микрофон"), FEEL("Дуу, чичиргээ", R.drawable.row_feel, "Товч дарах, ярих үед"), ABOUT("Миний тухай", R.drawable.row_about, "Zev чамайг таньж бичнэ"), OWN("Бичдэгээс минь сур", R.drawable.row_own, "Чиний чатын хэв маягаар бичнэ"),
         SNIPPETS("Товч үг", R.drawable.row_snippets, "Цөөн үг хэлэхэд бүтэн бичвэр орно"), WORDS("Миний үгс", R.drawable.row_words, "Нэр, нэр томьёог зөв бичнэ"), ACCOUNT("Бүртгэл", 0, null), PRIVACY("Нууцлал", R.drawable.row_privacy, "Юу хадгалдаг, юу хадгалдаггүй"), PLANS("Багц", R.drawable.row_plans, "Ярих хугацаа, үнэ"),
         FILE("Бичлэгийг бичвэр болгох", R.drawable.row_file, "Дуут мессеж, бичлэгийн файл");
         final String name, about; final int icon; Sub(String name, int icon, String about) { this.name = name; this.icon = icon; this.about = about; }
     }
     private Sub sub;
-    private void open(Sub to) { sub = to; show(); }
+    private void open(Sub to) { sub = to; asked = false; show(); }
 
     private void home() {
         wasReady = ready();
@@ -387,7 +387,7 @@ public final class SetupActivity extends Activity {
             TextView name = title(sub != null ? sub.name : TABS[tab], 34); name.setPadding(ui.dp(4), 0, 0, 0); header.addView(name, new LinearLayout.LayoutParams(0, -2, 1)); add(page, header, sub != null ? 0 : 14);
             if (sub != null) switch (sub) {
                 case LOOK: keyboardLook(page); break; case KEYS: keyboardKeys(page); break; case TYPE: typing(page); break; case VOICE: speaking(page); break; case FEEL: feeling(page); break;
-                case OWN: ownStyle(page); break; case SNIPPETS: mySnippets(page); break; case WORDS: myWords(page); break; case ACCOUNT: accountPage(page); break; case PLANS: plansPage(page); break; case FILE: recordingPage(page, low); break; default: privacy(page);
+                case ABOUT: aboutMe(page); break; case OWN: ownStyle(page); break; case SNIPPETS: mySnippets(page); break; case WORDS: myWords(page); break; case ACCOUNT: accountPage(page); break; case PLANS: plansPage(page); break; case FILE: recordingPage(page, low); break; default: privacy(page);
             }
             else if (tab == KEYBOARD) keyboardTab(page); else if (tab == STYLE) styleTab(page); else { settingsTab(page); made(page); }
             if (moves) Moves.enter(ui, page, 0, way);
@@ -528,7 +528,7 @@ public final class SetupActivity extends Activity {
             else if (empty) add(low, button("Файл сонгох", true, this::chooseSound), 0);
             else if (working) add(low, button("Болих", false, () -> { recording.stop(); recording.show.run(); }), 0);
             else if (!failed) {
-                if (r.isLong()) { Button less = button(r.making ? "Товчилж байна…" : r.brief ? "Бүтнээр" : "Товчлох", false, () -> r.shorten(meta("ZEV_API_BASE_URL"), debuggable(), account)); less.setEnabled(!r.making); add(low, less, 0); }
+                if (r.isLong()) { Button less = button(r.making ? "Товчилж байна…" : r.brief ? "Бүтнээр нь харах" : "Гол санааг нь харах", false, () -> r.shorten(meta("ZEV_API_BASE_URL"), debuggable(), account)); less.setEnabled(!r.making); add(low, less, 0); }
                 pair(low, button("Өөр файл", false, this::chooseSound), copying(true));
             }
             else {
@@ -583,8 +583,36 @@ public final class SetupActivity extends Activity {
         foot(page, "Жишээ: " + (tone == 1 ? "Маргааш 10 цагт уулзъя." : tone == 2 ? "Маргааш арван цагт уулзъя" : "Маргааш арван цагт уулзъя."));
 
         LinearLayout more = group(page, null); int shorts = Snippets.decode(store.secret("snippets")).all.size(), mine = Words.decode(store.secret("words")).pairs.size();
-        row(more, Sub.OWN, store.flag("learn", false) ? "Асаалттай" : "");
+        row(more, Sub.ABOUT, store.text("about").isEmpty() ? "" : "✓"); row(more, Sub.OWN, store.flag("learn", false) ? "Асаалттай" : "");
         row(more, Sub.SNIPPETS, shorts > 0 ? String.valueOf(shorts) : ""); row(more, Sub.WORDS, mine > 0 ? String.valueOf(mine) : "");
+    }
+    /** The question was taken to the user's assistant; they come back with the answer. */
+    private boolean asked;
+    /** Who the user is and how they write: typed here, or brought from the assistant that knows them. It goes along only when Zev writes. */
+    private void aboutMe(LinearLayout page) {
+        String kept = store.secret("about"), known = kept == null ? "" : kept; LinearLayout c = card(), low = stack(); add(page, c, 18);
+        TextView lead = body("", 16); add(c, lead, 0); EditText text = pad(About.HINT, 5); text.setMaxLines(14); text.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(About.LONGEST)}); text.setText(known);
+        add(c, low, 14); add(c, text, 14); LinearLayout end = stack(); add(c, end, 0); String[] drawn = {null};
+        Runnable draw = () -> {
+            String now = text.getText().toString().trim(), state = now.isEmpty() ? asked ? "asked" : "empty" : now.equals(known) ? "kept" : "new"; if (state.equals(drawn[0])) return; drawn[0] = state; low.removeAllViews(); end.removeAllViews();
+            lead.setText(asked && now.isEmpty() ? About.COPIED : About.WHY); see(low, now.isEmpty());
+            if (state.equals("asked")) add(low, button(About.PASTE, true, () -> {
+                ClipData copied = getSystemService(ClipboardManager.class).getPrimaryClip(); String brought = About.brought(copied == null || copied.getItemCount() == 0 ? null : copied.getItemAt(0).coerceToText(this));
+                if (brought == null) toast("Эхлээд хариугаа хуулаарай"); else text.setText(brought);
+            }), 0);
+            else if (state.equals("empty")) {
+                LinearLayout line = new LinearLayout(this); add(low, line, 0);
+                for (String[] who : About.WHO) { Button b = button(who[0], false, () -> takeTo(who[1])); b.setPadding(0, 0, 0, 0); LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, ui.dp(56), 1); if (line.getChildCount() > 0) p.leftMargin = ui.dp(8); line.addView(b, p); }
+            }
+            else if (state.equals("new")) add(end, button("Хадгалах", true, () -> { if (store.secret("about", text.getText().toString().trim())) { asked = false; toast("Хадгаллаа"); show(); } else toast("Хадгалж чадсангүй"); }), 10);
+            if (!known.isEmpty() && !state.equals("new")) add(end, button("Устгах", false, () -> { store.remove("about"); toast("Устгалаа"); show(); }), 10);
+        };
+        text.addTextChangedListener(new android.text.TextWatcher() { @Override public void beforeTextChanged(CharSequence s, int a, int b, int n) {} @Override public void onTextChanged(CharSequence s, int a, int b, int n) {} @Override public void afterTextChanged(android.text.Editable s) { draw.run(); } });
+        draw.run(); foot(page, About.WHERE);
+    }
+    private void takeTo(String where) {
+        getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("", About.ASK)); asked = true; show();
+        try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(where))); } catch (android.content.ActivityNotFoundException e) { toast("Хөтөч олдсонгүй"); }
     }
     private void ownStyle(LinearLayout page) {
         LinearLayout own = group(page, null); toggle(own, "Хэв маягийг минь сур", null, "learn", false); row(own, "Сурсныг арилгах", null, () -> { store.remove("style"); store.set("wipe", true); toast("Арилгалаа"); });
@@ -703,7 +731,7 @@ public final class SetupActivity extends Activity {
     private void site(String page) { try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://zev-voice.xyz/" + page))); } catch (android.content.ActivityNotFoundException e) { toast("Хөтөч олдсонгүй"); } }
     private void privacy(LinearLayout page) {
         LinearLayout p = card(); add(page, p, 18);
-        p.addView(body(systemVoice() ? "Zev Voice Beta нь утасны яриа таних үйлчилгээг ашиглана. Таны дууг уг үйлчилгээ сервертээ боловсруулж болно. Zev-д бичлэг илгээхгүй. Бичвэрийг зөвхөн «Оруулах» дарахад оруулна." : "Дуу зөвхөн Zev товч дарсан үед бичигдэж, Zev серверээр дамжин Google Gemini-д бичвэр болгуулахаар очно. «Цэгцлэх», «Англиар» дарах, Зэвээс асуухад зөвхөн тухайн бичвэр, зураг, асуулт Gemini эсвэл Anthropic-ийн Claude-д очно. Google үйлчилгээгээ сайжруулахад ашиглаж болох тул нууц зүйл бүү ярь. Чат руу өөрөө илгээхгүй.\n\nZev сервер имэйл, багц, төхөөрөмжийн төрөл, аппын хувилбар, функц бүрийг хэдэн удаа ашигласныг хадгална. Хэлсэн, бичсэнийг чинь хадгалахгүй. Зэвийн буруу хариуг өөрөө мэдэгдвэл зөвхөн тэр хариултыг хүн уншаад устгана. «Үгсээ бүх төхөөрөмж дээрээ» асаавал зөвхөн тэр үгс хадгалагдана.\n\nНас, профайл зураг, сурсан хэв маяг чинь зөвхөн энэ утсанд үлдэнэ.", 16));
+        p.addView(body(systemVoice() ? "Zev Voice Beta нь утасны яриа таних үйлчилгээг ашиглана. Таны дууг уг үйлчилгээ сервертээ боловсруулж болно. Zev-д бичлэг илгээхгүй. Бичвэрийг зөвхөн «Оруулах» дарахад оруулна." : "Дуу зөвхөн Zev товч дарсан үед бичигдэж, Zev серверээр дамжин Google Gemini-д бичвэр болгуулахаар очно. «Цэгцлэх», «Англиар» дарах, Зэвээс асуухад зөвхөн тухайн бичвэр, зураг, асуулт Gemini эсвэл Anthropic-ийн Claude-д очно. Google үйлчилгээгээ сайжруулахад ашиглаж болох тул нууц зүйл бүү ярь. Чат руу өөрөө илгээхгүй.\n\nZev сервер имэйл, багц, төхөөрөмжийн төрөл, аппын хувилбар, функц бүрийг хэдэн удаа ашигласныг хадгална. Хэлсэн, бичсэнийг чинь хадгалахгүй. Зэвийн буруу хариуг өөрөө мэдэгдвэл зөвхөн тэр хариултыг хүн уншаад устгана. «Үгсээ бүх төхөөрөмж дээрээ» асаавал зөвхөн тэр үгс хадгалагдана.\n\n«Миний тухай» энэ утсанд түгжээтэй хадгалагдаж, зөвхөн Зэвээр бичүүлэх, асуухад хамт очно. Нас, профайл зураг, сурсан хэв маяг чинь зөвхөн энэ утсанд үлдэнэ.", 16));
         LinearLayout c = group(page, null); row(c, "Нууцлалын бодлого", "›", () -> site(Channel.STORE ? "legal/privacy" : "privacy")); row(c, "Үйлчилгээний нөхцөл", "›", () -> site(Channel.STORE ? "legal/terms" : "terms")); if (!Channel.STORE) row(c, "Цуцлалт, буцаалт", "›", () -> site("refund"));
         if (!systemVoice()) {
             boolean may = ZevKeyboard.agreed(this, store); LinearLayout g = group(page, null);
@@ -714,17 +742,17 @@ public final class SetupActivity extends Activity {
     }
     private void leave() { account.signOut(); trial = ""; store.remove("usage"); store.remove("paying"); store.set("sync", false); store.remove("common"); Face.forget(this); entry = EntryPage.WELCOME; sub = null; show(); }
     /** The next person on this phone must not find these, let alone send them to their own account. */
-    private void clearOwn() { store.remove("words"); store.remove("snippets"); store.remove("clips"); store.remove("style"); store.set("wipe", true); ZevKeyboard.forgetPins(); }
-    private boolean own() { for (String kept : new String[]{"words", "snippets", "style", "clips"}) if (!store.text(kept).isEmpty()) return true; return false; }
+    private void clearOwn() { store.remove("words"); store.remove("snippets"); store.remove("clips"); store.remove("style"); store.remove("about"); store.set("wipe", true); ZevKeyboard.forgetPins(); }
+    private boolean own() { for (String kept : new String[]{"words", "snippets", "style", "clips", "about"}) if (!store.text(kept).isEmpty()) return true; return false; }
     private void askLeave() {
         if (!own()) { leave(); return; }
-        new android.app.AlertDialog.Builder(this).setTitle("Гарах уу?").setMessage("Миний үгс, товч үг, сурсан хэв маяг, тогтоосон бичвэр энэ утсанд үлдэнэ. Утсаа өөр хүнд өгөх бол арилгаарай.")
+        new android.app.AlertDialog.Builder(this).setTitle("Гарах уу?").setMessage("Миний тухай, миний үгс, товч үг, сурсан хэв маяг, тогтоосон бичвэр энэ утсанд үлдэнэ. Утсаа өөр хүнд өгөх бол арилгаарай.")
                 .setPositiveButton("Гарах", (d, w) -> leave()).setNegativeButton("Арилгаад гарах", (d, w) -> { clearOwn(); leave(); }).setNeutralButton("Болих", null).show();
     }
     /** Deletes the account for good, after the password and in plain words about what goes. */
     private void askDelete() {
         boolean google = account.google(); LinearLayout box = stack(); box.setPadding(ui.dp(24), ui.dp(8), ui.dp(24), 0);
-        box.addView(body("Бүртгэл, серверт болон энэ утсанд хадгалсан үгс, товч үг, хэв маяг бүрмөсөн устана. Үлдсэн хугацаа, багц сэргэхгүй.", 15)); EditText password = field("Нууц үг");
+        box.addView(body("Бүртгэл, серверт болон энэ утсанд хадгалсан миний тухай, үгс, товч үг, хэв маяг бүрмөсөн устана. Үлдсэн хугацаа, багц сэргэхгүй.", 15)); EditText password = field("Нууц үг");
         password.setSingleLine(); password.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD); password.setTypeface(ui.regular); if (!google) add(box, password, 12);
         android.app.AlertDialog d = new android.app.AlertDialog.Builder(this).setTitle("Бүртгэлээ устгах уу?").setView(box).setNegativeButton("Болих", null).setPositiveButton("Устгах", null).show();
         d.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {

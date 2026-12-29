@@ -83,6 +83,11 @@ public final class Shared {
         get { safe.read("snippets", d).flatMap { try? JSONDecoder().decode(Snippets.self, from: $0) } ?? Snippets() }
         set { safe.write(try? JSONEncoder().encode(newValue), "snippets", d) }
     }
+    /// Who the user is and how they write, as they told Zev on «Миний тухай». It goes along only when Zev writes.
+    public var about: String {
+        get { safe.read("about", d).flatMap { String(data: $0, encoding: .utf8) } ?? "" }
+        set { if newValue.isEmpty { d?.removeObject(forKey: "about") } else { safe.write(Data(newValue.utf8), "about", d) } }
+    }
     /// The same words and phrases on the user's other devices. Off until they say so.
     public var sync: Bool { get { d?.bool(forKey: "sync") ?? false } set { d?.set(newValue, forKey: "sync") } }
     /// What was the same everywhere last time, so that what is removed here is removed everywhere.
@@ -104,7 +109,7 @@ public final class Shared {
     /// Raised when the user leaves and wants nothing of theirs to stay: the keyboard then empties all it keeps.
     public var leaves: Int { get { d?.integer(forKey: "leaves") ?? 0 } set { d?.set(newValue, forKey: "leaves") } }
     /// The next person on this phone must not find these, let alone send them to their own account.
-    public func clearOwn() { for name in ["words", "snippets", "common", "draft"] { d?.removeObject(forKey: name) }; leaves += 1 }
+    public func clearOwn() { for name in ["words", "snippets", "common", "draft", "about"] { d?.removeObject(forKey: name) }; leaves += 1 }
     /// Called by the app when it opens: locks what older versions left readable, and drops a text nobody came for.
     public func tidy() {
         for name in ["words", "snippets", "common"] { if let kept = d?.data(forKey: name), !Safe.locked(kept) { safe.write(kept, name, d) } }

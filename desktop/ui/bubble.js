@@ -81,7 +81,12 @@ function show({ phase, text, others = [], sounds, took, usage, again, panel }) {
   $("pill").classList.toggle("ask", phase === "listening" && text === "edit" && !open);
   $("pill").classList.toggle("said", phase === "writing" && $("pill").classList.contains("said"));
   $("answer").hidden = phase !== "answer"; flagging = false; $("putin").textContent = "Оруулах"; $("close").textContent = "Хаах"; $("flag").hidden = false;
-  if (phase === "answer") { $("answertext").textContent = text; $("answertext").scrollTop = 0; }
+  if (phase === "answer") {
+    // About a fraud: what was found stands first and bold, it must be understood at a glance.
+    const end = warned ? text.indexOf("\n") : -1;
+    $("answertext").replaceChildren(...(end > 0 ? [Object.assign(document.createElement("b"), { textContent: text.slice(0, end) }), text.slice(end)] : [text]));
+    $("answer").style.maxHeight = warned ? "300px" : ""; $("answertext").scrollTop = 0;
+  }
   // Replies to a message: the person picks one, and it goes into the field.
   const pick = phase === "answer" && others.length > 0;
   $("answertext").hidden = pick; $("putin").hidden = pick || warned; // what is said about a fraud is not for the field
@@ -119,7 +124,7 @@ function show({ phase, text, others = [], sounds, took, usage, again, panel }) {
   }
 }
 /** The selected text speaks of money, a link or a code: then this fits better than a gentler tone. */
-listen("risky", ({ payload }) => { $("polite").dataset.what = payload ? "scam" : "polite"; $("polite").textContent = payload ? "Залилан уу?" : "Эелдэг болгох"; });
+listen("risky", ({ payload }) => { $("polite").dataset.what = payload ? "scam" : "polite"; $("polite").textContent = payload ? "Залилан шалгах" : "Эелдэг болгох"; });
 listen("bubble", ({ payload }) => show(payload));
 /** The words so far: the end of them, because that is what was just said. */
 listen("said", ({ payload }) => {

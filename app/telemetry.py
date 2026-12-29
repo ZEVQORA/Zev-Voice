@@ -51,12 +51,12 @@ def record(model: str, status: str, latency_ms: float, usage: dict | None = None
     _add(events, "google", model, operation, status, latency_ms, tokens_in, tokens_out, cost)
 
 
-def record_claude(model: str, status: str, latency_ms: float, usage=None, operation: str = "edit") -> None:
-    """`usage`: what Claude's library returns, or None when there was no answer."""
+def record_claude(model: str, status: str, latency_ms: float, usage: dict | None = None, operation: str = "edit") -> None:
+    """`usage`: what Claude counted, or None when there was no answer."""
     events = _events.get()
     if events is None:
         return
-    counts = [getattr(usage, k, 0) or 0 for k in ("input_tokens", "output_tokens", "cache_creation_input_tokens", "cache_read_input_tokens")]
+    counts = [(usage or {}).get(k) or 0 for k in ("input_tokens", "output_tokens", "cache_creation_input_tokens", "cache_read_input_tokens")]
     cost = sum(n * p for n, p in zip(counts, CLAUDE_PRICES[model])) / 1e6 if usage and model in CLAUDE_PRICES else None
     _add(events, "anthropic", model, operation, status, latency_ms, counts[0] + counts[2] + counts[3] if usage else None,
          counts[1] if usage else None, cost)

@@ -63,6 +63,7 @@ async function draw() {
   $("fit").checked = now.style.fit;
   $("nsnips").textContent = now.style.snippets.length || "";
   $("nterms").textContent = now.style.words.length || "";
+  $("isabout").textContent = now.style.about ? "✓" : ""; about();
   $("sync").checked = now.sync; $("synccard").hidden = !signed;
   for (const b of $("ages").children) b.setAttribute("aria-pressed", +b.value === now.style.age);
   $("facts").hidden = !signed || !now.words;
@@ -311,6 +312,25 @@ $("short").onsubmit = (e) => {
   style({ snippets: [...now.style.snippets, [$("brief").value, $("full").value]] });
   e.target.reset(); $("brief").focus();
 };
+/** «Миний тухай»: typed here, or brought from the assistant that knows the user. It goes along only when Zev writes. */
+let gone = false, shown = null;
+const about = () => {
+  const text = $("abouttext"), known = now.style.about || "";
+  if (shown !== known) text.value = shown = known;
+  const written = text.value.trim();
+  $("aboutsay").textContent = gone && !written ? "Асуулт хуулагдлаа. Тэнд буулгаад илгээ. Хариуг нь хуулаад энд буцаж ир." : "Zev чамайг таньдаг болбол хариуг чинь чам шиг бичнэ. Чамайг мэддэг AI-аас асуугаад авчир.";
+  $("aboutwho").hidden = gone || !!written; $("aboutpaste").hidden = !gone || !!written;
+  $("aboutkeep").hidden = !written || written === known; $("aboutdrop").hidden = !known || !$("aboutkeep").hidden;
+};
+$("abouttext").oninput = () => { note("about", ""); about(); };
+for (const b of $("aboutwho").children) b.onclick = async () => { gone = await invoke("ask_about", { who: b.textContent }); note("about", gone ? "" : "Нээж чадсангүй", !gone); about(); };
+$("aboutpaste").onclick = async () => {
+  const text = await invoke("about_copied");
+  if (!text) return note("about", "Эхлээд хариугаа хуулаарай", true);
+  $("abouttext").value = text; note("about", ""); about();
+};
+$("aboutkeep").onclick = async () => { gone = false; await style({ about: $("abouttext").value.trim() }); note("about", "Хадгаллаа"); };
+$("aboutdrop").onclick = async () => { gone = false; await style({ about: "" }); note("about", "Устгалаа"); };
 /** Looks at the user's own messages here on the computer. A few counts are kept, never the messages. */
 $("learn").onclick = async () => {
   if (!(await invoke("learn", { text: $("sample").value || " ", age: 0 }))) return note("own", "Дор хаяж 3 мессеж тавина уу", true);
@@ -360,7 +380,7 @@ function paper(step, { text = "", note: code = "", again = false } = {}) {
   const work = step === "work";
   $("filepick").hidden = step !== "pick"; $("filestop").hidden = !work; $("fileother").hidden = step !== "done";
   $("fileagain").hidden = !again; $("filecopy").hidden = step !== "done" || !text;
-  whole = text; gist = ""; $("fileless").hidden = step !== "done" || again || text.length < 400 || text.length > 16000; $("fileless").disabled = false; $("fileless").textContent = "Товчлох";
+  whole = text; gist = ""; $("fileless").hidden = step !== "done" || again || text.length < 400 || text.length > 16000; $("fileless").disabled = false; $("fileless").textContent = "Гол санааг нь харах";
   $("filecopy").className = again ? "plain" : "go"; $("filecopy").textContent = "Хуулах";
   $("filesay").hidden = step === "done"; $("filefar").hidden = !work;
   if (step === "pick") $("filesay").textContent = "Дуут мессеж эсвэл бичлэгээ сонгоно уу. 10 минут хүртэл.";
@@ -442,17 +462,17 @@ $("filecopy").onclick = async () => {
   b.textContent = "Хуулсан"; clearTimeout(b.late); b.late = setTimeout(() => (b.textContent = "Хуулах"), 2000);
 };
 $("fileless").onclick = async () => {
-  const b = $("fileless"), id = run, long = whole, full = b.textContent === "Бүтнээр";
+  const b = $("fileless"), id = run, long = whole, full = b.textContent === "Бүтнээр нь харах";
   note("filecard", "", true);
   if (!full && !gist) {
     b.disabled = true; b.textContent = "Товчилж байна…";
     const [made, wrong] = await invoke("file_gist", { text: long }).then((t) => [t, null], (code) => ["", code]);
     if (id !== run || long !== whole) return;
-    b.disabled = false; b.textContent = "Товчлох";
+    b.disabled = false; b.textContent = "Гол санааг нь харах";
     if (wrong) return note("filecard", say(wrong), true);
     gist = made;
   }
-  words(full ? whole : gist); b.textContent = full ? "Товчлох" : "Бүтнээр";
+  words(full ? whole : gist); b.textContent = full ? "Гол санааг нь харах" : "Бүтнээр нь харах";
 };
 /** A file dropped anywhere else would open in place of the app. */
 for (const what of ["dragover", "dragleave", "drop"]) addEventListener(what, (e) => {

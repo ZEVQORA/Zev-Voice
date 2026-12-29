@@ -1,10 +1,10 @@
-/* Everything it does: five things on the first screen, then each of them under its own sky. */
+/* Everything it does: six things on the first screen, then each of them under its own sky. */
 .fx { color: #022259; }
 .fx-open { min-height: 100svh; padding: clamp(104px, 15svh, 170px) var(--pad) clamp(40px, 7svh, 80px); display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 0.8fr); gap: clamp(20px, 4vw, 80px); align-items: center; }
 .fx-open h1 { display: block; font-size: clamp(1.06rem, 1.5vw, 1.7rem); font-weight: 620; letter-spacing: -0.02em; color: #0f2f66; }
 .fx-open ul { margin-top: clamp(14px, 2.4svh, 28px); }
 .fx-open li a { display: grid; grid-template-columns: minmax(0, 1.02fr) minmax(0, 1fr); gap: 4px clamp(16px, 2vw, 36px); align-items: baseline; padding: clamp(5px, 0.9svh, 11px) 0; border-radius: 12px; transition: translate 0.5s var(--ease-out), color var(--t-button); }
-.fx-open b { font-size: min(clamp(2.3rem, 5vw, 6.2rem), 9.6svh); line-height: 1.12; letter-spacing: -0.045em; font-weight: 720; }
+.fx-open b { font-size: min(clamp(2.2rem, 4.6vw, 5.6rem), 8.1svh); line-height: 1.12; letter-spacing: -0.045em; font-weight: 720; }
 .fx-open li span { font-size: clamp(1rem, 1.2vw, 1.4rem); line-height: 1.4; font-weight: 500; color: #0f2f66; text-wrap: balance; }
 @media (hover: hover) { .fx-open li a:hover { translate: 14px 0; color: #0759c4; } }
 .fx-small { max-width: 40em; font-size: clamp(0.95rem, 1vw, 1.1rem); line-height: 1.55; font-weight: 500; color: #24406f; text-wrap: pretty; } .fx-open .fx-small { margin-top: clamp(16px, 3svh, 32px); max-width: 34em; }
@@ -12,6 +12,7 @@
 
 .fx-part { padding: clamp(90px, 16vh, 190px) var(--pad); display: grid; grid-template-columns: minmax(0, 0.72fr) minmax(0, 1.28fr); gap: 34px clamp(30px, 5vw, 90px); align-items: start; }
 .fx-side { position: sticky; top: 16vh; } .fx-side .lead { margin-top: clamp(14px, 1.6vw, 26px); max-width: 21em; color: #0f2f66; }
+.fx-how { display: inline-block; margin-top: clamp(14px, 1.6vw, 24px); }
 .fx-ex button { display: grid; width: 100%; text-align: left; font-size: clamp(1.75rem, 3.3vw, 4.2rem); font-weight: 690; letter-spacing: -0.042em; line-height: 1.14; } .fx-ex button > span { grid-area: 1 / 1; } .fx-meant > span { display: block; } .fx-ex .w { display: inline-block; white-space: nowrap; }
 .fx-said { color: #0a4fb5; }
 .fx-ex > p { margin-top: clamp(16px, 1.6vw, 26px); max-width: 36em; font-size: clamp(1rem, 1.12vw, 1.22rem); line-height: 1.5; color: #24406f; }

@@ -65,6 +65,8 @@ final class AsrClient {
     boolean tidy;
     /** How the user writes in chats, Style.manner(). Goes only with a request to write or change a text. */
     String manner;
+    /** Who the user is, as they told Zev on «Миний тухай». Asked for only when Zev writes, off the main thread. */
+    java.util.function.Supplier<String> about = () -> null;
     /** What the person and Zev said before: pairs of question and answer. Null where an answer cannot be shown. */
     List<String[]> talk;
     private String talk() {
@@ -228,7 +230,8 @@ final class AsrClient {
     Result edit(String text, String instruction) { return edit(text, instruction, null); }
     /** `picture`: what the user copied or chose, JPEG in base64. Without an instruction: answers it. */
     Result edit(String text, String instruction, String picture) {
-        return post("/v1/text", "application/json", ("{\"task\":\"" + (instruction == null ? "reply" : "edit") + "\",\"text\":" + Account.quote(text) + (instruction == null ? "" : ",\"instruction\":" + Account.quote(instruction)) + (picture == null ? "" : ",\"image\":\"" + picture + "\"") + (manner == null ? "" : ",\"manner\":" + manner) + talk() + "}").getBytes(StandardCharsets.UTF_8), null);
+        String who = about.get();
+        return post("/v1/text", "application/json", ("{\"task\":\"" + (instruction == null ? "reply" : "edit") + "\",\"text\":" + Account.quote(text) + (instruction == null ? "" : ",\"instruction\":" + Account.quote(instruction)) + (picture == null ? "" : ",\"image\":\"" + picture + "\"") + (manner == null ? "" : ",\"manner\":" + manner) + (who == null || who.isEmpty() ? "" : ",\"about\":" + Account.quote(who)) + talk() + "}").getBytes(StandardCharsets.UTF_8), null);
     }
 
     /** The user's own words with what their other devices changed. Null: it did not work. body null: delete them from the server. */

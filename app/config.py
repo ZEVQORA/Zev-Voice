@@ -180,7 +180,8 @@ class Settings:
     gemini_text_model: str = "gemini-3.1-flash-lite"
     #: Zev's answers and edits by Claude (app/engines/claude_text.py). None: Gemini does them too.
     claude_api_key: str | None = field(default=None, repr=False)
-    claude_model: str = "claude-opus-5-6"
+    claude_model: str = "claude-opus-5-6"  # questions about the world, pictures
+    claude_fast_model: str = "claude-haiku-5-5"  # writing, changing, answering a message
     # Auth: "none" (development only), "firebase" or "supabase".
     auth_mode: str = "none"
     firebase_project_id: str | None = None
@@ -334,6 +335,7 @@ class Settings:
             gemini_text_model=opt("ZEV_GEMINI_TEXT_MODEL") or cls.gemini_text_model,
             claude_api_key=_claude_key(opt("ZEV_CLAUDE_API_KEY")),
             claude_model=opt("ZEV_CLAUDE_MODEL") or cls.claude_model,
+            claude_fast_model=opt("ZEV_CLAUDE_FAST_MODEL") or cls.claude_fast_model,
             quota_mode=quota_mode,
             firebase_project_id=firebase_project,
             firebase_web_key=_web_key(env),

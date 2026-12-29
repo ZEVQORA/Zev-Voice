@@ -81,6 +81,9 @@ MainActor.assumeIsolated {
         let answer = AnswerCard(text: "Монголын хамгийн өндөр уул бол Алтай Таван Богд уулын Хүйтэн оргил. Далайн түвшнээс дээш 4374 метр өндөр.", paint: .apple, put: { _ in }, close: {}, report: {})
         let shown = ImageRenderer(content: answer.frame(width: 393, height: 214).environment(\.colorScheme, style == .dark ? .dark : .light)); shown.scale = 3
         if let png = shown.uiImage?.pngData() { try! png.write(to: URL(fileURLWithPath: "\(folder)/answer-\(look).png")) }
+        let fraud = AnswerCard(text: "Залилан байж магадгүй\n\nМөнгө шилжүүлэхээсээ өмнө тэр хүн рүүгээ өөрт чинь байсан дугаараар залгаад асуу.\n\n• Танил хүн яаралтай мөнгө гуйж байна.", paint: .apple, warning: true, put: { _ in }, close: {}, report: {})
+        let warned = ImageRenderer(content: fraud.frame(width: 393, height: 252).environment(\.colorScheme, style == .dark ? .dark : .light)); warned.scale = 3
+        if let png = warned.uiImage?.pngData() { try! png.write(to: URL(fileURLWithPath: "\(folder)/fraud-\(look).png")) }
         let pick = AnswerCard(text: "Хараад хэлье", others: ["Тэгье", "Амжихгүй нь ээ, уучлаарай"], paint: .apple, more: (name: "Өөрөөр хэлэх", go: {}), put: { _ in }, close: {}, report: {})
         let picks = ImageRenderer(content: pick.frame(width: 393, height: 252).environment(\.colorScheme, style == .dark ? .dark : .light)); picks.scale = 3
         if let png = picks.uiImage?.pngData() { try! png.write(to: URL(fileURLWithPath: "\(folder)/choices-\(look).png")) }

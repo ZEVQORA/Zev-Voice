@@ -417,4 +417,13 @@ final class CoreTests: XCTestCase {
         (t, f) = make(true, true); t.slide(slid("sain", true), first: false, all: false); XCTAssertEqual(f.before, "сайн "); t.convert = false; t.slide(slid("bna", true), first: false, all: false); XCTAssertEqual(f.before, "сайн bna ")
         (t, f) = make(false); t.assist = false; XCTAssertFalse(t.slide(are, first: false, all: false)); XCTAssertEqual(f.before, "", "never in a password field")
     }
+
+    /// What an assistant told about the user comes back short, and the question itself is no answer.
+    func testAbout() {
+        XCTAssertNil(About.brought(nil)); XCTAssertNil(About.brought(" \n")); XCTAssertNil(About.brought(About.ask.replacingOccurrences(of: "\n", with: "\r\n")))
+        XCTAssertEqual(About.brought(" Би сурагч\n"), "Би сурагч")
+        let long = About.brought(String(repeating: "Нэг өгүүлбэр байна. ", count: 200))!
+        XCTAssertTrue(long.unicodeScalars.count <= About.longest && long.hasSuffix("байна."))
+        XCTAssertEqual(About.cut(String(repeating: "ө", count: 2000)).unicodeScalars.count, About.longest)
+    }
 }

@@ -724,6 +724,10 @@ private struct StyleTab: View {
     @EnvironmentObject private var m: Model
     @State private var tone = 0
     @State private var learn = false
+    @State private var known = false
+    #if DEBUG
+    @State private var sample = UserDefaults.standard.bool(forKey: "openAbout")
+    #endif
     private static let tones = ["Ярьсан хэвээр", "Цэгцэлсэн", "Төгсгөлийн цэггүй"]
     private static let samples = ["Маргааш арван цагт уулзъя.", "Маргааш 10 цагт уулзъя.", "Маргааш арван цагт уулзъя"]
     var body: some View {
@@ -736,13 +740,58 @@ private struct StyleTab: View {
                 }
             } header: { head("Таны яриаг яаж бичих вэ?") } footer: { note("Жишээ: " + Self.samples[tone]) }
             Section {
+                NavigationLink { AboutPage() } label: { Entry(symbol: "person", name: "Миний тухай", about: "Zev чамайг таньж бичнэ", value: known ? "✓" : "") }
                 NavigationLink { OwnPage() } label: { Entry(symbol: "pencil.line", name: "Бичдэгээс минь сур", about: "Чиний чатын хэв маягаар бичнэ", value: learn ? "Асаалттай" : "") }
                 NavigationLink { SnippetsPage() } label: { Entry(symbol: "text.bubble", name: "Товч үг", about: "Цөөн үг хэлэхэд бүтэн бичвэр орно", value: count(m.shared.snippets.all.count)) }
                 NavigationLink { WordsPage() } label: { Entry(symbol: "book.closed", name: "Миний үгс", about: "Нэр, нэр томьёог зөв бичнэ", value: count(m.shared.words.pairs.count)) }
             }
-        }.onAppear { tone = min(2, max(0, m.shared.tone)); learn = m.shared.learn }
+        }.onAppear { tone = min(2, max(0, m.shared.tone)); learn = m.shared.learn; known = !m.shared.about.isEmpty }
+        #if DEBUG
+        .navigationDestination(isPresented: $sample) { AboutPage() } // `-openAbout 1`, for the picture ios.yml takes
+        #endif
     }
     private func count(_ n: Int) -> String { n > 0 ? String(n) : "" }
+}
+/// Who the user is and how they write: typed here, or brought from the assistant that knows them. It goes along only when Zev writes.
+private struct AboutPage: View {
+    @EnvironmentObject private var m: Model
+    @Environment(\.openURL) private var openURL
+    @State private var known = ""
+    @State private var text = ""
+    /// The question was taken to the user's assistant; they come back with the answer.
+    @State private var asked = false
+    @State private var said = ""
+    var body: some View {
+        Page("Миний тухай") {
+            AboutCard(text: $text, known: known, asked: asked, said: said, take: take, bring: bring) { now in
+                m.shared.about = now; known = m.shared.about; text = known; asked = false; said = known == now ? "" : "Хадгалж чадсангүй"
+            }
+        }.navigationBarTitleDisplayMode(.inline).onAppear { if text.isEmpty { known = m.shared.about; text = known } }
+    }
+    private func take(_ address: String) { UIPasteboard.general.string = About.ask; asked = true; said = ""; if let url = URL(string: address) { openURL(url) } }
+    private func bring() { if let answer = About.brought(UIPasteboard.general.string) { text = answer; said = "" } else { said = "Эхлээд хариугаа хуулаарай" } }
+}
+struct AboutCard: View {
+    @Binding var text: String
+    let known: String, asked: Bool, said: String
+    let take: (String) -> Void, bring: () -> Void, keep: (String) -> Void
+    private var now: String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
+    var body: some View {
+        Section {
+            VStack(alignment: .leading, spacing: 14) {
+                words(asked && now.isEmpty ? About.copied : About.why)
+                if now.isEmpty {
+                    if asked { Button(About.paste, action: bring).buttonStyle(Press()) }
+                    else { HStack(spacing: 8) { ForEach(About.who, id: \.0) { who in Button(who.0) { take(who.1) }.buttonStyle(Press(main: false)).lineLimit(1).minimumScaleFactor(0.7) } } }
+                }
+                TextField(About.hint, text: $text, axis: .vertical).lineLimit(5...14).padding(14).background(Brand.field, in: RoundedRectangle(cornerRadius: Round.control, style: .continuous))
+                    .onChange(of: text) { _, new in if new.unicodeScalars.count > About.longest { text = About.cut(new) } }
+                if !now.isEmpty, now != known { Button("Хадгалах") { keep(now) }.buttonStyle(Press()) }
+                else if !known.isEmpty { Button("Устгах") { keep("") }.buttonStyle(Press(main: false)) }
+                if !said.isEmpty { words(said, 14) }
+            }.padding(.vertical, 6)
+        } footer: { note(About.place) }
+    }
 }
 private struct OwnPage: View {
     @EnvironmentObject private var m: Model
@@ -1056,7 +1105,7 @@ private struct AccountPage: View {
                         Button("Гарах") { m.signOut() }
                         Button("Арилгаад гарах") { m.signOut(clean: true) }
                         Button("Болих", role: .cancel) {}
-                    } message: { Text("Миний үгс, товч үг, сурсан хэв маяг, тогтоосон бичвэр энэ утсанд үлдэнэ. Утсаа өөр хүнд өгөх бол арилгаарай.") }
+                    } message: { Text("Миний тухай, миний үгс, товч үг, сурсан хэв маяг, тогтоосон бичвэр энэ утсанд үлдэнэ. Утсаа өөр хүнд өгөх бол арилгаарай.") }
                 Leave()
             } footer: { note(m.problem) }
         }
@@ -1084,7 +1133,7 @@ private struct Leave: View {
                 if !m.viaGoogle { SecureField("Нууц үг", text: $password) }
                 Button("Устгах", role: .destructive) { m.deleteAccount(password); password = "" }
                 Button("Болих", role: .cancel) { password = "" }
-            } message: { Text(Channel.store ? "Бүртгэл, серверт болон энэ утсанд хадгалсан үгс, товч үг, хэв маяг бүрмөсөн устана. Үлдсэн хугацаа сэргэхгүй." : "Бүртгэл, серверт болон энэ утсанд хадгалсан үгс, товч үг, хэв маяг бүрмөсөн устана. Үлдсэн хугацаа, багц сэргэхгүй.") }
+            } message: { Text(Channel.store ? "Бүртгэл, серверт болон энэ утсанд хадгалсан миний тухай, үгс, товч үг, хэв маяг бүрмөсөн устана. Үлдсэн хугацаа сэргэхгүй." : "Бүртгэл, серверт болон энэ утсанд хадгалсан миний тухай, үгс, товч үг, хэв маяг бүрмөсөн устана. Үлдсэн хугацаа, багц сэргэхгүй.") }
     }
 }
 private struct PrivacyPage: View {
@@ -1095,7 +1144,7 @@ private struct PrivacyPage: View {
             Section {
                 Text("Дуу зөвхөн гар дээрх цэнхэр товчийг дарсан үед бичигдэж, Zev серверээр дамжин Google Gemini-д бичвэр болгуулахаар очно. Сонгосон бичлэг ч мөн адил. «Цэгцлэх», «Англиар» дарах, Зэвээс асуухад зөвхөн тухайн бичвэр, зураг, асуулт Gemini эсвэл Anthropic-ийн Claude-д очно. Google үйлчилгээгээ сайжруулахад ашиглаж болох тул нууц зүйл бүү ярь. Чат руу өөрөө илгээхгүй.")
                 Text("Zev сервер имэйл, багц, төхөөрөмжийн төрөл, аппын хувилбар, функц бүрийг хэдэн удаа ашигласныг хадгална. Хэлсэн, бичсэнийг чинь хадгалахгүй. Зэвийн буруу хариуг өөрөө мэдэгдвэл зөвхөн тэр хариултыг хүн уншаад устгана. «Үгсээ бүх төхөөрөмж дээрээ» асаавал зөвхөн тэр үгс хадгалагдана.")
-                Text("Нас, профайл зураг, сурсан хэв маяг чинь зөвхөн энэ утсанд үлдэнэ.")
+                Text("«Миний тухай» энэ утсанд түгжээтэй хадгалагдаж, зөвхөн Зэвээр бичүүлэх, асуухад хамт очно. Нас, профайл зураг, сурсан хэв маяг чинь зөвхөн энэ утсанд үлдэнэ.")
             } footer: { note("Үгийн жагсаалт: FineWeb, FineWeb-2 (Hugging Face), ODC-BY 1.0. Фонт: Onest, SIL OFL 1.1.") }
             Section {
                 site("Нууцлалын бодлого", Channel.store ? "legal/privacy" : "privacy")

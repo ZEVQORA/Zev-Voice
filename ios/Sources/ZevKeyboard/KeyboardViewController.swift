@@ -227,13 +227,13 @@ final class KeyboardViewController: UIInputViewController, @preconcurrency Edito
         guard text != nil || picture != nil else { tell(BackendError("nothing_copied").message); watch(); refresh(); return }
         guard (text ?? "").unicodeScalars.count <= 2000 else { tell(BackendError("copied_long").message); watch(); refresh(); return }
         busy = true; tell(scam ? "Шалгаж байна…" : text == nil ? "Зургийг уншиж байна…" : mongolian ? "Орчуулж байна…" : "Хариу бодож байна…", for: 40); refresh(); watch()
-        let field = textDocumentProxy.documentIdentifier, manner = typist.style.manner(), backend = backend
+        let field = textDocumentProxy.documentIdentifier, manner = typist.style.manner(), about = shared.about, backend = backend
         asking = Task { [weak self] in
             let out: Result<Backend.Edited, Error>
             do {
                 if scam { out = .success(.init(text: try await backend.scam(text, picture), look: false, new: true, answer: true)) }
                 else if let text, mongolian { let made = try await backend.rewrite(text, "mongolian"); guard let new = made.final else { throw BackendError("reply_failed") }; out = .success(.init(text: new, look: false, new: true)) }
-                else { out = .success(try await backend.edit(text ?? "", mongolian ? "Энэ зурган дээрх бичвэрийг монгол руу орчуул" : nil, picture: picture, manner: manner)) }
+                else { out = .success(try await backend.edit(text ?? "", mongolian ? "Энэ зурган дээрх бичвэрийг монгол руу орчуул" : nil, picture: picture, manner: manner, about: about)) }
             } catch { out = .failure(error) }
             guard let self, !Task.isCancelled else { return }
             asking = nil; busy = false; note = nil; if let u = await backend.usage { shared.usage = u }
@@ -242,7 +242,7 @@ final class KeyboardViewController: UIInputViewController, @preconcurrency Edito
                 guard here(field) else { break }
                 var more: (name: String, go: () -> Void)?
                 if let text, !mongolian, !scam {
-                    if Clips.risky(text) { more = (name: "Залилан уу?", go: { [weak self] in self?.about(text, nil, mongolian: false, scam: true) }) }
+                    if Clips.risky(text) { more = (name: "Залилан шалгах", go: { [weak self] in self?.about(text, nil, mongolian: false, scam: true) }) }
                     else if Clips.foreign(text), typist.words?.mongolian(text) == nil { more = (name: "Монголоор", go: { [weak self] in self?.about(text, nil, mongolian: true) }) }
                     else { more = (name: "Өөрөөр хэлэх", go: { [weak self] in self?.closeAnswer(); self?.listenHere(.init(asked: true, text: text)) }) }
                 }
@@ -696,7 +696,7 @@ final class KeyboardViewController: UIInputViewController, @preconcurrency Edito
     /// Mongolian in Latin letters goes to the server as Cyrillic and comes back in its own letters: that spoils no words.
     private func ask(_ text: String, _ told: String) async throws -> Backend.Edited {
         let latin = typist.words?.mongolian(text), manner = typist.style.manner()
-        let made = try await backend.edit(latin ?? text, told, manner: manner, talk: Date().timeIntervalSince(talked) < 300 ? talk : [])
+        let made = try await backend.edit(latin ?? text, told, manner: manner, about: shared.about, talk: Date().timeIntervalSince(talked) < 300 ? talk : [])
         let small = told.lowercased(), cyrillic = ["кирил", "cyril", "kiril"].contains { small.contains($0) }
         if latin == nil || made.new || cyrillic { return made }
         return Backend.Edited(text: Translit.toLatin(made.text, typist.style), look: made.look, new: false)
@@ -708,7 +708,7 @@ final class KeyboardViewController: UIInputViewController, @preconcurrency Edito
         if about.text.isEmpty, hasFullAccess, Order.copied(told) {
             let picture = UIPasteboard.general.hasImages ? Paper.picture() : nil, copy = picture == nil ? copiedText() : nil
             guard picture != nil || copy != nil else { throw BackendError("nothing_copied") }
-            let made = try await copy == nil ? backend.edit("", told, picture: picture, manner: typist.style.manner()) : ask(copy ?? "", told)
+            let made = try await copy == nil ? backend.edit("", told, picture: picture, manner: typist.style.manner(), about: shared.about) : ask(copy ?? "", told)
             guard still() else { return }
             if made.answer { answered(told, made.text) } else { place(made.text, About()) }
             return
