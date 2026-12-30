@@ -214,7 +214,7 @@ public final class SetupActivity extends Activity {
     private View row(LinearLayout group, Sub to, String now) { return row(group, to.icon, to.name, to.about, now, () -> open(to)); }
     private View row(LinearLayout group, int icon, String caption, String about, String now, Runnable click) {
         LinearLayout v = (LinearLayout) row(group, caption, now + "›", click); TextView name = (TextView) v.getChildAt(0); v.setMinimumHeight(ui.dp(64)); v.setContentDescription(v.getContentDescription() + ". " + about);
-        ImageView glyph = new ImageView(this); glyph.setImageResource(icon); glyph.setColorFilter(ui.link); glyph.setScaleType(ImageView.ScaleType.CENTER_INSIDE); glyph.setPadding(ui.dp(7), ui.dp(7), ui.dp(7), ui.dp(7)); glyph.setBackground(ui.shape(ui.dark ? 0x24f0cb86 : 0x170759c4, 11, false)); glyph.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        ImageView glyph = new ImageView(this); glyph.setImageResource(icon); glyph.setColorFilter(ui.link); glyph.setScaleType(ImageView.ScaleType.CENTER_INSIDE); glyph.setPadding(ui.dp(7), ui.dp(7), ui.dp(7), ui.dp(7)); glyph.setBackground(ui.shape(ui.dark ? 0x24f6d28e : 0x170759c4, 11, false)); glyph.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         LinearLayout words = stack(); words.setPadding(0, ui.dp(9), 0, ui.dp(10)); v.removeViewAt(0); words.addView(name, new LinearLayout.LayoutParams(-1, -2)); words.addView(body(about, 13)); LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, -2, 1); p.leftMargin = ui.dp(13); v.addView(glyph, 0, new LinearLayout.LayoutParams(ui.dp(36), ui.dp(36))); v.addView(words, 1, p);
         if (group.getChildCount() > 1) ((LinearLayout.LayoutParams) group.getChildAt(group.getChildCount() - 2).getLayoutParams()).leftMargin = ui.dp(20 + 36 + 13); return v;
     }
@@ -231,15 +231,15 @@ public final class SetupActivity extends Activity {
     /** One of a few, side by side. */
     private void segments(LinearLayout group, String caption, String[] names, java.util.function.IntSupplier now, java.util.function.IntConsumer pick) {
         LinearLayout box = stack(); box.setPadding(0, ui.dp(caption == null ? 10 : 13), 0, ui.dp(12)); if (caption != null) box.addView(ui.text(caption, 17, ui.fg, false));
-        Moves.Slide row = new Moves.Slide(ui, ui.dark ? 0xff57524c : 0xffffffff, 11); row.setBackground(ui.shape(ui.dark ? 0x29ffffff : 0x14022259, ZevUi.CONTROL, false)); row.setPadding(ui.dp(3), ui.dp(3), ui.dp(3), ui.dp(3)); Button[] all = new Button[names.length];
-        Runnable draw = () -> { for (int i = 0; i < all.length; i++) { boolean on = i == now.getAsInt(); all[i].setSelected(on); all[i].setTypeface(on ? ui.bold : ui.medium); all[i].setTextColor(on && ui.dark ? 0xffffffff : ui.fg); all[i].setBackground(on ? ui.shape(ui.dark ? 0xff57524c : 0xffffffff, 12, false) : ui.touch(0, 12, false)); } };
+        Moves.Slide row = new Moves.Slide(ui, ui.dark ? 0xff5f7b9d : 0xffffffff, 11); row.setBackground(ui.shape(ui.dark ? 0x29ffffff : 0x14022259, ZevUi.CONTROL, false)); row.setPadding(ui.dp(3), ui.dp(3), ui.dp(3), ui.dp(3)); Button[] all = new Button[names.length];
+        Runnable draw = () -> { for (int i = 0; i < all.length; i++) { boolean on = i == now.getAsInt(); all[i].setSelected(on); all[i].setTypeface(on ? ui.bold : ui.medium); all[i].setTextColor(on && ui.dark ? 0xffffffff : ui.fg); all[i].setBackground(on ? ui.shape(ui.dark ? 0xff5f7b9d : 0xffffffff, 12, false) : ui.touch(0, 12, false)); } };
         for (int i = 0; i < names.length; i++) { int to = i; Button b = button(names[i], false, () -> { int before = now.getAsInt(); pick.accept(to); draw.run(); row.choose(now.getAsInt(), before); }); b.setTextSize(14); b.setPadding(0, 0, 0, 0); b.setSingleLine(true); all[i] = b; row.addView(b, new LinearLayout.LayoutParams(0, ui.dp(44), names[i].length() > 9 ? 1.4f : 1)); }
         add(box, row, caption == null ? 0 : 10); draw.run(); row.choose(now.getAsInt(), now.getAsInt()); put(group, box);
     }
     private void toggle(LinearLayout group, String caption, String about, String name, boolean otherwise) { toggle(group, caption, about, name, otherwise, () -> {}); }
     private void toggle(LinearLayout group, String caption, String about, String name, boolean otherwise, Runnable then) {
         Switch s = new Switch(this); s.setText(caption); s.setTextSize(17); s.setTypeface(ui.regular); s.setTextColor(ui.fg); s.setMinHeight(ui.dp(52)); s.setSwitchPadding(ui.dp(12));
-        android.graphics.drawable.GradientDrawable off = ui.shape(ui.dark ? 0x47ffffff : 0x2b022259, 16, false), on = ui.shape(ui.dark ? 0xffd6a856 : 0xff0a74e8, 16, false), knob = ui.shape(0xffffffff, 16, false); for (android.graphics.drawable.GradientDrawable g : new android.graphics.drawable.GradientDrawable[]{off, on}) g.setSize(ui.dp(51), ui.dp(31)); knob.setSize(ui.dp(27), ui.dp(27));
+        android.graphics.drawable.GradientDrawable off = ui.shape(ui.dark ? 0x47ffffff : 0x2b022259, 16, false), on = ui.shape(ui.dark ? 0xff2f8df0 : 0xff0a74e8, 16, false), knob = ui.shape(0xffffffff, 16, false); for (android.graphics.drawable.GradientDrawable g : new android.graphics.drawable.GradientDrawable[]{off, on}) g.setSize(ui.dp(51), ui.dp(31)); knob.setSize(ui.dp(27), ui.dp(27));
         android.graphics.drawable.StateListDrawable track = new android.graphics.drawable.StateListDrawable(); track.addState(new int[]{android.R.attr.state_checked}, on); track.addState(new int[0], off); s.setTrackDrawable(track); s.setThumbDrawable(new android.graphics.drawable.InsetDrawable(knob, ui.dp(2))); s.setSwitchMinWidth(ui.dp(51)); s.setShowText(false);
         s.setChecked(store.flag(name, otherwise)); s.setOnCheckedChangeListener((v, now) -> { store.set(name, now); then.run(); });
         LinearLayout box = stack(); box.addView(s, new LinearLayout.LayoutParams(-1, -2)); if (about != null) { TextView note = body(about, 13); note.setPadding(0, 0, ui.dp(66), 0); box.addView(note); box.setPadding(0, 0, 0, ui.dp(13)); } put(group, box);
@@ -383,7 +383,7 @@ public final class SetupActivity extends Activity {
     private void home() {
         wasReady = ready();
         stage.setBackground(new Glass.Land(ui));
-        LinearLayout page = stack(); ScrollView list = scroll(page); list.setVerticalFadingEdgeEnabled(true); list.setFadingEdgeLength(ui.dp(26));
+        LinearLayout page = stack(); ScrollView list = scroll(page); if (!ui.dark) { list.setVerticalFadingEdgeEnabled(true); list.setFadingEdgeLength(ui.dp(26)); } // nothing fades at night
         FrameLayout.LayoutParams space = new FrameLayout.LayoutParams(-1, -1); space.bottomMargin = ui.dp(92); LinearLayout low = stack();
         if (sub == Sub.FILE) { LinearLayout both = stack(); both.setTag("page"); both.addView(list, new LinearLayout.LayoutParams(-1, 0, 1)); both.addView(low, new LinearLayout.LayoutParams(-1, -2)); stage.addView(both, space); } // its buttons stay in sight below a long text
         else stage.addView(list, space);
@@ -954,11 +954,11 @@ public final class SetupActivity extends Activity {
             keep.run(); entry = create ? EntryPage.LOGIN : EntryPage.REGISTER; show();
         }), 4);
     }
-    /** Google's own rules for this button: white or near black, a thin grey line, its mark untouched, beside the words. */
+    /** Google's own rules for this button: white (its near black is too dark on our evening blue), a thin grey line, its mark untouched, beside the words. */
     private Button googleButton(Runnable click) {
-        Button b = button("Google-ээр үргэлжлүүлэх", false, click); b.setMinimumHeight(ui.dp(56)); b.setTextColor(ui.dark ? 0xffe3e3e3 : 0xff1f1f1f); String said = String.valueOf(b.getText());
-        android.graphics.drawable.GradientDrawable face = new android.graphics.drawable.GradientDrawable(); face.setColor(ui.dark ? 0xff131314 : 0xffffffff); face.setCornerRadius(ui.dp(ZevUi.CONTROL)); face.setStroke(Math.max(1, ui.dp(1)), ui.dark ? 0xff8e918f : 0xff747775);
-        b.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(ui.dark ? 0x22ffffff : 0x14000000), face, null));
+        Button b = button("Google-ээр үргэлжлүүлэх", false, click); b.setMinimumHeight(ui.dp(56)); b.setTextColor(0xff1f1f1f); String said = String.valueOf(b.getText());
+        android.graphics.drawable.GradientDrawable face = new android.graphics.drawable.GradientDrawable(); face.setColor(0xffffffff); face.setCornerRadius(ui.dp(ZevUi.CONTROL)); face.setStroke(Math.max(1, ui.dp(1)), 0xff747775);
+        b.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x14000000), face, null));
         android.graphics.drawable.Drawable mark = getDrawable(R.drawable.google); mark.setBounds(0, 0, ui.dp(20), ui.dp(20)); android.text.SpannableString words = new android.text.SpannableString("G   " + said);
         words.setSpan(new android.text.style.ReplacementSpan() {
             @Override public int getSize(android.graphics.Paint p, CharSequence t, int from, int to, android.graphics.Paint.FontMetricsInt m) { return mark.getBounds().width(); }

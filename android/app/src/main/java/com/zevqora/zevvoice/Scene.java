@@ -31,7 +31,7 @@ final class Scene {
         private final ZevUi ui; private final Paint box = new Paint(Paint.ANTI_ALIAS_FLAG), text = new Paint(Paint.ANTI_ALIAS_FLAG), blue = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final RectF r = new RectF(); private final android.graphics.Path shape = new android.graphics.Path(); private final long born = SystemClock.uptimeMillis();
         Bubble(ZevUi ui) {
-            super(ui.c); this.ui = ui; box.setColor(ui.panel); box.setShadowLayer(ui.dp(14), 0, ui.dp(8), 0x38022259);
+            super(ui.c); this.ui = ui; box.setColor(ui.dark ? ui.soft : ui.panel); if (!ui.dark) box.setShadowLayer(ui.dp(14), 0, ui.dp(8), 0x38022259);
             text.setColor(ui.fg); text.setTypeface(ui.medium); text.setTextSize(ui.dp(16)); blue.setColor(ZevUi.BLUE); setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
         }
         @Override protected void onMeasure(int w, int h) { setMeasuredDimension(MeasureSpec.getSize(w), ui.dp(76)); }

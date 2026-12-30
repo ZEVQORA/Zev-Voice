@@ -80,12 +80,12 @@ private struct Palm: View {
         }.allowsHitTesting(false)
     }
 }
-/// The land behind Temuge on the first page. It melts into the page below.
+/// The land behind Temuge on the first page. It melts into the page below; at night its ground has the colour of the page and nothing melts.
 private struct Land: View {
     @Environment(\.colorScheme) private var scheme
     var body: some View {
         Color.clear.frame(height: 340).overlay(alignment: scheme == .dark ? .bottomTrailing : .center) { Art(name: scheme == .dark ? "sky_night" : "steppe").scaledToFill().scaleEffect(scheme == .dark ? 1.15 : 1, anchor: .bottomTrailing) }.clipped()
-            .mask { LinearGradient(stops: [.init(color: .black, location: 0.55), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom) }
+            .mask { LinearGradient(stops: [.init(color: .black, location: 0.55), .init(color: scheme == .dark ? .black : .clear, location: 1)], startPoint: .top, endPoint: .bottom) }
             .padding(.top, -80).allowsHitTesting(false).accessibilityHidden(true)
     }
 }
@@ -128,15 +128,15 @@ struct Glass: ViewModifier {
     func body(content: Content) -> some View {
         let shape = RoundedRectangle(cornerRadius: round, style: .continuous), night = scheme == .dark
         return content
-            .background { if plain { shape.fill(Brand.card) } else { shape.fill(.ultraThinMaterial).overlay { shape.fill(Brand.card.opacity(night ? 0.4 : 0.48)) } } }
+            .background { if plain || night { shape.fill(Brand.card) } else { shape.fill(.ultraThinMaterial).overlay { shape.fill(Brand.card.opacity(0.48)) } } }
             .overlay { shape.strokeBorder(LinearGradient(colors: [.white.opacity(night ? 0.28 : 0.95), .white.opacity(night ? 0.08 : 0.35)], startPoint: .top, endPoint: .bottom), lineWidth: 1) } // light falls on the upper edge
     }
 }
-/// The land behind every page. The pictures are out of focus already, so nothing is blurred while the user scrolls.
+/// The land behind every page. The pictures are out of focus already, so nothing is blurred while the user scrolls. At night: one even colour.
 struct Backdrop: View {
     @Environment(\.colorScheme) private var scheme
     var body: some View {
-        GeometryReader { g in Art(name: scheme == .dark ? "glass_night" : "glass_day").scaledToFill().frame(width: g.size.width, height: g.size.height).clipped() }
+        GeometryReader { g in if scheme == .dark { Brand.page } else { Art(name: "glass_day").scaledToFill().frame(width: g.size.width, height: g.size.height).clipped() } }
             .ignoresSafeArea().accessibilityHidden(true)
     }
 }
@@ -386,14 +386,13 @@ private struct GoogleMark: View {
         }.accessibilityHidden(true)
     }
 }
-/// Google's own rules for this button: white or near black, a thin grey line, its mark untouched.
+/// Google's own rules for this button: white (its near black is too dark on our evening blue), a thin grey line, its mark untouched.
 private struct GooglePress: ButtonStyle {
-    @Environment(\.colorScheme) private var scheme
     func makeBody(configuration: Configuration) -> some View {
-        let night = scheme == .dark, shape = RoundedRectangle(cornerRadius: Round.control, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: Round.control, style: .continuous)
         HStack(spacing: 12) { GoogleMark().frame(width: 20, height: 20); configuration.label }
-            .font(.zev(17, "Medium")).foregroundStyle(night ? Color(red: 0.89, green: 0.89, blue: 0.89) : Color(red: 0.12, green: 0.12, blue: 0.12)).frame(maxWidth: .infinity, minHeight: 56)
-            .background(night ? Color(red: 0.075, green: 0.075, blue: 0.078) : Color.white, in: shape).overlay { shape.strokeBorder(night ? Color(red: 0.557, green: 0.569, blue: 0.561) : Color(red: 0.455, green: 0.467, blue: 0.459), lineWidth: 1) }
+            .font(.zev(17, "Medium")).foregroundStyle(Color(red: 0.12, green: 0.12, blue: 0.12)).frame(maxWidth: .infinity, minHeight: 56)
+            .background(Color.white, in: shape).overlay { shape.strokeBorder(Color(red: 0.455, green: 0.467, blue: 0.459), lineWidth: 1) }
             .scaleEffect(configuration.isPressed ? 0.955 : 1).animation(.voice, value: configuration.isPressed)
     }
 }

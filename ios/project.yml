@@ -30,7 +30,6 @@ targets:
       - { path: ../android/app/src/main/res/drawable-nodpi/steppe.webp, buildPhase: resources }
       - { path: ../android/app/src/main/res/drawable-nodpi/sky_night.webp, buildPhase: resources }
       - { path: ../android/app/src/main/res/drawable-nodpi/glass_day.webp, buildPhase: resources }
-      - { path: ../android/app/src/main/res/drawable-nodpi/glass_night.webp, buildPhase: resources }
       - { path: ../android/app/src/main/res/drawable-nodpi/zevqora_day.webp, buildPhase: resources }
       - { path: ../android/app/src/main/res/drawable-nodpi/zevqora_night.webp, buildPhase: resources }
       - { path: ../android/app/src/main/res/drawable-nodpi/temuge_wink.webp, buildPhase: resources }

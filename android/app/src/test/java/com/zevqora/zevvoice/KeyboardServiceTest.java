@@ -830,7 +830,7 @@ public class KeyboardServiceTest {
     @Test public void glass() {
         for (boolean night : new boolean[]{false, true}) {
             new Store(RuntimeEnvironment.getApplication()).set(night ? "night" : "day", true); new Store(RuntimeEnvironment.getApplication()).set(night ? "day" : "night", false); ZevUi ui = new ZevUi(RuntimeEnvironment.getApplication()); assertEquals(night, ui.dark);
-            Bitmap b = android.graphics.BitmapFactory.decodeResource(ui.c.getResources(), night ? R.drawable.glass_night : R.drawable.glass_day); float k = (night ? Glass.NIGHT : Glass.DAY) / 255f, worst = 99;
+            Bitmap b = android.graphics.BitmapFactory.decodeResource(ui.c.getResources(), R.drawable.glass_day).copy(Bitmap.Config.ARGB_8888, true); if (night) b.eraseColor(ui.bg); float k = (night ? Glass.NIGHT : Glass.DAY) / 255f, worst = 99;
             for (int x = 0; x < b.getWidth(); x += 3) for (int y = 0; y < b.getHeight(); y += 3) { int out = 0xff; for (int s = 16; s >= 0; s -= 8) out = out << 8 | Math.round((ui.panel >> s & 255) * k + (b.getPixel(x, y) >> s & 255) * (1 - k)); for (int text : new int[]{ui.fg, ui.muted, ui.link}) worst = Math.min(worst, Skin.contrast(Skin.light(text), Skin.light(out))); for (int text : new int[]{ui.fg, ui.muted}) worst = Math.min(worst, Skin.contrast(Skin.light(text), Skin.light(b.getPixel(x, y)))); }
             assertTrue("night " + night + " " + worst, worst >= 4.5f); System.out.println("glass, night " + night + ": " + worst);
         }
