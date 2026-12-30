@@ -130,13 +130,12 @@ public final class ZevKeyboard extends InputMethodService implements KeyboardVie
         typist.learning = store.flag("learn", false); typist.style.start = age();
         typist.correct = store.flag("correct", true); typist.capitals = store.flag("capitals", true); typist.suggest = store.flag("suggest", true); slide = store.flag("slide", true);
         if (ui != null && (!Skin.signature(store).equals(look) || ui.skin.theme == null && ui.skin.photo == null && ui.dark != ZevUi.night(this))) setInputView(onCreateInputView()); // the look was changed
-        int years = store.number("age", 0); if (faces != years) { android.graphics.Paint see = new android.graphics.Paint(); try { Keys.EMOJI = Keys.pages(new java.io.InputStreamReader(getAssets().open("emoji.tsv"), java.nio.charset.StandardCharsets.UTF_8), years, s -> s.codePointCount(0, s.length()) > 3 || see.hasGlyph(s)); faces = years; } catch (java.io.IOException e) { /* the one page */ } }
-        if (store.flag("wipe", false)) { store.remove("wipe"); store.remove("style"); typist.style = new Style(); saved = 0; }
+        if (store.flag("wipe", false)) { store.remove("wipe"); store.remove("style"); store.remove("recent"); lately = null; fresh = false; typist.style = new Style(); saved = 0; }
         account = account(); lists(); place = place(info); board.appear();
         board.haptics = store.flag("haptics", true); sfx.on = store.flag("sounds", true);
         reset(info);
     }
-    @Override public void onFinishInputView(boolean finishingInput) { handler.removeCallbacks(rest); rests = false; if (asking) { asking = false; aim(); } save(); reset(null); super.onFinishInputView(finishingInput); }
+    @Override public void onFinishInputView(boolean finishingInput) { handler.removeCallbacks(rest); rests = false; if (asking) { asking = false; aim(); } save(); if (fresh) { fresh = false; String now = String.join(" ", lately); disk.execute(() -> store.secret("recent", now)); } reset(null); super.onFinishInputView(finishingInput); }
     @Override public void onFinishInput() { reset(null); super.onFinishInput(); }
     @Override public void onWindowHidden() { reset(null); super.onWindowHidden(); }
     @Override public void onUnbindInput() { reset(null); super.onUnbindInput(); }
@@ -270,7 +269,7 @@ public final class ZevKeyboard extends InputMethodService implements KeyboardVie
         if (board == null) return;
         boolean idle = flow.state == DraftFlow.State.IDLE;
         if (!board.capsLock && lastShift == 0) board.shift = idle && typist.capital();
-        board.english = typist.english; board.convert = typist.convert; board.convertible = typist.correct; board.micOn = voiceAllowed; board.asks = asking; board.action = action(editor);
+        board.english = typist.english; board.convert = typist.convert; board.convertible = typist.correct; board.idle = rests; board.micOn = voiceAllowed; board.asks = asking; board.action = action(editor);
         board.sliding = typist.assist && slide && (idle || asking) && typist.words != null && typist.words.slidable();
         board.stripVisible = !asking && typist.assist && idle && said == null; board.password = editor != null && !safe(editor);
         List<Typist.Suggestion> next = idle && !asking ? typist.suggestions() : java.util.Collections.<Typist.Suggestion>emptyList();
@@ -293,10 +292,8 @@ public final class ZevKeyboard extends InputMethodService implements KeyboardVie
                 board.page = key.text.equals("123") ? Keys.Page.NUMBERS : key.text.equals("#+=") ? Keys.Page.MORE : letters();
                 board.relayout(); return;
             case EMOJI:
-                int n = Keys.EMOJI.length;
-                if (board.page != Keys.Page.EMOJI) board.page = Keys.Page.EMOJI;
-                else board.emoji = (board.emoji + (key.text.equals("‹") ? n - 1 : 1)) % n;
-                board.relayout(); return;
+                if (board.page != Keys.Page.EMOJI) { faces(); board.emoji(0); } else board.emoji(Math.max(0, java.util.Arrays.asList(Keys.ICONS).indexOf(key.text)));
+                return;
             case LANGUAGE:
                 typist.english = !board.latin(); store.set("english", typist.english);
                 board.page = typist.english ? Keys.Page.EN : Keys.Page.MN; board.capsLock = false; lastShift = 0;
@@ -308,12 +305,30 @@ public final class ZevKeyboard extends InputMethodService implements KeyboardVie
                 if (board.page == Keys.Page.NUMBERS || board.page == Keys.Page.MORE) if (safe(editor)) { board.page = letters(); board.relayout(); }
                 break;
             case RETURN: if (asking) ask(); else if (!ready("\n")) enter(); break;
-            default: if (!ready(text)) { if (board.page == Keys.Page.EMOJI) typist.sign(text); else typist.type(text); }
+            default: if (!ready(text)) { if (board.page == Keys.Page.EMOJI) { typist.sign(text); used(text); } else typist.type(text); }
         }
         if (key.kind != Keys.Kind.SPACE) lastSpace = 0;
         lastShift = 0;
         if (copied != null) draw(); else show(); // the user writes: no longer an answer to what they copied
     }
+    /** The emoji this phone can draw, and first those used last. Read when they are opened: it takes a moment. */
+    private void faces() {
+        int years = store.number("age", 0);
+        if (faces != years) {
+            android.graphics.Paint see = new android.graphics.Paint();
+            try { Keys.EMOJI = Keys.pages(new java.io.InputStreamReader(getAssets().open("emoji.tsv"), java.nio.charset.StandardCharsets.UTF_8), years, s -> s.codePointAt(0) < 0x2100 || s.codePointCount(0, s.length()) > 3 && s.indexOf('\u200d') < 0 || see.hasGlyph(s)); faces = years; start = Keys.EMOJI[0]; } catch (java.io.IOException e) { return; }
+        }
+        Keys.EMOJI[0] = Keys.recent(lately(), start);
+    }
+    private static String[] start = {};
+    /** What was used last, the newest first: written down when the keyboard closes, locked like the rest of what is the user's own. */
+    private java.util.List<String> lately; private boolean fresh;
+    private java.util.List<String> lately() {
+        if (lately == null) { String kept = store.secret("recent"); lately = kept == null || kept.isEmpty() ? new java.util.ArrayList<>() : new java.util.ArrayList<>(java.util.Arrays.asList(kept.split(" "))); }
+        return lately;
+    }
+    /** Its place changes when the emoji are opened again, not under the finger. Nothing is kept from a password or incognito field. */
+    private void used(String emoji) { if (!typist.assist || asking) return; lately().add(0, emoji); lately = new java.util.ArrayList<>(java.util.Arrays.asList(Keys.recent(lately, new String[0]))); fresh = true; }
     /** What Return does in this field: search, go, next, previous, done. 0: a line break. Sending is left to the app's own button. */
     static int action(EditorInfo info) {
         if (info == null || (info.imeOptions & EditorInfo.IME_FLAG_NO_ENTER_ACTION) != 0) return 0;

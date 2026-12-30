@@ -113,9 +113,16 @@ public final class Typist {
             return words.next(prev).map { Suggestion(text: english && !convert ? Translit.toLatin($0, style) : $0, primary: false) }
         }
         guard english, Translit.latinWord(Typist.bare(w)) else { return words.complete(w, previous: prev).map { Suggestion(text: $0, primary: false) } }
+        guard convert else { // Latin letters stay Latin: English words and Mongolian as this person spells it
+            var out = words.latin(w, previous: prev, englishBefore: englishBefore(b), style: style)
+            if out.count < 3, !words.isEnglish(w), let x = words.read(w, previous: prev, englishBefore: englishBefore(b), style: style, max: 1).first, !x.english, x.score > 60, words.isMongolian(x.text) { // "medku": "medehgui"
+                let t = Lexicon.caseOf(w, Translit.toLatin(x.text, style)); if !([w] + out).contains(where: { $0.lowercased() == t.lowercased() }) { out.append(t) }
+            }
+            return out.map { Suggestion(text: $0, primary: false) }
+        }
         var out: [Suggestion] = []
         for x in words.read(w, previous: prev, englishBefore: englishBefore(b), style: style) where !x.english {
-            out.append(Suggestion(text: Lexicon.caseLike(w, x.text), primary: convert && out.isEmpty))
+            out.append(Suggestion(text: Lexicon.caseLike(w, x.text), primary: out.isEmpty))
         }
         if words.isEnglish(w) || out.isEmpty { out += words.complete(w, max: 2).map { Suggestion(text: $0, primary: false) } }
         return Array(out.prefix(3))

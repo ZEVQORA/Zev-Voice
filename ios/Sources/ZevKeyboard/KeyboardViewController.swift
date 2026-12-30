@@ -93,13 +93,12 @@ final class KeyboardViewController: UIInputViewController, @preconcurrency Edito
     }
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
-        if own.integer(forKey: "wipes") != shared.wipes { own.set(shared.wipes, forKey: "wipes"); own.removeObject(forKey: "style"); unread = false; typist.style = Style() }
+        if own.integer(forKey: "wipes") != shared.wipes { own.set(shared.wipes, forKey: "wipes"); own.removeObject(forKey: "style"); own.removeObject(forKey: "recent"); unread = false; typist.style = Style() }
         if own.integer(forKey: "leaves") != shared.leaves { // another person may have the phone now
-            own.set(shared.leaves, forKey: "leaves"); own.removeObject(forKey: "style"); own.removeObject(forKey: "clips"); unread = false
+            own.set(shared.leaves, forKey: "leaves"); own.removeObject(forKey: "style"); own.removeObject(forKey: "recent"); own.removeObject(forKey: "clips"); unread = false
             typist.style = Style(); Self.clips = nil; Self.waits = nil; shown = nil; lost = nil; said = nil; line.clear()
         }
         typist.learning = shared.learn; typist.style.start = shared.age
-        if let u = Bundle.main.url(forResource: "emoji", withExtension: "tsv"), let t = try? String(contentsOf: u, encoding: .utf8) { let pages = Keys.pages(t, age: shared.age); if !pages.isEmpty { Keys.emoji = pages } }
         typist.convert = shared.correct && own.bool(forKey: "convert"); board.convertible = shared.correct
         dress(); board.touched = hasFullAccess && shared.haptics ? { [weak self] in self?.tap.impactOccurred(intensity: 0.7); self?.tap.prepare() } : nil; if board.touched != nil { tap.prepare() }
         board.page = typist.english ? .en : .mn; adapt()
@@ -162,7 +161,7 @@ final class KeyboardViewController: UIInputViewController, @preconcurrency Edito
     private var draft: Shared.Draft? { if let d = Self.waits, d.stands() { return d }; Self.waits = nil; return shared.draft.flatMap { $0.id == own.string(forKey: "used") ? nil : $0 } }
     private func refresh() {
         if !board.capsLock && !shiftHeld { board.shift = hand.capital }
-        board.english = typist.english; board.convert = typist.convert; board.sliding = typist.assist && shared.slide && board.voice == nil && !busy && typist.words?.slides != nil
+        board.english = typist.english; board.convert = typist.convert; board.idle = rests || resting == nil; board.sliding = typist.assist && shared.slide && board.voice == nil && !busy && typist.words?.slides != nil
         if said != nil && !standing { said = nil } // sent, or the cursor went elsewhere
         var words = shared.suggest && !panel ? typist.suggestions() : []
         // Nobody types now, and a text stands there: Temuge comes beside the words. While typing they have the whole strip.
@@ -456,9 +455,8 @@ final class KeyboardViewController: UIInputViewController, @preconcurrency Edito
             lastShift = now; board.setNeedsDisplay(); return
         case .page: board.page = key.text == "123" ? .numbers : key.text == "#+=" ? .more : typist.english ? .en : .mn; board.relayout(); return
         case .emoji:
-            let n = Keys.emoji.count
-            if board.page != .emoji { board.page = .emoji } else { board.emojiSet = (board.emojiSet + (key.text == "‹" ? n - 1 : 1)) % n }
-            board.relayout(); return
+            if board.page != .emoji { faces() }
+            board.emoji(key.text); return
         case .language:
             typist.english = board.page != .en && !(board.page != .mn && typist.english); line.typist.english = typist.english; own.set(typist.english, forKey: "english")
             board.page = typist.english ? .en : .mn; board.capsLock = false; shiftHeld = false; refresh(); return
@@ -468,12 +466,23 @@ final class KeyboardViewController: UIInputViewController, @preconcurrency Edito
             hand.space(quick: now - lastSpace < 0.6); lastSpace = now
             if board.page == .numbers || board.page == .more { board.page = typist.english ? .en : .mn }
         case .enter: if panel { sendLine() } else { typist.type("\n") }
-        case .text: if board.page == .emoji { hand.sign(text) } else { hand.type(text) }
+        case .text: if board.page == .emoji { hand.sign(text); used(text) } else { hand.type(text) }
         }
         UIDevice.current.playInputClick()
         if key.kind != .space { lastSpace = 0 }
         shiftHeld = false; refresh()
     }
+    /// Read when the emoji are opened, and what was used last comes first.
+    private func faces() {
+        if aged != shared.age, let u = Bundle.main.url(forResource: "emoji", withExtension: "tsv"), let t = try? String(contentsOf: u, encoding: .utf8) { aged = shared.age; Keys.emoji = Keys.pages(t, age: shared.age); start = Keys.emoji[0] }
+        Keys.emoji[0] = Keys.recent(lately, start)
+    }
+    private var aged = -1, start: [String] = []
+    private var lately: [String] { safe.read("recent", own).map { String(decoding: $0, as: UTF8.self).split(separator: " ").map(String.init) } ?? [] }
+    /// Its place changes when the emoji are opened again, not under the finger.
+    private func used(_ s: String) { if typist.assist, !panel { safe.write(Data(Keys.recent([s] + lately, []).joined(separator: " ").utf8), "recent", own) } }
+    /// The ways of the letters are the largest thing in memory; typing does without them.
+    override func didReceiveMemoryWarning() { super.didReceiveMemoryWarning(); typist.words?.slides = nil; board.sliding = false }
     func slid(_ way: Glide.Way) {
         typed(); if board.voice != nil || busy { return }
         if panel { need(nil) } else { said = nil; copyThere = .none; lost = nil }

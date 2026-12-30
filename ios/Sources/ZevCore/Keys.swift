@@ -23,21 +23,46 @@ public enum Keys {
     static let long: [String: String] = ["ш": "щ", "е": "ё", "ь": "ъ", "у": "ү", "о": "ө", "ү": "у", "ө": "о", "и": "й", "q": "1", "w": "2", "e": "3 é", "r": "4",
         "t": "5", "y": "6", "u": "7 ü ү", "i": "8", "o": "9 ö ө", "p": "0", "a": "á", "s": "ş", "c": "ç", "n": "ñ", ".": ", ? ! … :", "?": "¿", "!": "¡",
         "-": "– —", "'": "’ ‘", "\"": "« » “ ”", "₮": "$ € ¥", "0": "°"]
-    /// Pages of emoji and signs, three rows each: shared/emoji.tsv, those for the user's age. One page until that is read.
-    nonisolated(unsafe) public static var emoji: [[String]] = [["😂 😊 😍 😅 😭 👍 🙏 🎉", "❤️ 🔥 👏 💪 😎 🤔 🙄 😴", "✅ 💯 👌 👋 🎂 🌹 ☕"]]
+    /// What stands under each key at the bottom of the emoji page: what was used last, the groups of shared/emoji.tsv, and signs put together.
+    /// As `Keys.java`: names in the file, what VoiceOver says. `icons` are the symbols iOS has for them.
+    public static let groups = ["start", "people", "nature", "food", "sport", "travel", "things", "symbols", "flags", "signs"]
+    public static let icons = ["clock", "face.smiling", "teddybear", "fork.knife", "soccerball", "car", "lightbulb", "heart", "flag", ""]
+    public static let said = ["Сүүлд хэрэглэсэн", "Царай, хүн", "Амьтан, байгаль", "Хоол, унд", "Спорт, баяр", "Аялал, газар", "Эд зүйл", "Тэмдэгт", "Далбаа", "Чимэг тэмдэг"]
+    nonisolated(unsafe) public static var emoji: [[String]] = groups.map { _ in [] }
+    /// Everything of the file for the user's age, by group.
     public static func pages(_ tsv: String, age: Int) -> [[String]] {
-        tsv.split(separator: "\n").compactMap { line in
+        var out: [[String]] = groups.map { _ in [] }
+        for line in tsv.split(separator: "\n") where !line.hasPrefix("#") {
             let p = line.split(separator: "\t").map(String.init)
-            guard !line.hasPrefix("#"), p.count == 4, p[0] == "*" || p[0].contains(String(age)) else { return nil }
-            return Array(p[1...])
+            guard p.count == 3, let g = groups.firstIndex(of: p[0]), p[1] == "*" || p[1].contains(String(age)) else { continue }
+            out[g] += p[2].split(separator: " ").map(String.init)
         }
+        return out
     }
+    public static let recent = 32
+    /// The newest first, each once. `used` is what was used, `start` fills up.
+    public static func recent(_ used: [String], _ start: [String]) -> [String] {
+        var seen = Set<String>(); return Array((used + start).filter { seen.insert($0).inserted }.prefix(recent))
+    }
+    /// One emoji or sign, as if it had a key.
+    public static func sign(_ t: String) -> Key { Key(.text, t) }
     static func key(_ t: String) -> Key { Key(.text, t, long[t]?.split(separator: " ").map(String.init) ?? []) }
 
     /// `row`: the height of four rows; Samsung's five share the same room. `globe`: iOS asks some phones to show a key for the next keyboard.
-    public static func layout(_ page: Page, emoji set: Int = 0, width: Double, top: Double, row: Double, globe: Bool = false, form: KeyForm = KeyForm()) -> [Key] {
-        let keys = build(page, emoji: set, width: width, top: top, row: row, globe: globe, make: form.make)
-        return form.place == 0 ? keys : arrange(keys, form.place, width)
+    /// `margin`: room at the sides where nothing is drawn, though it still types the key beside it. The emoji themselves scroll in a view of
+    /// their own over three rows: of that page only the last row is here.
+    public static func layout(_ page: Page, width: Double, top: Double, row: Double, globe: Bool = false, form: KeyForm = KeyForm(), margin: Double = 0) -> [Key] {
+        let keys = build(page, width: width, top: top, row: row, globe: globe, make: form.make)
+        if form.place != 0 && page != .emoji { return arrange(keys, form.place, width) }
+        guard margin > 0 else { return keys }
+        let k = (width - 2 * margin) / width
+        return keys.map { a in
+            let left = a.x < 0.01, right = a.x + a.width > width - 0.01
+            var b = a.moved(margin + a.x * k, margin + (a.x + a.width) * k)
+            if left { b.width += b.x; b.before += b.x; b.x = 0 }
+            if right { b.after += width - b.x - b.width; b.width = width - b.x }
+            return b
+        }
     }
     /// Moves a finished layout: two halves for two thumbs (1), or everything towards the left (2) or right (3) hand. A touch in the gap goes to the nearest key.
     static func arrange(_ keys: [Key], _ place: Int, _ width: Double) -> [Key] {
@@ -51,7 +76,7 @@ public enum Keys {
         }
         return out
     }
-    private static func build(_ page: Page, emoji set: Int, width: Double, top: Double, row room: Double, globe: Bool, make: Int) -> [Key] {
+    private static func build(_ page: Page, width: Double, top: Double, row room: Double, globe: Bool, make: Int) -> [Key] {
         let like = make == KeyForm.samsung && page != .emoji, h = like ? room * 4 / 5 : room, foot = like ? 4 : 3
         var out: [Key] = []
         func add(_ k: Key, _ a: Double, _ b: Double, _ r: Int) { var k = k; k.x = a; k.width = b - a; k.y = top + Double(r) * h; k.height = h; out.append(k) }
@@ -61,13 +86,9 @@ public enum Keys {
         }
         let next = globe ? [(Key(.globe, "🌐"), 0.1)] : []
         if page == .emoji {
-            for r in 0..<3 {
-                let page = emoji[set % emoji.count].map { $0.split(separator: " ").map(String.init) }, row = page[r]
-                let each = width / Double(r == 2 ? row.count + 1 : max(row.count, min(8, page.map(\.count).max() ?? 8)))
-                for (i, t) in row.enumerated() { add(Key(.text, t), Double(i) * each, Double(i + 1) * each, r) }
-                if r == 2 { add(Key(.delete, "⌫"), Double(row.count) * each, width, r) }
-            }
-            bottom([(Key(.page, "АБВ"), 0.13)] + next + [(Key(.emoji, "‹"), 0.13), (Key(.space, " "), 0.44), (Key(.emoji, "›"), 0.13), (Key(.enter, "\n"), 0.17)])
+            var row: [(Key, Double)] = [(Key(.page, "АБВ"), 0.11)]; row += next
+            for g in groups { row.append((Key(.emoji, g), 0.078)) }
+            row.append((Key(.delete, "⌫"), 0.11)); bottom(row)
             return out
         }
         let letters = page == .mn || page == .en, unit = width / (page == .mn ? 12 : 10)

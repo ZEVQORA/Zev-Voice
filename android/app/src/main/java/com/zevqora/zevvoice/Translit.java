@@ -211,6 +211,8 @@ final class Translit {
 
     /** Cyrillic -> the English word it is, shared/english.tsv: "сервер" is written "server" in Latin letters. Set once, with the word list. */
     static volatile Map<String, String> english = new HashMap<>();
+    /** English words with capitals of their own: "iphone" is written "iPhone". */
+    static volatile Map<String, String> proper = new HashMap<>();
     private static final java.util.Set<String> ENDINGS = new java.util.HashSet<>(Arrays.asList(("ууд үүд нууд нүүд чууд чүүд ийн ын йн ийг ыг йг г н д т ас эс ос өс аас ээс оос өөс гаас гээс гоос гөөс "
             + "аар ээр оор өөр гаар гээр гоор гөөр тай тэй той гүй руу рүү луу лүү аа ээ оо өө гаа гээ гоо гөө хан хэн хон ч ийнх ынх").split(" ")));
 
@@ -225,12 +227,18 @@ final class Translit {
         return !ending.isEmpty() && "aeiouy".indexOf(Character.toLowerCase(word.charAt(word.length() - 1))) >= 0 && "aeiouy".indexOf(ending.charAt(0)) >= 0 ? word + " " + ending : word + ending;
     }
     /** Letter by letter, as most people spell it: counted in public Mongolian text in Latin letters, docs/latin.md. */
-    private static String letters(String word, Style style) {
+    private static String letters(String word, Style style) { return letters(word, style, ""); }
+    /** The letters people spell in different ways. */
+    static final String HABITS = "өүухцчв";
+    /** `habits`: how the beginning of the same word was spelled, "өu хkh ". */
+    static String letters(String word, Style style, String habits) {
         StringBuilder w = new StringBuilder(); List<String> units = units(word);
         for (int i = 0; i < units.size(); i++) {
             String u = units.get(i);
             if (u.equals("ь") && i + 1 < units.size() && "яёю".indexOf(units.get(i + 1).charAt(0)) >= 0) continue; // "тавья" is "tavya"
             if (u.equals("е") && i > 0 && units.get(i - 1).equals("ээ")) { w.append("ye"); continue; } // "нээе" is "neeye"
+            int h = habits.lastIndexOf(u.charAt(0));
+            if (h >= 0) { String as = habits.substring(h + 1, habits.indexOf(' ', h)); w.append(as).append(u.length() == 2 ? as : ""); continue; }
             w.append(style == null ? standard(u) : style.write(u));
         }
         return w.toString();

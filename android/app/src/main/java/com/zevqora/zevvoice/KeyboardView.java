@@ -58,8 +58,11 @@ final class KeyboardView extends View {
 
     private List<Keys.Key> keys = Collections.emptyList();
     private List<Typist.Suggestion> suggestions = Collections.emptyList();
-    Keys.Page page = Keys.Page.MN; int emoji;
+    Keys.Page page = Keys.Page.MN;
+    /** How far the emoji are scrolled, and the finger that scrolls them. */
+    private float scroll; private final android.widget.OverScroller roll; private android.view.VelocityTracker speed; private int grabbed = -1; private float grabX, grabY, lastY; private boolean moved; private Keys.Key held; private final Paint gray = new Paint(Paint.ANTI_ALIAS_FLAG);
     int layout; // Keys.SPLIT, LEFT, RIGHT or 0
+    boolean idle = true; // nobody types: room for the choice between Latin and Cyrillic. While somebody types the words have the whole strip
     boolean convertible = true; // false: automatic correction is off in the settings
     boolean shift, capsLock, english, convert, micOn, stripVisible, haptics = true, password, sliding;
     /** askOn: Temuge stands at the left of the idle tools. asks: the keys write into Zev's line, which has the strip's place, and Return asks. */
@@ -82,8 +85,10 @@ final class KeyboardView extends View {
 
     KeyboardView(Context c, ZevUi ui, Listener listener) {
         super(c); this.ui = ui; this.listener = listener; make = ui.skin == null ? Keys.ZEV : ui.skin.make;
-        // The makers' own fonts belong to them: these two use the one that comes with the phone.
-        regular = make == Keys.ZEV ? ui.regular : Typeface.create("sans-serif", Typeface.NORMAL); medium = make == Keys.ZEV ? ui.medium : Typeface.create("sans-serif-medium", Typeface.NORMAL);
+        // The phone's own font, also when its owner put in another one; the brand's or a bold one for those who choose it.
+        int font = ui.skin == null ? 0 : ui.skin.font; regular = font == 1 ? ui.regular : Typeface.create(Typeface.DEFAULT, font == 2 ? Typeface.BOLD : Typeface.NORMAL);
+        medium = font == 1 ? ui.medium : font == 2 ? regular : android.os.Build.VERSION.SDK_INT >= 28 ? Typeface.create(Typeface.DEFAULT, 500, false) : Typeface.create("sans-serif-medium", Typeface.NORMAL);
+        roll = new android.widget.OverScroller(c);
         text.setTextAlign(Paint.Align.CENTER);
         setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_YES);
     }
@@ -110,13 +115,24 @@ final class KeyboardView extends View {
     @Override protected void onMeasure(int w, int h) { setMeasuredDimension(MeasureSpec.getSize(w), Math.round(stripHeight() + 4 * rowHeight() + d(4))); }
     @Override protected void onSizeChanged(int w, int h, int a, int b) { relayout(); }
     void relayout() {
-        String now = page + "/" + emoji; if (!now.equals(turnedTo)) { if (!turnedTo.isEmpty()) turned = SystemClock.uptimeMillis(); turnedTo = now; gone.clear(); }
-        if (getWidth() > 0) keys = Keys.layout(page, emoji, getWidth(), stripHeight(), rowHeight(), make);
+        String now = page.name(); if (!now.equals(turnedTo)) { if (!turnedTo.isEmpty()) turned = SystemClock.uptimeMillis(); turnedTo = now; gone.clear(); }
+        if (getWidth() > 0) keys = Keys.layout(page, Math.round(scroll), getWidth(), stripHeight(), rowHeight(), make);
         if (layout != 0 && getWidth() > 0) keys = Keys.arrange(keys, layout, getWidth());
         buildStrip(); invalidate();
     }
+    /** Opens the emoji at a group, or goes there. */
+    void emoji(int group) {
+        float to = Math.min(Keys.tops(getWidth(), rowHeight())[group], Keys.farthest(getWidth(), rowHeight())); roll.forceFinished(true);
+        if (page != Keys.Page.EMOJI || !ZevUi.motion()) { page = Keys.Page.EMOJI; scroll = to; relayout(); return; }
+        // From far away only the last part is seen.
+        if (Math.abs(to - scroll) > 4 * rowHeight()) scroll = to + Math.signum(scroll - to) * 2 * rowHeight();
+        roll.startScroll(0, Math.round(scroll), 0, Math.round(to - scroll), 260); relayout();
+    }
+    private boolean grid(float y) { return page == Keys.Page.EMOJI && y >= stripHeight() && y < stripHeight() + 3 * rowHeight(); }
+    private void scrollTo(float y) { scroll = Math.max(0, Math.min(Keys.farthest(getWidth(), rowHeight()), y)); relayout(); }
+    @Override public void computeScroll() { if (page == Keys.Page.EMOJI && roll.computeScrollOffset()) { scrollTo(roll.getCurrY()); postInvalidateOnAnimation(); } }
     void show(List<Typist.Suggestion> s, List<Tool> t) { suggestions = s; tools = s.isEmpty() ? t : Collections.<Tool>emptyList(); buildStrip(); invalidate(); }
-    void stop() { for (int i = 0; i < touches.size(); i++) handler.removeCallbacks(touches.valueAt(i).timer); touches.clear(); gone.clear(); left = null; stripDown = -1; invalidate(); }
+    void stop() { for (int i = 0; i < touches.size(); i++) handler.removeCallbacks(touches.valueAt(i).timer); touches.clear(); gone.clear(); left = null; stripDown = grabbed = -1; held = null; invalidate(); }
 
     // ---- top strip ----
 
@@ -137,7 +153,7 @@ final class KeyboardView extends View {
         }
         for (int i = 0; i < tools.size(); i++) { float w = (right - left) / tools.size(); slot(left + i * w, left + (i + 1) * w, h, tools.get(i).run, tools.get(i).hint); }
     }
-    private boolean toggle() { return english && convertible && tools.isEmpty(); }
+    private boolean toggle() { return english && convertible && (convert || idle) && tools.isEmpty(); }
     private void slot(float a, float b, float h, Runnable run, String name) { stripBoxes.add(new RectF(a, 0, b, h)); stripActions.add(run); stripNames.add(name); }
 
     private void drawStrip(Canvas c) {
@@ -172,6 +188,8 @@ final class KeyboardView extends View {
 
     // ---- drawing ----
 
+    private static final android.graphics.ColorFilter GRAY; static { android.graphics.ColorMatrix m = new android.graphics.ColorMatrix(); m.setSaturation(0); GRAY = new android.graphics.ColorMatrixColorFilter(m); }
+
     private void round(Canvas c, RectF r, float radius, int color) { paint.setColor(color); c.drawRoundRect(r, d(radius), d(radius), paint); }
     private void label(Canvas c, String s, float x, float y, float size, int color, Typeface face, float max) {
         text.setTypeface(face); text.setColor(color); if (fade < 1) text.setAlpha(Math.round(255 * Math.max(0, fade))); text.setTextSize(d(size));
@@ -189,7 +207,19 @@ final class KeyboardView extends View {
         if (stripVisible) drawStrip(c);
         boolean tracking = false;
         for (int i = 0; i < touches.size(); i++) tracking |= touches.valueAt(i).dragging;
+        if (page == Keys.Page.EMOJI) { c.save(); c.clipRect(0, stripHeight(), getWidth(), stripHeight() + 3 * rowHeight()); }
+        int group = page == Keys.Page.EMOJI ? Keys.group(scroll, getWidth(), rowHeight()) : 0; boolean cut = page == Keys.Page.EMOJI;
         for (Keys.Key k : keys) {
+            if (page == Keys.Page.EMOJI && k.kind == Keys.Kind.TEXT) {
+                float x = (k.left + k.right) / 2, big = Math.min(k.right - k.left, rowHeight() * .84f); if (k == held) { box.set(x - big / 2, k.mid - big / 2, x + big / 2, k.mid + big / 2); round(c, box, 12, ui.control); }
+                label(c, k.text, x, k.mid, k.text.codePointCount(0, k.text.length()) > 3 && k.text.indexOf('\u200d') < 0 && k.right - k.left > big ? 17 : 28, ui.fg, regular, k.right - k.left - d(4)); continue;
+            }
+            if (cut) { c.restore(); cut = false; }
+            if (page == Keys.Page.EMOJI && k.kind == Keys.Kind.EMOJI) { // the groups: small and gray, the one in sight on a key of its own
+                float x = (k.left + k.right) / 2, y = (k.top + k.bottom) / 2, big = Math.min(d(32), k.right - k.left); boolean on = Keys.ICONS[group].equals(k.text);
+                if (on) { box.set(x - big / 2, y - d(16), x + big / 2, y + d(16)); round(c, box, 10, ui.key); }
+                gray.setTextAlign(Paint.Align.CENTER); gray.setTextSize(d(16)); gray.setColor(ui.fg); gray.setAlpha(on ? 255 : 150); gray.setColorFilter(GRAY); c.drawText(k.text, x, y - (gray.ascent() + gray.descent()) / 2, gray); continue;
+            }
             boolean down = false;
             for (int i = 0; i < touches.size(); i++) down |= touches.valueAt(i).key == k && !slides(touches.valueAt(i));
             boolean plain = k.kind == Keys.Kind.TEXT || k.kind == Keys.Kind.SPACE, active = k.kind == Keys.Kind.SHIFT && (shift || capsLock);
@@ -197,15 +227,15 @@ final class KeyboardView extends View {
             if (!bare && ui.edge != 0) { body(k); box.offset(0, d(1)); round(c, box, ui.radius, ui.edge); }          // hard lower edge
             body(k); if (down && !popup(k)) box.inset(d(1), d(1));
             if (!bare) round(c, box, ui.radius, down && !popup(k) ? (plain ? ui.control : ui.key) : plain || active ? ui.key : ui.control);
-            for (Gone g : gone) if (g.key == k) { float f = at(g.at, 260, ZevUi.OUT); if (f < 1) { paint.setColor(ui.voice); paint.setAlpha(Math.round(70 * (1 - f))); c.drawRoundRect(box, d(ui.radius), d(ui.radius), paint); paint.setAlpha(255); } } // the touch melts away
+            if (make == Keys.ZEV) for (Gone g : gone) if (g.key == k) { float f = at(g.at, 260, ZevUi.OUT); if (f < 1) { paint.setColor(ui.voice); paint.setAlpha(Math.round(70 * (1 - f))); c.drawRoundRect(box, d(ui.radius), d(ui.radius), paint); paint.setAlpha(255); } } // the touch melts away
             if (tracking) continue; // spacebar trackpad: blank keys
-            fade = at(turned + Math.round(70 * k.left / getWidth()), 240, ZevUi.OUT); lift = (1 - fade) * d(7); fade = .2f + .8f * fade; // letters roll in when the page or language turns
+            fade = make != Keys.ZEV ? 1 : at(turned + Math.round(70 * k.left / getWidth()), 240, ZevUi.OUT); lift = (1 - fade) * d(7); fade = .2f + .8f * fade; // letters roll in when the page or language turns
             float x = box.centerX(), y = box.centerY(), max = box.width() - d(2);
             switch (k.kind) {
                 case TEXT: label(c, k.shown(shift || capsLock), x, y - d(shift || capsLock ? 0 : 1), (page == Keys.Page.MN || make == Keys.SAMSUNG ? 21 : 23) - (landscape() ? 0 : 1), ui.fg, regular, max + d(3)); break;
                 case SPACE: label(c, page == Keys.Page.MN ? "Монгол" : page == Keys.Page.EN ? "English" : "зай", x, y, 15, ui.fg, regular, max); break;
                 case RETURN: if (asks) label(c, "Асуух", x, y, 15, ui.fg, medium, max - d(4)); else if (action == EditorInfo.IME_ACTION_SEARCH) search(c, x, y); else if (action == EditorInfo.IME_ACTION_DONE) tick(c, x, y); else if (action != 0) onward(c, x, y); else enter(c, x, y); break;
-                case EMOJI: if (k.text.equals("😊")) smile(c, x, y); else label(c, k.text, x, y, 24, ui.fg, regular, max); break;
+                case EMOJI: smile(c, x, y); break;
                 case PAGE: label(c, k.text.equals("АБВ") ? english ? "ABC" : k.text : make != Keys.SAMSUNG ? k.text : k.text.equals("#+=") ? "1/2" : page == Keys.Page.MORE ? "2/2" : "!#1", x, y, 15, ui.fg, regular, max); break;
                 case LANGUAGE: label(c, latin() ? "МН" : "EN", x, y, 15, ui.fg, medium, max); break;
                 case SHIFT: arrow(c, x, y, active); break;
@@ -284,7 +314,7 @@ final class KeyboardView extends View {
     // ---- fingers ----
 
     @Override public boolean onTouchEvent(MotionEvent e) {
-        int i = e.getActionIndex(), id = e.getPointerId(i);
+        int i = e.getActionIndex(), id = e.getPointerId(i); if (speed != null) speed.addMovement(e);
         switch (e.getActionMasked()) {
             case MotionEvent.ACTION_DOWN: case MotionEvent.ACTION_POINTER_DOWN: down(id, e.getX(i), e.getY(i)); break;
             case MotionEvent.ACTION_MOVE: for (int n = 0; n < e.getPointerCount(); n++) { Touch t = touches.get(e.getPointerId(n)); if (t != null && t.trail != null) for (int h = 0; h < e.getHistorySize(); h++) t.trail.add(e.getHistoricalX(n, h), e.getHistoricalY(n, h)); move(e.getPointerId(n), e.getX(n), e.getY(n)); } break;
@@ -297,6 +327,10 @@ final class KeyboardView extends View {
     private int strip(float x, float y) { for (int i = 0; i < stripBoxes.size(); i++) if (stripBoxes.get(i).contains(x, y)) return i; return -1; }
     private void down(int id, float x, float y) {
         if (stripVisible && y < d(STRIP)) { stripDown = strip(x, y); invalidate(); return; }
+        if (grabbed < 0 && grid(y)) {
+            boolean rolling = !roll.isFinished(); roll.forceFinished(true); grabbed = id; grabX = x; grabY = lastY = y; moved = rolling; Keys.Key k = Keys.at(keys, x, y);
+            held = !rolling && k != null && k.kind == Keys.Kind.TEXT && k.has(x, y) ? k : null; speed = android.view.VelocityTracker.obtain(); invalidate(); return;
+        }
         // Fast typing: the second finger lands before the first lifts. Finish the first key now, in order.
         for (int n = touches.size() - 1; n >= 0; n--) { Touch t = touches.valueAt(n); if (t.key.kind != Keys.Kind.SHIFT && !t.dragging) finish(touches.keyAt(n)); }
         Touch t = new Touch(); t.key = Keys.at(keys, x, y); t.x0 = t.x = x; t.y0 = y;
@@ -321,6 +355,10 @@ final class KeyboardView extends View {
         });
     }
     private void move(int id, float x, float y) {
+        if (id == grabbed) {
+            if (!moved && Math.hypot(x - grabX, y - grabY) > android.view.ViewConfiguration.get(getContext()).getScaledTouchSlop()) { moved = true; held = null; lastY = y; }
+            if (moved) { scrollTo(scroll + lastY - y); lastY = y; } return;
+        }
         Touch t = touches.get(id); if (t == null) { if (stripDown >= 0 && strip(x, y) != stripDown) { stripDown = -1; invalidate(); } return; }
         if (t.open) { RectF r = choices(t); int n = (int) Math.floor((x - r.left) / (r.width() / t.key.more.length)); t.choice = Math.max(0, Math.min(t.key.more.length - 1, n)); invalidate(); return; }
         if (t.key.kind == Keys.Kind.SPACE) {
@@ -343,6 +381,12 @@ final class KeyboardView extends View {
         invalidate();
     }
     private void up(int id, float x, float y) {
+        if (id == grabbed) {
+            Keys.Key k = held; held = null; grabbed = -1;
+            if (k != null) { buzz(); listener.tapped(false); listener.key(k, k.text); }
+            else if (moved && speed != null) { speed.computeCurrentVelocity(1000); float v = speed.getYVelocity(id); if (Math.abs(v) > d(80)) { roll.fling(0, Math.round(scroll), 0, Math.round(-v), 0, 0, 0, Math.round(Keys.farthest(getWidth(), rowHeight()))); postInvalidateOnAnimation(); } }
+            if (speed != null) { speed.recycle(); speed = null; } invalidate(); return;
+        }
         Touch t = touches.get(id); if (t != null) { if (t.trail != null) t.trail.add(x, y); finish(id); return; }
         int s = stripDown; stripDown = -1; invalidate();
         if (s >= 0 && s == strip(x, y)) { buzz(); stripActions.get(s).run(); }
@@ -372,7 +416,7 @@ final class KeyboardView extends View {
         switch (k.kind) {
             case SHIFT: return capsLock ? "Том үсэг түгжээтэй" : shift ? "Том үсэг идэвхтэй" : "Том үсэг";
             case DELETE: return "Арилгах"; case SPACE: return "Зай"; case RETURN: return asks ? "Асуух" : action == EditorInfo.IME_ACTION_SEARCH ? "Хайх" : action == EditorInfo.IME_ACTION_DONE ? "Болсон" : action == EditorInfo.IME_ACTION_GO ? "Нээх" : action == EditorInfo.IME_ACTION_PREVIOUS ? "Өмнөх" : action != 0 ? "Дараах" : "Шинэ мөр"; case PAGE: return k.text.equals("АБВ") ? "Үсэг" : "Тоо, тэмдэг";
-            case EMOJI: return k.text.equals("‹") ? "Өмнөх эможи" : k.text.equals("›") ? "Дараагийн эможи" : "Эможи"; case LANGUAGE: return "Хэл солих, " + (latin() ? "англи" : "монгол"); default: return k.shown(shift || capsLock);
+            case EMOJI: int g = java.util.Arrays.asList(Keys.ICONS).indexOf(k.text); return g < 0 ? "Эможи" : Keys.SAID[g]; case LANGUAGE: return "Хэл солих, " + (latin() ? "англи" : "монгол"); default: return k.shown(shift || capsLock);
         }
     }
     private void press(int i) {

@@ -27,8 +27,8 @@ android {
         applicationId (preview ? 'com.zevqora.zevvoice.preview017' : 'com.zevqora.zevvoice')
         minSdk 26
         targetSdk 36
-        versionCode 30
-        versionName '0.30'
+        versionCode 31
+        versionName '0.31'
         manifestPlaceholders = [zevFirebaseKey: firebaseKey, zevApiBaseUrl: releaseApi, appLabel: (preview ? 'Zev Voice Preview' : 'Zev Voice')]
     }
     // A bundle for Google Play is signed here, with the key the site's APK has: ZEV_KEYSTORE is its file, ZEV_KEYSTORE_PASSWORD_FILE

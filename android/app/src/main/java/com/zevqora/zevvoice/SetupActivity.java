@@ -791,7 +791,7 @@ public final class SetupActivity extends Activity {
     /** The keyboard's own look, with the real keyboard drawn live above the choices. */
     private void keyboardLook(LinearLayout page) {
         preview = new FrameLayout(this); preview.setOutlineProvider(android.view.ViewOutlineProvider.BACKGROUND); preview.setBackground(ui.shape(0, ZevUi.CARD, false)); preview.setClipToOutline(true); add(page, preview, 18); drawPreview();
-        LinearLayout c = group(page, null); choice(c, Channel.STORE ? "Ямар гар байх вэ?" : "Аль гар шиг байх вэ?", Skin.MAKES, "make");
+        LinearLayout c = group(page, null); choice(c, Channel.STORE ? "Ямар гар байх вэ?" : "Аль гар шиг байх вэ?", Skin.MAKES, "make", Skin.usual()); choice(c, "Үсгийн фонт", Skin.FONTS, "font", 0);
         android.widget.HorizontalScrollView side = new android.widget.HorizontalScrollView(this); side.setHorizontalScrollBarEnabled(false); side.setClipToPadding(false); LinearLayout row = new LinearLayout(this); side.addView(row); side.setPadding(0, ui.dp(14), 0, ui.dp(12)); put(c, side);
         int photo = store.number("photo", 0), chosen = photo > 0 ? -1 : store.number("theme", 0);
         row.addView(swatch("Зураг", null, chosen == -1, this::pickPicture));
@@ -803,7 +803,7 @@ public final class SetupActivity extends Activity {
     }
     private void keyboardKeys(LinearLayout page) {
         preview = new FrameLayout(this); preview.setOutlineProvider(android.view.ViewOutlineProvider.BACKGROUND); preview.setBackground(ui.shape(0, ZevUi.CARD, false)); preview.setClipToOutline(true); add(page, preview, 18); drawPreview();
-        LinearLayout c = group(page, null); choice(c, "Хэлбэр", Skin.SHAPES, "shape"); choice(c, "Байрлал", new String[]{"Энгийн", "Хуваасан", "Зүүн", "Баруун"}, "layout"); toggle(c, "Хүрээгүй товч", null, "flat", false, this::drawPreview);
+        LinearLayout c = group(page, null); choice(c, "Хэлбэр", Skin.SHAPES, "shape", 0); choice(c, "Байрлал", new String[]{"Энгийн", "Хуваасан", "Зүүн", "Баруун"}, "layout", 0); toggle(c, "Хүрээгүй товч", null, "flat", false, this::drawPreview);
     }
     private FrameLayout preview;
     private void drawPreview() {
@@ -821,7 +821,7 @@ public final class SetupActivity extends Activity {
         g.setCornerRadius(ui.dp(18)); if (on) g.setStroke(ui.dp(3), ZevUi.BLUE); dot.setBackground(g); v.addView(dot, new LinearLayout.LayoutParams(ui.dp(62), ui.dp(62)));
         TextView s = ui.text(name, 12, ui.fg, on); s.setGravity(Gravity.CENTER); add(v, s, 5); v.setContentDescription(name + (on ? ", сонгосон" : "")); v.setClickable(true); v.setOnClickListener(x -> click.run()); ui.springy(v); return v;
     }
-    private void choice(LinearLayout group, String caption, String[] names, String key) { segments(group, caption, names, () -> store.number(key, 0), n -> { store.number(key, n, true); drawPreview(); }); }
+    private void choice(LinearLayout group, String caption, String[] names, String key, int otherwise) { segments(group, caption, names, () -> store.number(key, otherwise), n -> { store.number(key, n, true); drawPreview(); }); }
     private void slider(LinearLayout host, String caption, String key, int otherwise, int max) {
         add(host, body(caption, 14), 12); android.widget.SeekBar s = new android.widget.SeekBar(this); s.setMax(max); s.setProgress(store.number(key, otherwise)); s.setContentDescription(caption); s.setMinimumHeight(ui.dp(44));
         s.setProgressTintList(android.content.res.ColorStateList.valueOf(ZevUi.BLUE)); s.setThumbTintList(android.content.res.ColorStateList.valueOf(ZevUi.BLUE)); add(host, s, 0);

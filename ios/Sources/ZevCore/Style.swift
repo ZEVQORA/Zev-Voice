@@ -69,6 +69,10 @@ public final class Style {
         let t = Style.top(m), n = Style.sum(m)
         return m[t]! >= 2 && m[t]! * 10 >= n * 6 ? t : nil
     }
+    /// Words this user spells in their own way, beginning with these letters: what is meant, and their spelling.
+    func own(_ begun: String) -> [(meant: String, spelling: String)] {
+        words.keys.sorted().compactMap { w in spelling(w).flatMap { $0.count > begun.count && $0.hasPrefix(begun) ? (w, $0) : nil } }
+    }
     func chosen(_ latin: String, _ cyrillic: String) -> Double { Double(min(60, 20 * (words[cyrillic]?[latin] ?? 0))) }
 
     func observe(_ latin: String, _ cyrillic: String) {

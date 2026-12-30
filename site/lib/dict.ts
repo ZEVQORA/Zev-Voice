@@ -93,8 +93,8 @@ const mn = {
         said: "margaash heden tsagt uulzah ve", meant: "маргааш хэдэн цагт уулзах вэ", what: "Латинаар бичсэн нь кирилл боллоо.",
         rows: [
           ["Гулсуулж бичих", "Хуруугаа авалгүй үсгүүд дээр гулсуулахад үг бүтнээрээ гарна."],
-          ["Танил гар", "Zev, iPhone, Samsung-ийн гар шиг байрлалаас сонгоно. Үгийн санал дээр нь гарна."],
-          ["Өөрийн загвар", "Өнгө, товчны хэлбэрээ сонгоно, эсвэл өөрийн зургаа ард нь тавина."],
+          ["Танил гар", "Zev, iPhone, Samsung-ийн гар шиг байрлалаас сонгоно. Кирилл гар дээр кирилл, латин гар дээр латин үг санал болгоно."],
+          ["Өөрийн загвар", "Өнгө, фонт, товчны хэлбэрээ сонгоно, эсвэл өөрийн зургаа ард нь тавина."],
           ["Нэг гараар", "Гараа нэг тал руу шахах, эсвэл хоёр хуваана."],
           ["Хуулсан зүйлс", "Сүүлийн 20 хуулснаасаа сонгож оруулна. Нэг цагийн дараа арилна, хэрэгтэйгээ тогтоож болно."],
           ["Латин, кирилл", "Утсанд «Кирилл» горимд латинаар шивэхэд шууд кирилл болно. Компьютерт бичсэнээ Ctrl+Alt+C-гээр хоёр тийш хөрвүүлнэ."],
@@ -426,7 +426,7 @@ const en: Dict = {
         said: "margaash heden tsagt uulzah ve", meant: "маргааш хэдэн цагт уулзах вэ", what: "“What time do we meet tomorrow?” typed in Latin letters, now in Cyrillic.",
         rows: [
           ["Slide to type", "Slide over the letters without lifting your finger, and the whole word comes out."],
-          ["A keyboard you know", "Choose Zev’s layout, or one like an iPhone’s or a Samsung’s. Words are suggested above it."],
+          ["A keyboard you know", "Choose Zev’s layout, or one like an iPhone’s or a Samsung’s. Cyrillic words are suggested on the Cyrillic keys, Latin words on the Latin ones."],
           ["Your own look", "Pick colours and the shape of the keys, or put your own picture behind them."],
           ["One-handed", "Move the keyboard to one side, or split it in two."],
           ["What you copied", "Pick from the last 20 things you copied. They go after an hour, unless you pin them."],

@@ -18,20 +18,21 @@ import UIKit
 }
 
 MainActor.assumeIsolated {
+    if let u = ["../shared/emoji.tsv"].map({ URL(fileURLWithPath: CommandLine.arguments[1]).deletingLastPathComponent().appendingPathComponent($0) }).first, let t = try? String(contentsOf: u, encoding: .utf8) { Keys.emoji = Keys.pages(t, age: 1) }
     let folder = CommandLine.arguments[1], nobody = Nobody()
     let temuge = CommandLine.arguments.count > 2 ? Face.load(URL(fileURLWithPath: CommandLine.arguments[2]).deletingLastPathComponent().appendingPathComponent("temuge_wink.webp").path) : nil
     func word(_ t: String, _ first: Bool = false) -> Typist.Suggestion { .init(text: t, primary: first) }
     let scenes: [(String, CGFloat, (KeyboardView) -> Void)] = [
         ("mn", 393, { $0.suggestions = [word("маргааш"), word("маргаашийн"), word("маргаан")] }),
         ("small", 320, { $0.suggestions = [word("сайн"), word("сайхан"), word("сайд")]; $0.shift = true }),
-        ("en", 393, { $0.page = .en; $0.english = true; $0.suggestions = [word("байна", true), word("баян")] }),
-        ("numbers", 393, { $0.page = .numbers }), ("emoji", 393, { $0.page = .emoji }),
+        ("en", 393, { $0.page = .en; $0.english = true; $0.suggestions = [word("margaash"), word("margaashiin"), word("market")] }),
+        ("numbers", 393, { $0.page = .numbers }), ("emoji", 393, { $0.emoji("") }), ("en-typing", 393, { $0.page = .en; $0.english = true; $0.idle = false; $0.suggestions = [word("margaash"), word("margaashiin"), word("market")] }), ("bold", 393, { $0.form = KeyForm(font: 2) }),
         ("said", 393, { $0.offers = [.remove, .tidy, .english] }),
         ("tools", 393, { $0.offers = [.zev, .clips] }), ("copied", 393, { $0.offers = [.paste, .answerCopied] }), ("picture", 393, { $0.offers = [.pictureInMongolian, .answerPicture] }),
         ("speaking", 393, { $0.voice = .init(sound: true, note: "0:07") }),
         ("ask", 393, { $0.line = "" }), ("ask-small", 320, { $0.line = "Энэ мессежийг богино" }), ("ask-wide", 430, { $0.line = "Энэ мессежийг богино" }),
         ("ask-mend", 393, { $0.mends = [.mend, .gentle, .fieldEnglish]; $0.line = "" }), ("ask-mend-small", 320, { $0.mends = [.mend, .gentle, .fieldMongolian]; $0.line = "" }),
-        ("beside", 393, { $0.beside = true; $0.suggestions = [word("маргааш"), word("маргаашийн"), word("маргаан")] }), ("beside-en", 393, { $0.page = .en; $0.english = true; $0.beside = true; $0.suggestions = [word("байна", true), word("баян")] }),
+        ("beside", 393, { $0.beside = true; $0.suggestions = [word("маргааш"), word("маргаашийн"), word("маргаан")] }), ("beside-en", 393, { $0.page = .en; $0.english = true; $0.beside = true; $0.suggestions = [word("margaash"), word("margaashiin"), word("market")] }),
         ("ask-long", 375, { $0.line = "Энэ мессежийг илүү эелдэг болгоод, уулзах цагийг маргааш өглөөний арван цаг болгож өөрчлөөд, төгсгөлд нь талархал нэмээд өгөөч" }),
         ("ask-waiting", 393, { $0.line = "Англиар орчуул"; $0.voice = .init(note: "Бодож байна…") }),
         ("need", 393, { $0.opens = true; $0.voice = .init(note: "Аппад нэг удаа нэвтэр") }),
@@ -50,6 +51,9 @@ MainActor.assumeIsolated {
                 let mic = Mic(); mic.paint = k.paint; mic.open = k.opens; mic.face = k.voice?.sound == true ? .listening : .ready
                 let button = ImageRenderer(content: MicLink(mic: mic).frame(width: 160, height: 44)); button.scale = 3
                 button.uiImage?.draw(in: CGRect(x: k.bounds.width - 160, y: k.lift, width: 160, height: 44))
+                if !k.grid.isHidden {
+                    k.grid.layoutIfNeeded(); c.cgContext.saveGState(); c.cgContext.translateBy(x: k.grid.frame.minX, y: k.grid.frame.minY); k.grid.layer.render(in: c.cgContext); c.cgContext.restoreGState()
+                }
                 if !k.trail.isHidden {
                     c.cgContext.saveGState(); c.cgContext.setAlpha(k.trail.alpha); c.cgContext.beginTransparencyLayer(auxiliaryInfo: nil)
                     k.trail.draw(k.trail.bounds); c.cgContext.endTransparencyLayer(); c.cgContext.restoreGState()
@@ -105,6 +109,10 @@ MainActor.assumeIsolated {
             for (i, name) in [(0, "photo"), (6, "photo-speaking")] { save("\(name)-\(dark ? "dark" : "light")", board(393, style, { $0.photo = photo; $0.photoDark = dark; $0.paint = .photo(dark: dark, solid: solid); scenes[i].2($0) }), style, UIColor(white: dark ? 0.13 : 0.84, alpha: 1)) }
         }
     }
+    // The look before iOS 26, or after it, whichever this simulator is not.
+    Palette.glass.toggle()
+    for (look, style) in [("light", UIUserInterfaceStyle.light), ("dark", .dark)] { save("other-\(look)", board(393, style, { $0.paint = .apple; scenes[2].2($0) }), style, UIColor(white: style == .dark ? 0.17 : 0.84, alpha: 1)) }
+    Palette.glass.toggle()
     for (name, form) in [("zev", KeyForm(make: 0)), ("samsung", KeyForm(make: 2)), ("split", KeyForm(place: 1)), ("left", KeyForm(shape: 1, place: 2)), ("flat", KeyForm(shape: 2, flat: true))] {
         for (look, style) in [("light", UIUserInterfaceStyle.light), ("dark", .dark)] {
             save("form-\(name)-\(look)", board(393, style, { $0.form = form; $0.paint = .plain(form.make); $0.frame.size.height = KeyboardView.height(landscape: false, form: form); scenes[0].2($0) }), style, UIColor(white: style == .dark ? 0.13 : 0.84, alpha: 1))

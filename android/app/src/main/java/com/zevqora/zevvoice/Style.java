@@ -92,6 +92,12 @@ final class Style {
         String t = top(m); int n = sum(m);
         return m.get(t) >= 2 && m.get(t) * 10 >= n * 6 ? t : null;
     }
+    /** Words this user spells in their own way, beginning with these letters: what is meant, and their spelling. */
+    Map<String, String> own(String begun) {
+        Map<String, String> out = new java.util.TreeMap<>();
+        for (String w : words.keySet()) { String t = spelling(w); if (t != null && t.length() > begun.length() && t.startsWith(begun)) out.put(w, t); }
+        return out;
+    }
     /** Bonus for a reading this user has picked before for the same typed letters. */
     double chosen(String latin, String cyrillic) {
         Map<String, Integer> m = words.get(cyrillic); Integer n = m == null ? null : m.get(latin);

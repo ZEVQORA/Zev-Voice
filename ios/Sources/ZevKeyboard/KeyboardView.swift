@@ -7,6 +7,8 @@ import ZevCore
 struct Palette {
     var back: [UIColor] = []
     var key, side, down, text, quiet, line, bubble, voice, accent, onAccent: UIColor
+    /// The lower edge of a key, on the systems where Apple's keys have one.
+    var shadow: UIColor?
 
     static func color(_ v: UInt32, _ a: CGFloat = 1) -> UIColor {
         func part(_ shift: UInt32) -> CGFloat { let byte: UInt32 = (v >> shift) & 255; return CGFloat(byte) / 255.0 }
@@ -15,9 +17,17 @@ struct Palette {
     private static func pair(_ light: UInt32, _ a: CGFloat, _ dark: UInt32, _ b: CGFloat) -> UIColor {
         let day = color(light, a), night = color(dark, b); return UIColor { (t: UITraitCollection) -> UIColor in t.userInterfaceStyle == .dark ? night : day }
     }
-    static let apple = Palette(key: pair(0xFFFFFF, 1, 0xFFFFFF, 0.22), side: pair(0xFFFFFF, 0.55, 0xFFFFFF, 0.11), down: pair(0xB4B9C3, 1, 0xFFFFFF, 0.36),
-                               text: pair(0x000000, 1, 0xFFFFFF, 1), quiet: pair(0x3C3C43, 0.6, 0xEBEBF5, 0.6), line: pair(0x3C3C43, 0.2, 0xEBEBF5, 0.18), bubble: pair(0xFFFFFF, 1, 0x6B6B70, 1),
-                               voice: color(0x0A7CFF), accent: pair(0x0759C4, 1, 0x0A6FD8, 1), onAccent: color(0xFFFFFF))
+    /// From iOS 26 Apple's keys are all of one glass, without an edge, and rounder. Before that the letters are lighter than the other keys and
+    /// stand on a thin shadow. The numbers are measured from both.
+    nonisolated(unsafe) static var glass: Bool = { if #available(iOS 26, *) { return true }; return false }()
+    static var apple: Palette {
+        let key = glass ? pair(0xFFFFFF, 0.9, 0xFFFFFF, 0.164) : pair(0xFFFFFF, 1, 0xFFFFFF, 0.3)
+        let side = glass ? key : pair(0xABB1BA, 1, 0xFFFFFF, 0.12)
+        let down = glass ? pair(0xC3C6CE, 1, 0xFFFFFF, 0.34) : pair(0xFFFFFF, 1, 0xFFFFFF, 0.36)
+        let shadow: UIColor? = glass ? nil : pair(0x000000, 0.3, 0x000000, 0.7)
+        return Palette(key: key, side: side, down: down, text: pair(0x000000, 1, 0xFFFFFF, 1), quiet: pair(0x3C3C43, 0.6, 0xEBEBF5, 0.6), line: pair(0x3C3C43, 0.2, 0xEBEBF5, 0.18),
+                       bubble: pair(0xFFFFFF, 1, 0x6B6B70, 1), voice: color(0x0A7CFF), accent: pair(0x0759C4, 1, 0x0A6FD8, 1), onAccent: color(0xFFFFFF), shadow: shadow)
+    }
     /// Keys on the user's own picture.
     static func photo(dark: Bool, solid: Double) -> Palette {
         let base: UInt32 = dark ? 0x000000 : 0xffffff, light: UInt32 = 0xffffff, navy: UInt32 = 0x022259
@@ -100,24 +110,38 @@ enum Offer: Equatable {
 }
 
 @MainActor private func fill(_ r: CGRect, _ radius: CGFloat, _ color: UIColor) { color.setFill(); UIBezierPath(roundedRect: r, cornerRadius: radius).fill() }
+/// `KeyForm.fonts`, as the user chose it.
+@MainActor private var letters = 0
+@MainActor private func font(_ size: CGFloat, _ weight: UIFont.Weight) -> UIFont {
+    if letters == 1, let f = UIFont(name: weight == .regular ? "Onest-Regular" : "Onest-Medium", size: size) { return f }
+    return .systemFont(ofSize: size, weight: letters == 2 ? .bold : weight)
+}
 @MainActor private func label(_ s: String, _ r: CGRect, _ size: CGFloat, _ color: UIColor, _ weight: UIFont.Weight = .regular) {
     let style = NSMutableParagraphStyle(); style.alignment = .center; style.lineBreakMode = .byTruncatingTail
-    func face(_ size: CGFloat) -> UIFont { .systemFont(ofSize: size, weight: weight) }
-    var font = face(size)
-    let wide = (s as NSString).size(withAttributes: [.font: font]).width
-    if wide > r.width { font = face(max(12, size * r.width / wide - 0.3)) }
-    (s as NSString).draw(in: CGRect(x: r.minX, y: r.midY - font.lineHeight / 2, width: r.width, height: font.lineHeight), withAttributes: [.font: font, .foregroundColor: color, .paragraphStyle: style])
+    var face = font(size, weight)
+    let wide = (s as NSString).size(withAttributes: [.font: face]).width
+    if wide > r.width { face = font(max(12, size * r.width / wide - 0.3), weight) }
+    (s as NSString).draw(in: CGRect(x: r.minX, y: r.midY - face.lineHeight / 2, width: r.width, height: face.lineHeight), withAttributes: [.font: face, .foregroundColor: color, .paragraphStyle: style])
 }
 
 /// Draws the keys and turns fingers into key presses. Knows nothing about the text field.
 final class KeyboardView: UIView, UIInputViewAudioFeedback {
     private static let strip: CGFloat = 44
-    static func height(landscape: Bool, form: KeyForm = KeyForm()) -> CGFloat { strip + 4 * ((landscape ? 38 : 52) * CGFloat(form.tall)).rounded() + 4 }
+    static func height(landscape: Bool, form: KeyForm = KeyForm()) -> CGFloat { strip + 4 * ((landscape ? 38 : 54) * CGFloat(form.tall)).rounded() + 2 }
     var enableInputClicksWhenVisible: Bool { true }
 
-    var page = Keys.Page.mn, emojiSet = 0, shift = false, capsLock = false, english = false, convert = false, globe = false
+    var page = Keys.Page.mn, shift = false, capsLock = false, english = false, convert = false, globe = false
     /// False: automatic correction is off in the app.
     var convertible = true
+    /// Nobody types: there is room for the choice between Latin and Cyrillic. While somebody types the words have the whole strip.
+    var idle = true
+    private var choosing: Bool { english && convertible && (convert || idle) }
+    let grid = EmojiGrid()
+    /// The group of emoji in sight.
+    private var group = 0
+    /// The language, on the space bar for a moment after it changed.
+    private let tongue = UILabel()
+    private var told: Keys.Page?
     var suggestions: [Typist.Suggestion] = [], draft: String?
     /// Temuge, for the button that opens the line to Zev.
     var face: UIImage?
@@ -139,7 +163,7 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
     /// Called when a finger lands on a key.
     var touched: (() -> Void)?
     var paint = Palette.apple { didSet { drawn = ""; relayout() } }
-    var form = KeyForm() { didSet { if form != oldValue { drawn = ""; relayout() } } }
+    var form = KeyForm() { didSet { letters = form.font; if form != oldValue { drawn = ""; relayout() } } }
     /// How much the picture is dimmed.
     var dim = CGFloat(Picture.dim) { didSet { if dim != oldValue { cut = nil; drawn = ""; relayout() } } }
     /// The user's own picture. It is cut to size once, not at every tap.
@@ -172,7 +196,9 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
     init(delegate: KeyboardViewDelegate) {
         self.delegate = delegate; super.init(frame: .zero)
         isMultipleTouchEnabled = true; backgroundColor = .clear; isOpaque = false; contentMode = .redraw; clipsToBounds = false
-        addSubview(wave); wave.isHidden = true; addSubview(caret); caret.isHidden = true; addSubview(trail)
+        addSubview(wave); wave.isHidden = true; addSubview(caret); caret.isHidden = true; addSubview(trail); addSubview(grid); grid.isHidden = true; addSubview(tongue); tongue.textAlignment = .center; tongue.isUserInteractionEnabled = false; tongue.isAccessibilityElement = false; tongue.alpha = 0
+        grid.picked = { [weak self] s in self?.touched?(); self?.delegate?.press(Keys.sign(s), s) }
+        grid.moved = { [weak self] g in guard let self, g != group else { return }; group = g; setNeedsDisplay(CGRect(x: 0, y: grid.frame.maxY, width: bounds.width, height: bounds.height - grid.frame.maxY)) }
         registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (v: KeyboardView, _: UITraitCollection) in v.setNeedsDisplay() }
     }
     required init?(coder: NSCoder) { nil }
@@ -213,8 +239,12 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
     func relayout() {
         guard bounds.width > 0 else { return }
         measure()
-        let now = "\(bounds.size) \(lift) \(page) \(emojiSet) \(shift) \(capsLock) \(english) \(globe)", same = now == drawn; drawn = now
-        if !same { keys = Keys.layout(page, emoji: emojiSet, width: bounds.width, top: Self.strip + lift, row: (bounds.height - Self.strip - lift - 4) / 4, globe: globe, form: form) }
+        let room: CGFloat = (bounds.height - Self.strip - lift - 2) / 4, edge: Double = quietSpace && bounds.width < 500 ? 3.67 : 0
+        let now = "\(bounds.size) \(lift) \(page) \(shift) \(capsLock) \(english) \(globe)", same = now == drawn; drawn = now
+        if !same { keys = Keys.layout(page, width: bounds.width, top: Self.strip + lift, row: room, globe: globe, form: form, margin: edge) }
+        grid.isHidden = page != .emoji
+        if !grid.isHidden { grid.fit(CGRect(x: 0, y: Self.strip + lift, width: bounds.width, height: 3 * room), paint) }
+        tell()
         slots = []
         var left: CGFloat = 4; let right = bounds.width - (opens ? 166 : 54)
         mic?.frame = CGRect(x: right, y: lift, width: bounds.width - right, height: Self.strip)
@@ -229,7 +259,7 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
             }
         } else if offers.isEmpty {
             if beside, draft == nil { slots.append((CGRect(x: left, y: 0, width: 44, height: Self.strip), Offer.zev.title, false, { [weak self] in self?.delegate?.take(.zev) })); left += 44 }
-            if english && convertible { slots.append((CGRect(x: left, y: 0, width: 66, height: Self.strip), convert ? "Кирилл" : "Латин", convert, { [weak self] in self?.delegate?.toggleConvert() })); left += 70 }
+            if choosing { slots.append((CGRect(x: left, y: 0, width: 66, height: Self.strip), convert ? "Кирилл" : "Латин", convert, { [weak self] in self?.delegate?.toggleConvert() })); left += 70 }
         }
         if voice != nil || line != nil {
         } else if !offers.isEmpty {
@@ -241,9 +271,26 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
             let w = (right - left) / CGFloat(max(1, suggestions.count))
             for (i, s) in suggestions.enumerated() { slots.append((CGRect(x: left + CGFloat(i) * w, y: 0, width: w, height: Self.strip), s.text, s.primary, { [weak self] in self?.delegate?.pick(s.text) })) }
         }
-        accessibilityElements = slots.map { slot in element(slot.title, slot.rect, slot.run) } + [mic].compactMap { $0 }
-            + keyElements(same)
+        var all: [Any] = slots.map { slot in element(slot.title, slot.rect, slot.run) }
+        if let mic { all.append(mic) }
+        if page == .emoji { all.append(grid) }
+        accessibilityElements = all + keyElements(same)
         same ? setNeedsDisplay(top) : setNeedsDisplay()
+    }
+    /// Keys like Apple's own.
+    private var apples: Bool { form.make == KeyForm.iphone }
+    private var quietSpace: Bool { apples && Palette.glass }
+    /// Apple's space bar is empty; the language stands on it for a moment.
+    private func tell() {
+        tongue.isHidden = !quietSpace || page != .mn && page != .en
+        guard !tongue.isHidden, let k = keys.first(where: { $0.kind == .space }) else { return }
+        tongue.frame = seen(k); if told == page { return }; told = page
+        tongue.text = page == .mn ? "Монгол" : "English"; tongue.font = font(16, .regular); tongue.textColor = paint.quiet; tongue.layer.removeAllAnimations(); tongue.alpha = 1
+        UIView.animate(withDuration: 0.35, delay: 1.2, options: [.allowUserInteraction, .curveEaseOut]) { self.tongue.alpha = 0 }
+    }
+    /// Opens the emoji, or goes to a group of them.
+    func emoji(_ name: String) {
+        if page != .emoji { page = .emoji; group = 0; relayout(); grid.start() } else if let g = Keys.groups.firstIndex(of: name) { grid.go(g) }
     }
     private var elements: [Element] = []
     private func keyElements(_ same: Bool) -> [Element] {
@@ -261,8 +308,8 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
 
     // MARK: drawing
 
-    private func symbol(_ name: String, _ r: CGRect, _ size: CGFloat) {
-        guard let i = UIImage(systemName: name, withConfiguration: UIImage.SymbolConfiguration(pointSize: size, weight: .regular))?.withTintColor(paint.text, renderingMode: .alwaysOriginal) else { return }
+    private func symbol(_ name: String, _ r: CGRect, _ size: CGFloat, _ color: UIColor? = nil) {
+        guard let i = UIImage(systemName: name, withConfiguration: UIImage.SymbolConfiguration(pointSize: size, weight: .regular))?.withTintColor(color ?? paint.text, renderingMode: .alwaysOriginal) else { return }
         i.draw(at: CGPoint(x: r.midX - i.size.width / 2, y: r.midY - i.size.height / 2))
     }
     private func drawClose() {
@@ -302,7 +349,7 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
         if let voice { drawVoice(voice) } else if line != nil { drawLine(); return }
         let words = voice == nil && offers.isEmpty && draft == nil
         for (i, s) in slots.enumerated() where voice == nil {
-            let r = s.rect.insetBy(dx: 3, dy: 5), lead = words && beside ? 1 : 0, toggle = english && convertible && offers.isEmpty && i == lead
+            let r = s.rect.insetBy(dx: 3, dy: 5), lead = words && beside ? 1 : 0, toggle = choosing && offers.isEmpty && i == lead
             if offers.isEmpty ? i < lead : offers[i] == .zev, let face, let c = UIGraphicsGetCurrentContext() {
                 let round = CGRect(x: r.midX - 15, y: r.midY - 15, width: 30, height: 30)
                 c.saveGState(); UIBezierPath(ovalIn: round).addClip(); face.draw(in: round, blendMode: .normal, alpha: i == pressedSlot ? 0.6 : 1); c.restoreGState(); continue
@@ -318,27 +365,43 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
             }
             if photo != nil { fill(r, 9, i == pressedSlot ? paint.down : paint.side); label(s.title, r.insetBy(dx: 5, dy: 0), 17, paint.text); continue }
             // As Apple shows them: a hairline between the words, and a key under the one that the space bar will take.
-            if s.primary || i == pressedSlot { fill(r, 8, paint.key) }
-            else if i > 0, !slots[i - 1].primary, i != lead + (english && convertible ? 1 : 0) { paint.line.setFill(); UIBezierPath(roundedRect: CGRect(x: s.rect.minX, y: 13, width: 1, height: Self.strip - 26), cornerRadius: 0.5).fill() }
+            if s.primary || i == pressedSlot { fill(r, quietSpace ? r.height / 2 : 8, paint.key) }
+            else if i > 0, !slots[i - 1].primary, i != lead + (choosing ? 1 : 0) { paint.line.setFill(); UIBezierPath(roundedRect: CGRect(x: s.rect.minX, y: 10, width: 1, height: Self.strip - 20), cornerRadius: 0.5).fill() }
             label(s.title, r.insetBy(dx: 5, dy: 0), 17, paint.text)
         }
     }
     private func drawKeys(_ dirty: CGRect) {
-        let blank = fingers.values.contains { $0.dragging }, corner = CGFloat(form.radius), like = form.make == KeyForm.samsung
+        let blank = fingers.values.contains { $0.dragging }, corner = apples && form.shape == 0 ? (Palette.glass ? 8.2 : 5) : CGFloat(form.radius), like = form.make == KeyForm.samsung
+        var big: CGFloat = 21
+        if apples { big = page == .en ? 25 : page == .mn ? 23.5 : 22; if upper, page == .en || page == .mn { big -= 2.5 } }
+        else if !like { big = upper ? 22 : 24; if bounds.width <= 500 { big -= 1 } }
         for k in keys where rect(k).intersects(dirty) {
             let r = seen(k), down = fingers.values.contains { $0.key == k } && !pops(k), plain = k.kind == .text || k.kind == .space
-            if !(form.flat && k.kind == .text && !down) { fill(r, min(corner, r.height / 2), down ? paint.down : plain || k.kind == .shift && upper ? paint.key : paint.side) } // flat: only letters, no boxes
+            if page == .emoji {
+                let one = r.insetBy(dx: -1.5, dy: 0), on = k.text == Keys.groups[group] || down
+                if on { fill(CGRect(x: one.midX - min(17, one.width / 2), y: one.midY - 17, width: min(34, one.width), height: 34), 10, paint.key) }
+                switch k.kind {
+                case .page: label(english ? "ABC" : k.text, one, 16, paint.text)
+                case .delete: symbol(down ? "delete.left.fill" : "delete.left", one, 18)
+                case .globe: symbol("globe", one, 18)
+                default:
+                    let g = Keys.groups.firstIndex(of: k.text) ?? 0
+                    Keys.icons[g].isEmpty ? label("^_^", one, 12, on ? paint.text : paint.quiet, .medium) : symbol(Keys.icons[g], one, 16, on ? paint.text : paint.quiet)
+                }
+                continue
+            }
+            if !(form.flat && k.kind == .text && !down) { if let shadow = paint.shadow { fill(r.offsetBy(dx: 0, dy: 1), min(corner, r.height / 2), shadow) }; fill(r, min(corner, r.height / 2), down ? paint.down : plain || k.kind == .shift && upper ? paint.key : paint.side) } // flat: only letters, no boxes
             if blank && k.kind != .space { continue }
             switch k.kind {
-            case .text: label(shown(k), r.insetBy(dx: -2, dy: 0), page == .emoji ? 27 : like ? 21 : (upper ? 22 : 24) - (bounds.width > 500 ? 0 : 1), paint.text)
-            case .space: label(blank ? "" : page == .mn ? "Монгол" : page == .en ? "English" : "зай", r, 15, paint.quiet)
+            case .text: label(shown(k), r.insetBy(dx: -2, dy: 0), big, paint.text)
+            case .space: if !quietSpace || blank { label(blank ? "" : page == .mn ? "Монгол" : page == .en ? "English" : "зай", r, 15, paint.quiet) }
             case .shift: symbol(capsLock ? "capslock.fill" : shift ? "shift.fill" : "shift", r, 18)
             case .delete: symbol(down ? "delete.left.fill" : "delete.left", r, 18)
             case .enter: line == nil ? symbol("return", r, 18) : label("Асуух", r.insetBy(dx: 2, dy: 0), 16, paint.text)
             case .globe: symbol("globe", r, 19)
-            case .emoji: k.text == "😊" ? symbol("face.smiling", r, 21) : symbol(k.text == "‹" ? "chevron.left" : "chevron.right", r, 17)
+            case .emoji: symbol("face.smiling", r, 21)
             case .language: label(page == .en || page != .mn && english ? "МН" : "EN", r, 16, paint.text)
-            case .page: label(k.text == "АБВ" ? english ? "ABC" : k.text : !like ? k.text : k.text == "#+=" ? "1/2" : page == .more ? "2/2" : "!#1", r, 16, paint.text)
+            case .page: label(k.text == "АБВ" ? english ? "ABC" : k.text : !like ? k.text : k.text == "#+=" ? "1/2" : page == .more ? "2/2" : "!#1", r, apples ? 17.5 : 16, paint.text)
             }
         }
     }
@@ -350,6 +413,10 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
     /// The pressed letter grows out of its key, as on Apple's keyboard. It has a view of its own: a tap draws only that.
     func pop(_ key: Keys.Key, choices open: CGRect? = nil, choice: Int = 0) -> PopView {
         let k = seen(key)
+        if open == nil, quietSpace { // from iOS 26: a letter of its own over the key, not grown out of it
+            let high = min(65, k.minY - 3.3), wide: CGFloat = 57
+            return PopView(key: nil, head: CGRect(x: min(max(1, k.midX - wide / 2), bounds.width - 1 - wide), y: k.minY - 3.3 - high, width: wide, height: high), letters: [shown(key)], choice: nil, paint: paint)
+        }
         let head = open ?? CGRect(x: min(max(1, k.midX - k.width / 2 - 11), bounds.width - 1 - k.width - 22), y: max(0, k.minY - 57), width: k.width + 22, height: min(52, k.minY - 5))
         return PopView(key: open == nil ? k : nil, head: head, letters: open == nil ? [shown(key)] : key.more.map { upper ? $0.uppercased() : $0 }, choice: open == nil ? nil : choice, paint: paint)
     }
@@ -451,10 +518,50 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
         case .page: return k.text == "АБВ" ? "Үсэг" : "Тоо, тэмдэг"
         case .language: return "Хэл солих"
         case .globe: return "Дараагийн гар"
-        case .emoji: return k.text == "‹" ? "Өмнөх эможи" : k.text == "›" ? "Дараагийн эможи" : "Эможи"
+        case .emoji: return Keys.groups.firstIndex(of: k.text).map { Keys.said[$0] } ?? "Эможи"
         case .text: return shown(k)
         }
     }
+}
+
+/// All emoji, as Apple shows them: four rows that scroll to the side, group after group.
+final class EmojiGrid: UICollectionView, UICollectionViewDataSource, UICollectionViewDelegateFlowLayout {
+    private final class Face: UICollectionViewCell {
+        let sign = UILabel(), under = UIView()
+        override init(frame: CGRect) {
+            super.init(frame: frame); under.layer.cornerRadius = 9; under.layer.cornerCurve = .continuous; selectedBackgroundView = under
+            sign.textAlignment = .center; sign.adjustsFontSizeToFitWidth = true; sign.minimumScaleFactor = 0.5; sign.frame = contentView.bounds; sign.autoresizingMask = [.flexibleWidth, .flexibleHeight]; contentView.addSubview(sign)
+            isAccessibilityElement = true; accessibilityTraits = .keyboardKey
+        }
+        required init?(coder: NSCoder) { nil }
+    }
+    var picked: ((String) -> Void)?, moved: ((Int) -> Void)?
+    private var groups: [[String]] = [], paint = Palette.apple
+    init() {
+        let l = UICollectionViewFlowLayout(); l.scrollDirection = .horizontal; l.minimumLineSpacing = 0; l.minimumInteritemSpacing = 0
+        super.init(frame: .zero, collectionViewLayout: l)
+        backgroundColor = .clear; showsHorizontalScrollIndicator = false; alwaysBounceHorizontal = true; contentInsetAdjustmentBehavior = .never
+        dataSource = self; delegate = self; register(Face.self, forCellWithReuseIdentifier: "face")
+    }
+    required init?(coder: NSCoder) { nil }
+    func fit(_ r: CGRect, _ p: Palette) {
+        paint = p; guard frame != r || groups != Keys.emoji else { return }
+        frame = r; groups = Keys.emoji; collectionViewLayout.invalidateLayout(); reloadData()
+    }
+    func start() { contentOffset = .zero; moved?(0) }
+    func go(_ g: Int) { if groups.indices.contains(g), !groups[g].isEmpty { scrollToItem(at: IndexPath(item: 0, section: g), at: .left, animated: !UIAccessibility.isReduceMotionEnabled) } }
+    func numberOfSections(in _: UICollectionView) -> Int { groups.count }
+    func collectionView(_: UICollectionView, numberOfItemsInSection s: Int) -> Int { groups[s].count }
+    func collectionView(_: UICollectionView, cellForItemAt i: IndexPath) -> UICollectionViewCell {
+        let c = dequeueReusableCell(withReuseIdentifier: "face", for: i); guard let f = c as? Face else { return c }
+        let s = groups[i.section][i.item]; f.sign.text = s; f.accessibilityLabel = s; f.sign.font = .systemFont(ofSize: Keys.groups[i.section] == "signs" ? 17 : 32); f.sign.textColor = paint.text; f.under.backgroundColor = paint.key; return f
+    }
+    func collectionView(_: UICollectionView, layout _: UICollectionViewLayout, sizeForItemAt i: IndexPath) -> CGSize {
+        CGSize(width: Keys.groups[i.section] == "signs" ? 92 : 46, height: (bounds.height / 4).rounded(.down) - 0.5)
+    }
+    func collectionView(_: UICollectionView, layout _: UICollectionViewLayout, insetForSectionAt s: Int) -> UIEdgeInsets { groups[s].isEmpty ? .zero : UIEdgeInsets(top: 0, left: 5, bottom: 0, right: 11) }
+    func collectionView(_: UICollectionView, didSelectItemAt i: IndexPath) { deselectItem(at: i, animated: true); picked?(groups[i.section][i.item]) }
+    func scrollViewDidScroll(_: UIScrollView) { if let g = indexPathForItem(at: CGPoint(x: contentOffset.x + 40, y: 6))?.section { moved?(g) } }
 }
 
 /// One pressed letter, or the letters behind a long press.
@@ -468,7 +575,7 @@ final class PopView: UIView {
     required init?(coder: NSCoder) { nil }
     override func draw(_ dirty: CGRect) {
         guard let c = UIGraphicsGetCurrentContext() else { return }
-        let shape = UIBezierPath(roundedRect: head, cornerRadius: 11)
+        let shape = UIBezierPath(roundedRect: head, cornerRadius: Palette.glass && key == nil && choice == nil ? 15 : 11)
         if let k = key {
             let neck = UIBezierPath(), r = head, top = r.maxY - 12
             neck.move(to: CGPoint(x: r.minX, y: top)); neck.addLine(to: CGPoint(x: r.maxX, y: top))

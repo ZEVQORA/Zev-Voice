@@ -26,11 +26,20 @@ final class CoreTests: XCTestCase {
             XCTAssertEqual(p[0] == "read" ? Self.words.toCyrillic(p[1]) : Translit.toLatin(p[1], nil), p[2], p[1])
         }
     }
+    /// Latin stays Latin, also in what is offered: English, or Mongolian as they spell it.
+    func testLatinOffers() throws {
+        for line in try String(contentsOf: Self.shared.appendingPathComponent("latin.tsv"), encoding: .utf8).split(separator: "\n") where !line.hasPrefix("#") {
+            let p = line.split(separator: "\t", omittingEmptySubsequences: false).map(String.init), (t, f) = make(true); f.before = p[0]
+            XCTAssertEqual(t.suggestions().map(\.text).joined(separator: " | "), p[1], "offered for \(p[0])")
+        }
+        let (t, f) = make(true); for (a, b) in [("khaana", "хаана"), ("khool", "хоол"), ("khun", "хүн")] { t.style.observe(a, b) }
+        f.before = "ire"; XCTAssertTrue(t.suggestions().contains { $0.text == "irekh" })
+    }
     func testTyping() {
         var (t, f) = make(true)
-        write(t, "sain bna"); XCTAssertTrue(t.suggestions().contains { $0.text == "байна" }); write(t, " uu"); XCTAssertEqual(f.before, "sain bna uu")
+        write(t, "sain bna"); XCTAssertFalse(t.suggestions().contains { Translit.hasCyrillic($0.text) }); write(t, " uu"); XCTAssertEqual(f.before, "sain bna uu")
         (t, f) = make(true); write(t, "zugeer"); t.pick("зүгээр"); t.type("."); XCTAssertEqual(f.before, "зүгээр. ")
-        (t, f) = make(true, true); write(t, "bi margaash ochno deploy hiihgui "); XCTAssertEqual(f.before, "би маргааш очно deploy хийхгүй ")
+        (t, f) = make(true, true); write(t, "bi margaash"); XCTAssertEqual(t.suggestions().first?.text, "маргааш"); write(t, " ochno deploy hiihgui "); XCTAssertEqual(f.before, "би маргааш очно deploy хийхгүй ")
         XCTAssertTrue(t.delete()); XCTAssertEqual(f.before, "би маргааш очно deploy hiihgui "); XCTAssertFalse(t.delete())
         (t, f) = make(false); write(t, "сайн"); t.space(quick: false); t.space(quick: true); XCTAssertEqual(f.before, "сайн. ")
         (t, f) = make(false); write(t, "маргаа"); XCTAssertTrue(t.suggestions().contains { $0.text == "маргааш" })
@@ -47,18 +56,21 @@ final class CoreTests: XCTestCase {
     }
     func testKeys() {
         for make in 0..<3 { for globe in [false, true] { for p in [Keys.Page.mn, .en, .numbers, .more, .emoji] { for w in [320.0, 375, 393, 430, 852] {
-            let keys = Keys.layout(p, width: w, top: 44, row: 54, globe: globe, form: KeyForm(make: make))
-            for x in stride(from: 1.0, to: w, by: 7) { for y in stride(from: 45.0, to: 44 + 4 * 54, by: 9) { XCTAssertEqual(keys.filter { $0.contains(x, y) }.count, 1, "\(p) \(w) \(x) \(y)") } }
+          for margin in [0, 3.67] {
+            let keys = Keys.layout(p, width: w, top: 44, row: 54, globe: globe, form: KeyForm(make: make), margin: margin)
+            XCTAssertEqual(keys.map { $0.x + $0.before }.min()!, margin, accuracy: 1, "nothing is drawn at the edge")
+            let from: Double = p == .emoji ? 207 : 45, to: Double = 260
+            for x in stride(from: 1.0, to: w, by: 7) { for y in stride(from: from, to: to, by: 9) { XCTAssertEqual(keys.filter { $0.contains(x, y) }.count, 1, "\(p) \(w) \(x) \(y)") } }
             guard make == KeyForm.iphone else { continue }
             let drawn = keys.filter { $0.kind == .text && p != .emoji && ($0.y < 44 + 2 * 54 || p == .mn || p == .en) }.map { $0.width - $0.before - $0.after }
             for d in drawn { XCTAssertEqual(d, drawn[0], accuracy: 0.001, "letters are drawn equally wide") }
-        } } } }
+        } } } } }
     }
     func testForms() {
         // Android's Keys.java builds the same: names of the choices, a row of digits, two spaces for two thumbs.
         XCTAssertEqual(Set(Keys.layout(.mn, width: 393, top: 0, row: 55, form: KeyForm(make: KeyForm.samsung)).map(\.y)).count, 5)
         XCTAssertEqual(Keys.layout(.mn, width: 393, top: 0, row: 55, form: KeyForm(make: KeyForm.zev)).filter { $0.text == "." }.count, 1)
-        for place in 1...3 { for make in 0..<3 { for p in [Keys.Page.mn, .en, .numbers, .emoji] {
+        for place in 1...3 { for make in 0..<3 { for p in [Keys.Page.mn, .en, .numbers] {
             let plain = Keys.layout(p, width: 393, top: 0, row: 55, form: KeyForm(make: make)), keys = Keys.layout(p, width: 393, top: 0, row: 55, form: KeyForm(make: make, place: place))
             XCTAssertEqual(keys.count, plain.count + (place == 1 ? 1 : 0)); XCTAssertEqual(Set(keys.map(\.text)), Set(plain.map(\.text)))
             for k in keys { XCTAssertTrue(k.x >= 0 && k.x + k.width <= 393.01); XCTAssertEqual(Keys.at(keys, k.x + k.width / 2, k.y + 5), k) }
@@ -70,12 +82,11 @@ final class CoreTests: XCTestCase {
     func testEmoji() throws {
         let t = try String(contentsOf: Self.shared.appendingPathComponent("emoji.tsv"), encoding: .utf8)
         for age in 0...4 {
-            let pages = Keys.pages(t, age: age); XCTAssertGreaterThan(pages.count, 8)
-            for p in pages { XCTAssertEqual(p.count, 3); XCTAssertLessThanOrEqual(p[2].split(separator: " ").count, 7, "room for delete") }
+            let all = Keys.pages(t, age: age); XCTAssertEqual(all.count, Keys.icons.count); XCTAssertEqual(all.count, Keys.said.count)
+            XCTAssertTrue(all.allSatisfy { !$0.isEmpty }); XCTAssertGreaterThan(all[1].count, 300); XCTAssertEqual(all[8][0], "🇲🇳")
         }
-        XCTAssertTrue(Keys.pages(t, age: 1)[0][0].hasPrefix("😭 💀")); XCTAssertTrue(Keys.pages(t, age: 4)[0][0].hasPrefix("🙏"))
-        Keys.emoji = Keys.pages(t, age: 1)
-        for n in Keys.emoji.indices { for w in [320.0, 430] { let keys = Keys.layout(.emoji, emoji: n, width: w, top: 44, row: 54); for x in stride(from: 1.0, to: w, by: 7) { for y in stride(from: 45.0, to: 44 + 4 * 54, by: 9) { XCTAssertEqual(keys.filter { $0.contains(x, y) }.count, 1) } } } }
+        XCTAssertEqual(Keys.pages(t, age: 1)[0][0], "😭"); XCTAssertEqual(Keys.pages(t, age: 4)[0][0], "🙏"); XCTAssertNotEqual(Keys.pages(t, age: 1)[9], Keys.pages(t, age: 4)[9])
+        XCTAssertEqual(Keys.recent(["🎉", "😂", "🎉"], ["😂", "a"]), ["🎉", "😂", "a"], "the last one first, each once")
         let f = Field(); let typist = Typist(); typist.editor = f; f.before = "bna"; typist.sign("(T_T)"); XCTAssertEqual(f.before, "bna(T_T)", "a sign corrects nothing")
     }
     func testThemes() throws {
@@ -182,9 +193,9 @@ final class CoreTests: XCTestCase {
         for line in try String(contentsOf: Self.shared.appendingPathComponent("lexicon.tsv"), encoding: .utf8).split(separator: "\n") where taught < 900 && line.hasPrefix("m\t") {
             let w = String(line.split(separator: "\t")[1]); if !w.contains(" ") { t.style.observe(Translit.toLatin(w, nil), w); taught += 1 }
         }
-        XCTAssertEqual(t.style.learnedWords, 600); write(t, "margaash"); let once = t.suggestions(); XCTAssertTrue(once.map(\.text).contains("маргааш")); XCTAssertEqual(once, t.suggestions())
+        XCTAssertEqual(t.style.learnedWords, 600); write(t, "margaash"); t.convert = true; let once = t.suggestions(); XCTAssertTrue(once.map(\.text).contains("маргааш")); XCTAssertEqual(once, t.suggestions()); t.convert = false
         // What was worked out before is worked out again when something new was learned.
-        write(t, " ny"); let second = t.suggestions()[1].text; for _ in 0..<3 { t.style.observe("ny", second) }; XCTAssertEqual(t.suggestions().first?.text, second); XCTAssertEqual(f.before, "margaash ny")
+        write(t, " ny"); t.convert = true; let second = t.suggestions()[1].text; for _ in 0..<3 { t.style.observe("ny", second) }; XCTAssertEqual(t.suggestions().first?.text, second); XCTAssertEqual(f.before, "margaash ny")
         let next = Self.words.next("сайн").first!; XCTAssertEqual(Self.words.complete(String(next.prefix(1)), previous: "сайн").first, next)
     }
     func testAskRows() {

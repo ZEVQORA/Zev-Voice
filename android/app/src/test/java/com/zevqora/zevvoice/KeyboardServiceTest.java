@@ -94,8 +94,24 @@ public class KeyboardServiceTest {
         touch(MotionEvent.ACTION_DOWN, at(Keys.Kind.TEXT, "р")); shoot("mn-popup"); touch(MotionEvent.ACTION_CANCEL, at(Keys.Kind.TEXT, "р"));
         tap(at(Keys.Kind.PAGE, "123")); assertEquals(Keys.Page.NUMBERS, board.page); shoot("numbers");
         tap(at(Keys.Kind.PAGE, "#+=")); assertEquals(Keys.Page.MORE, board.page); tap(at(Keys.Kind.PAGE, "АБВ")); assertEquals(Keys.Page.MN, board.page);
-        tap(at(Keys.Kind.EMOJI, "😊")); tap(at(Keys.Kind.TEXT, "😂")); tap(at(Keys.Kind.TEXT, "❤️")); assertEquals("😂❤️", text()); shoot("emoji");
+        tap(at(Keys.Kind.EMOJI, "😊")); layout(); tap(at(Keys.Kind.TEXT, "😂")); tap(at(Keys.Kind.TEXT, "❤️")); assertEquals("😂❤️", text()); shoot("emoji");
         tap(at(Keys.Kind.DELETE, null)); assertEquals("😂", text()); tap(at(Keys.Kind.DELETE, null)); assertEquals("", text());
+    }
+    /** All emoji: a finger scrolls them, a key goes to a group, and the one used last stands first the next time. */
+    @Test public void everyEmoji() throws Exception {
+        tap(at(Keys.Kind.EMOJI, "😊")); layout(); float d = root.getResources().getDisplayMetrics().density; float[] p = at(Keys.Kind.TEXT, "😂");
+        touch(MotionEvent.ACTION_DOWN, p); for (int i = 1; i < 9; i++) touch(MotionEvent.ACTION_MOVE, new float[]{p[0], p[1] - i * 20 * d}); touch(MotionEvent.ACTION_UP, new float[]{p[0], p[1] - 160 * d}); layout();
+        assertEquals("scrolling types nothing", "", text()); shoot("emoji-people");
+        tap(at(Keys.Kind.EMOJI, "🏁")); Shadows.shadowOf(Looper.getMainLooper()).idleFor(600, TimeUnit.MILLISECONDS); board.computeScroll(); layout(); shoot("emoji-flags");
+        board.emoji(0); board.page = Keys.Page.MN; board.emoji(4); layout(); tap(at(Keys.Kind.TEXT, "🏆")); assertEquals("🏆", text());
+        tap(at(Keys.Kind.PAGE, "АБВ")); tap(at(Keys.Kind.EMOJI, "😊")); layout(); assertEquals("🏆", Keys.EMOJI[0][0]); tap(at(Keys.Kind.TEXT, "🏆")); assertEquals("🏆🏆", text()); shoot("emoji-recent");
+        tap(at(Keys.Kind.DELETE, null)); assertEquals("🏆", text());
+    }
+    /** The three fonts, and the look a Samsung has before its owner chose one. */
+    @Test public void fonts() throws Exception {
+        Store s = new Store(service); type("сайн"); shoot("font-0"); for (int i = 1; i < 3; i++) { s.number("font", i, true); again(); type("а"); shoot("font-" + i); } s.number("font", 0, true);
+        String was = android.os.Build.MANUFACTURER; org.robolectric.util.ReflectionHelpers.setStaticField(android.os.Build.class, "MANUFACTURER", "samsung"); s.remove("make");
+        try { assertEquals(Keys.SAMSUNG, Skin.of(service).make); s.number("make", 0, true); assertEquals("what they chose stays", Keys.ZEV, Skin.of(service).make); } finally { org.robolectric.util.ReflectionHelpers.setStaticField(android.os.Build.class, "MANUFACTURER", was); s.remove("make"); }
     }
     @Test public void slidingOnSpaceMovesTheCursor() throws Exception {
         type("сайн"); float[] p = at(Keys.Kind.SPACE, null); float d = root.getResources().getDisplayMetrics().density;

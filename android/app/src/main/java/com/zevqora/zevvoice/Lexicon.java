@@ -27,6 +27,8 @@ final class Lexicon {
 
     private final Map<String, Integer> mn = new HashMap<>(120_000), en = new HashMap<>(26_000), pairs = new HashMap<>(90_000);
     private final Map<String, String> chat = new HashMap<>();
+    /** The same by meaning, as they stand in the file: what is meant, then its short forms, the usual one first. */
+    private final List<String[]> shorts = new ArrayList<>();
     private final Map<String, String[]> byKey = new HashMap<>();
     private final Map<String, String[]> after = new HashMap<>();
     private String[] mnSorted = {}, enSorted = {};
@@ -54,14 +56,16 @@ final class Lexicon {
         try (BufferedReader r = new BufferedReader(new InputStreamReader(chatWords, StandardCharsets.UTF_8))) {
             for (String line; (line = r.readLine()) != null; ) {
                 String[] p = line.split("\t");
-                if (p.length == 2 && !line.startsWith("#")) for (String s : p[1].split(" ")) x.chat.put(s, p[0]);
+                if (p.length == 2 && !line.startsWith("#")) { x.shorts.add((p[0] + "\t" + p[1].replace(' ', '\t')).split("\t")); for (String s : p[1].split(" ")) x.chat.put(s, p[0]); }
             }
         }
         Map<String, String> known = new HashMap<>();
         try (BufferedReader r = new BufferedReader(new InputStreamReader(english, StandardCharsets.UTF_8))) {
             for (String line; (line = r.readLine()) != null; ) if (!line.startsWith("#")) { String[] p = line.split("\t"); for (String s : p[1].split(" ")) known.put(s, p[0]); }
         }
-        Translit.english = known;
+        Translit.english = known; Map<String, String> proper = new HashMap<>();
+        for (String w : known.values()) if (!w.equals(w.toLowerCase(Locale.ROOT))) proper.put(w.toLowerCase(Locale.ROOT), w);
+        Translit.proper = proper;
         return x;
     }
     private static int[] scores(String[] words, Map<String, Integer> of) { int[] s = new int[words.length]; for (int i = 0; i < s.length; i++) s[i] = of.get(words[i]); return s; }
@@ -155,28 +159,94 @@ final class Lexicon {
         String[] all = cyr ? mnSorted : enSorted; int[] score = cyr ? mnScore : enScore;
         int at = Arrays.binarySearch(all, p); if (at < 0) at = -at - 1;
         // Only the best few are kept: a first letter begins thousands of words.
-        int[] best = new int[max]; double[] most = new double[max]; int n = 0;
+        int[] best = new int[max], from = new int[max]; double[] most = new double[max]; int n = 0;
         for (int i = at; i < all.length && all[i].startsWith(p); i++)
-            if (all[i].length() != p.length()) n = keep(best, most, n, i, score[i] - 2.5 * (all[i].length() - p.length()));
+            if (all[i].length() != p.length()) n = keep(best, most, from, n, i, score[i] - 2.5 * (all[i].length() - p.length()), 0);
         // Only a word that is known to follow the one before can be worth more than that.
         if (cyr && previous != null && mn.containsKey(previous)) for (String w : after.getOrDefault(previous, NONE)) {
             if (!w.startsWith(p) || w.length() == p.length()) continue;
-            int i = Arrays.binarySearch(all, w); if (i >= 0) n = keep(best, most, n, i, language(w, previous) - 2.5 * (w.length() - p.length()));
+            int i = Arrays.binarySearch(all, w); if (i >= 0) n = keep(best, most, from, n, i, language(w, previous) - 2.5 * (w.length() - p.length()), 0);
         }
         List<String> out = new ArrayList<>();
         for (int i = 0; i < n; i++) out.add(caseLike(prefix, all[best[i]]));
         return out;
     }
     private static final String[] NONE = {};
-    /** Puts word i in its place among the best, once; of two equal ones the first in the alphabet comes first. */
-    private static int keep(int[] best, double[] most, int n, int i, double s) {
-        for (int k = 0; k < n; k++) if (best[k] == i) { if (most[k] >= s) return n; for (; k + 1 < n; k++) { best[k] = best[k + 1]; most[k] = most[k + 1]; } n--; }
+    /** Puts word i in its place among the best, once; of two equal ones the first in the alphabet comes first. `way`: how it was found. */
+    private static int keep(int[] best, double[] most, int[] from, int n, int i, double s, int way) {
+        for (int k = 0; k < n; k++) if (best[k] == i) { if (most[k] >= s) return n; for (; k + 1 < n; k++) { best[k] = best[k + 1]; most[k] = most[k + 1]; from[k] = from[k + 1]; } n--; }
         int k = n; while (k > 0 && (most[k - 1] < s || most[k - 1] == s && best[k - 1] > i)) k--;
         if (k == best.length) return n;
         if (n < best.length) n++;
-        for (int j = n - 1; j > k; j--) { best[j] = best[j - 1]; most[j] = most[j - 1]; }
-        best[k] = i; most[k] = s; return n;
+        for (int j = n - 1; j > k; j--) { best[j] = best[j - 1]; most[j] = most[j - 1]; from[j] = from[j - 1]; }
+        best[k] = i; most[k] = s; from[k] = way; return n;
     }
+
+    // ---- what a word begun in Latin letters may become, in Latin letters ----
+
+    /** Mongolian words that begin with what was typed: their place among the sorted ones, how many of their letters are typed, what is missing of the last
+     *  spelling ("s" of "sh"), and how ө, ү, у, х and the like were spelled so far: "unu" goes on as "unuudur", "xu" as "xuuxed". */
+    private static final class Way {
+        final int from, to, letters; final double cost; final String rest, habits;
+        Way(int from, int to, int letters, double cost, String rest, String habits) { this.from = from; this.to = to; this.letters = letters; this.cost = cost; this.rest = rest; this.habits = habits; }
+    }
+    private int place(String w) { int i = Arrays.binarySearch(mnSorted, w); return i < 0 ? -i - 1 : i; }
+    private void ways(String s, int at, String word, int from, int to, double cost, boolean silent, String habits, Style style, List<Way> out) {
+        if (at == s.length()) { out.add(new Way(from, to, word.length(), cost, "", habits)); return; }
+        if (out.size() > 400) return;
+        for (Map.Entry<String, String[]> u : Translit.UNITS.entrySet()) {
+            if (word.isEmpty() && "ыьъ".contains(u.getKey())) continue; // no word begins with these
+            String[] sp = u.getValue(); int a = -1, b = -1; double[] eases = style == null ? null : style.eases(u.getKey());
+            for (int k = 0; k + 1 < sp.length; k += 2) {
+                String t = sp[k]; double c = Integer.parseInt(sp[k + 1]); if (c > 9 || t.isEmpty() && (silent || c > 6)) continue;
+                boolean whole = s.startsWith(t, at), part = !whole && t.startsWith(s.substring(at)); if (!whole && !part) continue;
+                c = cost + c * (eases == null ? 1 : eases[k / 2]); if (c > 10 + 3 * s.length()) continue;
+                if (a < 0) { a = place(word + u.getKey()); b = place(word + u.getKey() + '\uffff'); } if (a >= b) break;
+                char first = u.getKey().charAt(0); boolean twice = u.getKey().length() == 2 && u.getKey().charAt(1) == first;
+                String h = t.isEmpty() || Translit.HABITS.indexOf(first) < 0 ? habits : habits + first + (twice ? t.substring(0, 1) : t) + ' ';
+                if (part) out.add(new Way(a, b, word.length() + u.getKey().length(), c + 1, t.substring(s.length() - at), h));
+                else ways(s, at + t.length(), word + u.getKey(), a, b, c, t.isEmpty(), h, style, out);
+            }
+        }
+    }
+    /** English words, and Mongolian ones as this person spells them. Nothing in Cyrillic. */
+    List<String> latin(String typed, String previous, boolean englishBefore, Style style, int max) {
+        String s = typed.toLowerCase(Locale.ROOT); if (!Translit.latinWord(s)) return complete(typed, null, max);
+        List<Way> ways = new ArrayList<>(); ways(s, 0, "", 0, mnSorted.length, 0, false, "", style, ways);
+        ways.sort((a, b) -> a.cost != b.cost ? Double.compare(a.cost, b.cost) : a.letters != b.letters ? b.letters - a.letters : (a.habits + a.rest).compareTo(b.habits + b.rest));
+        int room = max * 3, n = 0; int[] best = new int[room], from = new int[room]; double[] most = new double[room];
+        for (int w = 0; w < ways.size(); w++) {
+            Way y = ways.get(w);
+            for (int i = y.from; i < y.to; i++) { int more = mnSorted[i].length() - y.letters; if (more > 0 || !y.rest.isEmpty()) n = keep(best, most, from, n, i, mnScore[i] - 2.5 * more - COST * y.cost, w); }
+        }
+        if (previous != null && mn.containsKey(previous)) for (String next : after.getOrDefault(previous, NONE)) {
+            int i = Arrays.binarySearch(mnSorted, next); if (i < 0) continue;
+            for (int w = 0; w < ways.size(); w++) { Way y = ways.get(w); int more = next.length() - y.letters; if (i >= y.from && i < y.to && (more > 0 || !y.rest.isEmpty())) n = keep(best, most, from, n, i, language(next, previous) - 2.5 * more - COST * y.cost, w); }
+        }
+        List<Word> all = new ArrayList<>();
+        for (int k = 0; k < n; k++) {
+            Way y = ways.get(from[k]); String w = mnSorted[best[k]], full = Translit.toLatin(w, style); // what was typed stays as it was typed
+            all.add(new Word(full.toLowerCase(Locale.ROOT).startsWith(s) ? full : s + y.rest + Translit.letters(w.substring(y.letters), style, y.habits), most[k], false));
+        }
+        // "bn": short forms that are no spelling of the whole word.
+        if (s.length() > 1) for (String[] one : shorts) if (!"=".equals(one[0])) for (int k = 1; k < one.length; k++)
+            if (one[k].startsWith(s) && one[k].length() > s.length() && !(one[0].equals(chat.get(s)) && one[k].substring(s.length()).replace(s.substring(s.length() - 1), "").isEmpty())) { if (!Translit.toLatin(one[0], style).startsWith(s)) all.add(new Word(one[k], language(one[0], previous) - 2.5 * (one[k].length() - s.length()), false)); break; }
+        if (style != null) for (Map.Entry<String, String> own : style.own(s).entrySet()) all.add(new Word(own.getValue(), language(own.getKey(), previous) + 20, false));
+        double foreign = englishBefore ? CONTEXT : previous != null ? -CONTEXT : 0; int at = Arrays.binarySearch(enSorted, s); if (at < 0) at = -at - 1; n = 0;
+        for (int i = at; i < enSorted.length && enSorted[i].startsWith(s); i++) if (enSorted[i].length() > s.length()) n = keep(best, most, from, n, i, enScore[i] - ENGLISH + foreign - 2.5 * (enSorted[i].length() - s.length()), 0);
+        for (int k = 0; k < n; k++) all.add(new Word(Translit.proper.getOrDefault(enSorted[best[k]], enSorted[best[k]]), most[k], true));
+        Collections.sort(all, (a, b) -> a.score != b.score ? Double.compare(b.score, a.score) : a.text.compareTo(b.text));
+        List<Word> out = new ArrayList<>(); java.util.Set<String> seen = new java.util.HashSet<>(); seen.add(s);
+        for (Word w : all) {
+            if (out.size() < max ? !seen.add(w.text.toLowerCase(Locale.ROOT)) : w.english || seen.contains(w.text.toLowerCase(Locale.ROOT))) continue;
+            if (out.size() < max) { out.add(w); continue; }
+            // Only English so far, and a Mongolian word is nearly as likely: it gets the last place.
+            boolean only = true; for (Word o : out) only &= o.english; if (only && w.score > out.get(max - 1).score - 12) out.set(max - 1, w); break;
+        }
+        List<String> say = new ArrayList<>(); for (Word w : out) say.add(caseOf(typed, w.text)); return say;
+    }
+    /** "iPhone" keeps its own capitals. */
+    static String caseOf(String typed, String word) { return word.equals(word.toLowerCase(Locale.ROOT)) ? caseLike(typed, word) : word; }
     List<String> next(String previous, int max) {
         String[] n = previous == null ? null : after.get(previous.toLowerCase(Locale.ROOT));
         return n == null ? Collections.<String>emptyList() : Arrays.asList(n).subList(0, Math.min(max, n.length));
