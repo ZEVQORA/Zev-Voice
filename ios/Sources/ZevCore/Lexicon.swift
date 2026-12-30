@@ -6,9 +6,11 @@ public final class Lexicon: @unchecked Sendable {
     private static let scale = 184.0, cost = 2.8, english = 10.0, context = 26.0
 
     private var mn: [String: Int] = [:], en: [String: Int] = [:], pairs: [String: Int] = [:], chat: [String: String] = [:]
+    /// The same by meaning, as they stand in the file: its short forms, the usual one first.
+    private var shorts: [(meant: String, forms: [String])] = []
     private var byKey: [String: [String]] = [:], after: [String: [String]] = [:], mnSorted: [String] = [], enSorted: [String] = []
     /// Of the sorted words: looking up thousands of them held the first letter up.
-    private var mnScore: [Int] = [], enScore: [Int] = []
+    private var mnScore: [Int] = [], enScore: [Int] = [], mnLong: [Int] = []
 
     public init(words: Data, chat chatWords: Data, english: Data) {
         mn.reserveCapacity(52_000); en.reserveCapacity(13_000); pairs.reserveCapacity(42_000)
@@ -24,15 +26,16 @@ public final class Lexicon: @unchecked Sendable {
             }
         }
         mnSorted = mn.keys.sorted(by: Lexicon.before); enSorted = en.keys.sorted(by: Lexicon.before)
-        mnScore = mnSorted.map { mn[$0]! }; enScore = enSorted.map { en[$0]! }
+        mnLong = mnSorted.map(\.utf16.count); mnScore = mnSorted.map { mn[$0]! }; enScore = enSorted.map { en[$0]! }
         for line in String(decoding: chatWords, as: UTF8.self).split(separator: "\n") where !line.hasPrefix("#") {
-            let p = line.split(separator: "\t"); if p.count == 2 { for s in p[1].split(separator: " ") { chat[String(s)] = String(p[0]) } }
+            let p = line.split(separator: "\t"); if p.count == 2 { let forms = p[1].split(separator: " ").map(String.init); shorts.append((String(p[0]), forms)); for s in forms { chat[s] = String(p[0]) } }
         }
         var known: [String: String] = [:]
         for line in String(decoding: english, as: UTF8.self).split(separator: "\n") where !line.hasPrefix("#") {
             let p = line.split(separator: "\t"); if p.count == 2 { for s in p[1].split(separator: " ") { known[String(s)] = String(p[0]) } }
         }
         Translit.english = known
+        Translit.proper = Dictionary(known.values.filter { $0 != $0.lowercased() }.map { ($0.lowercased(), $0) }, uniquingKeysWith: { a, _ in a })
     }
     private static func before(_ a: String, _ b: String) -> Bool { a.utf8.lexicographicallyPrecedes(b.utf8) }
 
@@ -129,7 +132,87 @@ public final class Lexicon: @unchecked Sendable {
         } }
         return best.map { Lexicon.caseLike(prefix, all[$0.at]) }
     }
+
+    // MARK: what a word begun in Latin letters may become, in Latin letters
+
+    /// Mongolian words that begin with what was typed: their place among the sorted ones, how many of their letters are typed, what is
+    /// missing of the last spelling ("s" of "sh"), and how ө, ү, у, х and the like were spelled so far: "unu" goes on as "unuudur".
+    private struct Way { let from: Int, to: Int, letters: Int, cost: Double, rest: String, habits: String }
+    private func place(_ w: String, in all: [String]) -> Int { var lo = 0, hi = all.count; while lo < hi { let mid = (lo + hi) / 2; if Lexicon.before(all[mid], w) { lo = mid + 1 } else { hi = mid } }; return lo }
+    private func ways(_ s: [UInt16], _ at: Int, _ word: String, _ from: Int, _ to: Int, _ cost: Double, _ silent: Bool, _ habits: String, _ style: Style?, _ out: inout [Way]) {
+        if at == s.count { out.append(Way(from: from, to: to, letters: word.utf16.count, cost: cost, rest: "", habits: habits)); return }
+        if out.count > 400 { return }
+        for (unit, spelled) in Translit.spellings {
+            if word.isEmpty, unit == "ы" || unit == "ь" || unit == "ъ" { continue } // no word begins with these
+            let eases = style?.eases(Translit.pack(unit)); var range: (Int, Int)?
+            for (k, one) in spelled.enumerated() {
+                let t = one.text; if one.cost > 9 || t.isEmpty && (silent || one.cost > 6) { continue }
+                let left = s.count - at, whole = t.count <= left && t.elementsEqual(s[at..<at + t.count]), part = !whole && t.count > left && t.prefix(left).elementsEqual(s[at...])
+                if !whole && !part { continue }
+                let c = cost + one.cost * (eases?[k] ?? 1); if c > Double(10 + 3 * s.count) { continue }
+                let r = range ?? (place(word + unit, in: mnSorted), place(word + unit + "\u{FFFF}", in: mnSorted)); range = r; if r.0 >= r.1 { break }
+                let first = unit.first!, twice = unit.count == 2 && unit.last == first
+                let h = t.isEmpty || !Translit.habits.contains(first) ? habits : habits + String(first) + (twice ? String(one.string.prefix(1)) : one.string) + " "
+                if part { out.append(Way(from: r.0, to: r.1, letters: word.utf16.count + unit.utf16.count, cost: c + 1, rest: String(decoding: t[left...], as: UTF16.self), habits: h)) }
+                else { ways(s, at + t.count, word + unit, r.0, r.1, c, t.isEmpty, h, style, &out) }
+            }
+        }
+    }
+    /// The best few: word, score, and which way led to it. A word stands there once; of two equal ones the first in the alphabet comes first.
+    private struct Best {
+        var all: [(at: Int, score: Double, way: Int)] = []; let room: Int
+        mutating func keep(_ i: Int, _ s: Double, _ way: Int) {
+            if all.count == room, let worst = all.last, worst.score > s { return }
+            if let k = all.firstIndex(where: { $0.at == i }) { if all[k].score >= s { return }; all.remove(at: k) }
+            var k = all.count; while k > 0, all[k - 1].score < s || all[k - 1].score == s && all[k - 1].at > i { k -= 1 }
+            if k < room { all.insert((i, s, way), at: k); if all.count > room { all.removeLast() } }
+        }
+    }
+    /// English words, and Mongolian ones as this person spells them. Nothing in Cyrillic.
+    public func latin(_ typed: String, previous: String? = nil, englishBefore: Bool = false, style: Style? = nil, max limit: Int = 3) -> [String] {
+        let s = typed.lowercased(); guard Translit.latinWord(s) else { return complete(typed, max: limit) }
+        let units = Array(s.utf16), size = units.count; var ways: [Way] = []; self.ways(units, 0, "", 0, mnSorted.count, 0, false, "", style, &ways)
+        ways.sort { a, b in a.cost != b.cost ? a.cost < b.cost : a.letters != b.letters ? a.letters > b.letters : Lexicon.before(a.habits + a.rest, b.habits + b.rest) }
+        var best = Best(room: limit * 3)
+        for (n, y) in ways.enumerated() { for i in y.from..<y.to {
+            let more = mnLong[i] - y.letters; if more > 0 || !y.rest.isEmpty { best.keep(i, Double(mnScore[i]) - 2.5 * Double(more) - Lexicon.cost * y.cost, n) }
+        } }
+        if let previous, mn[previous] != nil { for next in after[previous] ?? [] {
+            let i = place(next, in: mnSorted); guard i < mnSorted.count, mnSorted[i] == next else { continue }
+            for (n, y) in ways.enumerated() where i >= y.from && i < y.to {
+                let more = mnLong[i] - y.letters; if more > 0 || !y.rest.isEmpty { best.keep(i, language(next, previous) - 2.5 * Double(more) - Lexicon.cost * y.cost, n) }
+            }
+        } }
+        var all: [Word] = best.all.map { b in
+            let y = ways[b.way], w = mnSorted[b.at], full = Translit.toLatin(w, style) // what was typed stays as it was typed
+            return Word(text: full.lowercased().hasPrefix(s) ? full : s + y.rest + Translit.letters(String(w.dropFirst(y.letters)), style, y.habits), score: b.score, english: false)
+        }
+        // "bn": short forms that are no spelling of the whole word.
+        if size > 1 { for (meant, forms) in shorts where meant != "=" {
+            guard let form = forms.first(where: { f in f.hasPrefix(s) && f.count > s.count && !(chat[s] == meant && f.dropFirst(s.count).allSatisfy { $0 == s.last }) }) else { continue }
+            if !Translit.toLatin(meant, style).hasPrefix(s) { all.append(Word(text: form, score: language(meant, previous) - 2.5 * Double(form.count - s.count), english: false)) }
+        } }
+        for own in style?.own(s) ?? [] { all.append(Word(text: own.spelling, score: language(own.meant, previous) + 20, english: false)) }
+        let foreign = englishBefore ? Lexicon.context : previous != nil ? -Lexicon.context : 0, bytes = Array(s.utf8); best = Best(room: limit * 3); var i = place(s, in: enSorted)
+        while i < enSorted.count, enSorted[i].utf8.starts(with: bytes) {
+            let more = enSorted[i].utf16.count - size; if more > 0 { best.keep(i, Double(enScore[i]) - Lexicon.english + foreign - 2.5 * Double(more), 0) }; i += 1
+        }
+        all += best.all.map { Word(text: Translit.proper[enSorted[$0.at]] ?? enSorted[$0.at], score: $0.score, english: true) }
+        all.sort { a, b in a.score != b.score ? a.score > b.score : Lexicon.before(a.text, b.text) }
+        var out: [Word] = [], seen: Set<String> = [s]
+        for w in all {
+            let low = w.text.lowercased()
+            if out.count < limit { if seen.insert(low).inserted { out.append(w) }; continue }
+            if w.english || seen.contains(low) { continue }
+            // Only English so far, and a Mongolian word is nearly as likely: it gets the last place.
+            if out.allSatisfy(\.english), w.score > out[limit - 1].score - 12 { out[limit - 1] = w }; break
+        }
+        return out.map { Lexicon.caseOf(typed, $0.text) }
+    }
+    /// "iPhone" keeps its own capitals.
+    static func caseOf(_ typed: String, _ word: String) -> String { word == word.lowercased() ? caseLike(typed, word) : word }
     public func next(_ previous: String?, max limit: Int = 3) -> [String] { Array((after[previous?.lowercased() ?? ""] ?? []).prefix(limit)) }
+    func isMongolian(_ w: String) -> Bool { mn[w.lowercased()] != nil }
     public func isEnglish(_ w: String) -> Bool { en[w.lowercased()] != nil }
 
     // MARK: sliding over the letters (Glide)

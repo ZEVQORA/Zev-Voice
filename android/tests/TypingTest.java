@@ -87,14 +87,15 @@ public class TypingTest {
         g = new Field(); sl = typist(g, false, false); sl.assist = false; check(!sl.slide(are, false, false) && g.s.isEmpty(), "never in a password field");
         long begun = System.nanoTime(); for (int i = 0; i < 50; i++) words.slide(are, false, "сайн", false, m -> m, 4); check((System.nanoTime() - begun) / 50 < 60_000_000, "fast enough for a phone");
 
-        // Latin stays Latin unless the user turns conversion on; Cyrillic is one tap away.
+        // Latin stays Latin unless the user turns conversion on, and so does what is offered: English, or Mongolian as they spell it.
+        for (String line : Files.readAllLines(Paths.get("../shared/latin.tsv"), StandardCharsets.UTF_8)) if (!line.startsWith("#")) { String[] p = line.split("\t", -1); Field l = new Field(); Typist lt = typist(l, true, false); l.put(p[0]); same(p[1], String.join(" | ", offers(lt)), "offered for " + p[0]); }
         Field f = new Field(); Typist t = typist(f, true, false);
-        write(t, "sain bna"); check(offers(t).contains("байна"), "Cyrillic is offered: " + offers(t));
+        write(t, "sain bna"); for (String o : offers(t)) check(!Translit.hasCyrillic(o), "no Cyrillic is offered: " + offers(t));
         write(t, " uu"); same("sain bna uu", f.s, "nothing is changed behind the user's back");
         f = new Field(); t = typist(f, true, false); write(t, "zugeer"); t.pick("зүгээр"); same("зүгээр ", f.s, "a picked word replaces the typed one");
         t.type("."); same("зүгээр. ", f.s, "punctuation moves next to a picked word");
 
-        f = new Field(); t = typist(f, true, true); write(t, "bi margaash ochno deploy hiihgui ");
+        f = new Field(); t = typist(f, true, true); write(t, "bi margaash"); check(offers(t).contains("маргааш"), "Cyrillic when it was asked for: " + offers(t)); write(t, " ochno deploy hiihgui ");
         same("би маргааш очно deploy хийхгүй ", f.s, "conversion keeps English");
         check(t.delete(), "undo"); same("би маргааш очно deploy hiihgui ", f.s, "one backspace gives the typed word back");
         check(!t.delete(), "the next backspace is ordinary");
@@ -113,7 +114,7 @@ public class TypingTest {
         // However much was learned: a key asks the app for its text at most twice, and a word that follows another comes first.
         f = new Field(); t = typist(f, true, false); t.learning = true; int taught = 0; for (String l : Files.readAllLines(Paths.get("../shared/lexicon.tsv"), StandardCharsets.UTF_8)) { String[] c = l.split("\t"); if (c[0].equals("m") && c[1].indexOf(' ') < 0 && taught++ < 900) t.style.observe(Translit.toLatin(c[1], null), c[1]); }
         same(600, t.style.learnedWords(), "no more words than that are kept"); f.asked = 0; for (char c : "margaash".toCharArray()) { t.type(String.valueOf(c)); t.capital(); t.suggestions(); t.between(); t.suggestions(); } check(f.asked <= 16, "questions to the app: " + f.asked);
-        check(offers(t).contains("маргааш"), "still right after all that: " + offers(t)); List<String> after = words.next("сайн", 3); check(!after.isEmpty(), "known followers"); same(after.get(0), words.complete(after.get(0).substring(0, 1), "сайн", 3).get(0), "the follower first");
+        t.convert = true; check(offers(t).contains("маргааш"), "still right after all that: " + offers(t)); t.convert = false; List<String> after = words.next("сайн", 3); check(!after.isEmpty(), "known followers"); same(after.get(0), words.complete(after.get(0).substring(0, 1), "сайн", 3).get(0), "the follower first");
 
         // Password, incognito, addresses: assist off means plain keys and nothing learned.
         f = new Field(); t = typist(f, true, true); t.assist = false; t.learning = true; write(t, "bna medku. "); t.space(true);
@@ -128,6 +129,7 @@ public class TypingTest {
         same(t.style.encode().length(), again.encode().length(), "habits survive saving"); same("khotod bna", again.finish(Translit.toLatin("хотод байна.", again)), "after reload");
         String saved = t.style.encode(); check(!saved.contains("khaana baigaa"), "no sentence is stored");
         t.learning = false; int before = t.style.learnedWords(); f.put(""); write(t, "ajil ikhtei bsn "); same(before, t.style.learnedWords(), "no learning after opting out");
+        f = new Field(); t = typist(f, true, false); t.style = again; f.put("kh"); for (String o : offers(t)) check(o.startsWith("kh"), "their spelling: " + offers(t)); f.put("ire"); check(offers(t).contains("irekh"), "their spelling: " + offers(t));
         same("kh", again.write("х"), "letter habit"); same(null, new Style().spelling("байна"), "no habit yet");
         check(words.read("khun", null, false, again, 1).get(0).text.equals("хүн"), "habit helps reading");
 
@@ -136,20 +138,21 @@ public class TypingTest {
 
         // Emoji pages: the user's age decides which come first; without one everybody's are there.
         String[][][] ages = new String[5][][]; for (int years = 0; years < 5; years++) ages[years] = Keys.pages(new java.io.InputStreamReader(new FileInputStream("../shared/emoji.tsv"), StandardCharsets.UTF_8), years, x -> true);
-        check(ages[1][0][0].startsWith("😭 💀") && ages[4][0][0].startsWith("🙏") && ages[0][0][0].startsWith("😂") && ages[1].length > ages[4].length - 1, "each age has its own first page");
-        for (String[][] pages : ages) for (String[] rows : pages) { check(rows.length == 3 && rows[2].split(" ").length <= 7, "room for delete"); for (String row : rows) check(row.split(" ").length <= 8 && !row.isBlank(), row); }
-        check(Keys.pages(new java.io.StringReader("*\ta b\tc\td\n*\ta\tb\tx"), 0, x -> !x.equals("x") && !x.equals("b")).length == 1, "what this phone cannot draw is left out");
+        check(ages[1][0][0].equals("😭") && ages[4][0][0].equals("🙏") && ages[0][0][0].equals("😂") && ages[1][9].length > 0 && ages[4][9].length > 0 && !ages[1][9][0].equals(ages[4][9][0]), "each age has its own beginning and its own signs");
+        for (String[][] groups : ages) { check(groups.length == Keys.ICONS.length && Keys.SAID.length == groups.length, "a key for every group"); for (String[] one : groups) for (String x : one) check(!x.isBlank(), "nothing empty"); check(groups[1].length > 300 && groups[8][0].equals("🇲🇳"), "all of them"); }
+        same("b", String.join(" ", Keys.pages(new java.io.StringReader("start\t0\ta b c"), 0, x -> x.equals("b"))[0]), "what this phone cannot draw is left out");
+        same("🎉 😂 a", String.join(" ", Keys.recent(java.util.Arrays.asList("🎉", "😂", "🎉"), new String[]{"😂", "a"})), "the last one first, each once");
         Keys.EMOJI = ages[1];
         // Geometry: every point hits a key, no overlaps, thumbs-size targets on a small phone.
-        for (Keys.Page p : Keys.Page.values()) for (float w : new float[]{320, 360, 411, 800}) for (int e = 0; e < (p == Keys.Page.EMOJI ? Keys.EMOJI.length : 1); e++) {
+        for (Keys.Page p : Keys.Page.values()) for (float w : new float[]{320, 360, 411, 800}) for (int e = 0; e < (p == Keys.Page.EMOJI ? 9 : 1); e++) {
           for (int make = 0; make < 3; make++) {
-            List<Keys.Key> keys = Keys.layout(p, e, w, 46, 54, make); Keys.Key like = null;
+            List<Keys.Key> keys = Keys.layout(p, e * 731, w, 46, 54, make); Keys.Key like = null;
             for (Keys.Key k : keys) if ((p == Keys.Page.MN || p == Keys.Page.EN) && k.kind == Keys.Kind.TEXT && Character.isLetter(k.text.charAt(0))) { if (like == null) like = k; check(Math.abs(k.seen() - like.seen()) < .01f, p + " letters are drawn equally wide: " + k.text); }
             for (float x = 1; x < w; x += 7) for (float y = 47; y < 46 + 4 * 54; y += 9) {
                 int n = 0; for (Keys.Key k : keys) if (k.has(x, y)) n++;
-                check(n == 1, p + " " + w + " at " + x + "," + y + " hits " + n);
+                check(n == 1 || n == 0 && p == Keys.Page.EMOJI && y < 46 + 3 * 54, p + " " + w + " at " + x + "," + y + " hits " + n);
             }
-            for (Keys.Key k : keys) check(k.width() >= w / 12.1f, p + " " + w + " narrow key " + k.text + " " + k.width());
+            for (Keys.Key k : keys) check(k.width() >= (p == Keys.Page.EMOJI ? k.kind == Keys.Kind.TEXT ? 40 : w / 13 : w / 12.1f), p + " " + w + " narrow key " + k.text + " " + k.width());
         } }
         // Silence is cut, speech is kept.
         byte[] pcm = new byte[Wav.RATE * 2 * 3]; for (int i = Wav.RATE; i < 2 * Wav.RATE; i++) { short v = (short) (6000 * Math.sin(i * .2)); pcm[2 * i] = (byte) v; pcm[2 * i + 1] = (byte) (v >> 8); }

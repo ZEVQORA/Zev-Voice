@@ -166,7 +166,14 @@ final class Typist {
                 out.add(new Suggestion(english && !(convert && correct) ? Translit.toLatin(n, style) : n, false));
             return out;
         }
-        if (english && Translit.latinWord(bare(w))) {
+        if (english && Translit.latinWord(bare(w)) && !(convert && correct)) {
+            // Latin letters stay Latin: English words and Mongolian as this person spells it.
+            for (String c : words.latin(w, prev, englishBefore(b), style, 3)) out.add(new Suggestion(c, false));
+            if (out.size() < 3 && !words.isEnglish(w)) for (Lexicon.Word x : words.read(w, prev, englishBefore(b), style, 1)) { // "medku": "medehgui"
+                String t = x.english ? w : Lexicon.caseOf(w, Translit.toLatin(x.text, style)); boolean there = t.equalsIgnoreCase(w); for (Suggestion o : out) there |= o.text.equalsIgnoreCase(t);
+                if (!there && x.score > 60 && words.isMongolian(x.text)) out.add(new Suggestion(t, false));
+            }
+        } else if (english && Translit.latinWord(bare(w))) {
             for (Lexicon.Word x : words.read(w, prev, englishBefore(b), style, 3))
                 if (!x.english) out.add(new Suggestion(Lexicon.caseLike(w, x.text), convert && correct && out.isEmpty()));
             if (words.isEnglish(w) || out.isEmpty()) for (String c : words.complete(w, null, 2)) out.add(new Suggestion(c, false));

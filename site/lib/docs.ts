@@ -4,7 +4,7 @@ import type { Lang } from "./dict";
  * How to use Zev Voice. One subject, one page, at most four steps, and a step is one sentence. The facts are those of
  * desktop/README.md, android/README.md and lib/guide.ts: change them together. `keys` are shown as key caps.
  */
-export const TOPICS = ["start", "speak", "file", "slide", "zev", "fix", "reply", "scam", "about", "words", "latin", "plan", "help"] as const;
+export const TOPICS = ["start", "speak", "file", "look", "slide", "zev", "fix", "reply", "scam", "about", "words", "latin", "plan", "help"] as const;
 export type Topic = (typeof TOPICS)[number];
 export type Step = string | { text: string; keys: string[] };
 export type Doc = { name: string; short: string; steps: Step[] | { phone: Step[]; computer: Step[] }; try?: [string, string]; more?: [string, string] };
@@ -24,6 +24,7 @@ export const DOCS: Record<Lang, Docs> = {
       file: { name: "Бичлэгийг бичвэр болгох", short: "Дуут мессеж, бичлэгийн файл", steps: {
         phone: ["Апп дотор «Гар» → «Бичлэгийг бичвэр болгох» нээнэ.", "Бичлэгээ сонгоно.", "Дуусахад «Хуулах» дарна.", "Урт бол «Гол санааг нь харах» дарна."],
         computer: ["Апп дотор «Гар» хэсэг нээнэ.", "Бичлэгээ чирж оруулна эсвэл сонгоно.", "Дуусахад «Хуулах» дарна.", "Урт бол «Гол санааг нь харах» дарна."] } },
+      look: { name: "Гараа тохируулах", short: "Танил загвар, фонт", steps: ["Апп дотор «Гар» → «Загвар» нээнэ.", "Zev, iPhone, Samsung шиг загвараас сонгоно.", "Үсгийн фонтоо сонгоно.", "Өнгө эсвэл өөрийн зургаа ард нь тавина."] },
       slide: { name: "Гулсуулж бичих", short: "Утсан дээр, хуруугаа авалгүй", steps: ["Үгийн эхний үсгийг дарна.", "Хуруугаа авалгүй дараагийн үсгүүд дээр гулсуулна.", "Авахад үг, зай хамт орно.", "Өөр үг гарвал дээрх саналаас сонгоно."] },
       zev: { name: "Зэвээс асуух", short: "Бичүүлэх, асуух", steps: {
         phone: ["Ярихдаа «Зэв ээ» гэж эхэлнэ.", "Эсвэл гар дээрх Temuge-г дараад бичнэ.", "Хариу таалагдвал «Оруулах» дарна."],
@@ -64,6 +65,7 @@ export const DOCS: Record<Lang, Docs> = {
       file: { name: "Recording to text", short: "Voice messages, audio files", steps: {
         phone: ["In the app open “Гар” → “Бичлэгийг бичвэр болгох”.", "Choose your recording.", "When it is done, press “Хуулах” to copy.", "If it is long, press “Гол санааг нь харах” for the main points."],
         computer: ["Open “Гар” in the app.", "Drop your recording there, or choose it.", "When it is done, press “Хуулах” to copy.", "If it is long, press “Гол санааг нь харах” for the main points."] } },
+      look: { name: "Set up your keyboard", short: "A look and font you know", steps: ["In the app open “Гар” → “Загвар”.", "Choose a keyboard like Zev, iPhone or Samsung.", "Choose the font of the letters.", "Choose a colour, or put your own picture behind the keys."] },
       slide: { name: "Slide to type", short: "On the phone, without lifting", steps: ["Touch the first letter of a word.", "Slide over the other letters without lifting.", "Lift, and the word goes in with a space.", "Not the word? Pick another one above the keys."] },
       zev: { name: "Ask Zev", short: "Have it write or answer", steps: {
         phone: ["Start with “Зэв ээ” when you speak.", "Or tap Temuge on the keyboard and type.", "Press “Оруулах” to put the answer in."],

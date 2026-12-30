@@ -43,28 +43,32 @@ final class Skin {
     };
     /** Laid out and coloured like the keyboards people know, with our own drawings and the phone's own font. */
     static final String[] MAKES = Channel.STORE ? new String[]{"Zev", "Сонгодог", "Тоон мөртэй"} : new String[]{"Zev", "iPhone шиг", "Samsung шиг"}; // the stores take no other maker's name
+    /** The letters: the font the phone itself uses, the brand's, or the phone's in bold. */
+    static final String[] FONTS = {"Утасных", "Zev", "Тод"};
     static final String[] SHAPES = {"Энгийн", "Дугуй", "Хурц"};
     private static final float[] RADIUS = {8, 17, 3};
     private static final int WIDE = 1080, HIGH = 820;
 
-    final Theme theme; final Bitmap photo; final boolean flat; final float radius; final int make;
+    final Theme theme; final Bitmap photo; final boolean flat; final float radius; final int make, font;
     /** 0 to 1: how much the picture is dimmed, and how solid the keys on it are. */
     final float dim, solid; final boolean darkKeys;
 
-    private Skin(Theme theme, Bitmap photo, int shape, boolean flat, float dim, float solid, boolean darkKeys, int make) {
-        this.make = Math.max(0, Math.min(2, make));
+    private Skin(Theme theme, Bitmap photo, int shape, boolean flat, float dim, float solid, boolean darkKeys, int make, int font) {
+        this.make = Math.max(0, Math.min(2, make)); this.font = Math.max(0, Math.min(2, font));
         this.theme = theme; this.photo = photo; this.flat = flat; this.radius = RADIUS[Math.max(0, Math.min(2, shape))]; this.dim = dim; this.darkKeys = darkKeys;
         this.solid = photo == null ? 1 : Math.max(solid, needed(dim, darkKeys));
     }
     /** Changes whenever the keyboard has to be drawn anew. */
     static String signature(Store s) {
-        return s.number("theme", 0) + "/" + s.number("photo", 0) + "/" + s.number("shape", 0) + "/" + s.flag("flat", false) + "/" + s.number("dim", 20) + "/" + s.number("solid", 60) + "/" + s.number("layout", 0) + "/" + s.number("make", 0);
+        return s.number("theme", 0) + "/" + s.number("photo", 0) + "/" + s.number("shape", 0) + "/" + s.flag("flat", false) + "/" + s.number("dim", 20) + "/" + s.number("solid", 60) + "/" + s.number("layout", 0) + "/" + s.number("make", usual()) + "/" + s.number("font", 0);
     }
+    /** Until the user chooses: on a Samsung the keyboard people know from it. */
+    static int usual() { return "samsung".equalsIgnoreCase(android.os.Build.MANUFACTURER) ? Keys.SAMSUNG : Keys.ZEV; }
     static Skin of(Context c) {
         Store s = new Store(c); Bitmap photo = null;
         if (s.number("photo", 0) > 0) photo = BitmapFactory.decodeFile(file(c).getPath());
         int n = s.number("theme", 0);
-        return new Skin(n > 0 && n < ALL.length ? ALL[n] : null, photo, s.number("shape", 0), s.flag("flat", false), s.number("dim", 20) / 100f, s.number("solid", 60) / 100f, photo != null && s.flag("photoDark", true), s.number("make", 0));
+        return new Skin(n > 0 && n < ALL.length ? ALL[n] : null, photo, s.number("shape", 0), s.flag("flat", false), s.number("dim", 20) / 100f, s.number("solid", 60) / 100f, photo != null && s.flag("photoDark", true), s.number("make", usual()), s.number("font", 0));
     }
 
     // ---- reading on a picture ----

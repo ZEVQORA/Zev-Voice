@@ -33,13 +33,15 @@ public struct Theme: Equatable, Sendable {
 public struct KeyForm: Equatable, Sendable {
     public static let zev = 0, iphone = 1, samsung = 2
     public static let makes = Channel.store ? ["Zev", "Сонгодог", "Тоон мөртэй"] : ["Zev", "iPhone шиг", "Samsung шиг"], shapes = ["Энгийн", "Дугуй", "Хурц"], places = ["Энгийн", "Хуваасан", "Зүүн", "Баруун"]
-    public var make = KeyForm.iphone, shape = 0, place = 0, flat = false
-    public init(make: Int = KeyForm.iphone, shape: Int = 0, place: Int = 0, flat: Bool = false) { self.make = min(2, max(0, make)); self.shape = min(2, max(0, shape)); self.place = min(3, max(0, place)); self.flat = flat }
+    /// The letters: the phone's own font, the brand's, or the phone's in bold.
+    public static let fonts = ["Утасных", "Zev", "Тод"]
+    public var make = KeyForm.iphone, shape = 0, place = 0, flat = false, font = 0
+    public init(make: Int = KeyForm.iphone, shape: Int = 0, place: Int = 0, flat: Bool = false, font: Int = 0) { self.font = min(2, max(0, font)); self.make = min(2, max(0, make)); self.shape = min(2, max(0, shape)); self.place = min(3, max(0, place)); self.flat = flat }
     public var radius: Double { [8.5, 17, 3][shape] }
     /// Samsung's has a row of digits, so it is a little taller.
     public var tall: Double { make == KeyForm.samsung ? 1.06 : 1 }
     /// Room between a key's area and what is drawn.
-    public func inset(mongolian: Bool) -> (x: Double, y: Double) { make == KeyForm.samsung ? (2.2, 3.2) : make == KeyForm.zev ? (2.6, 4.3) : (mongolian ? 2.5 : 3, 5.2) }
+    public func inset(mongolian: Bool) -> (x: Double, y: Double) { make == KeyForm.samsung ? (2.2, 3.2) : make == KeyForm.zev ? (2.6, 4.3) : (mongolian ? 2.5 : 3, 5.5) }
 }
 
 /// The user's own picture behind the keys, with Android's rule: a letter can always be read, whatever is behind it.

@@ -16,7 +16,7 @@ Microsoft Store: [доор](#microsoft-store-2026-12-29).
 | Гарын загварын нэр | iPhone шиг, Samsung шиг | Сонгодог, Тоон мөртэй: өөр компанийн нэргүй |
 | Нууцлал, нөхцөл | `/privacy`, `/terms` | `/legal/privacy`, `/legal/terms`: цэсгүй, үнэ рүү хүрэх замгүй |
 | Гараас ярих (iPhone) | Гар дээрээ шууд. Нэвтрэх, зөвшөөрөл дутуу бол «Апп нээх» товч | Гар дээрээ шууд. Дутуу зүйлийг үгээр хэлнэ, өөр апп нээхгүй (4.4.1). Ард ажиллах горимгүй (2.5.4) |
-| Хувилбарын дугаар (iPhone) | 0.28 | 1.0-оос эхэлнэ: 2.2 туршилтын хувилбар хориглодог |
+| Хувилбарын дугаар (iPhone) | 0.29 | 1.0-оос эхэлнэ: 2.2 туршилтын хувилбар хориглодог |
 | Google-ээр нэвтрэх (iPhone) | Асаавал | Үгүй: Sign in with Apple хамт байх ёстой (4.8) |
 
 Build: Android `ZEV_KEYSTORE=… ZEV_KEYSTORE_PASSWORD_FILE=… gradle -p android :app:bundleRelease -PzevStore -PzevApiBaseUrl=…` (хоёр хувьсагчгүй бол гарын үсэггүй гарна, Play авахгүй). iPhone: [testflight.md](testflight.md).

@@ -35,6 +35,7 @@ public enum Translit {
     /// The same table keyed by one or two UTF-16 units packed into an integer: this lookup is the hot path.
     private static let packed: [UInt32: [Spelling]] = Dictionary(uniqueKeysWithValues: spellings.map { (pack(Array($0.key.utf16)[...]), $0.value) })
     static func name(_ unit: UInt32) -> String { String(decoding: unit >> 16 == 0 ? [UInt16(unit)] : [UInt16(unit >> 16), UInt16(unit & 0xFFFF)], as: UTF16.self) }
+    static func pack(_ unit: String) -> UInt32 { pack(Array(unit.utf16)[...]) }
     private static func pack(_ u: ArraySlice<UInt16>) -> UInt32 { u.reduce(0) { $0 << 16 | UInt32($1) } }
 
     private static let vowels = Set("аэиоуөүяёюеыйьъ".utf16)
@@ -202,6 +203,8 @@ public enum Translit {
 
     /// Cyrillic -> the English word it is, shared/english.tsv: "сервер" is written "server" in Latin letters. Set once, with the word list.
     nonisolated(unsafe) static var english: [String: String] = [:]
+    /// English words with capitals of their own: "iphone" is written "iPhone".
+    nonisolated(unsafe) static var proper: [String: String] = [:]
     private static let endings = Set(("ууд үүд нууд нүүд чууд чүүд ийн ын йн ийг ыг йг г н д т ас эс ос өс аас ээс оос өөс гаас гээс гоос гөөс "
         + "аар ээр оор өөр гаар гээр гоор гөөр тай тэй той гүй руу рүү луу лүү аа ээ оо өө гаа гээ гоо гөө хан хэн хон ч ийнх ынх").split(separator: " "))
 
@@ -217,11 +220,16 @@ public enum Translit {
         return word + " " + ending
     }
     /// Letter by letter, as most people spell it: counted in public Mongolian text in Latin letters, docs/latin.md.
-    private static func letters(_ word: String, _ style: Style?) -> String {
+    private static func letters(_ word: String, _ style: Style?) -> String { letters(word, style, "") }
+    /// The letters people spell in different ways.
+    static let habits = "өүухцчв"
+    /// `habits`: how the beginning of the same word was spelled, "өu хkh ".
+    static func letters(_ word: String, _ style: Style?, _ habits: String) -> String {
         let all = units(word); var w = ""
         for (i, u) in all.enumerated() {
             if u == "ь", i + 1 < all.count, "яёю".contains(all[i + 1].first!) { continue } // "тавья" is "tavya"
             if u == "е", i > 0, all[i - 1] == "ээ" { w += "ye"; continue } // "нээе" is "neeye"
+            if let h = habits.lastIndex(of: u.first!) { let own = habits[habits.index(after: h)...].prefix { $0 != " " }; w += u.count == 2 ? own + own : own; continue }
             w += style?.write(u) ?? standard(u)
         }
         return w

@@ -17,6 +17,8 @@ final class Keys {
         /** Room at the sides that types this key but is not drawn. */
         float before, after;
         Key(Kind kind, String text, String more) { this.kind = kind; this.text = text; this.more = more.isEmpty() ? new String[0] : more.split(" "); }
+        /** Where an emoji is drawn, when its row is half out of sight. */
+        float mid;
         boolean has(float x, float y) { return x >= left && x < right && y >= top && y < bottom; }
         float width() { return right - left; }
         float seen() { return right - after - left - before; }
@@ -27,18 +29,26 @@ final class Keys {
     static final String[] EN = {"qwertyuiop","asdfghjkl","zxcvbnm"};
     private static final String[] NUMBERS = {"1234567890","-/:;()₮&@\"",".,?!'"};
     private static final String[] MORE = {"[]{}#%^*+=","_\\|~<>$€£•",".,?!'"};
-    /** Pages of emoji and signs, three rows each: shared/emoji.tsv, those for the user's age. One page until that is read. */
-    static String[][] EMOJI = {{"😂 😊 😍 😅 😭 👍 🙏 🎉", "❤️ 🔥 👏 💪 😎 🤔 🙄 😴", "✅ 💯 👌 👋 🎂 🌹 ☕"}};
+    /** What stands under each key at the bottom of the emoji page: what was used last, the groups of shared/emoji.tsv, and signs put together. */
+    static final String[] GROUPS = {"start", "people", "nature", "food", "sport", "travel", "things", "symbols", "flags", "signs"}, ICONS = {"🕘", "😀", "🐻", "🍔", "⚽", "🚗", "💡", "❤️", "🏁", "✦"};
+    /** For TalkBack. */
+    static final String[] SAID = {"Сүүлд хэрэглэсэн", "Царай, хүн", "Амьтан, байгаль", "Хоол, унд", "Спорт, баяр", "Аялал, газар", "Эд зүйл", "Тэмдэгт", "Далбаа", "Чимэг тэмдэг"};
+    static final int SIGNS = 9;
+    static String[][] EMOJI = new String[GROUPS.length][0];
     /** `drawn`: whether this phone has a picture for it. An older one leaves the newer emoji out. */
     static String[][] pages(java.io.Reader from, int age, java.util.function.Predicate<String> drawn) throws java.io.IOException {
-        List<String[]> out = new ArrayList<>(); java.io.BufferedReader in = new java.io.BufferedReader(from);
+        List<List<String>> out = new ArrayList<>(); for (String g : GROUPS) out.add(new ArrayList<>());
+        java.io.BufferedReader in = new java.io.BufferedReader(from);
         for (String line; (line = in.readLine()) != null; ) {
-            String[] p = line.split("\t"); if (line.startsWith("#") || p.length != 4 || !p[0].equals("*") && !p[0].contains(String.valueOf(age))) continue;
-            String[] rows = new String[3]; boolean any = true;
-            for (int r = 0; r < 3; r++) { StringBuilder b = new StringBuilder(); for (String s : p[r + 1].split(" ")) if (drawn.test(s)) b.append(b.length() == 0 ? "" : " ").append(s); rows[r] = b.toString(); any &= b.length() > 0; }
-            if (any) out.add(rows);
+            String[] p = line.split("\t"); int g = line.startsWith("#") || p.length != 3 ? -1 : java.util.Arrays.asList(GROUPS).indexOf(p[0]);
+            if (g >= 0 && (p[1].equals("*") || p[1].contains(String.valueOf(age)))) for (String s : p[2].split(" ")) if (drawn.test(s)) out.get(g).add(s);
         }
-        return out.isEmpty() ? EMOJI : out.toArray(new String[0][]);
+        String[][] all = new String[out.size()][]; for (int g = 0; g < all.length; g++) all[g] = out.get(g).toArray(new String[0]); return all;
+    }
+    static final int RECENT = 32;
+    /** The newest first, each once. `used` is what was used, `start` fills up. */
+    static String[] recent(List<String> used, String[] start) {
+        java.util.LinkedHashSet<String> all = new java.util.LinkedHashSet<>(used); java.util.Collections.addAll(all, start); List<String> l = new ArrayList<>(all); return l.subList(0, Math.min(RECENT, l.size())).toArray(new String[0]);
     }
     /** Long press: letter, then the choices. щ has no key of its own; it is only in a few loanwords. */
     static final String[] LONG = {"ш щ","е ё","ь ъ","у ү","о ө","ү у","ө о","и й",
@@ -94,16 +104,28 @@ final class Keys {
     private static void add2(List<Key> out, Key from, float left, float right) {
         Key k = new Key(from.kind, from.text, String.join(" ", from.more)); k.left = left; k.right = right; k.top = from.top; k.bottom = from.bottom; float s = (right - left) / from.width(); k.before = from.before * s; k.after = from.after * s; out.add(k);
     }
-    private static List<Key> emoji(int set, float width, float top, float h) {
-        List<Key> out = new ArrayList<>();
-        for (int r = 0; r < 3; r++) {
-            String[] row = EMOJI[set % EMOJI.length][r].split(" "); int most = 1; for (String x : EMOJI[set % EMOJI.length]) most = Math.max(most, x.split(" ").length); float each = width / (r == 2 ? row.length + 1 : Math.max(row.length, Math.min(most, 8)));
-            for (int i = 0; i < row.length; i++) add(out, new Key(Kind.TEXT, row[i], ""), i * each, (i + 1) * each, top, r, h);
-            if (r == 2) add(out, new Key(Kind.DELETE, "⌫", ""), row.length * each, width, top, r, h);
+    private static int across(int group, float width, float h) { int n = Math.max(7, Math.round(width / (h * .88f))); return group == SIGNS ? n / 2 : n; }
+    /** Where each group begins in the whole list, and where the list ends. */
+    static float[] tops(float width, float h) {
+        float[] at = new float[EMOJI.length + 1]; for (int g = 0; g < EMOJI.length; g++) { int n = across(g, width, h); at[g + 1] = at[g] + (EMOJI[g].length + n - 1) / n * h * .84f + (EMOJI[g].length == 0 ? 0 : h * .2f); } return at;
+    }
+    static float farthest(float width, float h) { return Math.max(0, tops(width, h)[EMOJI.length] - 3 * h); }
+    static int group(float scroll, float width, float h) { float[] at = tops(width, h); int g = 0; for (int i = 0; i < EMOJI.length; i++) if (EMOJI[i].length > 0 && scroll + h * .4f >= at[i]) g = i; return g; }
+    /** The part of the list that is in sight, `scroll` below its beginning, over the row of groups. */
+    private static List<Key> emoji(int scroll, float width, float top, float h) {
+        List<Key> out = new ArrayList<>(); float[] at = tops(width, h); float cell = h * .84f, end = top + 3 * h;
+        for (int g = 0; g < EMOJI.length; g++) {
+            int n = across(g, width, h); float each = width / n;
+            for (int r = Math.max(0, (int) ((scroll - at[g]) / cell)); r * n < EMOJI[g].length; r++) {
+                float y = top + at[g] - scroll + r * cell; if (y >= end) break; if (y + cell <= top) continue;
+                for (int i = r * n; i < Math.min(EMOJI[g].length, (r + 1) * n); i++) {
+                    Key k = new Key(Kind.TEXT, EMOJI[g][i], ""); k.left = i % n * each; k.right = k.left + each; k.top = Math.max(top, y); k.bottom = Math.min(end, y + cell); k.mid = y + cell / 2; out.add(k);
+                }
+            }
         }
-        row(out, new Key[]{new Key(Kind.PAGE, "АБВ", ""), new Key(Kind.EMOJI, "‹", ""), new Key(Kind.SPACE, " ", ""), new Key(Kind.EMOJI, "›", ""), new Key(Kind.RETURN, "\n", "")},
-                new float[]{.13f, .13f, .44f, .13f, .17f}, width, top, 3, h);
-        return out;
+        Key[] foot = new Key[ICONS.length + 2]; float[] share = new float[foot.length]; java.util.Arrays.fill(share, .078f); share[0] = share[foot.length - 1] = .11f;
+        foot[0] = new Key(Kind.PAGE, "АБВ", ""); foot[foot.length - 1] = new Key(Kind.DELETE, "⌫", ""); for (int i = 0; i < ICONS.length; i++) foot[i + 1] = new Key(Kind.EMOJI, ICONS[i], "");
+        row(out, foot, share, width, top, 3, h); return out;
     }
     private static void row(List<Key> out, Key[] keys, float[] share, float width, float top, int row, float h) {
         float x = 0;

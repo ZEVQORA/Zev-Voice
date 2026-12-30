@@ -7,6 +7,7 @@
     <!-- The same public values as in App-Info.plist; scripts/web_key.py writes both. -->
     <key>ZevAPIBaseURL</key><string>https://zev-voice-api-lovat.vercel.app</string>
     <key>ZevFirebaseWebKey</key><string>AIzaSyAMyBhXzhi02LSNVwyye0-nl4UZ60bZ7oc</string>
+    <key>UIAppFonts</key><array><string>Onest-Regular.ttf</string><string>Onest-Medium.ttf</string></array>
     <key>NSExtension</key>
     <dict>
         <key>NSExtensionPointIdentifier</key><string>com.apple.keyboard-service</string>
