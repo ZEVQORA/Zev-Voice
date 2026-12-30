@@ -109,6 +109,17 @@ final class CoreTests: XCTestCase {
         XCTAssertEqual(Keys.recent(["🎉", "😂", "🎉"], ["😂", "a"]), ["🎉", "😂", "a"], "the last one first, each once")
         let f = Field(); let typist = Typist(); typist.editor = f; f.before = "bna"; typist.sign("(T_T)"); XCTAssertEqual(f.before, "bna(T_T)", "a sign corrects nothing")
     }
+    func testFindsAnEmoji() throws {
+        let f = Find(try String(contentsOf: Self.shared.appendingPathComponent("emojifind.tsv"), encoding: .utf8))
+        for line in try String(contentsOf: Self.shared.appendingPathComponent("find.tsv"), encoding: .utf8).split(separator: "\n") where !line.hasPrefix("#") {
+            let p = line.split(separator: "\t", omittingEmptySubsequences: false); XCTAssertEqual(f.find(String(p[0]), 5).joined(separator: " "), String(p[1]), String(p[0]))
+        }
+        XCTAssertTrue(f.find("  ", 5).isEmpty)
+        let at = Date(); for q in ["инээх", "mori", "z", "heart"] { _ = f.find(q, 12) }; print("an emoji by its word, ms:", Int(Date().timeIntervalSince(at) * 250))
+    }
+    func testHeightIsTheUsersOwn() {
+        XCTAssertLessThan(KeyForm(high: 0).rise, 1); XCTAssertEqual(KeyForm().rise, 1); XCTAssertGreaterThan(KeyForm(high: 2).rise, 1); XCTAssertEqual(KeyForm(high: 9).high, 2)
+    }
     func testThemes() throws {
         // The same looks on both phones. Android's own test checks that every pair of colours can be read.
         let java = try String(contentsOf: Self.shared.deletingLastPathComponent().appendingPathComponent("android/app/src/main/java/com/zevqora/zevvoice/Skin.java"), encoding: .utf8)

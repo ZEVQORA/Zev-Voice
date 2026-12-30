@@ -1,5 +1,5 @@
 const { invoke } = window.__TAURI__.core, { listen } = window.__TAURI__.event;
-const $ = (id) => document.getElementById(id), wave = voiceWave($("wave"), "#76c8fc", 23);
+const $ = (id) => document.getElementById(id), wave = voiceWave($("wave"), "#179bfc", 23);
 const sound = Object.fromEntries(["start", "stop", "ready"].map((n) => [n, new Audio(`gen/voice_${n}.wav`)]));
 for (const face of ["listen", "think", "happy", "wink"]) new Image().src = `gen/temuge_${face}.webp`;
 let clock, forget, back, open = false, pet = null;
@@ -9,7 +9,7 @@ async function look() {
   pet = await invoke("pet", { whose: "pet" });
   document.body.classList.toggle("small", now.small);
   document.documentElement.style.setProperty("--blue", now.color);
-  wave.color(now.color === "#179bfc" ? "#76c8fc" : now.color);
+  wave.color(now.color);
 }
 listen("look", look);
 document.documentElement.classList.toggle("mac", /Mac/.test(navigator.userAgent));

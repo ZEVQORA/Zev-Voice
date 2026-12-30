@@ -29,14 +29,14 @@ final class ZevUi {
         if(onest==null) onest=new Typeface[]{face(c,"Regular"),face(c,"Medium"),face(c,"Bold")};
         regular=onest[0]; medium=onest[1]; bold=onest[2];
         dark=night(c);
-        // Colours of the Zev Voice site (site/app/globals.css): navy, sky, ice.
-        bg=dark?0xff031636:0xffd3e2f6; panel=dark?0xff0a2550:Color.WHITE;
-        fg=dark?0xfff2f7ff:0xff022259; muted=dark?0xffa9c3e8:0xff33507f;
-        line=dark?0xff1d3f75:0xffbdd2ee; key=dark?0xff17386b:Color.WHITE;
-        control=dark?0xff0d2a59:0xffb9cde9; soft=dark?0xff18407a:0xffe8f1fe;
-        accent=dark?0xff76c8fc:0xff022259; onAccent=dark?0xff022259:Color.WHITE;
-        link=dark?0xff76c8fc:0xff0759c4;
-        edge=dark?0xff010b1f:0xff9db4d6; bubble=key;
+        // Day: the colours of the site (site/app/globals.css), navy, sky, ice. Night: graphite, with the cream of Temuge and the light of the ger.
+        bg=dark?0xff151516:0xffd3e2f6; panel=dark?0xff212022:Color.WHITE;
+        fg=dark?0xfff5f1ea:0xff022259; muted=dark?0xffb8b2a8:0xff33507f;
+        line=dark?0xff3a3836:0xffbdd2ee; key=dark?0xff3b3a3b:Color.WHITE;
+        control=dark?0xff282728:0xffb9cde9; soft=dark?0xff312f2d:0xffe8f1fe;
+        accent=dark?0xfff3e6cc:0xff022259; onAccent=dark?0xff1c1a16:Color.WHITE;
+        link=dark?0xfff0cb86:0xff0759c4;
+        edge=dark?0xff0a0a0a:0xff9db4d6; bubble=key;
     }
     /** The look the user chose for the keyboard. The app's own screens keep the brand's colours. */
     ZevUi wear(Skin s) {

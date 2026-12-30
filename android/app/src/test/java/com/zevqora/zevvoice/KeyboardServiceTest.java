@@ -76,6 +76,23 @@ public class KeyboardServiceTest {
         try (FileOutputStream o = new FileOutputStream(f)) { b.compress(Bitmap.CompressFormat.PNG, 100, o); }
     }
 
+    /** The letters look for an emoji; nothing of the word reaches the field. */
+    @Test public void emojiByAWord() throws Exception {
+        type("сайн "); tap(at(Keys.Kind.EMOJI, "😊")); layout(); shoot("emoji-line"); service.hunt(); layout(); assertTrue("what was used last, before a word is written", board.found.size() > 3); shoot("hunt-empty");
+        for (char c : "зүрх".toCharArray()) tap(at(Keys.Kind.TEXT, String.valueOf(c))); assertEquals("Сайн ", text()); assertEquals("❤️", board.found.get(0)); settle(); shoot("hunt");
+        tap(at(Keys.Kind.RETURN, null)); assertEquals("Сайн ❤️", text()); service.found(board.found.get(1)); assertEquals("Сайн ❤️💔", text());
+        for (int i = 0; i < 4; i++) tap(at(Keys.Kind.DELETE, null)); assertEquals("", board.hunt); assertEquals("Сайн ❤️💔", text());
+        for (char c : "ййй".toCharArray()) tap(at(Keys.Kind.TEXT, String.valueOf(c))); assertTrue(board.found.isEmpty()); settle(); shoot("hunt-none");
+        service.hunted(); layout(); assertNull(board.hunt); type("а"); assertEquals("Сайн ❤️💔а", text());
+        tap(at(Keys.Kind.LANGUAGE, null)); tap(at(Keys.Kind.EMOJI, "😊")); service.hunt(); layout(); for (char c : "mori".toCharArray()) tap(at(Keys.Kind.TEXT, String.valueOf(c))); assertEquals("🐎", board.found.get(0)); settle(); shoot("hunt-latin");
+        for (int i = 0; i < 5; i++) tap(at(Keys.Kind.DELETE, null)); assertNull("one more closes it", board.hunt); assertEquals("Сайн ❤️💔а", text());
+    }
+    @Test public void heightAndOffItsPlace() throws Exception {
+        Store s = new Store(root.getContext()); int usual = board.getHeight(); s.number("tall", 0, true); again(); int low = board.getHeight(); s.number("tall", 2, true); again(); assertTrue(low < usual && usual < board.getHeight()); type("сайн"); assertEquals("Сайн", text()); shoot("tall");
+        s.number("tall", 1, true); s.set("loose", true); again(); assertTrue(root instanceof Loose); settle(); type(" уу"); assertEquals("Сайн уу", text());
+        android.graphics.Rect r = ((Loose) root).where(); assertTrue("beside the keys the app is touched", r.width() < root.getWidth() && r.height() < root.getHeight() / 2 && r.bottom <= root.getHeight()); shoot("loose");
+        s.set("loose", false); again(); assertFalse(root instanceof Loose);
+    }
     @Test public void mongolianTyping() throws Exception {
         assertTrue("capital at the start", board.shift);
         type("сайн байн"); assertEquals("Сайн байн", text()); shoot("mn-suggestions");
@@ -807,7 +824,7 @@ public class KeyboardServiceTest {
         new Store(service).set("correct", false); again(); tap(at(Keys.Kind.LANGUAGE, null)); type("sain"); shoot("en-correct-off");
         Field f = KeyboardView.class.getDeclaredField("stripNames"); f.setAccessible(true); assertEquals("Ярьж бичих", ((java.util.List<?>) f.get(board)).get(0)); type(" bna "); assertEquals("Sain bna ", text());
     }
-    private void again() throws Exception { service.onStartInputView(info(), false); if (get("root") != null) root = (View) get("root"); board = (KeyboardView) get("board"); layout(); }
+    private void again() throws Exception { service.onStartInputView(info(), false); if (get("root") != null) root = (View) (get("loose") != null ? get("loose") : get("root")); board = (KeyboardView) get("board"); layout(); }
     private EditorInfo info() { EditorInfo i = new EditorInfo(); i.inputType = field.getInputType(); i.packageName = "chat"; i.fieldId = 1; return i; }
     /** Text on glass can be read wherever the card lies, day and night. */
     @Test public void glass() {

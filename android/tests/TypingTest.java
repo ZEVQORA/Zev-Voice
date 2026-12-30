@@ -89,6 +89,7 @@ public class TypingTest {
         long begun = System.nanoTime(); for (int i = 0; i < 50; i++) words.slide(are, false, "сайн", false, m -> m, 4); check((System.nanoTime() - begun) / 50 < 60_000_000, "fast enough for a phone");
 
         // Latin stays Latin unless the user turns conversion on, and so does what is offered: English, or Mongolian as they spell it.
+        Find find = Find.load(Files.newBufferedReader(Paths.get("../shared/emojifind.tsv"), StandardCharsets.UTF_8), x -> true); for (String line : Files.readAllLines(Paths.get("../shared/find.tsv"), StandardCharsets.UTF_8)) if (!line.startsWith("#")) { String[] p = line.split("\t", -1); same(p[1], String.join(" ", find.find(p[0], 5)), "an emoji for " + p[0]); }
         for (String line : Files.readAllLines(Paths.get("../shared/latin.tsv"), StandardCharsets.UTF_8)) if (!line.startsWith("#")) { String[] p = line.split("\t", -1); Field l = new Field(); Typist lt = typist(l, true, false); l.put(p[0]); same(p[1], String.join(" | ", offers(lt)), "offered for " + p[0]); }
         // A slip of the finger: the word that was meant is offered and nothing changes by itself.
         for (String line : Files.readAllLines(Paths.get("../shared/near.tsv"), StandardCharsets.UTF_8)) if (!line.startsWith("#")) { String[] p = line.split("\t", -1); Field l = new Field(); Typist lt = typist(l, !Translit.hasCyrillic(p[0]), false); l.put(p[0]); same(p[1], String.join(" | ", offers(lt)), "meant by " + p[0]); same(p[0], l.s, "as typed"); }

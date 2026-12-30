@@ -5,13 +5,13 @@
 :root {
   --blue: #179bfc; --sky: #76c8fc; --ice: #e8f1fe; --navy: #022259; --soft: #33507f; --gold: #ecbf5c; --red: #a3261c;
   --out: cubic-bezier(.16, 1, .3, 1); --voice: cubic-bezier(.2, 1.25, .35, 1);
-  --ink: #022259; --panel: rgba(255, 255, 255, .92); --field: #fff; --edge: #c3d5ee; --lift: #a9c4e6; --main: #022259; --on: #fff; --chip: rgba(255, 255, 255, .72); --glass: rgba(255, 255, 255, .6); --rim: rgba(255, 255, 255, .38); --lit: rgba(255, 255, 255, .95); --tint: rgba(2, 34, 89, .07); --g-face: #fff; --g-text: #1f1f1f; --g-line: #747775; --pick: rgba(255, 255, 255, .86); --tile: rgba(7, 89, 196, .1); --link: #0759c4; --rule: rgba(2, 34, 89, .1); --hover: rgba(2, 34, 89, .07); --sky-art: url(gen/sky_day.webp);
+  --ink: #022259; --panel: rgba(255, 255, 255, .92); --field: #fff; --edge: #c3d5ee; --lift: #a9c4e6; --main: #022259; --on: #fff; --chip: rgba(255, 255, 255, .72); --glass: rgba(255, 255, 255, .6); --rim: rgba(255, 255, 255, .38); --lit: rgba(255, 255, 255, .95); --tint: rgba(2, 34, 89, .07); --g-face: #fff; --g-text: #1f1f1f; --g-line: #747775; --pick: rgba(255, 255, 255, .86); --tile: rgba(7, 89, 196, .1); --link: #0759c4; --rule: rgba(2, 34, 89, .1); --hover: rgba(2, 34, 89, .07); --pill: #1c1b1c; --sky-art: url(gen/sky_day.webp);
   /* Two corners, everywhere: what holds things, and what is pressed or written in. As on the phones. */
   --card: 22px; --control: 15px; --face: #cfe3fb;
   color: var(--ink); font: 400 15px/1.45 Onest, system-ui, sans-serif;
 }
-[data-theme=night] { --face: #18407a; --ice: #0a2550; --soft: #a9c3e8; --red: #ffb3aa; --ink: #f2f7ff; --panel: rgba(10, 37, 80, .92); --field: #1d4680; --edge: #2a5596; --lift: #010b1f; --main: #76c8fc; --on: #022259; --chip: rgba(15, 50, 102, .8); --glass: rgba(10, 37, 80, .58); --rim: rgba(169, 195, 232, .12); --lit: rgba(200, 222, 250, .3); --tint: rgba(169, 195, 232, .13); --g-face: #131314; --g-text: #e3e3e3; --g-line: #8e918f; --pick: rgba(118, 200, 252, .2); --tile: rgba(118, 200, 252, .15); --link: #76c8fc; --rule: rgba(169, 195, 232, .16); --hover: rgba(169, 195, 232, .12); --sky-art: url(gen/sky_night.webp); color-scheme: dark; }
-@media (prefers-color-scheme: dark) { [data-theme=auto] { --face: #18407a; --ice: #0a2550; --soft: #a9c3e8; --red: #ffb3aa; --ink: #f2f7ff; --panel: rgba(10, 37, 80, .92); --field: #1d4680; --edge: #2a5596; --lift: #010b1f; --main: #76c8fc; --on: #022259; --chip: rgba(15, 50, 102, .8); --glass: rgba(10, 37, 80, .58); --rim: rgba(169, 195, 232, .12); --lit: rgba(200, 222, 250, .3); --tint: rgba(169, 195, 232, .13); --g-face: #131314; --g-text: #e3e3e3; --g-line: #8e918f; --pick: rgba(118, 200, 252, .2); --tile: rgba(118, 200, 252, .15); --link: #76c8fc; --rule: rgba(169, 195, 232, .16); --hover: rgba(169, 195, 232, .12); --sky-art: url(gen/sky_night.webp); color-scheme: dark; } }
+[data-theme=night] { --off: #57524c; --on-top: #57524c; --yes: #d6a856; --face: #3b3936; --ice: #282728; --soft: #b8b2a8; --red: #ffb3aa; --ink: #f5f1ea; --panel: rgba(33, 32, 34, .94); --field: #2b2a2b; --edge: #45423f; --lift: #0a0a0a; --main: #f3e6cc; --on: #1c1a16; --chip: rgba(48, 46, 46, .82); --glass: rgba(33, 32, 34, .62); --rim: rgba(245, 241, 234, .1); --lit: rgba(245, 241, 234, .24); --tint: rgba(245, 241, 234, .1); --g-face: #131314; --g-text: #e3e3e3; --g-line: #8e918f; --pick: rgba(243, 230, 204, .16); --tile: rgba(240, 203, 134, .14); --link: #f0cb86; --rule: rgba(245, 241, 234, .12); --hover: rgba(245, 241, 234, .09); --sky-at: right bottom; --sky-art: url(gen/sky_night.webp); color-scheme: dark; }
+@media (prefers-color-scheme: dark) { [data-theme=auto] { --off: #57524c; --on-top: #57524c; --yes: #d6a856; --face: #3b3936; --ice: #282728; --soft: #b8b2a8; --red: #ffb3aa; --ink: #f5f1ea; --panel: rgba(33, 32, 34, .94); --field: #2b2a2b; --edge: #45423f; --lift: #0a0a0a; --main: #f3e6cc; --on: #1c1a16; --chip: rgba(48, 46, 46, .82); --glass: rgba(33, 32, 34, .62); --rim: rgba(245, 241, 234, .1); --lit: rgba(245, 241, 234, .24); --tint: rgba(245, 241, 234, .1); --g-face: #131314; --g-text: #e3e3e3; --g-line: #8e918f; --pick: rgba(243, 230, 204, .16); --tile: rgba(240, 203, 134, .14); --link: #f0cb86; --rule: rgba(245, 241, 234, .12); --hover: rgba(245, 241, 234, .09); --sky-at: right bottom; --sky-art: url(gen/sky_night.webp); color-scheme: dark; } }
 * { box-sizing: border-box; margin: 0; }
 [hidden] { display: none !important; }
 button, input, textarea { font: inherit; color: inherit; }
@@ -20,7 +20,7 @@ button { cursor: pointer; border: 0; background: none; user-select: none; -webki
 
 /* ---------- window: a menu, and one page at a time ----------
    The sky runs behind everything. The menu and the cards are glass over it. */
-.main { height: 100vh; overflow: hidden; display: flex; background: var(--field) var(--sky-art) center / cover; user-select: none; -webkit-user-select: none; }
+.main { height: 100vh; overflow: hidden; display: flex; background: var(--field) var(--sky-art) var(--sky-at, center) / cover; user-select: none; -webkit-user-select: none; }
 .main main { flex: 1; min-width: 0; overflow-y: auto; }
 .page { display: none; max-width: 860px; min-height: 100%; margin: 0 auto; padding: 44px 44px 40px; }
 .page.now { display: block; }
@@ -33,7 +33,7 @@ button { cursor: pointer; border: 0; background: none; user-select: none; -webki
 
 .side { flex: none; width: 216px; margin: 14px 0 14px 14px; padding: 18px 12px; border-radius: var(--card); display: flex; flex-direction: column; gap: 4px; background: var(--glass); -webkit-backdrop-filter: blur(30px) saturate(1.5); backdrop-filter: blur(30px) saturate(1.5); box-shadow: 0 20px 50px rgba(2, 34, 89, .14), inset 0 1px 0 var(--lit), inset 0 0 0 1px var(--rim); }
 .brand { display: flex; align-items: center; gap: 10px; padding: 2px 8px 18px; font-size: 18px; letter-spacing: -.03em; }
-.brand img { width: 32px; }
+.brand svg { width: 24px; }
 .side button { display: flex; align-items: center; gap: 12px; padding: 11px 12px; border-radius: var(--control); font-weight: 500; text-align: left; transition: background .2s, transform .25s var(--voice); }
 .side button:hover { background: var(--hover); }
 .side button:active { transform: scale(.97); }
@@ -62,6 +62,8 @@ small { display: block; font-size: 13px; font-weight: 400; }
 @keyframes hop { 40% { transform: translateY(-20px) scale(1.05); } }
 .wave { display: block; }
 .stage .wave { width: min(100%, 520px); height: clamp(48px, 10vh, 92px); }
+/* What Zev is for, one line each, as on the phones. Before signing in only. */
+.worth { display: grid; gap: 5px; margin-top: 16px; font-size: 16px; color: var(--soft); text-align: left; } .worth b { color: var(--ink); margin-right: 4px; } .signed .worth, .main[data-page=speak] .stage:not([data-phase=idle]) .worth { display: none; }
 .say { font-size: clamp(29px, 5.4vh, 60px); line-height: 1.1; letter-spacing: -.045em; font-weight: 700; }
 .keys { display: flex; gap: 10px; align-items: center; justify-content: center; flex-wrap: wrap; }
 .stage .keys { margin-top: 20px; }
@@ -122,11 +124,11 @@ button:disabled { opacity: .5; cursor: default; }
 .note.bad { color: var(--red) !important; }
 .modes { display: flex; background: var(--tint); border-radius: var(--control); padding: 4px; margin: 0 0 4px; }
 .modes button { flex: 1; padding: 10px 4px; border-radius: 11px; font-weight: 500; font-size: 15px; transition: background .25s var(--out); }
-.modes.slides::before { border-radius: 11px; background: var(--field); box-shadow: 0 1px 4px rgba(2, 34, 89, .16); }
+.modes.slides::before { border-radius: 11px; background: var(--on-top, var(--field)); box-shadow: 0 1px 4px rgba(2, 34, 89, .16); }
 .switch { cursor: pointer; }
-.switch input { appearance: none; -webkit-appearance: none; width: 50px; height: 30px; border-radius: 15px; background: #8fa9cc; position: relative; transition: background .2s; cursor: pointer; }
+.switch input { appearance: none; -webkit-appearance: none; width: 50px; height: 30px; border-radius: 15px; background: var(--off, #8fa9cc); position: relative; transition: background .2s; cursor: pointer; }
 .switch input::after { content: ""; position: absolute; inset: 3px auto 3px 3px; width: 24px; border-radius: 50%; background: #fff; transition: transform .3s var(--voice); }
-.switch input:checked { background: var(--blue); }
+.switch input:checked { background: var(--yes, var(--blue)); }
 .switch input:checked::after { transform: translateX(20px); }
 .who { display: flex; align-items: center; justify-content: space-between; }
 .plan { padding: 4px 14px; border-radius: 13px; background: var(--main); color: var(--on); font-size: 14px; }
@@ -173,12 +175,12 @@ button:disabled { opacity: .5; cursor: default; }
 /* ---------- bubble ---------- */
 .bubble { height: 100vh; overflow: hidden; display: grid; place-items: center; background: transparent; user-select: none; -webkit-user-select: none; cursor: default; }
 .bubble { color: #fff; }
-.pill { display: flex; align-items: center; gap: 12px; width: 364px; height: 72px; padding: 0 14px 0 8px; border-radius: 36px; background: var(--navy); color: #fff; opacity: 0; transform: translateY(24px) scale(.9); }
+.pill { display: flex; align-items: center; gap: 12px; width: 364px; height: 72px; padding: 0 14px 0 8px; border-radius: 36px; background: var(--pill); color: #fff; opacity: 0; transform: translateY(24px) scale(.9); }
 .pill.on { opacity: 1; transform: none; transition: transform .45s var(--voice), opacity .15s; }
 .pill img { width: 58px; height: 58px; object-fit: contain; flex: none; }
 .pill .words { flex: 1; min-width: 0; }
 .pill b { display: block; font-weight: 700; font-size: 15px; line-height: 1.3; }
-.pill small { display: block; font-size: 13px; color: #cfe0f8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pill small { display: block; font-size: 13px; color: #cfc9bf; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pill .wave { flex: 1; min-width: 0; width: 100%; height: 48px; }
 .pill:not([data-phase=listening], [data-phase=writing]) :is(.wave, .round) { display: none; }
 /* While listening the wave says it all. The words stay for screen readers. */
@@ -189,13 +191,13 @@ button:disabled { opacity: .5; cursor: default; }
 .pill.said[data-phase=listening] { gap: 9px; padding-right: 10px; } .pill.said[data-phase=listening] :is(.wave, .clock) { display: none; } .pill.said.ending[data-phase=listening] .clock { display: block; } .pill.said[data-phase=listening] img { width: 48px; height: 48px; } .pill.said[data-phase=listening] .round { width: 32px; height: 32px; }
 .pill.said[data-phase=listening] .words { position: static; width: auto; height: auto; flex: 1; clip-path: none; }
 .pill.said[data-phase=listening] b { font-weight: 500; font-size: 14px; line-height: 1.25; max-height: 2.5em; overflow: hidden; }
-.clock { flex: none; font-size: 14px; font-weight: 500; color: #cfe0f8; font-variant-numeric: tabular-nums; }
+.clock { flex: none; font-size: 14px; font-weight: 500; color: #cfc9bf; font-variant-numeric: tabular-nums; }
 .clock:empty { display: none; }
 .pill[data-phase=done] .clock { padding: 5px 10px; border-radius: 12px; background: rgba(255, 255, 255, .14); color: #fff; }
 .pill.ending[data-phase=listening] .clock { color: var(--gold); font-weight: 700; }
 .round { width: 36px; height: 36px; border-radius: 50%; background: rgba(255, 255, 255, .16); flex: none; display: grid; place-items: center; transition: transform .25s var(--voice); }
-.round.stop { background: #fff; }
-.undo { display: none; flex: none; padding: 9px 14px; border-radius: 14px; background: #fff; color: #022259; font-weight: 500; font-size: 14px; transition: transform .25s var(--voice); } .undo:active { transform: scale(.94); }
+.round.stop { background: #f3e6cc; }
+.undo { display: none; flex: none; padding: 9px 14px; border-radius: 14px; background: #f3e6cc; color: #1c1a16; font-weight: 500; font-size: 14px; transition: transform .25s var(--voice); } .undo:active { transform: scale(.94); }
 .pill:is([data-phase=done], [data-phase=raw], [data-phase=cut], [data-phase=changed], [data-phase=look], [data-phase=cyrillic], [data-phase=latin], [data-phase=erased]) #undo, .pill[data-phase=error] :is(#again, #more):not([hidden]) { display: block; } .pill:is([data-phase=done], [data-phase=raw], [data-phase=changed]) .clock { display: none; }
 .round:active { transform: scale(.9); }
 .pill[data-phase=answer], .small .pill[data-phase=answer] { width: 364px; height: auto; max-height: 244px; border-radius: 30px; align-items: flex-start; padding: 14px 18px 14px 12px; }
@@ -216,7 +218,7 @@ button:disabled { opacity: .5; cursor: default; }
 .pill[data-phase=ask] { width: 364px; height: auto; min-height: 72px; gap: 8px; }
 .pill[data-phase=ask] :is(.words, .clock, #stop) { display: none; } .pill[data-phase=ask] :is(#speak, #cancel) { display: grid; }
 .pill[data-phase=ask] img { width: 48px; height: 48px; }
-.pill[data-phase=ask] textarea { display: block; flex: 1; min-width: 0; height: 22px; max-height: 66px; margin: 14px 0; padding: 0 0 0 4px; border: 0; border-radius: 0; outline: 0; background: none; color: #fff; caret-color: #fff; font-size: 15px; line-height: 22px; font-weight: 400; } .pill textarea::placeholder { color: #cfe0f8; opacity: 1; }
+.pill[data-phase=ask] textarea { display: block; flex: 1; min-width: 0; height: 22px; max-height: 66px; margin: 14px 0; padding: 0 0 0 4px; border: 0; border-radius: 0; outline: 0; background: none; color: #fff; caret-color: #fff; font-size: 15px; line-height: 22px; font-weight: 400; } .pill textarea::placeholder { color: #cfc9bf; opacity: 1; }
 .pill .speak { background: var(--blue); } .speak svg { width: 20px; height: 20px; fill: none; stroke: #fff; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 /* What can be done with the text in the field, over the empty line. */
 .mends { display: none; }
@@ -227,7 +229,7 @@ button:disabled { opacity: .5; cursor: default; }
 .answer .flag { flex: none; width: 36px; margin-left: auto; padding: 0; border: 0; background: none; color: #fff; opacity: .7; cursor: pointer; } .answer .flag:hover { opacity: 1; } .answer .flag[hidden] { display: none; }
 .answer .flag svg { display: block; width: 18px; margin: auto; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .answer .choices button:hover { background: rgba(255, 255, 255, .2); }
-.bubble :focus-visible { outline-color: var(--sky); } .answer .choices :focus-visible { outline-offset: -2px; }
+.bubble :focus-visible { outline-color: #f0cb86; } .answer .choices :focus-visible { outline-offset: -2px; }
 /* Each new thing in the bubble comes up, one after another. */
 @keyframes pop { from { opacity: 0; transform: translateY(9px); } }
 @keyframes nod { 45% { transform: translateY(-6px) scale(1.06); } }
@@ -315,7 +317,7 @@ button:disabled { opacity: .5; cursor: default; }
 
 /* ---------- the button beside a selected text ---------- */
 .spot { height: 100vh; overflow: hidden; background: transparent; user-select: none; -webkit-user-select: none; }
-.spot .dot, .spot .acts { position: absolute; inset: 4px; border-radius: 20px; background: var(--navy); color: #fff; opacity: 0; transform: scale(.7); transform-origin: 18px 50%; }
+.spot .dot, .spot .acts { position: absolute; inset: 4px; border-radius: 20px; background: var(--pill); color: #fff; opacity: 0; transform: scale(.7); transform-origin: 18px 50%; }
 .spot.on .dot, .spot.on .acts { opacity: 1; transform: none; transition: transform .3s var(--voice), opacity .12s; }
 .spot .dot { inset: 4px auto auto 4px; width: 36px; height: 36px; display: grid; place-items: center; overflow: hidden; } .spot .dot img { width: 32px; height: 32px; object-fit: contain; }
 .spot .acts, .spot.wide .dot { display: none; } .spot.wide .acts { display: flex; gap: 2px; padding: 3px; }

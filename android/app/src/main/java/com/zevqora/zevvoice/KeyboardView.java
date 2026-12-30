@@ -37,6 +37,8 @@ final class KeyboardView extends View {
         void deleteWord();
         /** The finger slid over the letters of a word. */
         void slid(Glide.Way way);
+        /** The line over the emoji: looks for one by a word. Then a found one, or the cross. */
+        void hunt(); void found(String emoji); void hunted();
         /** A key went down. Low for space, delete, return and the other side keys. */
         void tapped(boolean low);
     }
@@ -69,6 +71,8 @@ final class KeyboardView extends View {
     boolean askOn, asks; /** The row of what is saved for this field stands in the strip's place. */
     boolean filled; Keys.Field field = Keys.Field.TEXT; int action; // what Return does in this field, 0: a new line (ZevKeyboard.action)
 
+    /** The word an emoji is looked for by, while the keys write into it, and what was found. Null: nothing is looked for. */
+    String hunt; List<String> found = Collections.emptyList();
     /** Something the keyboard can do when there is no word to suggest: at most two, beside the voice key. */
     static final class Tool { final String text, hint; final boolean clip; final Runnable run; Tool(String text, String hint, boolean clip, Runnable run) { this.text = text; this.hint = hint; this.clip = clip; this.run = run; } }
     private List<Tool> tools = Collections.emptyList();
@@ -95,8 +99,10 @@ final class KeyboardView extends View {
     }
     private float d(float v) { return v * getResources().getDisplayMetrics().density; }
     private boolean landscape() { return getResources().getConfiguration().screenWidthDp > getResources().getConfiguration().screenHeightDp; }
+    /** 0 low, 1 usual, 2 tall: the user's choice. */
+    int tall = 1; private static final float[] TALL = {.88f, 1, 1.13f};
     /** Of four rows. Samsung's has a row of numbers more, in a little more room. */
-    private float rowHeight() { return d(landscape() ? 42 : 50) * (make != Keys.SAMSUNG ? 1 : landscape() ? 1.13f : 1.06f); }
+    private float rowHeight() { return d(landscape() ? 42 : 50) * TALL[Math.max(0, Math.min(2, tall))] * (make != Keys.SAMSUNG ? 1 : landscape() ? 1.13f : 1.06f); }
     private float stripHeight() { return stripVisible ? d(STRIP) : asks || filled ? 0 : d(6); }
 
     /** The full height with the top strip; the voice stage takes the same room, so nothing jumps. */
@@ -141,6 +147,12 @@ final class KeyboardView extends View {
         stripBoxes.clear(); stripActions.clear(); stripNames.clear();
         if (!stripVisible || getWidth() == 0) return;
         float h = d(STRIP), left = d(7), right = getWidth() - d(6);
+        if (hunt != null) {
+            slot(right - d(42), right, h, () -> listener.hunted(), "Хайлтыг хаах"); right -= d(44); left = Math.max(d(126), getWidth() * .3f);
+            int n = Math.min(found.size(), (int) ((right - left) / d(39))); float w = (right - left) / Math.max(n, 1); for (int i = 0; i < n; i++) { String e = found.get(i); slot(left + i * w, left + (i + 1) * w, h, () -> listener.found(e), e); }
+            return;
+        }
+        if (page == Keys.Page.EMOJI) { if (micOn) { slot(right - d(48), right, h, () -> listener.mic(), "Ярьж бичих"); right -= d(50); } slot(left, right, h, () -> listener.hunt(), "Эможи хайх"); return; }
         if (askOn) { slot(d(4), d(46), h, () -> listener.temuge(), "Зэвээс асуух"); left = d(47); }
         if (toggle()) { slot(left, left + d(64), h, () -> listener.toggleConvert(), convert ? "Кирилл болгож байна. Латинаар үлдээх" : "Латинаар үлдээж байна. Кирилл болгох"); left += d(68); }
         if (micOn) { slot(right - d(48), right, h, () -> listener.mic(), "Ярьж бичих"); right -= d(50); }
@@ -160,6 +172,21 @@ final class KeyboardView extends View {
     private void drawStrip(Canvas c) {
         float mid = d(STRIP) / 2;
         box.set(d(4), d(4), getWidth() - d(4), d(STRIP - 3)); if (make == Keys.ZEV) round(c, box, 18, ui.panel); // one white pill, as on the site
+        if (hunt != null) {
+            float end = stripBoxes.size() > 1 ? stripBoxes.get(1).left - d(4) : Math.max(d(122), getWidth() * .3f - d(4)); box.set(d(9), d(9), end, d(STRIP - 8)); round(c, box, 13, ui.soft); c.save(); c.scale(.8f, .8f, d(24), mid); search(c, d(24), mid); c.restore();
+            float room = end - d(48); text.setTypeface(regular); text.setTextSize(d(15)); String s = hunt.isEmpty() ? "Хайх үг" : hunt; while (s.length() > 1 && text.measureText(s) > room) s = s.substring(1); // the end of a long word is what is written now
+            text.setTextAlign(Paint.Align.LEFT); text.setColor(ui.fg); text.setAlpha(hunt.isEmpty() ? 150 : 255); c.drawText(s, d(38), mid - (text.ascent() + text.descent()) / 2, text); float caret = d(38) + (hunt.isEmpty() ? -d(3) : text.measureText(s) + d(1.5f)); text.setAlpha(255); text.setTextAlign(Paint.Align.CENTER);
+            paint.setColor(ui.voice); c.drawRoundRect(caret, mid - d(9), caret + d(2), mid + d(9), d(1), d(1), paint);
+            for (int i = 0; i < stripBoxes.size(); i++) { RectF r = stripBoxes.get(i); if (i == stripDown) { box.set(r.left + d(1), d(9), r.right - d(1), d(STRIP - 8)); round(c, box, 13, ui.control); } if (i == 0) { stroke(); float x = r.centerX(), k = d(5.5f); c.drawLine(x - k, mid - k, x + k, mid + k, paint); c.drawLine(x - k, mid + k, x + k, mid - k, paint); paint.setStyle(Paint.Style.FILL); } else label(c, found.get(i - 1), r.centerX(), mid, 25, ui.fg, regular, r.width() - d(2)); }
+            if (stripBoxes.size() == 1) label(c, "Олдсонгүй", (end + stripBoxes.get(0).left) / 2, mid, 14.5f, ui.muted, regular, stripBoxes.get(0).left - end - d(8));
+            return;
+        }
+        if (page == Keys.Page.EMOJI) {
+            int at = micOn ? 1 : 0; RectF r = stripBoxes.get(at); box.set(d(9), d(9), r.right - d(2), d(STRIP - 8)); round(c, box, 13, stripDown == at ? ui.control : ui.soft);
+            c.save(); c.scale(.8f, .8f, d(26), mid); search(c, d(26), mid); c.restore(); text.setTextAlign(Paint.Align.LEFT); label(c, "Эможи хайх", d(42), mid, 15, ui.fg, regular, r.width() - d(60)); text.setTextAlign(Paint.Align.CENTER);
+            if (micOn) { r = stripBoxes.get(0); paint.setColor(ui.voice); float press = stripDown == 0 ? .86f : 1, x = r.right - d(22); c.drawCircle(x, mid, d(19.5f) * press, paint); paint.setColor(0xffffffff); mark.draw(c, paint, x, mid, d(21) * press, 1, 1, 1); }
+            return;
+        }
         int face = askOn ? 1 : 0, lead = face + (toggle() ? 1 : 0); // Temuge, the letters, the voice key, then the words
         for (int i = 0; i < stripBoxes.size(); i++) {
             RectF r = stripBoxes.get(i); int s = i - lead - (micOn ? 1 : 0);
@@ -422,7 +449,7 @@ final class KeyboardView extends View {
         Keys.Key k = keys.get(i - stripNames.size());
         switch (k.kind) {
             case SHIFT: return capsLock ? "Том үсэг түгжээтэй" : shift ? "Том үсэг идэвхтэй" : "Том үсэг";
-            case DELETE: return "Арилгах"; case SPACE: return "Зай"; case RETURN: return asks ? "Асуух" : action == EditorInfo.IME_ACTION_SEARCH ? "Хайх" : action == EditorInfo.IME_ACTION_DONE ? "Болсон" : action == EditorInfo.IME_ACTION_GO ? "Нээх" : action == EditorInfo.IME_ACTION_PREVIOUS ? "Өмнөх" : action != 0 ? "Дараах" : "Шинэ мөр"; case PAGE: return k.text.equals("АБВ") ? "Үсэг" : "Тоо, тэмдэг";
+            case DELETE: return "Арилгах"; case SPACE: return "Зай"; case RETURN: return hunt != null ? "Эхнийхийг оруулах" : asks ? "Асуух" : action == EditorInfo.IME_ACTION_SEARCH ? "Хайх" : action == EditorInfo.IME_ACTION_DONE ? "Болсон" : action == EditorInfo.IME_ACTION_GO ? "Нээх" : action == EditorInfo.IME_ACTION_PREVIOUS ? "Өмнөх" : action != 0 ? "Дараах" : "Шинэ мөр"; case PAGE: return k.text.equals("АБВ") ? "Үсэг" : "Тоо, тэмдэг";
             case EMOJI: int g = java.util.Arrays.asList(Keys.ICONS).indexOf(k.text); return g < 0 ? "Эможи" : Keys.SAID[g]; case LANGUAGE: return "Хэл солих, " + (latin() ? "англи" : "монгол"); default: return k.shown(shift || capsLock);
         }
     }

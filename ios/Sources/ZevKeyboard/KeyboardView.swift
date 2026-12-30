@@ -66,6 +66,8 @@ struct Palette {
     func press(_ key: Keys.Key, _ text: String)
     /// The finger slid over the letters of a word.
     func slid(_ way: Glide.Way)
+    /// The line over the emoji: looks for one by a word. Then a found one, or the cross.
+    func hunt(); func found(_ emoji: String); func hunted()
     func deleteWord()
     func moveCursor(_ steps: Int)
     func pick(_ text: String)
@@ -127,7 +129,7 @@ enum Offer: Equatable {
 /// Draws the keys and turns fingers into key presses. Knows nothing about the text field.
 final class KeyboardView: UIView, UIInputViewAudioFeedback {
     private static let strip: CGFloat = 44
-    static func height(landscape: Bool, form: KeyForm = KeyForm()) -> CGFloat { strip + 4 * ((landscape ? 38 : 54) * CGFloat(form.tall)).rounded() + 2 }
+    static func height(landscape: Bool, form: KeyForm = KeyForm()) -> CGFloat { strip + 4 * ((landscape ? 38 : 54) * CGFloat(form.tall * form.rise)).rounded() + 2 }
     var enableInputClicksWhenVisible: Bool { true }
 
     var page = Keys.Page.mn, shift = false, capsLock = false, english = false, convert = false, globe = false
@@ -149,6 +151,10 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
     var face: UIImage?
     /// What the user types to Zev, in place of the strip. Nil: closed.
     var line: String? { didSet { if line != oldValue { relayout() } } }
+    /// The word an emoji is looked for by, while the keys write into it, and what was found. Nil: nothing is looked for.
+    var hunt: String?, found: [String] = []
+    /// Over the emoji stands the line that looks for one, when nothing else needs the strip.
+    private var hunts: Bool { page == .emoji && voice == nil && line == nil && offers.isEmpty && draft == nil }
     /// How much higher the keyboard is when that needs a second or third row.
     private(set) var lift: CGFloat = 0
     var grew: (() -> Void)?
@@ -261,11 +267,17 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
                 let one = (bounds.width - 8) / mends.reduce(0) { $0 + $1.weight }
                 for o in mends { slots.append((CGRect(x: left, y: 0, width: one * o.weight, height: Self.strip), o.title, o.main, { [weak self] in self?.delegate?.take(o) })); left += one * o.weight }
             }
+        } else if hunt != nil {
+            slots.append((CGRect(x: 0, y: 0, width: 54, height: Self.strip), "Хайлтыг хаах", false, { [weak self] in self?.delegate?.hunted() }))
+            let from = max(168, bounds.width * 0.42), n = min(found.count, Int((right - from) / 38)), w = (right - from) / CGFloat(max(1, n))
+            for (i, e) in found.prefix(n).enumerated() { slots.append((CGRect(x: from + CGFloat(i) * w, y: 0, width: w, height: Self.strip), e, false, { [weak self] in self?.delegate?.found(e) })) }
+        } else if hunts {
+            slots.append((CGRect(x: left, y: 0, width: right - left, height: Self.strip), "Эможи хайх", false, { [weak self] in self?.delegate?.hunt() }))
         } else if offers.isEmpty {
             if beside, draft == nil { slots.append((CGRect(x: left, y: 0, width: 44, height: Self.strip), Offer.zev.title, false, { [weak self] in self?.delegate?.take(.zev) })); left += 44 }
             if choosing { slots.append((CGRect(x: left, y: 0, width: 66, height: Self.strip), convert ? "Кирилл" : "Латин", convert, { [weak self] in self?.delegate?.toggleConvert() })); left += 70 }
         }
-        if voice != nil || line != nil {
+        if voice != nil || line != nil || hunt != nil || hunts {
         } else if !offers.isEmpty {
             let one = (right - left) / offers.reduce(0) { $0 + $1.weight }
             for o in offers { let w = o == .zev ? 44 : one * o.weight; slots.append((CGRect(x: left, y: 0, width: w, height: Self.strip), o.title, o.main, { [weak self] in self?.delegate?.take(o) })); left += w }
@@ -350,8 +362,20 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
         if dirty.minY < top.height { drawStrip() }
         drawKeys(dirty)
     }
+    private func drawHunt(_ word: String) {
+        drawClose(); let end = max(168, bounds.width * 0.42), r = CGRect(x: 56, y: 5, width: end - 60, height: Self.strip - 10); fill(r, 17, paint.key)
+        var s = word; while s.count > 1, wide(s) > r.width - 24 { s.removeFirst() } // the end of a long word is what is written now
+        NSString(string: word.isEmpty ? "Хайх үг" : s).draw(at: CGPoint(x: r.minX + 13, y: r.midY - Self.ink.lineHeight / 2), withAttributes: [.font: Self.ink, .foregroundColor: word.isEmpty ? paint.quiet : paint.text])
+        fill(CGRect(x: r.minX + (word.isEmpty ? 9 : 14 + wide(s)), y: r.midY - 11, width: 2, height: 22), 1, paint.voice)
+        for (i, e) in slots.enumerated().dropFirst() { if i == pressedSlot { fill(e.rect.insetBy(dx: 1, dy: 5), 10, paint.down) }; label(e.title, e.rect, 27, paint.text) }
+        if slots.count == 1 { label("Олдсонгүй", CGRect(x: end, y: 0, width: (mic?.frame.minX ?? bounds.width) - end, height: Self.strip), 15, paint.quiet) }
+    }
     private func drawStrip() {
-        if let voice { drawVoice(voice) } else if line != nil { drawLine(); return }
+        if let voice { drawVoice(voice) } else if line != nil { drawLine(); return } else if let hunt { drawHunt(hunt); return }
+        if hunts, let s = slots.first {
+            let r = s.rect.insetBy(dx: 3, dy: 5); fill(r, r.height / 2, pressedSlot == 0 ? paint.down : paint.key); symbol("magnifyingglass", CGRect(x: r.minX + 8, y: r.minY, width: 24, height: r.height), 15, paint.quiet)
+            NSString(string: s.title).draw(at: CGPoint(x: r.minX + 37, y: r.midY - Self.ink.lineHeight / 2), withAttributes: [.font: Self.ink, .foregroundColor: paint.quiet]); return
+        }
         let words = voice == nil && offers.isEmpty && draft == nil
         for (i, s) in slots.enumerated() where voice == nil {
             let r = s.rect.insetBy(dx: 3, dy: 5), lead = words && beside ? 1 : 0, toggle = choosing && offers.isEmpty && i == lead

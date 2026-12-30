@@ -64,6 +64,7 @@ targets:
       - { path: ../shared/chat.tsv, buildPhase: resources }
       - { path: ../shared/english.tsv, buildPhase: resources }
       - { path: ../shared/emoji.tsv, buildPhase: resources }
+      - { path: ../shared/emojifind.tsv, buildPhase: resources }
       - { path: ../shared/fonts/Onest-Regular.ttf, buildPhase: resources }
       - { path: ../shared/fonts/Onest-Medium.ttf, buildPhase: resources }
       - { path: ../android/app/src/main/res/drawable-nodpi/temuge_wink.webp, buildPhase: resources }

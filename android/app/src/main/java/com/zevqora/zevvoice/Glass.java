@@ -47,12 +47,13 @@ final class Glass extends Drawable {
 
     /** The sharp land on top, melting into the one behind it. `from` and `to`: where, as a part of its height. */
     static final class Melting extends ImageView {
-        private final Paint mask = new Paint(); private final float from, to;
+        private final Paint mask = new Paint(); private final float from, to; private final boolean night;
         Melting(ZevUi ui, float from, float to) {
-            super(ui.c); this.from = from; this.to = to; mask.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.DST_IN));
-            setImageResource(ui.dark ? R.drawable.sky_night : R.drawable.steppe); setScaleType(ScaleType.CENTER_CROP); setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+            super(ui.c); this.from = from; this.to = to; night = ui.dark; mask.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.DST_IN));
+            setImageResource(ui.dark ? R.drawable.sky_night : R.drawable.steppe); setScaleType(night ? ScaleType.MATRIX : ScaleType.CENTER_CROP); setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
         }
-        @Override protected void onSizeChanged(int w, int h, int ow, int oh) { super.onSizeChanged(w, h, ow, oh); mask.setShader(new LinearGradient(0, h * from, 0, h * to, 0xff000000, 0, Shader.TileMode.CLAMP)); }
+        @Override protected void onSizeChanged(int w, int h, int ow, int oh) { super.onSizeChanged(w, h, ow, oh); if (night) { android.graphics.drawable.Drawable d = getDrawable(); float k = 1.15f * Math.max(w / (float) d.getIntrinsicWidth(), h / (float) d.getIntrinsicHeight()); android.graphics.Matrix m = new android.graphics.Matrix(); m.setScale(k, k); m.postTranslate(w - d.getIntrinsicWidth() * k, h - d.getIntrinsicHeight() * k); setImageMatrix(m); } // the ger, low on the right
+            mask.setShader(new LinearGradient(0, h * from, 0, h * to, 0xff000000, 0, Shader.TileMode.CLAMP)); }
         @Override protected void onDraw(Canvas c) { int s = c.saveLayer(0, 0, getWidth(), getHeight(), null); super.onDraw(c); c.drawRect(0, 0, getWidth(), getHeight(), mask); c.restoreToCount(s); }
     }
 }

@@ -71,7 +71,7 @@ async function draw() {
   $("words").textContent = `${many(now.words)} үг`;
   $("took").textContent = now.took ? seconds(now.took) : "–";
   $("tryout").placeholder = now.words ? "Энд дараад туршаад үзээрэй" : "Энд дар. Дараа нь товчоо дараад «Сайн уу, Тэмүгэ» гэж хэлээрэй";
-  if ($("stage").dataset.phase === "idle") $("say").textContent = !signed || !now.agreed ? "Ярь. Бичвэр болно." : now.taken.includes("speak") && !now.wayland ? "Ярих товчоо солиорой" : "Хаана ч дараад ярь";
+  if ($("stage").dataset.phase === "idle") $("say").textContent = !signed ? "Чөлөөтэй ярь. Хялбар бич." : !now.agreed ? "Ярь. Бичвэр болно." : now.taken.includes("speak") && !now.wayland ? "Ярих товчоо солиорой" : "Хаана ч дараад ярь";
   slides();
   renew(now.update);
   // Another program was first: said where the shortcut stands, or it would only seem broken.

@@ -101,7 +101,7 @@ final class KeyboardViewController: UIInputViewController, @preconcurrency Edito
         typist.learning = shared.learn; typist.style.start = shared.age
         typist.convert = shared.correct && own.bool(forKey: "convert")
         dress(); board.touched = hasFullAccess && shared.haptics ? { [weak self] in self?.tap.impactOccurred(intensity: 0.7); self?.tap.prepare() } : nil; if board.touched != nil { tap.prepare() }
-        seen = nil; board.page = letters; adapt()
+        seen = nil; board.hunt = nil; find = nil; board.page = letters; adapt()
         asked = own.string(forKey: "asked"); finished = false; lookAtCopy(); prepareEar(); watch()
         clock?.invalidate(); clock = Timer.scheduledTimer(withTimeInterval: 0.12, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.watch() } }
     }
@@ -182,8 +182,9 @@ final class KeyboardViewController: UIInputViewController, @preconcurrency Edito
     private static var waits: Shared.Draft?
     private var draft: Shared.Draft? { if let d = Self.waits, d.stands() { return d }; Self.waits = nil; return shared.draft.flatMap { $0.id == own.string(forKey: "used") ? nil : $0 } }
     private func refresh() {
-        if !board.capsLock && !shiftHeld { board.shift = hand.capital }
-        board.english = letters == .en; board.convertible = shared.correct && typist.assist; board.convert = typist.convert; board.idle = rests || resting == nil; board.sliding = typist.assist && shared.slide && board.voice == nil && !busy && typist.words?.slides != nil
+        if board.hunt != nil, board.voice != nil || panel { board.hunt = nil; board.found = []; find = nil } // speaking or asking Zev: the word is gone
+        if !board.capsLock && !shiftHeld { board.shift = board.hunt == nil && hand.capital }
+        board.english = letters == .en; board.convertible = shared.correct && typist.assist; board.convert = typist.convert; board.idle = rests || resting == nil; board.sliding = board.hunt == nil && typist.assist && shared.slide && board.voice == nil && !busy && typist.words?.slides != nil
         if said != nil && !standing { said = nil } // sent, or the cursor went elsewhere
         var words = shared.suggest && !panel ? typist.suggestions() : []
         // Nobody types now, and a text stands there: Temuge comes beside the words. While typing they have the whole strip.
@@ -462,9 +463,33 @@ final class KeyboardViewController: UIInputViewController, @preconcurrency Edito
         textDocumentProxy.insertText(text)
     }
 
+    // MARK: an emoji by its word. The word goes nowhere, not into the field and not to the server.
+    private var find: Find?
+    func hunt() {
+        if find == nil, let u = Bundle.main.url(forResource: "emojifind", withExtension: "tsv"), let t = try? String(contentsOf: u, encoding: .utf8) { find = Find(t) }
+        guard find != nil else { return }
+        board.page = letters; board.capsLock = false; hunting("")
+    }
+    func found(_ emoji: String) { hand.sign(emoji); used(emoji); refresh() }
+    func hunted() { board.hunt = nil; board.found = []; find = nil; if board.page != .emoji { board.page = letters }; shiftHeld = false; refresh() }
+    private func hunting(_ word: String) { board.hunt = word; board.found = word.allSatisfy(\.isWhitespace) ? Array(Keys.emoji[0].prefix(12)) : find?.find(word, 12) ?? []; refresh() }
+    /// While an emoji is looked for, the letters write its word. False: the key does what it always does.
+    private func hunts(_ key: Keys.Key, _ text: String) -> Bool {
+        guard let word = board.hunt else { return false }
+        switch key.kind {
+        case .text: if word.count < 30 { hunting(word + text.lowercased()) }
+        case .space: if !word.isEmpty, word.last != " " { hunting(word + " ") }
+        case .delete: word.isEmpty ? hunted() : hunting(String(word.dropLast()))
+        case .enter: if let first = board.found.first { found(first) }
+        case .emoji: hunted(); return false
+        default: return false
+        }
+        UIDevice.current.playInputClick(); return true
+    }
+
     // MARK: keys
     func press(_ key: Keys.Key, _ text: String) {
-        let now = ProcessInfo.processInfo.systemUptime; typed()
+        let now = ProcessInfo.processInfo.systemUptime; typed(); if hunts(key, text) { return }
         if [.text, .space, .enter, .delete].contains(key.kind) {
             if panel {
                 if !busy { need(nil) } // a message goes when the user types on
@@ -513,13 +538,14 @@ final class KeyboardViewController: UIInputViewController, @preconcurrency Edito
         hand.slide(way, first: board.shift, all: board.capsLock); lastSpace = 0; lastShift = 0; shiftHeld = false; refresh()
     }
     func deleteWord() {
+        if board.hunt != nil { hunting(""); return }
         if panel { if board.voice == nil { line.deleteWord(); refresh() }; return }
         _ = typist.delete()
         var b = before; if b.isEmpty { return }
         repeat { textDocumentProxy.deleteBackward(); b.removeLast() } while !(b.last?.isWhitespace ?? true)
         refresh()
     }
-    func moveCursor(_ steps: Int) { if !panel { textDocumentProxy.adjustTextPosition(byCharacterOffset: steps) } }
+    func moveCursor(_ steps: Int) { if !panel, board.hunt == nil { textDocumentProxy.adjustTextPosition(byCharacterOffset: steps) } }
     func pick(_ text: String) { typist.pick(text); shiftHeld = false; refresh() }
     func toggleConvert() { typist.convert.toggle(); own.set(typist.convert, forKey: "convert"); refresh() }
     /// Inserts only. Nothing here ever presses send.

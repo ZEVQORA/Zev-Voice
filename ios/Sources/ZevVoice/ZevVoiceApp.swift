@@ -13,14 +13,14 @@ import ZevCore
     }
 }
 
-/// Colours of the Zev Voice site. `navy` fills buttons, `on` is the text on them, the same as on Android and the computer; `link` is for text on the background.
+/// By day the colours of the site, by night graphite with the cream of Temuge and the light of the ger. `navy` fills buttons, `on` is the text on them, the same as on Android and the computer; `link` is for text on the background.
 extension Brand {
     static func pair(_ light: UInt32, _ dark: UInt32) -> Color {
         func c(_ v: UInt32) -> UIColor { UIColor(red: CGFloat(v >> 16 & 255) / 255, green: CGFloat(v >> 8 & 255) / 255, blue: CGFloat(v & 255) / 255, alpha: 1) }
         return Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? c(dark) : c(light) })
     }
-    static let navy = pair(0x022259, 0x76C8FC), on = pair(0xFFFFFF, 0x022259), link = pair(0x0759C4, 0x76C8FC), ink = pair(0x022259, 0xF2F7FF), soft = pair(0x33507F, 0xA9C3E8)
-    static let page = pair(0xD3E2F6, 0x031636), card = pair(0xFFFFFF, 0x0A2550), blue = pair(0x179BFC, 0x179BFC), face = pair(0xCFE3FB, 0x18407A), field = pair(0xE8F1FE, 0x0F3266)
+    static let navy = pair(0x022259, 0xF3E6CC), on = pair(0xFFFFFF, 0x1C1A16), link = pair(0x0759C4, 0xF0CB86), ink = pair(0x022259, 0xF5F1EA), soft = pair(0x33507F, 0xB8B2A8)
+    static let page = pair(0xD3E2F6, 0x151516), card = pair(0xFFFFFF, 0x212022), blue = pair(0x179BFC, 0x179BFC), face = pair(0xCFE3FB, 0x3B3936), field = pair(0xE8F1FE, 0x2B2A2B)
 }
 
 /// Voice cues from shared/sfx. The ring/silent switch mutes them.

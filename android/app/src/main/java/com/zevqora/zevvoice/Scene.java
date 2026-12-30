@@ -15,13 +15,13 @@ final class Scene {
 
     /** Morning over the steppe by day, stars at night. Fills the screen from the ground up. */
     static final class Sky extends View {
-        private final Bitmap art; private final Matrix m = new Matrix(); private final Paint p = new Paint(Paint.FILTER_BITMAP_FLAG); private float shift;
-        Sky(ZevUi ui) { super(ui.c); art = BitmapFactory.decodeResource(getResources(), ui.dark ? R.drawable.sky_night : R.drawable.sky_day); setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO); }
+        private final Bitmap art; private final Matrix m = new Matrix(); private final Paint p = new Paint(Paint.FILTER_BITMAP_FLAG); private float shift; private final boolean night; // then the ger with its light stays in sight, on the right
+        Sky(ZevUi ui) { super(ui.c); night = ui.dark; art = BitmapFactory.decodeResource(getResources(), ui.dark ? R.drawable.sky_night : R.drawable.sky_day); setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO); }
         /** The land moves slower than the page. */
         void scrolled(int y) { shift = Math.min(y * .12f, getHeight() * .05f); invalidate(); }
         @Override protected void onDraw(Canvas c) {
             float k = 1.06f * Math.max(getWidth() / (float) art.getWidth(), getHeight() / (float) art.getHeight());
-            m.setScale(k, k); m.postTranslate((getWidth() - art.getWidth() * k) / 2, getHeight() - art.getHeight() * k + getHeight() * .05f - shift); c.drawBitmap(art, m, p);
+            m.setScale(k, k); m.postTranslate((getWidth() - art.getWidth() * k) / (night ? 1 : 2), getHeight() - art.getHeight() * k + getHeight() * .05f - shift); c.drawBitmap(art, m, p);
         }
     }
 

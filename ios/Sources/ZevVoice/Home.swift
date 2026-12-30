@@ -45,7 +45,7 @@ private struct Art: View {
 private struct Sky: View {
     @Environment(\.colorScheme) private var scheme
     var body: some View {
-        GeometryReader { g in Art(name: scheme == .dark ? "sky_night" : "sky_day").scaledToFill().frame(width: g.size.width, height: g.size.height, alignment: .bottom).clipped() }
+        GeometryReader { g in Art(name: scheme == .dark ? "sky_night" : "sky_day").scaledToFill().frame(width: g.size.width, height: g.size.height, alignment: scheme == .dark ? .bottomTrailing : .bottom).clipped() } // at night the ger with its light stays in sight
             .ignoresSafeArea().accessibilityHidden(true)
     }
 }
@@ -84,7 +84,7 @@ private struct Palm: View {
 private struct Land: View {
     @Environment(\.colorScheme) private var scheme
     var body: some View {
-        Color.clear.frame(height: 340).overlay { Art(name: scheme == .dark ? "sky_night" : "steppe").scaledToFill() }.clipped()
+        Color.clear.frame(height: 340).overlay(alignment: scheme == .dark ? .bottomTrailing : .center) { Art(name: scheme == .dark ? "sky_night" : "steppe").scaledToFill().scaleEffect(scheme == .dark ? 1.15 : 1, anchor: .bottomTrailing) }.clipped()
             .mask { LinearGradient(stops: [.init(color: .black, location: 0.55), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom) }
             .padding(.top, -80).allowsHitTesting(false).accessibilityHidden(true)
     }
@@ -187,8 +187,7 @@ private struct TopBar: View {
     var step = 0
     var body: some View {
         HStack(spacing: 10) {
-            ZevMark().fill(.white).padding(8).frame(width: 36, height: 36)
-                .background(LinearGradient(colors: [Color(red: 0.357, green: 0.725, blue: 0.984), Color(red: 0.039, green: 0.518, blue: 0.941)], startPoint: .top, endPoint: .bottom), in: RoundedRectangle(cornerRadius: 10))
+            ZevMark().fill(LinearGradient(colors: [Color(red: 0.357, green: 0.725, blue: 0.984), Color(red: 0.039, green: 0.518, blue: 0.941)], startPoint: .leading, endPoint: .trailing)).frame(width: 27, height: 31)
             title("Zev Voice", 20)
             Spacer()
             if step > 0 {
@@ -197,6 +196,10 @@ private struct TopBar: View {
             }
         }.frame(height: 44).padding(.horizontal, 6)
     }
+}
+/// What Zev is for, one line each, the same three on every device.
+private func worth(_ first: String, _ rest: String) -> some View {
+    HStack(alignment: .firstTextBaseline, spacing: 8) { Text(first).font(.zev(17, "Bold")).foregroundStyle(Brand.ink); Text(rest).font(.zev(17)).foregroundStyle(Brand.soft) }.accessibilityElement(children: .combine)
 }
 private struct Slogan: View {
     let size: CGFloat
@@ -240,7 +243,7 @@ private struct Welcome: View {
         VStack(spacing: 12) {
             TopBar(step: step)
             if step == 0 {
-                VStack(alignment: .leading, spacing: 10) { Slogan(size: 44); Text("Ярьж эсвэл бичээд, шалгаад, өөрөө оруулна. Монгол, англи хольж болно.").font(.zev(17)).foregroundStyle(Brand.ink) }
+                VStack(alignment: .leading, spacing: 10) { Slogan(size: 44); VStack(alignment: .leading, spacing: 6) { worth("Ярь.", "Хэлснийг чинь бичнэ"); worth("Шив.", "Интернэтгүй ч ажиллана"); worth("«Зэв ээ».", "Засна, орчуулна, хариулна") } }
                     .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 6).padding(.top, 14)
             }
             // The screen that comes next, before it comes.
@@ -886,7 +889,7 @@ private struct KeyboardTab: View {
             }
             Section {
                 NavigationLink { LookPage() } label: { Entry(symbol: "drop", name: "Загвар", about: "Өнгө, өөрийн зураг", value: photo != nil ? "Зураг" : Theme.number(look)?.name ?? KeyForm.makes[form.make]) }
-                NavigationLink { KeysPage() } label: { Entry(symbol: "keyboard", name: "Товч ба байрлал", about: "Хэлбэр, нэг гарын байрлал") }
+                NavigationLink { KeysPage() } label: { Entry(symbol: "keyboard", name: "Товч ба байрлал", about: "Хэлбэр, өндөр, байрлал") }
             }
             Section {
                 NavigationLink { TypingPage() } label: { Entry(symbol: "character.cursor.ibeam", name: "Бичих", about: "Автомат засвар, үгийн санал") }
@@ -1023,6 +1026,7 @@ private struct KeysPage: View {
             Section {
                 choice("Хэлбэр", KeyForm.shapes, $form.shape)
                 choice("Байрлал", KeyForm.places, $form.place)
+                choice("Өндөр", KeyForm.heights, $form.high)
                 Toggle("Хүрээгүй товч", isOn: $form.flat)
             }
         }.navigationBarTitleDisplayMode(.inline).onAppear { form = m.shared.form }.onChange(of: form) { _, now in m.shared.form = now }

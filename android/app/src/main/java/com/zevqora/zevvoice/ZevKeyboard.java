@@ -115,13 +115,21 @@ public final class ZevKeyboard extends InputMethodService implements KeyboardVie
         root = new LinearLayout(this); root.setOrientation(LinearLayout.VERTICAL); root.setBackgroundColor(ui.bg);
         if (ui.skin.background() != null) root.setBackground(ui.skin.background());
         panel = new LinearLayout(this); panel.setOrientation(LinearLayout.VERTICAL); panel.setPadding(dp(4),dp(4),dp(4),0); panel.setClipToPadding(false);
-        board = new KeyboardView(this, ui, this); board.layout = store.number("layout", 0);
+        board = new KeyboardView(this, ui, this); board.layout = store.flag("loose", false) ? 0 : store.number("layout", 0); board.tall = store.number("tall", 1);
         fill = new Fill(this, ui, this::show); root.addView(panel); root.addView(fill, new LinearLayout.LayoutParams(-1, dp(Fill.HEIGHT))); root.addView(board, new LinearLayout.LayoutParams(-1,-2));
         if (Build.VERSION.SDK_INT >= 30) root.setOnApplyWindowInsetsListener((v, insets) -> {
             v.setPadding(0,0,0,insets.getInsets(WindowInsets.Type.navigationBars()).bottom); return insets;
         });
         String kept = line == null ? "" : line.text(); line = new AskLine(ui); line.put(kept); line.moved = () -> { typist.forget(); refresh(); }; if (asking) aim();
-        draw(); return root;
+        loose = null; if (store.flag("loose", false)) { loose = new Loose(ui, store, root, () -> { store.set("loose", false); setInputView(onCreateInputView()); }); if (Build.VERSION.SDK_INT >= 30) { root.setOnApplyWindowInsetsListener(null); loose.setOnApplyWindowInsetsListener((v, insets) -> { v.setPadding(0,0,0,insets.getInsets(WindowInsets.Type.navigationBars()).bottom); return insets; }); } }
+        draw(); return loose == null ? root : loose;
+    }
+    private Loose loose;
+    /** Off its place the keyboard covers nothing: the app keeps its height, and what is beside the keys is still the app's. */
+    @Override public void onComputeInsets(Insets out) {
+        super.onComputeInsets(out); if (loose == null || !loose.isShown()) return;
+        int[] at = new int[2]; loose.getLocationInWindow(at); android.graphics.Rect r = loose.where(); r.offset(at[0], at[1]);
+        out.contentTopInsets = out.visibleTopInsets = getWindow().getWindow().getDecorView().getHeight(); out.touchableInsets = Insets.TOUCHABLE_INSETS_REGION; out.touchableRegion.set(r);
     }
     @android.annotation.TargetApi(30) @Override public android.view.inputmethod.InlineSuggestionsRequest onCreateInlineSuggestionsRequest(Bundle extras) {
         return Fill.request(this, ui != null ? ui : new ZevUi(this).wear(Skin.of(this)));
@@ -147,7 +155,7 @@ public final class ZevKeyboard extends InputMethodService implements KeyboardVie
         board.haptics = store.flag("haptics", true); sfx.on = store.flag("sounds", true);
         reset(info);
     }
-    @Override public void onFinishInputView(boolean finishingInput) { handler.removeCallbacks(rest); rests = false; if (asking) { asking = false; aim(); } save(); if (fresh) { fresh = false; String now = String.join(" ", lately); disk.execute(() -> store.secret("recent", now)); } reset(null); super.onFinishInputView(finishingInput); }
+    @Override public void onFinishInputView(boolean finishingInput) { hunt = null; handler.removeCallbacks(rest); rests = false; if (asking) { asking = false; aim(); } save(); if (fresh) { fresh = false; String now = String.join(" ", lately); disk.execute(() -> store.secret("recent", now)); } reset(null); super.onFinishInputView(finishingInput); }
     @Override public void onFinishInput() { reset(null); super.onFinishInput(); }
     @Override public void onWindowHidden() { reset(null); super.onWindowHidden(); }
     @Override public void onUnbindInput() { reset(null); super.onUnbindInput(); }
@@ -195,7 +203,7 @@ public final class ZevKeyboard extends InputMethodService implements KeyboardVie
         stopWork(); if (said != null && (info == null || !standing(getCurrentInputConnection()))) said = null;
         if (board != null) board.stop();
         boolean sameField = same(info);
-        editor = info; if (!sameField) { selecting = false; listing = false; room = false; turned = null; if (fill != null) fill.clear(); }
+        editor = info; if (!sameField) hunt = null; if (!sameField) { selecting = false; listing = false; room = false; turned = null; if (fill != null) fill.clear(); }
         InputConnection ic = info == null ? null : getCurrentInputConnection(); if (info == null && line != null) line.put(""); // hidden: what was written to Zev is gone
         boolean safe = ic != null && safe(info);
         voiceAllowed = safe && unlocked();
@@ -283,9 +291,10 @@ public final class ZevKeyboard extends InputMethodService implements KeyboardVie
         if (board != null && asking && offered && !line.blank()) { draw(); return; } // the user writes: the ready-made buttons make room
         if (board == null) return;
         boolean idle = flow.state == DraftFlow.State.IDLE;
-        if (!board.capsLock && lastShift == 0) board.shift = idle && typist.capital();
-        board.english = letters() == Keys.Page.EN; board.convert = typist.convert; board.convertible = typist.correct && typist.assist; board.idle = rests; board.micOn = voiceAllowed && typist.assist; board.asks = asking; board.action = action(editor);
-        board.sliding = typist.assist && slide && (idle || asking) && typist.words != null && typist.words.slidable();
+        if (hunt != null && (!idle || asking)) hunt = null; board.hunt = hunt; // speaking or asking Zev: the word is gone
+        if (!board.capsLock && lastShift == 0) board.shift = hunt == null && idle && typist.capital();
+        board.english = letters() == Keys.Page.EN; board.convert = typist.convert; board.convertible = typist.correct && typist.assist; board.idle = rests; board.micOn = voiceAllowed && typist.assist; board.asks = asking; board.action = hunt == null ? action(editor) : EditorInfo.IME_ACTION_DONE;
+        board.sliding = hunt == null && typist.assist && slide && (idle || asking) && typist.words != null && typist.words.slidable();
         boolean words = !asking && typist.assist && idle && said == null, saved = idle && !asking && said == null && !listing && fill.full(), bring = pasted != null && !saved, before = board.filled, strip = board.stripVisible; room |= saved || bring;
         board.filled = saved || !bring && room && idle && !asking && !typist.assist; board.stripVisible = !board.filled && (words || bring);
         fill.setVisibility(saved ? View.VISIBLE : board.filled ? View.INVISIBLE : View.GONE); fill.closing(words);
@@ -298,8 +307,30 @@ public final class ZevKeyboard extends InputMethodService implements KeyboardVie
         if (beside && board.english && board.convertible && next.size() > 2) next = next.subList(0, 2);
         board.askOn = typist.assist && (beside || quiet && next.isEmpty() && copied == null); board.show(next, bring ? java.util.Collections.singletonList(new KeyboardView.Tool(Clips.brief(pasted, 26), "Буулгах: " + Clips.brief(pasted, 80), true, () -> { if (pasted != null && isInputViewShown() && unlocked()) paste(pasted); })) : quiet && typist.assist ? tools() : java.util.Collections.<KeyboardView.Tool>emptyList());
     }
+    /** The word an emoji is looked for by: it goes nowhere, not into the field and not to the server. */
+    private String hunt; private static Find find;
+    @Override public void hunt() { hunt = ""; board.page = letters(); board.capsLock = false; hunting(); board.relayout(); }
+    @Override public void found(String emoji) { typist.sign(emoji); used(emoji); show(); }
+    @Override public void hunted() { hunt = null; board.page = letters(); board.found = java.util.Collections.emptyList(); refresh(); board.relayout(); }
+    private void hunting() {
+        if (find == null) try { java.util.Set<String> drawn = new java.util.HashSet<>(); for (String[] g : Keys.EMOJI) drawn.addAll(java.util.Arrays.asList(g)); find = Find.load(new java.io.InputStreamReader(getAssets().open("emojifind.tsv"), java.nio.charset.StandardCharsets.UTF_8), drawn::contains); } catch (java.io.IOException e) { hunt = null; return; }
+        board.found = hunt.trim().isEmpty() ? java.util.Arrays.asList(Keys.EMOJI[0]) : find.find(hunt, 12); show();
+    }
+    /** While an emoji is looked for, the letters write its word. False: the key does what it always does. */
+    private boolean hunts(Keys.Key key, String text) {
+        if (hunt == null) return false;
+        switch (key.kind) {
+            case TEXT: if (hunt.length() < 30) hunt += text.toLowerCase(java.util.Locale.ROOT); break;
+            case SPACE: if (!hunt.isEmpty() && !hunt.endsWith(" ")) hunt += " "; break;
+            case DELETE: if (hunt.isEmpty()) { hunted(); return true; } hunt = hunt.substring(0, hunt.length() - 1); break;
+            case RETURN: if (!board.found.isEmpty()) found(board.found.get(0)); return true;
+            case EMOJI: hunt = null; return false;
+            default: return false;
+        }
+        hunting(); return true;
+    }
     @Override public void key(Keys.Key key, String text) {
-        long now = SystemClock.uptimeMillis(); busy();
+        long now = SystemClock.uptimeMillis(); busy(); if (hunts(key, text)) return;
         if (key.kind == Keys.Kind.TEXT || key.kind == Keys.Kind.SPACE || key.kind == Keys.Kind.RETURN || key.kind == Keys.Kind.DELETE) if (asking) again(); else keep(); // typing on means the text is fine
         switch (key.kind) {
             case SHIFT:
@@ -383,6 +414,7 @@ public final class ZevKeyboard extends InputMethodService implements KeyboardVie
         android.icu.text.BreakIterator signs = android.icu.text.BreakIterator.getCharacterInstance(Locale.ROOT); signs.setText(s); int end = signs.last(), from = signs.previous(); return from == android.icu.text.BreakIterator.DONE ? end : end - from;
     }
     @Override public void deleteWord() {
+        if (hunt != null) { hunt = ""; hunting(); return; }
         if (asking) again(); else keep();
         InputConnection ic = typing();
         if (flow.state != DraftFlow.State.IDLE || ic == null) { erase(); return; }
@@ -392,6 +424,7 @@ public final class ZevKeyboard extends InputMethodService implements KeyboardVie
         typist.forget(); typist.cleared(); ic.deleteSurroundingText(Math.max(1,n-i),0); refresh();
     }
     @Override public void moveCursor(int steps) {
+        if (hunt != null) return;
         if (asking) { typist.forget(); line.move(steps); return; }
         InputConnection ic = getCurrentInputConnection();
         ExtractedText t = flow.state != DraftFlow.State.IDLE || ic == null ? null : ic.getExtractedText(new ExtractedTextRequest(),0);
