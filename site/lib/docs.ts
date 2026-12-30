@@ -4,7 +4,7 @@ import type { Lang } from "./dict";
  * How to use Zev Voice. One subject, one page, at most four steps, and a step is one sentence. The facts are those of
  * desktop/README.md, android/README.md and lib/guide.ts: change them together. `keys` are shown as key caps.
  */
-export const TOPICS = ["start", "speak", "file", "look", "size", "emoji", "slide", "saved", "zev", "select", "fix", "reply", "scam", "about", "words", "latin", "plan", "help"] as const;
+export const TOPICS = ["start", "speak", "file", "look", "size", "emoji", "sum", "slide", "saved", "zev", "select", "fix", "reply", "scam", "about", "words", "latin", "plan", "help"] as const;
 export type Topic = (typeof TOPICS)[number];
 export type Step = string | { text: string; keys: string[] };
 export type Doc = { name: string; short: string; steps: Step[] | { phone: Step[]; computer: Step[] }; try?: [string, string]; more?: [string, string] };
@@ -28,6 +28,7 @@ export const DOCS: Record<Lang, Docs> = {
       size: { name: "Гарын өндөр, байрлал", short: "Гартаа таарсан хэмжээ", steps: ["Апп дотор «Гар» → «Товч ба байрлал» нээнэ.", "«Өндөр»-өөс намхан, энгийн, өндөр гурваас сонгоно.", "Android дээр «Хөвдөг гар» асаавал гараа чирж хаана ч тавина."] },
       emoji: { name: "Эможи хайх", short: "Үгээр нь, хурдан", steps: ["Гар дээрх эможи товчийг дарна.", "Дээд талын «Эможи хайх»-ыг дарна.", "Монгол, англи, латинаар үгээ бичээд эможигоо сонгоно."],
         try: ["зүрх", "❤️ 💔 💘 💝 💖"] },
+      sum: { name: "Гар дээрээ бодох", short: "Утсан дээр, интернэтгүй", steps: ["Тооцоогоо бичээд төгсгөлд нь «=» тавина.", "Хариу нь товчнуудын дээр гарна.", "Дарахад «=»-ийн ард орно."], try: ["3*4500=", "13500"] },
       slide: { name: "Гулсуулж бичих", short: "Утсан дээр, хуруугаа авалгүй", steps: ["Үгийн эхний үсгийг дарна.", "Хуруугаа авалгүй дараагийн үсгүүд дээр гулсуулна.", "Авахад үг, зай хамт орно.", "Өөр үг гарвал дээрх саналаас сонгоно."] },
       saved: { name: "Нууц үг бөглөх", short: "Google-д хадгалснаа нэг товшоод", steps: ["Android 11 болон түүнээс дээш утсанд ажиллана.", "Нэвтрэх талбар дээр дарахад хадгалсан нэр, нууц үг гар дээр гарна.", "Товшиход Android өөрөө бөглөнө, Zev нууц үгийг харахгүй.", "Гарахгүй бол утасныхаа тохиргооны «Нууц үг, бүртгэл» дээр Google-г сонгоно."] },
       zev: { name: "Зэвээс асуух", short: "Бичүүлэх, асуух", steps: {
@@ -76,6 +77,7 @@ export const DOCS: Record<Lang, Docs> = {
       size: { name: "Height and place", short: "A size that fits your hand", steps: ["In the app open “Гар” → “Товч ба байрлал”.", "Under “Өндөр” choose low, usual or tall.", "On Android turn on “Хөвдөг гар” and drag the keyboard anywhere."] },
       emoji: { name: "Find an emoji", short: "By its word, fast", steps: ["Press the emoji key.", "Press “Эможи хайх” at the top.", "Type a word in Mongolian or English and choose the emoji."],
         try: ["heart", "❤️ 😍 😻 💘 💝"] },
+      sum: { name: "Sums on the keyboard", short: "On the phone, offline", steps: ["Write the sum and end it with “=”.", "The answer appears above the keys.", "Tap it and it goes in after the “=”."], try: ["3*4500=", "13500"] },
       slide: { name: "Slide to type", short: "On the phone, without lifting", steps: ["Touch the first letter of a word.", "Slide over the other letters without lifting.", "Lift, and the word goes in with a space.", "Not the word? Pick another one above the keys."] },
       saved: { name: "Saved passwords", short: "From Google, with one tap", steps: ["This works on Android 11 and later.", "Tap a sign-in field and your saved name and password appear over the keys.", "Tap one and Android fills it in; Zev never sees the password.", "Nothing there? Choose Google under passwords and accounts in the phone’s settings."] },
       zev: { name: "Ask Zev", short: "Have it write or answer", steps: {

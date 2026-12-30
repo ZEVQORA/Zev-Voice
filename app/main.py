@@ -24,13 +24,14 @@ from starlette.background import BackgroundTask
 
 from . import __version__, devices, errors, guard as guard_of, mcp, openapi_spec, plans, telemetry
 from . import words as words_of
-from .audio import AudioClip, decode_audio, tighten
+from .audio import AudioClip, Gate, decode_audio, silent, tighten
 from .auth import FirebaseAuth, NoAuth, SupabaseAuth
 from .codes import FirestoreCodes
 from .config import Settings
 from .engines import build_editor, build_engines, build_latin_stage, build_live
 from .engines.base import Recognizer, TextStage
 from .errors import ApiError, install_error_handlers
+from .sums import answer as known
 from .mail import OwnMail, trouble
 from .pay import Payments
 from .qpay import QPay
@@ -41,7 +42,7 @@ from .spoken import signs
 from .quota import FirestoreQuota, SupabaseQuota, _subject
 from .ratelimit import RateLimiter
 from .waitlist import Waitlist
-from .service import MOCK_SCENARIOS, OUTPUT_LANGUAGES, STYLES, TEXT_TASKS, TranscriptionService
+from .service import MOCK_SCENARIOS, OUTPUT_LANGUAGES, STYLES, TEXT_TASKS, TranscriptionResult, TranscriptionService
 
 log = logging.getLogger("zev.http")
 
@@ -767,14 +768,14 @@ def create_app(
             except (WebSocketDisconnect, RuntimeError):
                 pass  # nobody waits for it any more
 
-        sound, pcm = asyncio.Queue(), bytearray()
+        sound, pcm, gate = asyncio.Queue(), bytearray(), Gate()
         hearing = authorization = before = None
         calls: list[dict] = []
         counted = True  # nothing to count yet
 
         def heard_seconds(clip: AudioClip) -> float:
-            """Google hears the pauses too. Most of them are free, but noise that looks like one is not free without end."""
-            return min(max(clip.duration_seconds, len(pcm) / 32_000 / 3), settings.max_audio_seconds)
+            """What was said, or what Google was given of it when that is more."""
+            return min(max(clip.duration_seconds, gate.passed / 32_000), settings.max_audio_seconds)
 
         def unpaid(seconds: float) -> None:
             """Google has heard it and it could not be counted: the next ones are counted first. When this person still had
@@ -832,7 +833,8 @@ def create_app(
                 if len(pcm) > most:
                     raise ApiError(413, errors.AUDIO_TOO_LONG, "Speech is too long for one piece")
                 if len(pcm) <= room * 32_000:
-                    sound.put_nowait(bytes(piece))
+                    if part := gate.feed(piece):
+                        sound.put_nowait(part)
                 elif hearing:  # more than is left: counted first, then heard the ordinary way
                     hearing.cancel()
                     hearing = None
@@ -841,6 +843,11 @@ def create_app(
             clip = tighten(AudioClip(bytes(pcm[:len(pcm) // 2 * 2]), 16_000, 1, len(pcm) / 32_000))
             if clip.duration_seconds < 0.1:
                 raise ApiError(400, errors.AUDIO_EMPTY, "No audio")
+            if hearing and gate.passed < clip.duration_seconds * 32_000 * 0.6:  # too much was held back, or nobody spoke
+                hearing.cancel()
+                hearing = None
+            if not gate.passed and silent(clip.pcm16):
+                raise ApiError(422, errors.AUDIO_EMPTY, "Audio is silent")
             counted = True
             with service.place():  # full: not counted here, the app sends the same sound again the ordinary way
                 seconds = heard_seconds(clip)
@@ -879,7 +886,7 @@ def create_app(
         finally:
             if hearing:
                 hearing.cancel()
-            if not counted and len(pcm) > 32_000:  # cancelled, but Google has heard it: it counts like any other
+            if not counted and gate.passed > 32_000:  # cancelled, but Google has heard it: it counts like any other
                 spoken = heard_seconds(tighten(AudioClip(bytes(pcm[:len(pcm) // 2 * 2]), 16_000, 1, len(pcm) / 32_000)))
                 try:
                     if quota is not None:  # goes on in its own thread even if this connection is torn down now
@@ -913,7 +920,9 @@ def create_app(
         with service.place():
             usage = await spend(request, authorization, 0, zev=zev, task=body.task)
         calls = telemetry.begin()
-        result = await (service.edit(source, told or None, body.manner.model_dump() if body.manner else None,
+        # A sum or today's date needs no model. `talk`: the app can show an answer.
+        fact = known(told) if told and body.talk is not None and not source and not body.image else None
+        result = TranscriptionResult("", fact, [], True, True) if fact else await (service.edit(source, told or None, body.manner.model_dump() if body.manner else None,
                                       [t.model_dump() for t in body.talk] if body.talk is not None else None, body.image,
                                       (body.about or "").strip() or None) if zev else service.rewrite(source, body.task, body.image))
         if result.final_text is None and any(w["code"].endswith("_failed") for w in result.warnings):

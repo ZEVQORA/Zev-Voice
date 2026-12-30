@@ -109,6 +109,7 @@ public final class Typist {
     private func suggestions(_ words: Lexicon, _ b: String) -> [Suggestion] {
         let w = Typist.lastWord(b), prev = previous(b)
         if w.isEmpty {
+            if let sum = Sums.of(b) { return [Suggestion(text: sum, primary: false)] }
             guard b.last == " ", let prev else { return [] }
             return words.next(prev).map { Suggestion(text: english && !convert ? Translit.toLatin($0, style) : $0, primary: false) }
         }

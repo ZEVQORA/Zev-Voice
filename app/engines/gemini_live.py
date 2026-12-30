@@ -54,7 +54,7 @@ class GeminiLive:
         """Takes 16 kHz PCM16 from the queue until None, shows the text so far, returns all of it."""
         import websockets
 
-        started, seconds, status = time.perf_counter(), 0.0, "error"
+        started, seconds, status, usage = time.perf_counter(), 0.0, "error", None
         setup = {"setup": {
             "model": "models/" + MODEL, "generationConfig": {"responseModalities": ["TEXT"]},
             "realtimeInputConfig": {"automaticActivityDetection": {"disabled": True}},
@@ -80,9 +80,11 @@ class GeminiLive:
                 said = shown = ""
 
                 async def hear() -> str:
-                    nonlocal said, shown
+                    nonlocal said, shown, usage
                     while True:
-                        content = json.loads(await ws.recv()).get("serverContent") or {}
+                        message = json.loads(await ws.recv())
+                        usage = message.get("usageMetadata") or usage
+                        content = message.get("serverContent") or {}
                         said += (content.get("inputTranscription") or {}).get("text") or ""
                         text = (said + ((content.get("interimInputTranscription") or {}).get("text") or "")).strip()
                         if text and text != shown:
@@ -110,4 +112,4 @@ class GeminiLive:
                     speaker.cancel()
                     hearer.cancel()
         finally:
-            telemetry.record(MODEL, status, (time.perf_counter() - started) * 1000, None, audio_seconds=seconds)
+            telemetry.record(MODEL, status, (time.perf_counter() - started) * 1000, usage, audio_seconds=seconds)

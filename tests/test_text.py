@@ -187,11 +187,26 @@ def test_every_call_of_one_request_has_its_own_span():
     assert [(e["trace_id"], e["span_id"]) for e in seen[0]["events"]] == [("rid", "rid-0"), ("rid", "rid-1")]
 
 
+def test_a_refusal_is_not_repeated_after_every_dictation(monkeypatch):
+    seen, answer, now = [], [429], [1000.0]
+    monkeypatch.setattr(telemetry.time, "monotonic", lambda: now[0])
+    z = telemetry.Zevqora("https://z.example/ingest", "t")
+    z._http = httpx.Client(transport=httpx.MockTransport(lambda r: seen.append(json.loads(r.content)["events"]) or httpx.Response(answer[0])))
+    for i in range(5):
+        z.send([{"model": "a"}], f"r{i}")
+    assert len(seen) == 1
+    answer[0], now[0] = 200, now[0] + telemetry.REST + 1
+    z.send([{"model": "a"}], "r5")
+    z.send([{"model": "a"}], "r6")
+    assert [[e["trace_id"] for e in s] for s in seen[1:]] == [["r0", "r1", "r2", "r3", "r4", "r5"], ["r6"]]
+
+
 def test_speech_is_priced_by_the_tokens_google_counted():
     events = telemetry.begin()
     telemetry.record("gemini-transcribe-1", "ok", 700, {"promptTokenCount": 1000, "candidatesTokenCount": 200}, 60)
     telemetry.record("gemini-transcribe-1", "ok", 700, None, 60)
-    assert [e["cost_usd"] for e in events] == [0.00275, 0.0032]
+    telemetry.record("gemini-transcribe-live-1", "ok", 700, {"promptTokenCount": 1000, "responseTokenCount": 200}, 60)
+    assert [e["cost_usd"] for e in events] == [0.00275, 0.0032, 0.0055]
 
 
 BASE = {"ZEV_ENV": "production", "ZEV_ENGINE": "gemini", "ZEV_GEMINI_TIER": "paid", "ZEV_TLS_MODE": "proxy",
@@ -343,6 +358,20 @@ def test_a_reply_or_a_new_text_by_voice(stub):
     stub.reply = edited("NEEDS_TEXT", "")
     assert [w["code"] for w in ask("", "англиар болго")["warnings"]] == ["no_selection"]
     assert c.post("/v1/text", json={"text": "", "task": "natural"}).status_code == 422
+
+
+def test_a_sum_is_answered_without_a_model(stub):
+    editor = GeminiTextStage("edit", KEY, model="m", base_url=f"http://127.0.0.1:{stub.server_port}")
+
+    def ask(**more):
+        return app_with(stub, editor=editor).post("/v1/text", json={"text": "", "task": "edit", "instruction": "1200 үржих 3 хэд вэ?", **more}).json()
+    stub.reply = said(json.dumps({"kind": "WRITE", "result": "Модель."}))
+    before = len(stub.seen)
+    body = ask(talk=[])
+    assert (body["final_text"], body["answer"], body["new_text"], body["warnings"]) == ("1'200 × 3 = 3'600", True, True, [])
+    assert len(stub.seen) == before
+    ask()  # an app that cannot show an answer
+    assert len(stub.seen) == before + 1
 
 
 def test_talking_to_zev(stub):

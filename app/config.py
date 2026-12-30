@@ -180,7 +180,7 @@ class Settings:
     gemini_text_model: str = "gemini-3.1-flash-lite"
     #: Zev's answers and edits by Claude (app/engines/claude_text.py). None: Gemini does them too.
     claude_api_key: str | None = field(default=None, repr=False)
-    claude_model: str = "claude-opus-5-6"  # questions about the world, pictures
+    claude_model: str = "claude-sonnet-5-6"  # questions about the world, pictures: as right as Opus at half its price, docs/claude.md
     claude_fast_model: str = "claude-haiku-5-5"  # writing, changing, answering a message
     # Auth: "none" (development only), "firebase" or "supabase".
     auth_mode: str = "none"

@@ -8,6 +8,8 @@ Never sent: audio, text, user ids, IP addresses.
 from __future__ import annotations
 
 import logging
+import threading
+import time
 from contextvars import ContextVar
 from datetime import datetime, timezone
 
@@ -18,7 +20,7 @@ log = logging.getLogger("zev.telemetry")
 # USD per 1M tokens (input, output), paid tier, ai.google.dev/pricing on 2026-12-22.
 # A model that is not listed is reported without a cost rather than with a guess.
 PRICES = {"gemini-3.1-flash-lite": (0.25, 1.50), "gemini-3.5-flash-lite": (0.30, 2.50),
-          "gemini-transcribe-1": (1.25, 7.50)}
+          "gemini-transcribe-1": (1.25, 7.50), "gemini-transcribe-live-1": (2.50, 15.00)}
 # Claude: input, output, written to the cache for 5 minutes, read from it. platform.claude.com/docs pricing on 2026-12-28.
 CLAUDE_PRICES = {"claude-opus-5-6": (4.0, 20.0, 5.0, 0.20), "claude-sonnet-5-6": (2.0, 10.0, 2.5, 0.10),
                  "claude-haiku-5-5": (0.10, 0.50, 0.125, 0.01)}
@@ -42,7 +44,8 @@ def record(model: str, status: str, latency_ms: float, usage: dict | None = None
         return
     usage = usage or {}
     tokens_in = usage.get("promptTokenCount")
-    tokens_out = (usage.get("candidatesTokenCount") or 0) + (usage.get("thoughtsTokenCount") or 0) if usage else None
+    # The live model says "response" where the others say "candidates".
+    tokens_out = sum(usage.get(k) or 0 for k in ("candidatesTokenCount", "responseTokenCount", "thoughtsTokenCount")) if usage else None
     cost = None
     if model in PRICES and tokens_in is not None:
         cost = (tokens_in * PRICES[model][0] + (tokens_out or 0) * PRICES[model][1]) / 1e6
@@ -71,19 +74,34 @@ def _add(events: list[dict], provider: str, model: str, operation: str, status: 
     events.append({k: v for k, v in event.items() if v is not None})
 
 
+#: Kept in memory while ZEVQORA does not answer, sent in one go, and seconds before it is asked again.
+MOST_WAITING, AT_ONCE, REST = 500, 50, 600
+
+
 class Zevqora:
     def __init__(self, url: str, token: str) -> None:
         self._http = httpx.Client(timeout=3.0, headers={"Authorization": f"Bearer {token}"})
-        self._url = url
+        self._url, self._lock, self._waiting, self._rest_until = url, threading.Lock(), [], 0.0
 
     def send(self, events: list[dict], trace_id: str) -> None:
+        """When it is refused, the counts wait here and go together later: asked again after every dictation, it only made
+        every one of them longer (2026-12-30, all refused with 429 because ZEVQORA was in its attack mode)."""
         if not events:
             return
+        # ZEVQORA keeps one event per span: without a span of its own the second call of a request would be dropped.
+        with self._lock:
+            self._waiting = (self._waiting + [e | {"trace_id": trace_id, "span_id": f"{trace_id}-{i}"} for i, e in enumerate(events)])[-MOST_WAITING:]
+            if time.monotonic() < self._rest_until:
+                return
+            body, self._waiting = self._waiting[:AT_ONCE], self._waiting[AT_ONCE:]
         try:
-            # ZEVQORA keeps one event per span: without a span of its own the second call of a request would be dropped.
-            body = [e | {"trace_id": trace_id, "span_id": f"{trace_id}-{i}"} for i, e in enumerate(events)]
             response = self._http.post(self._url, json={"events": body})
-            if response.status_code >= 300:
-                log.warning("zevqora_rejected status=%d", response.status_code)
+            if response.status_code < 300:
+                return
+            log.warning("zevqora_rejected status=%d", response.status_code)
+            if response.status_code < 500 and response.status_code != 429:
+                return  # these it will never take
         except httpx.HTTPError as exc:
             log.warning("zevqora_unreachable type=%s", type(exc).__name__)
+        with self._lock:
+            self._waiting, self._rest_until = (body + self._waiting)[-MOST_WAITING:], time.monotonic() + REST

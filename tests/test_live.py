@@ -47,7 +47,7 @@ def google(finals=("гитхаб дээр ", "пуш хийлээ"), broken=Fals
             if "activityEnd" in m and not stuck:
                 for t in finals:
                     ws.send(json.dumps({"serverContent": {"inputTranscription": {"text": t}}}))
-                ws.send('{"serverContent":{"turnComplete":true}}')
+                ws.send('{"serverContent":{"turnComplete":true},"usageMetadata":{"promptTokenCount":100,"responseTokenCount":10}}')
 
     with serve(talk, "127.0.0.1", 0) as s:
         threading.Thread(target=s.serve_forever, daemon=True).start()
@@ -305,4 +305,14 @@ def test_noise_that_looks_like_silence_is_not_free(app):
     with google() as (live, seen):
         api, head, _, counter = app(live)
         speak(api, head, click + hum)
-    assert counter.spent == [round(28.3 / 3, 1)]
+    assert counter.spent == [round(seen["sound"] / 32_000, 1)] == [0.6]  # Google was not given the rest, so nobody pays for it
+
+
+def test_silence_is_not_given_to_the_model_that_is_paid_by_the_minute(app):
+    with google() as (live, seen):
+        api, head, ordinary, counter = app(live)
+        _, last = speak(api, head, tone(2, 0) + tone(1) + tone(4, 0.0001) + tone(1) + tone(3, 0))
+        assert last["status"] == 200 and counter.spent == [3.2] and not ordinary.heard  # 300 ms stay on each side of what was said
+        assert seen["sound"] == 32_000 * 3.2
+        _, last = speak(api, head, tone(3, 0))
+        assert last["error"]["code"] == "audio_empty" and counter.spent == [3.2] and not ordinary.heard
