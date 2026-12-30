@@ -90,7 +90,7 @@ cd android && gradle :app:assembleDebug
 | Тохиргоо | Утга |
 |---|---|
 | `-PzevApiBaseUrlDebug` | debug API. Анхдагч `http://10.0.2.2:8000` (emulator). Бодит утсанд `adb reverse tcp:8000 tcp:8000` хийгээд `http://127.0.0.1:8000`. Хоосон бол зөвхөн шивэлт |
-| `-PzevApiBaseUrl` | release API, заавал `https://` |
+| `-PzevApiBaseUrl` | release API, заавал `https://`. Өгөхгүй бол манай сервер. Хаяггүй APK-г `release_phones.py` гаргахгүй |
 | `-PzevFirebaseKey` | Нэвтрэлт. Firebase-ийн Web API key, `AIza`-аар эхэлнэ. Gemini key биш. Өгөөгүй бол `app/web-key.txt`-ээс авна |
 
 Debug апп-ын ID `com.zevqora.zevvoice.qa`. Өмнөх QA APK өөр түлхүүрээр гарын үсэгтэй бол эхлээд түүнийгээ устгана.

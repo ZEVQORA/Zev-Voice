@@ -19,6 +19,14 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 SITE = ROOT / "site"
+SERVER = "https://zev-voice-api-lovat.vercel.app"
+
+
+def has_server(apk: Path) -> bool:
+    """Does this Android app know our server? Without it typing works and speech does not."""
+    with zipfile.ZipFile(apk) as z:
+        manifest = z.read("AndroidManifest.xml")
+    return SERVER.encode("utf-16-le") in manifest or SERVER.encode() in manifest
 
 
 def put(file: Path, version: str, ending: str, module: str) -> dict:
@@ -40,9 +48,14 @@ def put(file: Path, version: str, ending: str, module: str) -> dict:
 def main(apk: Path, ipa: Path) -> None:
     gradle = (ROOT / "android/app/build.gradle").read_text(encoding="utf-8")
     code, version = int(re.search(r"versionCode (\d+)", gradle)[1]), re.search(r"versionName '([\d.]+)'", gradle)[1]
+    if not has_server(apk):
+        raise SystemExit("This .apk has no server address: nobody could speak with it")
     with zipfile.ZipFile(ipa) as z:
         plist = next(n for n in z.namelist() if re.fullmatch(r"Payload/[^/]+\.app/Info\.plist", n))
-        phone = plistlib.loads(z.read(plist))["CFBundleShortVersionString"]
+        info = plistlib.loads(z.read(plist))
+    phone = info["CFBundleShortVersionString"]
+    if info.get("ZevAPIBaseURL") != SERVER:
+        raise SystemExit("This .ipa has no server address: nobody could speak with it")
     wanted = re.search(r'MARKETING_VERSION: "([\d.]+)"', (ROOT / "ios/project.yml").read_text(encoding="utf-8"))[1]
     if phone != wanted:
         raise SystemExit(f"The .ipa is {phone}, the project says {wanted}")
