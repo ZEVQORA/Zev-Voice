@@ -19,8 +19,8 @@ extension Brand {
         func c(_ v: UInt32) -> UIColor { UIColor(red: CGFloat(v >> 16 & 255) / 255, green: CGFloat(v >> 8 & 255) / 255, blue: CGFloat(v & 255) / 255, alpha: 1) }
         return Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? c(dark) : c(light) })
     }
-    static let navy = pair(0x022259, 0x8FD0FF), on = pair(0xFFFFFF, 0x022259), link = pair(0x0759C4, 0xF6D28E), ink = pair(0x022259, 0xF4F8FD), soft = pair(0x33507F, 0xBCCBDE)
-    static let page = pair(0xD3E2F6, 0x263850), card = pair(0xFFFFFF, 0x31465F), blue = pair(0x179BFC, 0x179BFC), face = pair(0xCFE3FB, 0x48617F), field = pair(0xE8F1FE, 0x3D5571)
+    static let navy = pair(0x022259, 0xB5E1FF), on = pair(0xFFFFFF, 0x022259), link = pair(0x0759C4, 0xFFDC8A), ink = pair(0x022259, 0xFFFFFF), soft = pair(0x33507F, 0xCFE1F8)
+    static let page = pair(0xD3E2F6, 0x1B4B8A), card = pair(0xFFFFFF, 0x2459A0), blue = pair(0x179BFC, 0x179BFC), face = pair(0xCFE3FB, 0x3B74BD), field = pair(0xE8F1FE, 0x2F68B2)
 }
 
 /// Voice cues from shared/sfx. The ring/silent switch mutes them.

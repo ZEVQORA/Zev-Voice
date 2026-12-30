@@ -25,7 +25,7 @@ final class Glass extends Drawable {
     private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG), edge = new Paint(Paint.ANTI_ALIAS_FLAG); private final RectF r = new RectF();
     private final ZevUi ui; private final float round, thin; private final int lit, rest;
     Glass(ZevUi ui, int radius) {
-        this.ui = ui; round = ui.dp(radius); thin = Math.max(1, ui.dp(1)); p.setColor((ui.dark ? NIGHT : DAY) << 24 | ui.panel & 0xffffff); edge.setStyle(Paint.Style.STROKE); edge.setStrokeWidth(thin); lit = ui.dark ? 0x47ffffff : 0xf2ffffff; rest = ui.dark ? 0x14ffffff : 0x59ffffff;
+        this.ui = ui; round = ui.dp(radius); thin = Math.max(1, ui.dp(1)); p.setColor((ui.dark ? NIGHT : DAY) << 24 | ui.panel & 0xffffff); edge.setStyle(Paint.Style.STROKE); edge.setStrokeWidth(thin); lit = ui.dark ? 0x99ffffff : 0xf2ffffff; rest = ui.dark ? 0x24ffffff : 0x59ffffff;
     }
     @Override protected void onBoundsChange(Rect b) { r.set(b); r.inset(thin / 2, thin / 2); edge.setShader(new LinearGradient(0, r.top, 0, Math.min(r.bottom, r.top + 3 * round), lit, rest, Shader.TileMode.CLAMP)); } // light falls on the upper edge
     @Override public void draw(Canvas c) { c.drawRoundRect(r, round, round, p); c.drawRoundRect(r, round, round, edge); }

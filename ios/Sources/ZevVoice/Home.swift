@@ -129,7 +129,7 @@ struct Glass: ViewModifier {
         let shape = RoundedRectangle(cornerRadius: round, style: .continuous), night = scheme == .dark
         return content
             .background { if plain || night { shape.fill(Brand.card) } else { shape.fill(.ultraThinMaterial).overlay { shape.fill(Brand.card.opacity(0.48)) } } }
-            .overlay { shape.strokeBorder(LinearGradient(colors: [.white.opacity(night ? 0.28 : 0.95), .white.opacity(night ? 0.08 : 0.35)], startPoint: .top, endPoint: .bottom), lineWidth: 1) } // light falls on the upper edge
+            .overlay { shape.strokeBorder(LinearGradient(colors: [.white.opacity(night ? 0.6 : 0.95), .white.opacity(night ? 0.14 : 0.35)], startPoint: .top, endPoint: .bottom), lineWidth: 1) } // light falls on the upper edge
     }
 }
 /// The land behind every page. The pictures are out of focus already, so nothing is blurred while the user scrolls. At night: one even colour.

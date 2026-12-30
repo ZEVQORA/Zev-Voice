@@ -30,13 +30,13 @@ final class ZevUi {
         regular=onest[0]; medium=onest[1]; bold=onest[2];
         dark=night(c);
         // Day: the colours of the site (site/app/globals.css), navy, sky, ice. Night: the blue of the evening, never black; sky blue buttons and the yellow of a lit ger.
-        bg=dark?0xff263850:0xffd3e2f6; panel=dark?0xff31465f:Color.WHITE;
-        fg=dark?0xfff4f8fd:0xff022259; muted=dark?0xffbccbde:0xff33507f;
-        line=dark?0xff47607e:0xffbdd2ee; key=dark?0xff4e6785:Color.WHITE;
-        control=dark?0xff384f6b:0xffb9cde9; soft=dark?0xff3d5571:0xffe8f1fe;
-        accent=dark?0xff8fd0ff:0xff022259; onAccent=dark?0xff022259:Color.WHITE;
-        link=dark?0xfff6d28e:0xff0759c4;
-        edge=dark?0xff1a283b:0xff9db4d6; bubble=key;
+        bg=dark?0xff1b4b8a:0xffd3e2f6; panel=dark?0xff2459a0:Color.WHITE;
+        fg=dark?0xffffffff:0xff022259; muted=dark?0xffcfe1f8:0xff33507f;
+        line=dark?0xff3f74bb:0xffbdd2ee; key=dark?0xff3b74bd:Color.WHITE;
+        control=dark?0xff2a61a9:0xffb9cde9; soft=dark?0xff2f68b2:0xffe8f1fe;
+        accent=dark?0xffb5e1ff:0xff022259; onAccent=dark?0xff022259:Color.WHITE;
+        link=dark?0xffffdc8a:0xff0759c4;
+        edge=dark?0xff123764:0xff9db4d6; bubble=key;
     }
     /** The look the user chose for the keyboard. The app's own screens keep the brand's colours. */
     ZevUi wear(Skin s) {

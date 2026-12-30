@@ -20,7 +20,7 @@ public struct Theme: Equatable, Sendable {
     /// The plain look of each make (`ZevUi.java`): Zev by day and night, Samsung's grays. Nil: iPhone, the phone's own.
     public static func plain(_ make: Int, night: Bool) -> Theme? {
         switch make {
-        case KeyForm.zev: return night ? .init("Zev", true, 0x263850, 0x263850, 0x4e6785, 0x384f6b, 0xf4f8fd, 0x8fd0ff, 0x022259, 0x179bfc) : .init("Zev", false, 0xd3e2f6, 0xd3e2f6, 0xffffff, 0xb9cde9, 0x022259, 0x022259, 0xffffff, 0x179bfc)
+        case KeyForm.zev: return night ? .init("Zev", true, 0x1b4b8a, 0x1b4b8a, 0x3b74bd, 0x2a61a9, 0xffffff, 0xb5e1ff, 0x022259, 0x179bfc) : .init("Zev", false, 0xd3e2f6, 0xd3e2f6, 0xffffff, 0xb9cde9, 0x022259, 0x022259, 0xffffff, 0x179bfc)
         case KeyForm.samsung: return night ? .init("Samsung", true, 0x17181b, 0x17181b, 0x3b3d42, 0x282a2e, 0xffffff, 0xffffff, 0x1c1c1e, 0x179bfc) : .init("Samsung", false, 0xeceef2, 0xeceef2, 0xffffff, 0xd9dde4, 0x000000, 0x1c1c1e, 0xffffff, 0x179bfc)
         default: return nil
         }
