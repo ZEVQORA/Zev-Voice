@@ -276,6 +276,20 @@ service cloud.firestore {
         && request.resource.data.ms is int && request.resource.data.ms >= 0 && request.resource.data.ms <= 360000000
         && request.resource.data.by == request.auth.token.email && request.resource.data.at == request.time;
     }
+    // What the user's own ChatGPT or Claude wrote about them, because they asked it to: one short text, locked with the
+    // server's key, until an app of theirs has shown it. `link` is the hash of the secret address. app/mcp.py is its only
+    // reader and writer; the owner can delete it.
+    match /voice_about/{uid} {
+      function mcp() {
+        return request.auth != null && request.auth.uid == 'zev-mcp'
+          && request.auth.token.firebase.sign_in_provider == 'custom' && request.auth.token.get('mcp', false) == true;
+      }
+      allow get: if mcp();
+      allow delete: if mcp() || member() && request.auth.uid == uid;
+      allow create, update: if mcp() && request.resource.data.keys().hasAll(['link', 'text', 'at']) && request.resource.data.keys().hasOnly(['link', 'text', 'at'])
+        && request.resource.data.link is string && request.resource.data.link.matches('[a-f0-9]{64}')
+        && request.resource.data.text is string && request.resource.data.text.size() <= 9000 && request.resource.data.at is int;
+    }
     // How many people used the app today: one more with somebody's first request of the day.
     match /voice_people/{day} {
       allow get: if admin();

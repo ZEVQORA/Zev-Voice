@@ -10,6 +10,7 @@ import pytest
 
 from app import plans
 from app.config import Settings
+from app.mail import bill
 from app.main import create_app
 from app.qpay import QPay
 from fastapi.testclient import TestClient
@@ -55,11 +56,11 @@ class Hub(World):
 
 @pytest.fixture
 def shop(_shop, monkeypatch):  # noqa: F811
-    def open_(world, live=True, **over):
+    def open_(world, live=True, mail=None, **over):
         api, head = _shop(world, **over)
         s = Settings.from_env(BASE | HUB)
         pay = QPay(PROJECT, s.google_account, *s.qpay, live=live, web_key="key", client=httpx.Client(transport=httpx.MockTransport(world)))
-        return TestClient(create_app(s, auth=over_auth(api), pay=pay)), head
+        return TestClient(create_app(s, auth=over_auth(api), pay=pay, mail=mail)), head
     return open_
 
 
@@ -102,6 +103,41 @@ def test_from_the_button_to_the_plan(shop):
     assert api.post(ask, headers=head).json() | {"request_id": 0} == {"request_id": 0, "paid": True, "test": False, "plan": "plus"}
     assert api.post(f"/v1/pay/{ref}?check=true").json()["paid"] and api.get(f"/v1/pay/{ref}").json()["paid"]
     assert world.claims["until"] == until and world.writes == 1, "one payment counts once, whoever tells about it"
+
+
+class Post:
+    """Letters that were written, or a mail server that is away."""
+
+    def __init__(self, away=False):
+        self.sent, self.away = [], away
+
+    def alarm(self, said):
+        raise AssertionError("nothing happened")
+
+    def receipt(self, email, *said):
+        self.sent.append((email, *said))
+        if self.away:
+            raise OSError(email)
+
+
+@pytest.mark.parametrize("away", [False, True])
+def test_who_paid_gets_one_letter_and_the_plan_does_not_wait_for_it(shop, away, caplog):
+    world, post = Hub(), Post(away)
+    api, head = shop(world, mail=post)
+    begun = api.post("/v1/checkout", json={"plan": "plus"}, headers=head).json()
+    assert api.post(f"/v1/checkout/{begun['id']}", headers=head).status_code == 200 and not post.sent
+    world.pay()
+    assert tell(api, world) == tell(api, world) == 204 and plans.of(world.claims) == "plus"
+    assert api.post(f"/v1/checkout/{begun['id']}", headers=head).json()["paid"]
+    assert post.sent == [("bat@example.com", "plus", 3900, world.claims["until"], begun["id"])] and "bat@" not in caplog.text
+
+
+def test_the_letter_says_what_was_paid_and_until_when():
+    m = bill("info@zev-voice.xyz", "bat@example.com", "pro", 14900, 1801000000, 77)
+    plain, page = (m.get_body((k,)).get_content() for k in ("plain", "html"))
+    assert m["Subject"] == "Zev Voice: Pro нээгдлээ"
+    for text in (plain, page):
+        assert "14,900₮" in text and "2027.01.27" in text and "77" in text and "https://zev-voice.xyz/account" in text and "%" not in text.replace("100%", "")
 
 
 @pytest.mark.parametrize("way", ["page", "button", "app", "opened again"])

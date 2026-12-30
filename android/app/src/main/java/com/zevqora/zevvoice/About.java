@@ -7,6 +7,8 @@ final class About {
     static final int LONGEST = 1500;
     static final String WHY = "Zev чамайг таньдаг болбол хариуг чинь чам шиг бичнэ. Чамайг мэддэг AI-аас асуугаад авчир.";
     static final String COPIED = "Асуулт хуулагдлаа. Тэнд буулгаад илгээ. Хариуг нь хуулаад энд буцаж ир.";
+    /** It came through the link that the user added to their assistant (GET /v1/about). */
+    static final String CAME = "AI-аас чинь чиний тухай шинэ бичвэр ирлээ. Уншаад зөв бол хадгал.";
     static final String PASTE = "Хариуг буулгах";
     static final String HINT = "Эсвэл өөрөө бич: Би Дарханд амьдардаг сурагч. Найздаа товч, багшдаа хүндэтгэлтэй бичдэг.";
     static final String WHERE = "Шифрлэж зөвхөн энэ төхөөрөмжид хадгална. Зэвээр бичүүлэх бүрд Claude эсвэл Gemini-д хамт очно, Google уншиж болзошгүй. Нууц үг, регистр, картын дугаар бүү оруул.";

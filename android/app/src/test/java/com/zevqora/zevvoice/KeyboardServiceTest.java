@@ -626,6 +626,23 @@ public class KeyboardServiceTest {
         String me = "Хэн бэ: Тэмүүлэн, 10-р ангийн сурагч\nЯаж бичдэг: найздаа товч, багшдаа хүндэтгэлтэй\nСүүлийн үед: робот хийж байгаа"; board.setPrimaryClip(android.content.ClipData.newPlainText("", me)); press(a, About.PASTE); assertTrue(shows(all, me) && shows(all, "Хадгалах")); assertFalse(shows(all, About.PASTE)); app(a, "app-about-new" + look);
         assertNull(About.brought("  ")); assertEquals(me, About.brought(me + "\n")); String longer = About.brought("Нэг өгүүлбэр байна. ".repeat(200)); assertTrue(longer.length() <= About.LONGEST && longer.endsWith("байна."));
     }
+    /** Their assistant sent a text through the link: shown, kept only by a tap, and then deleted from the server. */
+    @Test public void aboutCame() throws Exception {
+        String token = "h." + java.util.Base64.getUrlEncoder().withoutPadding().encodeToString("{\"email_verified\":true}".getBytes(java.nio.charset.StandardCharsets.UTF_8)) + ".s", me = "Хэн бэ: Тэмүүлэн, 10-р ангийн сурагч"; java.util.List<String> asked = java.util.Collections.synchronizedList(new java.util.ArrayList<>());
+        java.net.ServerSocket server = new java.net.ServerSocket(0, 50, java.net.InetAddress.getByName("127.0.0.1"));
+        Thread serving = new Thread(() -> { while (!server.isClosed()) try (java.net.Socket x = server.accept()) {
+            java.io.InputStream in = x.getInputStream(); StringBuilder h = new StringBuilder(); while (h.indexOf("\r\n\r\n") < 0) { int c = in.read(); if (c < 0) break; h.append((char) c); }
+            String what = h.toString().split(" HTTP")[0]; if (what.endsWith("/v1/about")) asked.add(what); byte[] b = (what.equals("GET /v1/about") ? "{\"linked\":true,\"text\":\"" + me + "\",\"at\":1}" : "{}").getBytes(java.nio.charset.StandardCharsets.UTF_8);
+            x.getOutputStream().write(("HTTP/1.1 200 OK\r\nContent-Length: " + b.length + "\r\nConnection: close\r\n\r\n").getBytes()); x.getOutputStream().write(b);
+        } catch (java.io.IOException e) { /* the next one */ } }); serving.setDaemon(true); serving.start();
+        android.os.Bundle meta = Shadows.shadowOf(service.getPackageManager()).getInternalMutablePackageInfo(service.getPackageName()).applicationInfo.metaData; String before = meta.getString("ZEV_API_BASE_URL"); meta.putString("ZEV_API_BASE_URL", "http://127.0.0.1:" + server.getLocalPort());
+        try {
+            webKey("AIzaTest"); Store s = new Store(service); s.set("welcomed", true); s.number("age", 1, true); SetupActivity a = Robolectric.buildActivity(SetupActivity.class).setup().get(); View all = a.getWindow().getDecorView();
+            press(a, "Хэв маяг"); press(a, "Миний тухай"); Field f = SetupActivity.class.getDeclaredField("account"), g = SetupActivity.class.getDeclaredField("stage"), n = SetupActivity.class.getDeclaredField("came"); f.setAccessible(true); g.setAccessible(true); n.setAccessible(true); Account who = new Account("http://127.0.0.1:1", "http://127.0.0.1:1", "AIzaTest", new Account.Vault() { public String load() { return token + "\nr\n" + Long.MAX_VALUE / 2 + "\ntemuge@example.com"; } public boolean save(String x) { return true; } public void clear() {} }); /* without a key store the page forgets who is signed in when it is drawn */
+            n.set(a, null); f.set(a, who); ((android.view.ViewGroup) g.get(a)).removeAllViews(); call(a, "home"); waitFor(all, About.CAME); assertTrue(shows(all, me) && shows(all, "Хадгалах") && shows(all, "Болих")); assertEquals("", s.text("about")); app(a, "app-about-came"); assertEquals(java.util.List.of("GET /v1/about"), asked);
+            f.set(a, who); press(a, "Болих"); waitFor(all, About.WHY); assertFalse(shows(all, me)); for (int i = 0; i < 150 && asked.size() < 2; i++) Thread.sleep(20); assertEquals("DELETE /v1/about", asked.get(1)); assertEquals("", s.text("about"));
+        } finally { meta.putString("ZEV_API_BASE_URL", before); server.close(); }
+    }
     /** Home and settings of somebody who is signed in: who, how much is left, the keyboard to try, and the way out. */
     @Test public void signedIn() throws Exception {
         webKey("AIzaTest"); Store s = new Store(service); s.set("welcomed", true); s.number("age", 1, true); s.usage(new Usage("pro", 27, 23640, 60, Usage.now().plusMonths(1).withDayOfMonth(1).toString()));

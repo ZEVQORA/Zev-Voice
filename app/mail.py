@@ -71,11 +71,20 @@ AROUND = {
 }
 
 TO_ADMIN = {"BUTTON": "Самбар нээх", "WHY": "Та Zev Voice-ийн админ тул энэ мэдэгдлийг авлаа. Хэн болох нь бүртгэгддэггүй, зөвхөн тоо."}
+TO_BUYER = {"BUTTON": "Миний бүртгэл", "WHY": "Та Zev Voice-ийн багц авсан тул энэ захидлыг явууллаа. Асуух зүйл байвал шууд хариу бичээрэй."}
 
 
-def notice(sender: str, to: str, subject: str, text: str, language: str, tester: str | None = None, admin: bool = False) -> EmailMessage:
+def bill(sender: str, to: str, plan: str, amount: int, until: int, number: int) -> EmailMessage:
+    """After a payment: what it was for and how long it lasts."""
+    end, name = time.gmtime(until + 8 * 3600), plan.title()  # the date in Ulaanbaatar
+    text = (f"Төлбөр орлоо, {name} нээгдлээ. Утас, компьютер дээр тань 2 минутын дотор харагдана.\n\nБагц: {name}\nТөлсөн дүн: {format(amount, ',')}₮\n"
+            f"Дуусах өдөр: {time.strftime('%Y.%m.%d', end)}\nДугаар: {number}\n\nНэг удаагийн төлбөр. Өөрөө дахин хасагдахгүй.")
+    return notice(sender, to, f"Zev Voice: {name} нээгдлээ", text, "mn", around=TO_BUYER, page="account")
+
+
+def notice(sender: str, to: str, subject: str, text: str, language: str, tester: str | None = None, admin: bool = False, around: dict | None = None, page: str = "download") -> EmailMessage:
     """`tester`: their place on the list, which nobody can guess. With it they can leave. `admin`: something happened, and the button leads to the dashboard."""
-    m, link, around = letter(sender, to, subject), "https://zev-voice.xyz/" + ("admin" if admin else "download"), dict(AROUND[language]) | (TO_ADMIN if admin else {})
+    m, link, around = letter(sender, to, subject), "https://zev-voice.xyz/" + ("admin" if admin else page), dict(AROUND[language]) | (TO_ADMIN if admin else around or {})
     test, leave, stop = around.pop("TEST"), around.pop("LEAVE"), f"https://zev-voice.xyz/test?leave={tester}"
     if tester:
         around["WHY"] = test
@@ -157,16 +166,22 @@ class OwnMail(Accounts):
 
     def _write(self, email: str, kind: str) -> None:
         """One of the two letters of an account, the quick way first."""
+        self._go(lambda: message(self._user, email, self._same(email, kind), kind))
+
+    def receipt(self, email: str, *said) -> None:
+        self._go(lambda: bill(self._user, email, *said))
+
+    def _go(self, make: Callable[[], EmailMessage]) -> None:
         if self._quick:
-            m = message(self._user, email, self._same(email, kind), kind)
+            m = make()
             plain, page = (m.get_body((k,)).get_content() for k in ("plain", "html"))
             try:
                 self._http.post(RESEND, headers={"Authorization": "Bearer " + self._quick}, json={
-                    "from": m["From"], "to": [email], "subject": m["Subject"], "text": plain, "html": page}).raise_for_status()
+                    "from": m["From"], "to": [m["To"]], "subject": m["Subject"], "text": plain, "html": page}).raise_for_status()
                 return
             except httpx.HTTPError as exc:  # also when the day's 100 are used up: our mailbox takes it
                 log.warning("quick_mail_failed type=%s status=%s", type(exc).__name__, getattr(getattr(exc, "response", None), "status_code", 0))
-        self._deliver(lambda: message(self._user, email, self._same(email, kind), kind))
+        self._deliver(make)
 
     def send(self, email: str) -> None:
         if not self._confirming.take(email):

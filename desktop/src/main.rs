@@ -1345,6 +1345,17 @@ fn about_copied() -> Option<String> {
     }
 }
 
+/// What their assistant sent through the link that the user added there. Looked for when the page is opened.
+#[tauri::command(async)]
+fn about_came(app: AppHandle) -> Option<String> {
+    with_token(&app.state::<App>(), net::came).ok().flatten().and_then(|t| about::brought(&t))
+}
+
+#[tauri::command(async)]
+fn about_read(app: AppHandle) {
+    let _ = with_token(&app.state::<App>(), net::came_read);
+}
+
 /// From the small window: the plans page of the app.
 #[tauri::command(async)]
 fn plans(app: AppHandle) {
@@ -1709,7 +1720,7 @@ fn main() {
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, Some(vec!["--hidden"])))
-        .invoke_handler(tauri::generate_handler![state, agree, account, restore, connect, web, ask_about, about_copied, plans, prices, buy, paid, has_google, google, plan, set_look, set_style, learn, set_sync, pet, set_pet, bubble_drag, set_key, set_shortcut, set_script, mics, set_mic, set_options, update, bubble_again, bubble_click, answer_click, report, take_back, ask_send, ask_mend, ask_speak, ask_close, ask_room, file::file_open, file::file_sound, file::file_read, file::file_close, file::file_copy, file::file_gist])
+        .invoke_handler(tauri::generate_handler![state, agree, account, restore, connect, web, ask_about, about_copied, about_came, about_read, plans, prices, buy, paid, has_google, google, plan, set_look, set_style, learn, set_sync, pet, set_pet, bubble_drag, set_key, set_shortcut, set_script, mics, set_mic, set_options, update, bubble_again, bubble_click, answer_click, report, take_back, ask_send, ask_mend, ask_speak, ask_close, ask_room, file::file_open, file::file_sound, file::file_read, file::file_close, file::file_copy, file::file_gist])
         .setup(|app| {
             let handle = app.handle().clone();
             let mut config: Config = app

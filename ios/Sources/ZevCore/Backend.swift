@@ -328,6 +328,14 @@ public actor Backend {
     }
     /// Deletes them from the server. They stay on this phone.
     public func forgetLists() async throws { _ = try await send("DELETE", "words", nil) }
+    /// What the user's own assistant wrote about them through their link. Nil: nothing is waiting.
+    public func came() async -> String? {
+        struct Good: Decodable { let text: String? }
+        guard session != nil, confirmed, let d = try? await send("GET", "about", nil) else { return nil }
+        return About.brought((try? JSONDecoder().decode(Good.self, from: d))?.text)
+    }
+    /// They read it and kept it or not: it goes from the server.
+    public func cameRead() async { _ = try? await send("DELETE", "about", nil) }
     /// One answer of Zev, to the people who make it, after the user said so.
     public func report(_ text: String) async throws { _ = try await send("POST", "report", JSONEncoder().encode(["text": String(text.prefix(4000))])) }
     private func send(_ method: String, _ path: String, _ body: Data?) async throws -> Data {

@@ -17,7 +17,7 @@ const PAID = PLANS.filter((p): p is Plan & { id: Paid; price: number } => !!p.pr
 
 export default function Shop({ plan, until, prices, cut, busy, bill, first, day, onBuy, onCheck, onCode }: {
   plan: Plan["id"]; until: number | null; /** What the server asks for today, or null while nothing is sold. */ prices: Record<Paid, number> | null; cut: Cut | null; busy: string; bill: Bill;
-  first: Paid | null; day: (d: Date) => string; onBuy: (p: Paid) => void; onCheck: () => void; /** True when the code was good. */ onCode: (code: string) => Promise<boolean>;
+  first: Paid | null; day: (d: Date, year?: boolean) => string; onBuy: (p: Paid) => void; onCheck: () => void; /** True when the code was good. */ onCode: (code: string) => Promise<boolean>;
 }) {
   const { t, lang } = useLang(), a = t.account, s = a.shop, [on, setOn] = useState<Paid>(first ?? (plan === "pro" ? "pro" : "plus")), [typing, setTyping] = useState(false);
   const pick = PAID.find((p) => p.id === on)!, now = prices?.[on] ?? pick.price, total = (prices && cut?.prices[on]) || now, less = pick.price - total;
@@ -50,7 +50,7 @@ export default function Shop({ plan, until, prices, cut, busy, bill, first, day,
         <dl className="sh-sum">
           {less > 0 && <div><dt>{s.full}</dt><dd>{money(pick.price)}</dd></div>}
           {less > 0 && <div className="is-less"><dt>{total < now ? s.code.replace("{code}", cut!.code) : s.sale}</dt><dd>−{money(less)}</dd></div>}
-          <div className="is-all"><dt>{pick.name}, {s.days.replace("{n}", String(DAYS))}{end && <span>{a.till.replace("{date}", day(end))}</span>}</dt><dd key={total}>{money(total)}</dd></div>
+          <div className="is-all"><dt>{pick.name}, {s.days.replace("{n}", String(DAYS))}{end && <span>{a.till.replace("{date}", day(end, false))}</span>}</dt><dd key={total}>{money(total)}</dd></div>
         </dl>
         <button type="button" className="ac-do" disabled={!!busy || bill === "looking"} onClick={() => onBuy(on)}>{busy === on ? s.opening : s.pay.replace("{price}", money(total))}</button>
         <p className="sh-how">{s.how}</p>

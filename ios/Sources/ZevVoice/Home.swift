@@ -419,7 +419,10 @@ private struct SignIn: View {
                 words("Имэйл дэх холбоосыг нээгээд энд буцаж ирээрэй. Захидал ирээгүй бол спам хавтсаа шалгаарай.", 15)
                 note
                 Button("Баталгаажуулсан") { m.confirm() }.buttonStyle(Press())
-                Button("Дахин илгээх", action: m.sendLink).buttonStyle(Press(main: false))
+                TimelineView(.periodic(from: .now, by: 1)) { t in
+                    let left = Int(m.again.timeIntervalSince(t.date).rounded(.up))
+                    Button(left > 0 ? "Дахин илгээх (\(left))" : "Дахин илгээх", action: m.sendLink).buttonStyle(Press(main: false)).disabled(left > 0).monospacedDigit()
+                }
                 link("Өөр имэйл ашиглах") { change(.register); m.signOut() }
                 Leave().font(.zev(15, "Medium")).frame(minHeight: 44)
             } else if page == .welcome {
@@ -761,32 +764,43 @@ private struct AboutPage: View {
     /// The question was taken to the user's assistant; they come back with the answer.
     @State private var asked = false
     @State private var said = ""
+    @Environment(\.scenePhase) private var phase
+    /// Their assistant sent this text through the link.
+    @State private var came = false
     var body: some View {
         Page("Миний тухай") {
-            AboutCard(text: $text, known: known, asked: asked, said: said, take: take, bring: bring) { now in
+            AboutCard(text: $text, known: known, asked: asked, said: said, came: came, take: take, bring: bring) { now in
                 m.shared.about = now; known = m.shared.about; text = known; asked = false; said = known == now ? "" : "Хадгалж чадсангүй"
-            }
+                if known == now { read() }
+            } leave: { text = known; read() }
         }.navigationBarTitleDisplayMode(.inline).onAppear { if text.isEmpty { known = m.shared.about; text = known } }
+            .task(id: phase) { // also when they come back from their assistant
+                guard phase == .active, !came, let new = await m.came(), !came, text == known else { return }
+                came = true; if new == known { read() } else { text = new; said = "" }
+            }
     }
+    private func read() { if came { came = false; m.cameRead() } }
     private func take(_ address: String) { UIPasteboard.general.string = About.ask; asked = true; said = ""; if let url = URL(string: address) { openURL(url) } }
     private func bring() { if let answer = About.brought(UIPasteboard.general.string) { text = answer; said = "" } else { said = "Эхлээд хариугаа хуулаарай" } }
 }
 struct AboutCard: View {
     @Binding var text: String
     let known: String, asked: Bool, said: String
+    var came = false
     let take: (String) -> Void, bring: () -> Void, keep: (String) -> Void
+    var leave: () -> Void = {}
     private var now: String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
     var body: some View {
         Section {
             VStack(alignment: .leading, spacing: 14) {
-                words(asked && now.isEmpty ? About.copied : About.why)
+                words(now.isEmpty ? asked ? About.copied : About.why : came ? About.came : About.why)
                 if now.isEmpty {
                     if asked { Button(About.paste, action: bring).buttonStyle(Press()) }
                     else { HStack(spacing: 8) { ForEach(About.who, id: \.0) { who in Button(who.0) { take(who.1) }.buttonStyle(Press(main: false)).lineLimit(1).minimumScaleFactor(0.7) } } }
                 }
                 TextField(About.hint, text: $text, axis: .vertical).lineLimit(5...14).padding(14).background(Brand.field, in: RoundedRectangle(cornerRadius: Round.control, style: .continuous))
                     .onChange(of: text) { _, new in if new.unicodeScalars.count > About.longest { text = About.cut(new) } }
-                if !now.isEmpty, now != known { Button("Хадгалах") { keep(now) }.buttonStyle(Press()) }
+                if !now.isEmpty, now != known { Button("Хадгалах") { keep(now) }.buttonStyle(Press()); if came { Button("Болих", action: leave).buttonStyle(Press(main: false)) } }
                 else if !known.isEmpty { Button("Устгах") { keep("") }.buttonStyle(Press(main: false)) }
                 if !said.isEmpty { words(said, 14) }
             }.padding(.vertical, 6)

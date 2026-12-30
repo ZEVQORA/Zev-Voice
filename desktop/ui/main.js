@@ -132,6 +132,7 @@ function go(page) {
   document.querySelector("main").scrollTop = 0;
   slides();
   if (page === "me" && now?.ready) plan();
+  if (page === "about") arrived();
   if (page === "mics") microphones();
   if (page === "plans") { note("plans", ""); offers(); invoke("prices").catch(() => null).then((p) => { prices = p; asked = true; offers(); }); plan(); }
 }
@@ -177,7 +178,7 @@ function turn(to) {
   note("sign", "");
 }
 for (const b of $("side").children) b.onclick = () => turn(b.value);
-$("sign").onsubmit = (e) => { e.preventDefault(); act("sign", async () => { try { await account(side); } catch (code) { if (code === "exists") turn("sign_in"); throw code; } finally { $("password").value = ""; } }); };
+$("sign").onsubmit = (e) => { e.preventDefault(); act("sign", async () => { try { await account(side); } catch (code) { if (code === "exists") turn("sign_in"); if (code === "unconfirmed") sent(); throw code; } finally { $("password").value = ""; } }).then(pause); };
 
 /** Google's page opens in the browser and comes back to the app by itself. Only when the server says that it works. */
 invoke("has_google").then((there) => ($("google").hidden = !there)).catch(() => {});
@@ -214,7 +215,7 @@ async function settle(tell) {
   } catch (code) { if (tell) note("plans", say(code), true); }
 }
 $("checkpaid").onclick = () => settle(true);
-addEventListener("focus", () => settle(false));
+addEventListener("focus", () => { settle(false); if (document.body.dataset.page === "about") arrived(); });
 listen("page", ({ payload }) => now?.ready && go(payload));
 
 /** In the menu all the time, so that it never ends by surprise. */
@@ -238,7 +239,11 @@ for (const b of document.querySelectorAll("[data-web]")) b.onclick = () => invok
 const plan = async () => usage(now.ready && (await invoke("plan").catch(() => null)));
 $("reset").onclick = () => $("email").reportValidity() && act("sign", () => { note("sign", "Түр хүлээнэ үү…"); return account("reset"); }, "Нууц үг солих холбоосыг имэйлээр явууллаа");
 $("confirm").onclick = () => act("wait", () => account("confirm"));
-$("resend").onclick = () => act("wait", () => account("resend"), "Дахин явууллаа");
+/** A letter has just gone: a second one makes no sense for half a minute. */
+let again = 0;
+const pause = () => { const left = Math.ceil((again - Date.now()) / 1000), b = $("resend"); b.disabled = left > 0; b.textContent = left > 0 ? `Дахин явуулах (${left})` : "Дахин явуулах"; if (left > 0) setTimeout(pause, 1000); };
+const sent = () => { again = Date.now() + 30_000; };
+$("resend").onclick = () => act("wait", async () => { await account("resend"); sent(); }, "Дахин явууллаа").then(pause);
 /** Signing out. What was written down or learned stays on this computer unless the person says otherwise. */
 const leave = async (card, action) => { localStorage.removeItem("paying"); await act(card, () => account(action)); asks(false); };
 const asks = (on) => { $("parting").hidden = !on; $("leave").hidden = on; };
@@ -313,14 +318,14 @@ $("short").onsubmit = (e) => {
   e.target.reset(); $("brief").focus();
 };
 /** «Миний тухай»: typed here, or brought from the assistant that knows the user. It goes along only when Zev writes. */
-let gone = false, shown = null;
+let gone = false, shown = null, came = false;
 const about = () => {
   const text = $("abouttext"), known = now.style.about || "";
   if (shown !== known) text.value = shown = known;
   const written = text.value.trim();
-  $("aboutsay").textContent = gone && !written ? "Асуулт хуулагдлаа. Тэнд буулгаад илгээ. Хариуг нь хуулаад энд буцаж ир." : "Zev чамайг таньдаг болбол хариуг чинь чам шиг бичнэ. Чамайг мэддэг AI-аас асуугаад авчир.";
+  $("aboutsay").textContent = came && written ? "AI-аас чинь чиний тухай шинэ бичвэр ирлээ. Уншаад зөв бол хадгал." : gone && !written ? "Асуулт хуулагдлаа. Тэнд буулгаад илгээ. Хариуг нь хуулаад энд буцаж ир." : "Zev чамайг таньдаг болбол хариуг чинь чам шиг бичнэ. Чамайг мэддэг AI-аас асуугаад авчир.";
   $("aboutwho").hidden = gone || !!written; $("aboutpaste").hidden = !gone || !!written;
-  $("aboutkeep").hidden = !written || written === known; $("aboutdrop").hidden = !known || !$("aboutkeep").hidden;
+  $("aboutkeep").hidden = !written || written === known; $("aboutdrop").hidden = !known || !$("aboutkeep").hidden; $("aboutnot").hidden = !came || $("aboutkeep").hidden;
 };
 $("abouttext").oninput = () => { note("about", ""); about(); };
 for (const b of $("aboutwho").children) b.onclick = async () => { gone = await invoke("ask_about", { who: b.textContent }); note("about", gone ? "" : "Нээж чадсангүй", !gone); about(); };
@@ -329,7 +334,16 @@ $("aboutpaste").onclick = async () => {
   if (!text) return note("about", "Эхлээд хариугаа хуулаарай", true);
   $("abouttext").value = text; note("about", ""); about();
 };
-$("aboutkeep").onclick = async () => { gone = false; await style({ about: $("abouttext").value.trim() }); note("about", "Хадгаллаа"); };
+/** Sent by their assistant through the link they added there. Kept only by a tap, and then it goes from the server. */
+const arrived = async () => {
+  const text = now?.ready && (await invoke("about_came").catch(() => null)), known = now.style.about || "";
+  if (!text || $("abouttext").value.trim() !== known) return;
+  came = true; if (text === known) return readit();
+  $("abouttext").value = text; note("about", ""); about();
+};
+const readit = () => { if (came) { came = false; invoke("about_read"); } };
+$("aboutnot").onclick = () => { readit(); shown = null; about(); };
+$("aboutkeep").onclick = async () => { gone = false; readit(); await style({ about: $("abouttext").value.trim() }); note("about", "Хадгаллаа"); };
 $("aboutdrop").onclick = async () => { gone = false; await style({ about: "" }); note("about", "Устгалаа"); };
 /** Looks at the user's own messages here on the computer. A few counts are kept, never the messages. */
 $("learn").onclick = async () => {

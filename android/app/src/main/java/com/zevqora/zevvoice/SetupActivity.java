@@ -155,7 +155,7 @@ public final class SetupActivity extends Activity {
     private void finishSetup() { if (!single) store.set("welcomed", true); single = false; step = null; tab = sub == Sub.FILE ? KEYBOARD : 0; show(); }
 
     @Override protected void onResume() {
-        super.onResume(); check(); share(); settle(false);
+        super.onResume(); check(); share(); settle(false); if (sub == Sub.ABOUT && seek != null) seek.run();
         if (account.waiting()) network.execute(() -> { String e = account.confirm(); if (e == null) runOnUiThread(this::entered); }); // back from the email
     }
     @Override protected void onPause() { super.onPause(); share(); }
@@ -370,7 +370,7 @@ public final class SetupActivity extends Activity {
         final String name, about; final int icon; Sub(String name, int icon, String about) { this.name = name; this.icon = icon; this.about = about; }
     }
     private Sub sub;
-    private void open(Sub to) { sub = to; asked = false; show(); }
+    private void open(Sub to) { sub = to; asked = false; came = null; show(); }
 
     private void home() {
         wasReady = ready();
@@ -586,16 +586,30 @@ public final class SetupActivity extends Activity {
         row(more, Sub.ABOUT, store.text("about").isEmpty() ? "" : "✓"); row(more, Sub.OWN, store.flag("learn", false) ? "Асаалттай" : "");
         row(more, Sub.SNIPPETS, shorts > 0 ? String.valueOf(shorts) : ""); row(more, Sub.WORDS, mine > 0 ? String.valueOf(mine) : "");
     }
+    /** When a second letter makes sense: one has just gone. */
+    private long again;
     /** The question was taken to the user's assistant; they come back with the answer. */
     private boolean asked;
+    /** What their assistant sent through the link. Null: not looked yet since the page was opened. */
+    private String came;
+    /** Looks again when they come back from their assistant. */
+    private Runnable seek;
+    private void cameRead() { came = ""; AsrClient client = asker(); if (client != null) network.execute(client::cameRead); }
+    /** Null: nobody is signed in. */
+    private AsrClient asker() {
+        String base = meta("ZEV_API_BASE_URL"); Account a = account; if (a == null || !a.signedIn() || a.waiting() || AsrClient.check(base, (getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) != null) return null;
+        return new AsrClient(base, 10_000, 15_000, false, a);
+    }
     /** Who the user is and how they write: typed here, or brought from the assistant that knows them. It goes along only when Zev writes. */
     private void aboutMe(LinearLayout page) {
         String kept = store.secret("about"), known = kept == null ? "" : kept; LinearLayout c = card(), low = stack(); add(page, c, 18);
-        TextView lead = body("", 16); add(c, lead, 0); EditText text = pad(About.HINT, 5); text.setMaxLines(14); text.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(About.LONGEST)}); text.setText(known);
+        TextView lead = body("", 16); add(c, lead, 0); EditText text = pad(About.HINT, 5); text.setMaxLines(14); text.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(About.LONGEST)}); boolean sent = came != null && !came.isEmpty(); text.setText(sent ? came : known);
+        seek = () -> { if (came != null && !came.isEmpty()) return; came = ""; AsrClient client = asker(); if (client != null) network.execute(() -> { String got = About.brought(client.came()); runOnUiThread(() -> { if (isDestroyed() || got == null) return; if (!text.isAttachedToWindow()) { came = null; if (sub == Sub.ABOUT) show(); return; } if (!text.getText().toString().trim().equals(known)) return; if (got.equals(known)) cameRead(); else { came = got; show(); } }); }); };
+        if (came == null) seek.run();
         add(c, low, 14); add(c, text, 14); LinearLayout end = stack(); add(c, end, 0); String[] drawn = {null};
         Runnable draw = () -> {
             String now = text.getText().toString().trim(), state = now.isEmpty() ? asked ? "asked" : "empty" : now.equals(known) ? "kept" : "new"; if (state.equals(drawn[0])) return; drawn[0] = state; low.removeAllViews(); end.removeAllViews();
-            lead.setText(asked && now.isEmpty() ? About.COPIED : About.WHY); see(low, now.isEmpty());
+            lead.setText(now.isEmpty() ? asked ? About.COPIED : About.WHY : sent ? About.CAME : About.WHY); see(low, now.isEmpty());
             if (state.equals("asked")) add(low, button(About.PASTE, true, () -> {
                 ClipData copied = getSystemService(ClipboardManager.class).getPrimaryClip(); String brought = About.brought(copied == null || copied.getItemCount() == 0 ? null : copied.getItemAt(0).coerceToText(this));
                 if (brought == null) toast("Эхлээд хариугаа хуулаарай"); else text.setText(brought);
@@ -604,7 +618,8 @@ public final class SetupActivity extends Activity {
                 LinearLayout line = new LinearLayout(this); add(low, line, 0);
                 for (String[] who : About.WHO) { Button b = button(who[0], false, () -> takeTo(who[1])); b.setPadding(0, 0, 0, 0); LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, ui.dp(56), 1); if (line.getChildCount() > 0) p.leftMargin = ui.dp(8); line.addView(b, p); }
             }
-            else if (state.equals("new")) add(end, button("Хадгалах", true, () -> { if (store.secret("about", text.getText().toString().trim())) { asked = false; toast("Хадгаллаа"); show(); } else toast("Хадгалж чадсангүй"); }), 10);
+            else if (state.equals("new")) add(end, button("Хадгалах", true, () -> { if (store.secret("about", text.getText().toString().trim())) { asked = false; if (sent) cameRead(); toast("Хадгаллаа"); show(); } else toast("Хадгалж чадсангүй"); }), 10);
+            if (sent && state.equals("new")) add(end, button("Болих", false, () -> { cameRead(); show(); }), 10);
             if (!known.isEmpty() && !state.equals("new")) add(end, button("Устгах", false, () -> { store.remove("about"); toast("Устгалаа"); show(); }), 10);
         };
         text.addTextChangedListener(new android.text.TextWatcher() { @Override public void beforeTextChanged(CharSequence s, int a, int b, int n) {} @Override public void onTextChanged(CharSequence s, int a, int b, int n) {} @Override public void afterTextChanged(android.text.Editable s) { draw.run(); } });
@@ -869,7 +884,11 @@ public final class SetupActivity extends Activity {
             add(host, body("Имэйл дэх холбоосыг нээгээд энд буцаж ирээрэй. Захидал ирээгүй бол спам хавтсаа шалгаарай.", 15), 8);
             add(host, problem, 8);
             add(host, button("Баталгаажуулсан", true, () -> ask(problem, a -> a.confirm(), null)), 14);
-            add(host, quiet("Дахин илгээх", () -> ask(problem, a -> { String e = a.sendLink(); return e == null ? "sent" : e; }, null)), 4);
+            Button more = quiet("Дахин илгээх", () -> { again = android.os.SystemClock.elapsedRealtime() + 30_000; ask(problem, a -> { String e = a.sendLink(); return e == null ? "sent" : e; }, null); }); add(host, more, 4);
+            new Runnable() { @Override public void run() {
+                long left = (again - android.os.SystemClock.elapsedRealtime() + 999) / 1000; more.setText(left > 0 ? "Дахин илгээх (" + left + ")" : "Дахин илгээх"); more.setTextColor(left > 0 ? ui.muted : ui.link);
+                if (left > 0) { more.setEnabled(false); more.postDelayed(this, 1000); } else if (waited) more.setEnabled(true); waited = left > 0;
+            } boolean waited; }.run();
             add(host, quiet("Өөр имэйл ашиглах", () -> { entry = EntryPage.REGISTER; account.signOut(); store.set("sync", false); store.remove("common"); show(); }), 0); return;
         }
         if (entry == EntryPage.WELCOME) {
@@ -953,7 +972,7 @@ public final class SetupActivity extends Activity {
             runOnUiThread(() -> {
                 if (isDestroyed()) return;
                 if (password != null && !"no_network".equals(error)) password.setText("");
-                if (error == null) entered(); else if (password != null && a.waiting()) { account = account(); show(); }
+                if (error == null) entered(); else if (password != null && a.waiting()) { again = android.os.SystemClock.elapsedRealtime() + 30_000; account = account(); show(); }
                 else { enable(form, true); problem.setText(says(error)); }
             });
         });

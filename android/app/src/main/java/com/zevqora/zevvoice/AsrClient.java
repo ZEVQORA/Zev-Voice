@@ -236,6 +236,10 @@ final class AsrClient {
 
     /** The user's own words with what their other devices changed. Null: it did not work. body null: delete them from the server. */
     Map<String, Object> lists(String body) { return send(body == null ? "DELETE" : "POST", "/v1/words", body); }
+    /** What the user's own assistant wrote about them through their link. Empty: nothing is waiting. */
+    String came() { Map<String, Object> m = send("GET", "/v1/about", null); return m != null && m.get("text") instanceof String s ? s : ""; }
+    /** They read it and kept it or not: it goes from the server. */
+    void cameRead() { send("DELETE", "/v1/about", null); }
     /** Sends one answer of Zev to the people who make it, after the user said so. */
     boolean report(String text) { return send("POST", "/v1/report", "{\"text\":" + Account.quote(text.length() > 4000 ? text.substring(0, 4000) : text) + "}") != null; }
     private Map<String, Object> send(String method, String path, String body) {
