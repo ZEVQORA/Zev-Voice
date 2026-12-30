@@ -31,6 +31,14 @@ final class Clips {
     /** Everything that was not pinned. */
     synchronized void forget() { all.removeIf(c -> !c.pinned); picture = null; }
 
+    static final int ANY = 0, DIGITS = 1, ADDRESS = 2;
+    /** Whether a copied text can be what a field wants: a number for a field of numbers, one word for an address. */
+    static boolean fits(String text, int field) {
+        String s = text.trim(); if (s.isEmpty() || field == ANY) return !s.isEmpty();
+        boolean digit = false; for (int i = 0; i < s.length(); i++) { char c = s.charAt(i); if (Character.isDigit(c)) digit = true; else if (field == DIGITS ? " +-().,:/".indexOf(c) < 0 : Character.isWhitespace(c)) return false; }
+        return field == DIGITS ? digit && s.length() <= 40 : s.indexOf('@') > 0 || s.indexOf('.') > 0;
+    }
+
     /** The pinned ones, one per line. */
     synchronized String encode() { StringBuilder b = new StringBuilder(); for (Clip c : all) if (c.pinned) b.append(c.text.replace("\\", "\\\\").replace("\n", "\\n")).append('\n'); return b.toString(); }
     synchronized void decode(String s) {

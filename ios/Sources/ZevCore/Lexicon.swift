@@ -133,6 +133,30 @@ public final class Lexicon: @unchecked Sendable {
         return best.map { Lexicon.caseLike(prefix, all[$0.at]) }
     }
 
+    /// Known words one slip away from a word that is not known: a letter beside the right one, two that changed places, one too few or too many.
+    /// Offered, never put in by itself.
+    public func near(_ typed: String, previous: String? = nil, max limit: Int = 3) -> [String] {
+        let s = Array(typed.lowercased()), cyr = Translit.hasCyrillic(typed), known = cyr ? mn : en, n = s.count
+        guard n >= 4, known[String(s)] == nil, s.allSatisfy(\.isLetter) else { return [] }
+        let rows = Keys.rows[cyr ? .mn : .en]!.map { Array($0) }, letters = rows.flatMap { $0 }; var spots: [Character: (Double, Int)] = [:], found: [String: Double] = [:]
+        for (r, row) in rows.enumerated() { for (i, c) in row.enumerated() { spots[c] = (Double(i) - Double(row.count) / 2, r) } }
+        func beside(_ a: Character, _ b: Character) -> Bool { guard let p = spots[a], let q = spots[b] else { return false }; return abs(p.0 - q.0) <= 1 && abs(p.1 - q.1) <= 1 }
+        func add(_ w: [Character], _ cost: Double) { let w = String(w); if known[w] != nil { found[w] = Swift.min(found[w] ?? cost, cost) } }
+        for i in 0...n {
+            let first: Double = i == 0 ? 15 : 0, here = i < n ? s[i] : nil, last = i > 0 ? s[i - 1] : nil
+            if i < n { var w = s; w.remove(at: i); add(w, first + (here == last ? 5 : 14)) }
+            if i + 1 < n { var w = s; w.swapAt(i, i + 1); add(w, first + 5) }
+            for c in letters {
+                var w = s; w.insert(c, at: i); add(w, first + (c == last || c == here ? 5 : 12))
+                if let here { w = s; w[i] = c; add(w, first + (beside(c, here) ? 8 : 20)) }
+            }
+        }
+        var out: [Word] = []
+        for (w, cost) in found { guard let often = known[w], Double(often) - cost > 25 else { continue }; out.append(Word(text: w, score: (cyr ? language(w, previous) : Double(often)) - cost, english: !cyr)) }
+        out.sort { a, b in a.score != b.score ? a.score > b.score : Lexicon.before(a.text, b.text) }
+        return out.prefix(limit).map { Lexicon.caseOf(typed, cyr ? $0.text : Translit.proper[$0.text] ?? $0.text) }
+    }
+
     // MARK: what a word begun in Latin letters may become, in Latin letters
 
     /// Mongolian words that begin with what was typed: their place among the sorted ones, how many of their letters are typed, what is

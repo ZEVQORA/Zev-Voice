@@ -8,6 +8,8 @@ use std::time::{Duration, Instant};
 
 /// Google and Firebase know exactly this address: docs/deploy.md.
 pub const PAGE: &str = "http://localhost:47811/google";
+/// The page of our site that the browser shows afterwards.
+const DONE: &str = "https://zev-voice.xyz/auth/google?done=computer";
 /// A second try takes the place of the first.
 static TRY: AtomicU32 = AtomicU32::new(0);
 
@@ -23,6 +25,11 @@ fn query(request: &str) -> Option<String> {
     (has("state=") && (has("code=") || has("error="))).then(|| query.to_owned())
 }
 
+/// The person changed their mind on Google's page.
+fn refused(query: &str) -> bool {
+    query.split('&').any(|p| p.starts_with("error="))
+}
+
 fn answer(mut browser: TcpStream) -> Option<String> {
     let _ = (browser.set_nonblocking(false), browser.set_read_timeout(Some(Duration::from_secs(3))));
     let (mut request, mut piece) = (Vec::new(), [0; 2048]);
@@ -33,7 +40,12 @@ fn answer(mut browser: TcpStream) -> Option<String> {
         }
     }
     let query = query(&String::from_utf8_lossy(&request));
-    let (status, text) = if query.is_some() { ("200 OK", "Болсон. Zev Voice руугаа буцаарай.") } else { ("404 Not Found", "") };
+    // Signed in: the browser goes on to our site, which says so. Google's code does not go along.
+    if query.as_ref().is_some_and(|q| !refused(q)) {
+        let _ = write!(browser, "HTTP/1.1 303 See Other\r\nLocation: {DONE}\r\nContent-Length: 0\r\nCache-Control: no-store\r\nReferrer-Policy: no-referrer\r\nConnection: close\r\n\r\n");
+        return query;
+    }
+    let (status, text) = if query.is_some() { ("200 OK", "Нэвтэрсэнгүй. Zev Voice руугаа буцаад дахин оролдоорой.") } else { ("404 Not Found", "") };
     let page = format!(
         "<!doctype html><html lang=mn><meta charset=utf-8><meta name=viewport content='width=device-width'><title>Zev Voice</title>\
          <style>body{{margin:0;min-height:100vh;display:grid;place-items:center;background:#cfe3fb;color:#022259;font:600 24px system-ui}}</style><p>{text}</p>\
@@ -70,7 +82,7 @@ impl Door {
             match self.listener.accept() {
                 Ok((browser, _)) => {
                     if let Some(query) = answer(browser) {
-                        return if query.split('&').any(|p| p.starts_with("error=")) { Err("google") } else { Ok(query) };
+                        return if refused(&query) { Err("google") } else { Ok(query) };
                     }
                 }
                 Err(_) => std::thread::sleep(Duration::from_millis(100)),
@@ -105,7 +117,8 @@ mod tests {
         assert_eq!(old.join().unwrap(), Err("stopped"));
         let (other, right) = (knock("/favicon.ico"), knock("/google?state=s&code=c"));
         assert_eq!(door.wait(Duration::from_secs(5)).as_deref(), Ok("state=s&code=c"));
-        assert!(right.join().unwrap().starts_with("HTTP/1.1 200"));
+        let went = right.join().unwrap();
+        assert!(went.starts_with("HTTP/1.1 303") && went.contains(DONE) && !went.contains("code="));
         drop(other); // answered with 404, or the door was closed already
         let door = Door::open().unwrap();
         knock("/google?state=s&error=access_denied");

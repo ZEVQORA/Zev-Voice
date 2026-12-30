@@ -35,6 +35,13 @@ final class CoreTests: XCTestCase {
         let (t, f) = make(true); for (a, b) in [("khaana", "хаана"), ("khool", "хоол"), ("khun", "хүн")] { t.style.observe(a, b) }
         f.before = "ire"; XCTAssertTrue(t.suggestions().contains { $0.text == "irekh" })
     }
+    /// A slip of the finger: the word that was meant is offered and nothing changes by itself.
+    func testSlips() throws {
+        for line in try String(contentsOf: Self.shared.appendingPathComponent("near.tsv"), encoding: .utf8).split(separator: "\n") where !line.hasPrefix("#") {
+            let p = line.split(separator: "\t", omittingEmptySubsequences: false).map(String.init), (t, f) = make(!Translit.hasCyrillic(p[0])); f.before = p[0]
+            XCTAssertEqual(t.suggestions().map(\.text).joined(separator: " | "), p[1], "meant by \(p[0])"); XCTAssertEqual(f.before, p[0])
+        }
+    }
     func testTyping() {
         var (t, f) = make(true)
         write(t, "sain bna"); XCTAssertFalse(t.suggestions().contains { Translit.hasCyrillic($0.text) }); write(t, " uu"); XCTAssertEqual(f.before, "sain bna uu")
@@ -66,6 +73,19 @@ final class CoreTests: XCTestCase {
             for d in drawn { XCTAssertEqual(d, drawn[0], accuracy: 0.001, "letters are drawn equally wide") }
         } } } } }
     }
+    func testAddresses() {
+        // Android's Keys.java builds the same.
+        for make in 0..<3 { for p in [Keys.Page.mn, .en, .numbers] {
+            func row(_ f: Keys.Field) -> [Keys.Key] { let k = Keys.layout(p, width: 400, top: 0, row: 50, form: KeyForm(make: make), field: f); return k.filter { $0.y == k.last!.y } }
+            let plain = row(.text), mail = row(.email), web = row(.web)
+            guard p != .numbers else { XCTAssertEqual(plain, mail); continue }
+            XCTAssertEqual(mail.filter { $0.text == "@" }.count, 1); XCTAssertEqual(web.filter { $0.text == "/" }.count, 1)
+            XCTAssertEqual(mail.filter { $0.text == "." }.count, 1); XCTAssertFalse(plain.contains { $0.text == "@" || $0.text == "/" })
+            XCTAssertEqual(mail.last!.width, plain.last!.width, accuracy: 0.01, "only the space bar makes room"); XCTAssertEqual(mail[1].width, plain[1].width, accuracy: 0.01)
+        } }
+        let top = Keys.layout(.mn, width: 400, top: 0, row: 50).prefix(10)
+        XCTAssertEqual(top.map { $0.more.last! }.joined(), "1234567890"); XCTAssertEqual(top.first { $0.text == "у" }?.more.first, "ү")
+    }
     func testForms() {
         // Android's Keys.java builds the same: names of the choices, a row of digits, two spaces for two thumbs.
         XCTAssertEqual(Set(Keys.layout(.mn, width: 393, top: 0, row: 55, form: KeyForm(make: KeyForm.samsung)).map(\.y)).count, 5)
@@ -88,6 +108,17 @@ final class CoreTests: XCTestCase {
         XCTAssertEqual(Keys.pages(t, age: 1)[0][0], "😭"); XCTAssertEqual(Keys.pages(t, age: 4)[0][0], "🙏"); XCTAssertNotEqual(Keys.pages(t, age: 1)[9], Keys.pages(t, age: 4)[9])
         XCTAssertEqual(Keys.recent(["🎉", "😂", "🎉"], ["😂", "a"]), ["🎉", "😂", "a"], "the last one first, each once")
         let f = Field(); let typist = Typist(); typist.editor = f; f.before = "bna"; typist.sign("(T_T)"); XCTAssertEqual(f.before, "bna(T_T)", "a sign corrects nothing")
+    }
+    func testFindsAnEmoji() throws {
+        let f = Find(try String(contentsOf: Self.shared.appendingPathComponent("emojifind.tsv"), encoding: .utf8))
+        for line in try String(contentsOf: Self.shared.appendingPathComponent("find.tsv"), encoding: .utf8).split(separator: "\n") where !line.hasPrefix("#") {
+            let p = line.split(separator: "\t", omittingEmptySubsequences: false); XCTAssertEqual(f.find(String(p[0]), 5).joined(separator: " "), String(p[1]), String(p[0]))
+        }
+        XCTAssertTrue(f.find("  ", 5).isEmpty)
+        let at = Date(); for q in ["инээх", "mori", "z", "heart"] { _ = f.find(q, 12) }; print("an emoji by its word, ms:", Int(Date().timeIntervalSince(at) * 250))
+    }
+    func testHeightIsTheUsersOwn() {
+        XCTAssertLessThan(KeyForm(high: 0).rise, 1); XCTAssertEqual(KeyForm().rise, 1); XCTAssertGreaterThan(KeyForm(high: 2).rise, 1); XCTAssertEqual(KeyForm(high: 9).high, 2)
     }
     func testThemes() throws {
         // The same looks on both phones. Android's own test checks that every pair of colours can be read.

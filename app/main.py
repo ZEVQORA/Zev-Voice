@@ -896,7 +896,7 @@ def create_app(
         started = time.perf_counter()
         source = body.text.strip()
         zev = body.task in ("edit", "reply")
-        if len(body.text) > MAX_TEXT_CHARS and body.task != "gist":
+        if len(body.text) > MAX_TEXT_CHARS and body.task not in ("gist", "explain"):
             raise ApiError(422, errors.INVALID_REQUEST, f"text is longer than {MAX_TEXT_CHARS} characters")
         if body.image and not zev and body.task != "scam":
             raise ApiError(422, errors.INVALID_REQUEST, "image goes with task=edit, reply or scam")

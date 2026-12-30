@@ -9,7 +9,6 @@ resources:
   - ../android/app/src/main/res/drawable-nodpi/steppe.webp
   - ../android/app/src/main/res/drawable-nodpi/sky_night.webp
   - ../android/app/src/main/res/drawable-nodpi/glass_day.webp
-  - ../android/app/src/main/res/drawable-nodpi/glass_night.webp
   - ../android/app/src/main/res/drawable-nodpi/zevqora_day.webp
   - ../android/app/src/main/res/drawable-nodpi/zevqora_night.webp
   - ../android/app/src/main/res/drawable-nodpi/temuge_wink.webp
@@ -33,4 +32,5 @@ extensions:
       - ../shared/chat.tsv
       - ../shared/english.tsv
       - ../shared/emoji.tsv
+      - ../shared/emojifind.tsv
       - ../android/app/src/main/res/drawable-nodpi/temuge_wink.webp

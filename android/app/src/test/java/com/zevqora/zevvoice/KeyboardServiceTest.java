@@ -16,6 +16,8 @@ import android.widget.LinearLayout;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.lang.reflect.Field;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.concurrent.TimeUnit;
 import org.junit.Before;
 import org.junit.Test;
@@ -76,6 +78,23 @@ public class KeyboardServiceTest {
         try (FileOutputStream o = new FileOutputStream(f)) { b.compress(Bitmap.CompressFormat.PNG, 100, o); }
     }
 
+    /** The letters look for an emoji; nothing of the word reaches the field. */
+    @Test public void emojiByAWord() throws Exception {
+        type("сайн "); tap(at(Keys.Kind.EMOJI, "😊")); layout(); shoot("emoji-line"); service.hunt(); layout(); assertTrue("what was used last, before a word is written", board.found.size() > 3); shoot("hunt-empty");
+        for (char c : "зүрх".toCharArray()) tap(at(Keys.Kind.TEXT, String.valueOf(c))); assertEquals("Сайн ", text()); assertEquals("❤️", board.found.get(0)); settle(); shoot("hunt");
+        tap(at(Keys.Kind.RETURN, null)); assertEquals("Сайн ❤️", text()); service.found(board.found.get(1)); assertEquals("Сайн ❤️💔", text());
+        for (int i = 0; i < 4; i++) tap(at(Keys.Kind.DELETE, null)); assertEquals("", board.hunt); assertEquals("Сайн ❤️💔", text());
+        for (char c : "ййй".toCharArray()) tap(at(Keys.Kind.TEXT, String.valueOf(c))); assertTrue(board.found.isEmpty()); settle(); shoot("hunt-none");
+        service.hunted(); layout(); assertNull(board.hunt); type("а"); assertEquals("Сайн ❤️💔а", text());
+        tap(at(Keys.Kind.LANGUAGE, null)); tap(at(Keys.Kind.EMOJI, "😊")); service.hunt(); layout(); for (char c : "mori".toCharArray()) tap(at(Keys.Kind.TEXT, String.valueOf(c))); assertEquals("🐎", board.found.get(0)); settle(); shoot("hunt-latin");
+        for (int i = 0; i < 5; i++) tap(at(Keys.Kind.DELETE, null)); assertNull("one more closes it", board.hunt); assertEquals("Сайн ❤️💔а", text());
+    }
+    @Test public void heightAndOffItsPlace() throws Exception {
+        Store s = new Store(root.getContext()); int usual = board.getHeight(); s.number("tall", 0, true); again(); int low = board.getHeight(); s.number("tall", 2, true); again(); assertTrue(low < usual && usual < board.getHeight()); type("сайн"); assertEquals("Сайн", text()); shoot("tall");
+        s.number("tall", 1, true); s.set("loose", true); again(); assertTrue(root instanceof Loose); settle(); type(" уу"); assertEquals("Сайн уу", text());
+        android.graphics.Rect r = ((Loose) root).where(); assertTrue("beside the keys the app is touched", r.width() < root.getWidth() && r.height() < root.getHeight() / 2 && r.bottom <= root.getHeight()); shoot("loose");
+        s.set("loose", false); again(); assertFalse(root instanceof Loose);
+    }
     @Test public void mongolianTyping() throws Exception {
         assertTrue("capital at the start", board.shift);
         type("сайн байн"); assertEquals("Сайн байн", text()); shoot("mn-suggestions");
@@ -134,6 +153,53 @@ public class KeyboardServiceTest {
     @Test public void aSlipToTheNextKeyIsNotAWord() throws Exception {
         float[] a = at(Keys.Kind.TEXT, "а"), b = at(Keys.Kind.TEXT, "х"); touch(MotionEvent.ACTION_DOWN, a); touch(MotionEvent.ACTION_MOVE, b); touch(MotionEvent.ACTION_UP, b); assertEquals("Х", text());
     }
+    private static final int PASSWORD = InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD, EMAIL = InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS;
+    /** What Android itself would draw: a chip with a name and dots. */
+    private java.util.List<View> chips(String... names) {
+        java.util.List<View> out = new java.util.ArrayList<>(); ZevUi ui = new ZevUi(service).wear(Skin.of(service)); float d = root.getResources().getDisplayMetrics().density;
+        for (String n : names) { android.widget.TextView v = new android.widget.TextView(service); v.setText(n); v.setTextSize(14.5f); v.setTextColor(ui.fg); v.setGravity(android.view.Gravity.CENTER); v.setPadding((int) (12 * d), 0, (int) (12 * d), 0); android.graphics.drawable.Drawable back = service.getDrawable(R.drawable.chip); back.setTint(ui.control); v.setBackground(back); out.add(v); } return out;
+    }
+    private boolean shown(View v) { return v.getVisibility() == View.VISIBLE; }
+    /** Google's, or another password manager's: this keyboard only makes room for them. */
+    @Test public void savedPasswordsStandOverTheKeys() throws Exception {
+        android.view.inputmethod.InlineSuggestionsRequest asks = service.onCreateInlineSuggestionsRequest(new android.os.Bundle()); assertEquals(1, asks.getInlinePresentationSpecs().size());
+        android.os.Bundle style = asks.getInlinePresentationSpecs().get(0).getStyle(); assertEquals(java.util.Collections.singletonList("androidx.autofill.inline.ui.version:v1"), style.getStringArrayList("androidx.autofill.inline.ui.version:key")); assertTrue(style.getBundle("androidx.autofill.inline.ui.version:v1").getBundle("title_style").getBoolean("text_view_style"));
+        open(PASSWORD, 0); Fill fill = (Fill) get("fill"); assertEquals(View.GONE, fill.getVisibility()); int plain = root.getMeasuredHeight();
+        fill.put(chips("bat@mail.mn", "Нууц үг санал болгох")); draw(); layout(); assertTrue(shown(fill)); assertFalse(board.stripVisible); assertTrue(root.getMeasuredHeight() > plain); int tall = root.getMeasuredHeight(); shoot("saved-password");
+        type("ab"); assertEquals("ab", text()); assertTrue("the choice is Android's to change", shown(fill)); fill.clear(); draw(); layout(); assertEquals("its room stays: nothing jumps", tall, root.getMeasuredHeight()); assertEquals(View.INVISIBLE, fill.getVisibility());
+        open(InputType.TYPE_CLASS_TEXT, 0); fill = (Fill) get("fill"); fill.put(chips("Бат-Эрдэнэ")); draw(); layout(); assertTrue(shown(fill)); assertFalse(board.stripVisible);
+        assertTrue("a way back to the words", shown(fill.getChildAt(1))); shoot("saved-name");
+        type("б"); assertFalse(shown(fill)); assertTrue("the words are back", board.stripVisible);
+    }
+    @Test public void lettersInPasswordsAndAddresses() throws Exception {
+        for (int type : new int[]{PASSWORD, EMAIL}) {
+            open(type, 0); assertEquals(Keys.Page.EN, board.page); tap(at(Keys.Kind.LANGUAGE, null)); assertEquals(Keys.Page.MN, board.page); tap(at(Keys.Kind.PAGE, "123")); tap(at(Keys.Kind.PAGE, "АБВ")); assertEquals("as chosen", Keys.Page.MN, board.page);
+            tap(at(Keys.Kind.LANGUAGE, null)); assertEquals(Keys.Page.EN, board.page); open(InputType.TYPE_CLASS_TEXT, 0); assertEquals("the chats keep theirs", Keys.Page.MN, board.page);
+        }
+        open(EMAIL, 0); type("bat@"); assertEquals("bat@", text()); shoot("email"); open(InputType.TYPE_CLASS_TEXT, EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING); assertEquals("incognito is no address", Keys.Page.MN, board.page);
+        open(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI, 0); assertNotNull(at(Keys.Kind.TEXT, "/"));
+    }
+    @Test public void aCopiedCodeOrAddressIsOneTapAway() throws Exception {
+        copy(android.content.ClipData.newPlainText("", " 482913 "));
+        open(InputType.TYPE_CLASS_NUMBER, 0); assertTrue(board.stripVisible); settle(); shoot("paste-code"); for (String f : new String[]{"mDecorViewVisible", "mIsInputViewShown"}) set(android.inputmethodservice.InputMethodService.class, f, true); tool(0); assertEquals("482913", text());
+        copy(android.content.ClipData.newPlainText("", "Таны код 482913")); open(InputType.TYPE_CLASS_NUMBER, 0); assertFalse(board.stripVisible);
+        open(PASSWORD, 0); assertFalse("never in a password", board.stripVisible);
+    }
+    @Test public void onePictureIsOneBackspace() throws Exception {
+        for (String s : new String[]{"🇲🇳", "👨‍👩‍👧‍👦", "❤️", "👍🏽", "1️⃣", "й", "a"}) { field.setText("за " + s); field.setSelection(field.length()); service.onUpdateSelection(0, 0, field.length(), field.length(), -1, -1); tap(at(Keys.Kind.DELETE, "⌫")); assertEquals(s, "за ", text()); }
+    }
+    @Test public void shiftIsHeldAndWordsAreSweptAway() throws Exception {
+        open(InputType.TYPE_CLASS_TEXT, 0); float[] shift = at(Keys.Kind.SHIFT, "⇧"), a = at(Keys.Kind.TEXT, "а"), del = at(Keys.Kind.DELETE, "⌫"); float d = root.getResources().getDisplayMetrics().density;
+        two(shift, a); two(null, at(Keys.Kind.TEXT, "б")); touch(MotionEvent.ACTION_UP, shift); layout(); tap(a); assertEquals("АБа", text());
+        field.setText("нэг хоёр гурав "); field.setSelection(field.length()); touch(MotionEvent.ACTION_DOWN, del); assertEquals("нэг хоёр гурав", text()); for (int i = 1; i <= 6; i++) touch(MotionEvent.ACTION_MOVE, new float[]{del[0] - i * 10 * d, del[1]}); touch(MotionEvent.ACTION_UP, del); layout(); assertEquals("нэг ", text());
+    }
+    /** A second finger taps while the first stays down. */
+    private void two(float[] first, float[] second) {
+        long now = android.os.SystemClock.uptimeMillis(); if (first != null) { touch(MotionEvent.ACTION_DOWN, first); stays = first; }
+        MotionEvent.PointerProperties[] who = {new MotionEvent.PointerProperties(), new MotionEvent.PointerProperties()}; who[1].id = 1; MotionEvent.PointerCoords[] where = {new MotionEvent.PointerCoords(), new MotionEvent.PointerCoords()}; where[0].x = stays[0]; where[0].y = stays[1]; where[1].x = second[0]; where[1].y = second[1];
+        for (int act : new int[]{MotionEvent.ACTION_POINTER_DOWN, MotionEvent.ACTION_POINTER_UP}) { MotionEvent e = MotionEvent.obtain(now, now, act | 1 << MotionEvent.ACTION_POINTER_INDEX_SHIFT, 2, who, where, 0, 0, 1, 1, 0, 0, 0, 0); board.onTouchEvent(e); e.recycle(); }
+    }
+    private float[] stays;
     @Test public void slidingCanBeTurnedOff() throws Exception { new Store(service).set("slide", false); service.onStartInputView(service.getCurrentInputEditorInfo(), false); layout(); slide("сайн", null); assertEquals("Н", text()); }
     @Test public void neverInAPassword() throws Exception { open(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD, 0); assertFalse(board.sliding); }
     /** Two thumbs: the second finger lands before the first lifts. Letters must stay in order. */
@@ -169,7 +235,7 @@ public class KeyboardServiceTest {
         type("bna "); assertEquals("bna ", text()); shoot("password");
     }
     @Test public void incognitoLearnsNothing() throws Exception {
-        new Store(service).set("learn", true); open(InputType.TYPE_CLASS_TEXT, EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);
+        new Store(service).set("learn", true); open(InputType.TYPE_CLASS_TEXT, EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING); tap(at(Keys.Kind.LANGUAGE, null));
         type("bna "); assertEquals(0, ((Typist) get("typist")).style.learnedWords());
     }
 
@@ -697,6 +763,33 @@ public class KeyboardServiceTest {
             f.set(a, me); ((android.view.ViewGroup) g.get(a)).removeAllViews(); call(a, "home"); waitFor(all, "30 хоног сунгах"); assertTrue(shows(all, "Pro авах") && shows(all, Plans.until(1801000000L))); assertFalse(shows(all, "Plus авах")); app(a, "app-plans-plus");
         } finally { meta.putString("ZEV_API_BASE_URL", before); server.close(); }
     }
+    /** Text selected in another app: nothing is asked before a tap, and nothing goes back to that app. */
+    @Test public void selectedElsewhere() throws Exception {
+        String token = "h." + java.util.Base64.getUrlEncoder().withoutPadding().encodeToString("{\"email_verified\":true}".getBytes(java.nio.charset.StandardCharsets.UTF_8)) + ".s"; List<String> asked = java.util.Collections.synchronizedList(new ArrayList<>());
+        java.net.ServerSocket server = new java.net.ServerSocket(0, 50, java.net.InetAddress.getByName("127.0.0.1"));
+        Thread serving = new Thread(() -> { while (!server.isClosed()) try (java.net.Socket x = server.accept()) {
+            java.io.InputStream in = x.getInputStream(); StringBuilder h = new StringBuilder(); while (h.indexOf("\r\n\r\n") < 0) { int c = in.read(); if (c < 0) break; h.append((char) c); }
+            java.util.regex.Matcher n = java.util.regex.Pattern.compile("(?i)content-length: (\\d+)").matcher(h); String body = n.find() ? new String(in.readNBytes(Integer.parseInt(n.group(1))), java.nio.charset.StandardCharsets.UTF_8) : ""; asked.add(h.toString().split(" ")[1] + " " + body);
+            boolean over = body.contains("\"edit\""); byte[] b = (over ? "{\"error\":{\"code\":\"plan_required\"}}" : "{\"raw_text\":\"x\",\"final_text\":\"Ургамал нарны гэрлээр хоол хийдэг үйл явц.\"}").getBytes(java.nio.charset.StandardCharsets.UTF_8);
+            x.getOutputStream().write(("HTTP/1.1 " + (over ? "402 No" : "200 OK") + "\r\nContent-Type: application/json\r\nContent-Length: " + b.length + "\r\nConnection: close\r\n\r\n").getBytes()); x.getOutputStream().write(b);
+        } catch (java.io.IOException e) { /* the next one */ } }); serving.setDaemon(true); serving.start();
+        android.os.Bundle meta = Shadows.shadowOf(service.getPackageManager()).getInternalMutablePackageInfo(service.getPackageName()).applicationInfo.metaData; String before = meta.getString("ZEV_API_BASE_URL"); meta.putString("ZEV_API_BASE_URL", "http://127.0.0.1:" + server.getLocalPort());
+        try {
+            android.content.Intent menu = new android.content.Intent(android.content.Intent.ACTION_PROCESS_TEXT).setType("text/plain").putExtra(android.content.Intent.EXTRA_PROCESS_TEXT, "Photosynthesis is how plants eat light.");
+            ReadActivity a = Robolectric.buildActivity(ReadActivity.class, menu).setup().get(); View all = a.getWindow().getDecorView(); new Store(service).number("agreed", 2, true);
+            read(a, "read-choose"); tapOn(all, "Тайлбарлах"); assertTrue(shows(all, "Эхлээд апп дотор зөвшөөрөл өгнө үү") && shows(all, "Апп нээх")); tapOn(all, "Хаах"); assertTrue(a.isFinishing()); new Store(service).number("agreed", 1, true);
+            a = Robolectric.buildActivity(ReadActivity.class, menu).setup().get(); all = a.getWindow().getDecorView(); tapOn(all, "Орчуулах"); assertTrue("not signed in", shows(all, "Нэвтрэх шаардлагатай")); assertTrue(asked.isEmpty());
+            Account me = new Account("http://127.0.0.1:1", "http://127.0.0.1:" + server.getLocalPort(), "AIzaTest", new Account.Vault() { public String load() { return token + "\nr\n" + Long.MAX_VALUE / 2 + "\ntemuge@example.com"; } public boolean save(String x) { return true; } public void clear() {} });
+            Field f = ReadActivity.class.getDeclaredField("account"); f.setAccessible(true); a = Robolectric.buildActivity(ReadActivity.class, menu).setup().get(); all = a.getWindow().getDecorView(); f.set(a, me); assertTrue("not before a tap", asked.isEmpty());
+            tapOn(all, "Тайлбарлах"); waitFor(all, "Ургамал нарны гэрлээр хоол хийдэг үйл явц."); assertEquals(1, asked.size()); assertTrue(asked.get(0), asked.get(0).startsWith("/v1/text {\"task\":\"explain\",\"text\":\"Photosynthesis")); read(a, "read-answer");
+            tapOn(all, "Хуулах"); assertTrue(a.isFinishing()); assertNull("nothing goes back", Shadows.shadowOf(a).getResultIntent()); assertEquals("Ургамал нарны гэрлээр хоол хийдэг үйл явц.", service.getSystemService(android.content.ClipboardManager.class).getPrimaryClip().getItemAt(0).getText().toString());
+            a = Robolectric.buildActivity(ReadActivity.class, menu).setup().get(); all = a.getWindow().getDecorView(); f.set(a, me); tapOn(all, "Асуух"); ((android.widget.EditText) field(all)).setText("Энэ юу гэсэн үг вэ?"); read(a, "read-ask"); tapOn(all, "Асуух"); waitFor(all, "Энэ сарын үнэгүй «Зэв ээ» дууслаа"); assertTrue(shows(all, "Багц харах")); read(a, "read-plan");
+            String longer = "а".repeat(2001); a = Robolectric.buildActivity(ReadActivity.class, new android.content.Intent(menu).putExtra(android.content.Intent.EXTRA_PROCESS_TEXT, longer)).setup().get(); all = a.getWindow().getDecorView(); f.set(a, me); int so = asked.size(); tapOn(all, "Орчуулах"); assertTrue(shows(all, "Хэт урт байна. 2000 тэмдэгт хүртэл сонгоорой")); assertEquals(so, asked.size());
+        } finally { meta.putString("ZEV_API_BASE_URL", before); server.close(); }
+    }
+    private static void tapOn(View all, String caption) { ArrayList<View> found = new ArrayList<>(); all.findViewsWithText(found, caption, View.FIND_VIEWS_WITH_TEXT); for (View v : found) if (v instanceof android.widget.Button && caption.contentEquals(((android.widget.Button) v).getText())) { v.performClick(); return; } fail(caption); }
+    private void read(ReadActivity a, String name) throws Exception { settle(); View old = root; root = a.getWindow().getDecorView(); shoot(name); root = old; }
+    private static View field(View v) { if (v instanceof android.widget.EditText) return v; if (v instanceof android.view.ViewGroup) for (int i = 0; i < ((android.view.ViewGroup) v).getChildCount(); i++) { View f = field(((android.view.ViewGroup) v).getChildAt(i)); if (f != null) return f; } return null; }
     private void toast(String text) throws Exception { for (int i = 0; i < 150 && !text.equals(org.robolectric.shadows.ShadowToast.getTextOfLatestToast()); i++) { Thread.sleep(20); Shadows.shadowOf(Looper.getMainLooper()).idle(); } assertEquals(text, org.robolectric.shadows.ShadowToast.getTextOfLatestToast()); }
     private static void waitFor(View all, String text) throws Exception { for (int i = 0; i < 150 && !shows(all, text); i++) { Thread.sleep(20); Shadows.shadowOf(Looper.getMainLooper()).idle(); } assertTrue(text, shows(all, text)); }
     /** The key this build carries. Tests set it themselves, so they pass with and without app/web-key.txt. */
@@ -760,13 +853,13 @@ public class KeyboardServiceTest {
         new Store(service).set("correct", false); again(); tap(at(Keys.Kind.LANGUAGE, null)); type("sain"); shoot("en-correct-off");
         Field f = KeyboardView.class.getDeclaredField("stripNames"); f.setAccessible(true); assertEquals("Ярьж бичих", ((java.util.List<?>) f.get(board)).get(0)); type(" bna "); assertEquals("Sain bna ", text());
     }
-    private void again() throws Exception { service.onStartInputView(info(), false); if (get("root") != null) root = (View) get("root"); board = (KeyboardView) get("board"); layout(); }
+    private void again() throws Exception { service.onStartInputView(info(), false); if (get("root") != null) root = (View) (get("loose") != null ? get("loose") : get("root")); board = (KeyboardView) get("board"); layout(); }
     private EditorInfo info() { EditorInfo i = new EditorInfo(); i.inputType = field.getInputType(); i.packageName = "chat"; i.fieldId = 1; return i; }
     /** Text on glass can be read wherever the card lies, day and night. */
     @Test public void glass() {
         for (boolean night : new boolean[]{false, true}) {
             new Store(RuntimeEnvironment.getApplication()).set(night ? "night" : "day", true); new Store(RuntimeEnvironment.getApplication()).set(night ? "day" : "night", false); ZevUi ui = new ZevUi(RuntimeEnvironment.getApplication()); assertEquals(night, ui.dark);
-            Bitmap b = android.graphics.BitmapFactory.decodeResource(ui.c.getResources(), night ? R.drawable.glass_night : R.drawable.glass_day); float k = (night ? Glass.NIGHT : Glass.DAY) / 255f, worst = 99;
+            Bitmap b = android.graphics.BitmapFactory.decodeResource(ui.c.getResources(), R.drawable.glass_day).copy(Bitmap.Config.ARGB_8888, true); if (night) b.eraseColor(ui.bg); float k = (night ? Glass.NIGHT : Glass.DAY) / 255f, worst = 99;
             for (int x = 0; x < b.getWidth(); x += 3) for (int y = 0; y < b.getHeight(); y += 3) { int out = 0xff; for (int s = 16; s >= 0; s -= 8) out = out << 8 | Math.round((ui.panel >> s & 255) * k + (b.getPixel(x, y) >> s & 255) * (1 - k)); for (int text : new int[]{ui.fg, ui.muted, ui.link}) worst = Math.min(worst, Skin.contrast(Skin.light(text), Skin.light(out))); for (int text : new int[]{ui.fg, ui.muted}) worst = Math.min(worst, Skin.contrast(Skin.light(text), Skin.light(b.getPixel(x, y)))); }
             assertTrue("night " + night + " " + worst, worst >= 4.5f); System.out.println("glass, night " + night + ": " + worst);
         }

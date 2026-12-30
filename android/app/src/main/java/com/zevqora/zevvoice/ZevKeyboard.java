@@ -59,6 +59,10 @@ public final class ZevKeyboard extends InputMethodService implements KeyboardVie
     private static final Clips clips = new Clips(); private static ZevKeyboard here;
     private static final class Fresh { final String text; final boolean picture, chosen; Fresh(String text, boolean picture, boolean chosen) { this.text = text; this.picture = picture; this.chosen = chosen; } }
     private Fresh copied; // what was copied or chosen a moment ago
+    private String pasted; // the same for a field where only plain keys work: put in as it is, nothing else
+    /** What the phone has saved for this field. `room`: something stood over the keys in this field, so its place stays and nothing jumps. */
+    private Fill fill; private boolean room;
+    private Keys.Page turned; // the letters the user chose in a password or address field
     private String reading; // what Zev is doing with it now
     private Clips.Clip opened; // the one in the list whose buttons are open
     private final android.content.ClipboardManager.OnPrimaryClipChangedListener copying = () -> { remember(); if (isInputViewShown() && flow.state == DraftFlow.State.IDLE) draw(); };
@@ -111,13 +115,29 @@ public final class ZevKeyboard extends InputMethodService implements KeyboardVie
         root = new LinearLayout(this); root.setOrientation(LinearLayout.VERTICAL); root.setBackgroundColor(ui.bg);
         if (ui.skin.background() != null) root.setBackground(ui.skin.background());
         panel = new LinearLayout(this); panel.setOrientation(LinearLayout.VERTICAL); panel.setPadding(dp(4),dp(4),dp(4),0); panel.setClipToPadding(false);
-        board = new KeyboardView(this, ui, this); board.layout = store.number("layout", 0);
-        root.addView(panel); root.addView(board, new LinearLayout.LayoutParams(-1,-2));
+        board = new KeyboardView(this, ui, this); board.layout = store.flag("loose", false) ? 0 : store.number("layout", 0); board.tall = store.number("tall", 1);
+        fill = new Fill(this, ui, this::show); root.addView(panel); root.addView(fill, new LinearLayout.LayoutParams(-1, dp(Fill.HEIGHT))); root.addView(board, new LinearLayout.LayoutParams(-1,-2));
         if (Build.VERSION.SDK_INT >= 30) root.setOnApplyWindowInsetsListener((v, insets) -> {
             v.setPadding(0,0,0,insets.getInsets(WindowInsets.Type.navigationBars()).bottom); return insets;
         });
         String kept = line == null ? "" : line.text(); line = new AskLine(ui); line.put(kept); line.moved = () -> { typist.forget(); refresh(); }; if (asking) aim();
-        draw(); return root;
+        loose = null; if (store.flag("loose", false)) { loose = new Loose(ui, store, root, () -> { store.set("loose", false); setInputView(onCreateInputView()); }); if (Build.VERSION.SDK_INT >= 30) { root.setOnApplyWindowInsetsListener(null); loose.setOnApplyWindowInsetsListener((v, insets) -> { v.setPadding(0,0,0,insets.getInsets(WindowInsets.Type.navigationBars()).bottom); return insets; }); } }
+        draw(); return loose == null ? root : loose;
+    }
+    private Loose loose;
+    /** Off its place the keyboard covers nothing: the app keeps its height, and what is beside the keys is still the app's. */
+    @Override public void onComputeInsets(Insets out) {
+        super.onComputeInsets(out); if (loose == null || !loose.isShown()) return;
+        int[] at = new int[2]; loose.getLocationInWindow(at); android.graphics.Rect r = loose.where(); r.offset(at[0], at[1]);
+        out.contentTopInsets = out.visibleTopInsets = getWindow().getWindow().getDecorView().getHeight(); out.touchableInsets = Insets.TOUCHABLE_INSETS_REGION; out.touchableRegion.set(r);
+    }
+    @android.annotation.TargetApi(30) @Override public android.view.inputmethod.InlineSuggestionsRequest onCreateInlineSuggestionsRequest(Bundle extras) {
+        return Fill.request(this, ui != null ? ui : new ZevUi(this).wear(Skin.of(this)));
+    }
+    @android.annotation.TargetApi(30) @Override public boolean onInlineSuggestionsResponse(android.view.inputmethod.InlineSuggestionsResponse found) {
+        if (fill == null) return false; InputConnection ic = getCurrentInputConnection(); CharSequence written = !typist.assist || ic == null ? null : ic.getTextBeforeCursor(1,0);
+        if (written != null && written.length() > 0) { fill.clear(); show(); return true; } // the words are of more use there
+        fill.offer(found, this::show); return true;
     }
     /** Our own version, said to our own server with every request. */
     static void version(Context c) { try { AsrClient.app(c.getPackageManager().getPackageInfo(c.getPackageName(), 0).versionName); } catch (PackageManager.NameNotFoundException e) { /* not said */ } }
@@ -135,7 +155,7 @@ public final class ZevKeyboard extends InputMethodService implements KeyboardVie
         board.haptics = store.flag("haptics", true); sfx.on = store.flag("sounds", true);
         reset(info);
     }
-    @Override public void onFinishInputView(boolean finishingInput) { handler.removeCallbacks(rest); rests = false; if (asking) { asking = false; aim(); } save(); if (fresh) { fresh = false; String now = String.join(" ", lately); disk.execute(() -> store.secret("recent", now)); } reset(null); super.onFinishInputView(finishingInput); }
+    @Override public void onFinishInputView(boolean finishingInput) { hunt = null; handler.removeCallbacks(rest); rests = false; if (asking) { asking = false; aim(); } save(); if (fresh) { fresh = false; String now = String.join(" ", lately); disk.execute(() -> store.secret("recent", now)); } reset(null); super.onFinishInputView(finishingInput); }
     @Override public void onFinishInput() { reset(null); super.onFinishInput(); }
     @Override public void onWindowHidden() { reset(null); super.onWindowHidden(); }
     @Override public void onUnbindInput() { reset(null); super.onUnbindInput(); }
@@ -147,7 +167,7 @@ public final class ZevKeyboard extends InputMethodService implements KeyboardVie
         super.onUpdateSelection(a,b,start,end,c,d);
         if (start == 0 && end == 0 && !asking) typist.fieldChanged();
         if (said != null && !rewriting && !standing(getCurrentInputConnection())) { said = null; draw(); } // sent, or the cursor went elsewhere
-        boolean now = start != end; if (now != selecting || copied != null) { selecting = now; if (flow.state == DraftFlow.State.IDLE) draw(); }
+        boolean now = start != end; if (now != selecting || copied != null || pasted != null) { selecting = now; if (flow.state == DraftFlow.State.IDLE) draw(); }
         typist.stale(); typist.selected(now); show();
     }
     /** The user's lists. Taking them out of the phone's key store is slow, so only when they were changed. */
@@ -183,7 +203,7 @@ public final class ZevKeyboard extends InputMethodService implements KeyboardVie
         stopWork(); if (said != null && (info == null || !standing(getCurrentInputConnection()))) said = null;
         if (board != null) board.stop();
         boolean sameField = same(info);
-        editor = info; if (!sameField) { selecting = false; listing = false; }
+        editor = info; if (!sameField) hunt = null; if (!sameField) { selecting = false; listing = false; room = false; turned = null; if (fill != null) fill.clear(); }
         InputConnection ic = info == null ? null : getCurrentInputConnection(); if (info == null && line != null) line.put(""); // hidden: what was written to Zev is gone
         boolean safe = ic != null && safe(info);
         voiceAllowed = safe && unlocked();
@@ -194,7 +214,7 @@ public final class ZevKeyboard extends InputMethodService implements KeyboardVie
             if (board != null && !sameField) {
                 int kind = info.inputType & InputType.TYPE_MASK_CLASS;
                 boolean digits = kind == InputType.TYPE_CLASS_NUMBER || kind == InputType.TYPE_CLASS_PHONE || kind == InputType.TYPE_CLASS_DATETIME;
-                board.page = digits ? Keys.Page.NUMBERS : letters();
+                board.page = digits ? Keys.Page.NUMBERS : letters(); board.field = !literal(info) ? Keys.Field.TEXT : (info.inputType & InputType.TYPE_MASK_VARIATION) == InputType.TYPE_TEXT_VARIATION_URI ? Keys.Field.WEB : Keys.Field.EMAIL;
                 board.capsLock = false;
             }
         }
@@ -206,7 +226,14 @@ public final class ZevKeyboard extends InputMethodService implements KeyboardVie
         typist.autoCapital = asking || editor != null && (editor.inputType & (InputType.TYPE_TEXT_FLAG_CAP_SENTENCES | InputType.TYPE_TEXT_FLAG_MULTI_LINE)) != 0;
     }
     private InputConnection typing() { return asking ? line.in : getCurrentInputConnection(); }
-    private Keys.Page letters() { return typist.english || !safe(editor) || literal(editor) ? Keys.Page.EN : Keys.Page.MN; }
+    /** Passwords and addresses are in Latin letters, whatever the user writes in, until they choose otherwise there. */
+    private Keys.Page letters() { return !asking && turned != null ? turned : typist.english || !asking && plain(editor) ? Keys.Page.EN : Keys.Page.MN; }
+    private static boolean plain(EditorInfo info) { return secret(info) || literal(info); }
+    private static boolean secret(EditorInfo info) {
+        if (info == null) return false; int type = info.inputType & InputType.TYPE_MASK_CLASS, value = info.inputType & InputType.TYPE_MASK_VARIATION;
+        return type == InputType.TYPE_CLASS_NUMBER ? value == InputType.TYPE_NUMBER_VARIATION_PASSWORD
+                : type == InputType.TYPE_CLASS_TEXT && (value == InputType.TYPE_TEXT_VARIATION_PASSWORD || value == InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD || value == InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD);
+    }
     private void stopWork() {
         if (systemVoice != null) { systemVoice.cancel(); systemVoice = null; }
         provider.cancel();
@@ -228,15 +255,11 @@ public final class ZevKeyboard extends InputMethodService implements KeyboardVie
         if (info == null) return false;
         int type = info.inputType;
         if ((type & InputType.TYPE_MASK_CLASS) != InputType.TYPE_CLASS_TEXT) return false;
-        int value = type & InputType.TYPE_MASK_VARIATION;
-        return value != InputType.TYPE_TEXT_VARIATION_PASSWORD &&
-               value != InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD &&
-               value != InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD &&
-               (info.imeOptions & EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING) == 0;
+        return !secret(info) && (info.imeOptions & EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING) == 0;
     }
     /** Addresses are typed letter by letter. */
     private static boolean literal(EditorInfo info) {
-        int value = info == null ? 0 : info.inputType & InputType.TYPE_MASK_VARIATION;
+        int value = info == null || (info.inputType & InputType.TYPE_MASK_CLASS) != InputType.TYPE_CLASS_TEXT ? 0 : info.inputType & InputType.TYPE_MASK_VARIATION;
         return value == InputType.TYPE_TEXT_VARIATION_URI || value == InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS || value == InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS;
     }
     private static Typist.Editor field(InputConnection ic) {
@@ -268,19 +291,46 @@ public final class ZevKeyboard extends InputMethodService implements KeyboardVie
         if (board != null && asking && offered && !line.blank()) { draw(); return; } // the user writes: the ready-made buttons make room
         if (board == null) return;
         boolean idle = flow.state == DraftFlow.State.IDLE;
-        if (!board.capsLock && lastShift == 0) board.shift = idle && typist.capital();
-        board.english = typist.english; board.convert = typist.convert; board.convertible = typist.correct; board.idle = rests; board.micOn = voiceAllowed; board.asks = asking; board.action = action(editor);
-        board.sliding = typist.assist && slide && (idle || asking) && typist.words != null && typist.words.slidable();
-        board.stripVisible = !asking && typist.assist && idle && said == null; board.password = editor != null && !safe(editor);
+        if (hunt != null && (!idle || asking)) hunt = null; board.hunt = hunt; // speaking or asking Zev: the word is gone
+        if (!board.capsLock && lastShift == 0) board.shift = hunt == null && idle && typist.capital();
+        board.english = letters() == Keys.Page.EN; board.convert = typist.convert; board.convertible = typist.correct && typist.assist; board.idle = rests; board.micOn = voiceAllowed && typist.assist; board.asks = asking; board.action = hunt == null ? action(editor) : EditorInfo.IME_ACTION_DONE;
+        board.sliding = hunt == null && typist.assist && slide && (idle || asking) && typist.words != null && typist.words.slidable();
+        boolean words = !asking && typist.assist && idle && said == null, saved = idle && !asking && said == null && !listing && fill.full(), bring = pasted != null && !saved, before = board.filled, strip = board.stripVisible; room |= saved || bring;
+        board.filled = saved || !bring && room && idle && !asking && !typist.assist; board.stripVisible = !board.filled && (words || bring);
+        fill.setVisibility(saved ? View.VISIBLE : board.filled ? View.INVISIBLE : View.GONE); fill.closing(words);
+        if (before != board.filled || strip != board.stripVisible) { board.requestLayout(); board.relayout(); }
+        board.password = editor != null && !safe(editor);
         List<Typist.Suggestion> next = idle && !asking ? typist.suggestions() : java.util.Collections.<Typist.Suggestion>emptyList();
         boolean free = idle && !asking && voiceAllowed && panel != null && panel.getVisibility() == View.GONE && server(), quiet = free && typist.between();
         // Nobody types now, and a text stands there: Temuge comes beside the words. While typing they have the whole strip.
         boolean beside = free && rests && copied == null && !next.isEmpty() && several(field());
         if (beside && board.english && board.convertible && next.size() > 2) next = next.subList(0, 2);
-        board.askOn = beside || quiet && next.isEmpty() && copied == null; board.show(next, quiet ? tools() : java.util.Collections.<KeyboardView.Tool>emptyList());
+        board.askOn = typist.assist && (beside || quiet && next.isEmpty() && copied == null); board.show(next, bring ? java.util.Collections.singletonList(new KeyboardView.Tool(Clips.brief(pasted, 26), "Буулгах: " + Clips.brief(pasted, 80), true, () -> { if (pasted != null && isInputViewShown() && unlocked()) paste(pasted); })) : quiet && typist.assist ? tools() : java.util.Collections.<KeyboardView.Tool>emptyList());
+    }
+    /** The word an emoji is looked for by: it goes nowhere, not into the field and not to the server. */
+    private String hunt; private static Find find;
+    @Override public void hunt() { hunt = ""; board.page = letters(); board.capsLock = false; hunting(); board.relayout(); }
+    @Override public void found(String emoji) { typist.sign(emoji); used(emoji); show(); }
+    @Override public void hunted() { hunt = null; board.page = letters(); board.found = java.util.Collections.emptyList(); refresh(); board.relayout(); }
+    private void hunting() {
+        if (find == null) try { java.util.Set<String> drawn = new java.util.HashSet<>(); for (String[] g : Keys.EMOJI) drawn.addAll(java.util.Arrays.asList(g)); find = Find.load(new java.io.InputStreamReader(getAssets().open("emojifind.tsv"), java.nio.charset.StandardCharsets.UTF_8), drawn::contains); } catch (java.io.IOException e) { hunt = null; return; }
+        board.found = hunt.trim().isEmpty() ? java.util.Arrays.asList(Keys.EMOJI[0]) : find.find(hunt, 12); show();
+    }
+    /** While an emoji is looked for, the letters write its word. False: the key does what it always does. */
+    private boolean hunts(Keys.Key key, String text) {
+        if (hunt == null) return false;
+        switch (key.kind) {
+            case TEXT: if (hunt.length() < 30) hunt += text.toLowerCase(java.util.Locale.ROOT); break;
+            case SPACE: if (!hunt.isEmpty() && !hunt.endsWith(" ")) hunt += " "; break;
+            case DELETE: if (hunt.isEmpty()) { hunted(); return true; } hunt = hunt.substring(0, hunt.length() - 1); break;
+            case RETURN: if (!board.found.isEmpty()) found(board.found.get(0)); return true;
+            case EMOJI: hunt = null; return false;
+            default: return false;
+        }
+        hunting(); return true;
     }
     @Override public void key(Keys.Key key, String text) {
-        long now = SystemClock.uptimeMillis(); busy();
+        long now = SystemClock.uptimeMillis(); busy(); if (hunts(key, text)) return;
         if (key.kind == Keys.Kind.TEXT || key.kind == Keys.Kind.SPACE || key.kind == Keys.Kind.RETURN || key.kind == Keys.Kind.DELETE) if (asking) again(); else keep(); // typing on means the text is fine
         switch (key.kind) {
             case SHIFT:
@@ -295,8 +345,9 @@ public final class ZevKeyboard extends InputMethodService implements KeyboardVie
                 if (board.page != Keys.Page.EMOJI) { faces(); board.emoji(0); } else board.emoji(Math.max(0, java.util.Arrays.asList(Keys.ICONS).indexOf(key.text)));
                 return;
             case LANGUAGE:
-                typist.english = !board.latin(); store.set("english", typist.english);
-                board.page = typist.english ? Keys.Page.EN : Keys.Page.MN; board.capsLock = false; lastShift = 0;
+                boolean latin = !board.latin(); // in a password or an address only there: the chats keep their letters
+                if (!asking && plain(editor)) turned = latin ? Keys.Page.EN : Keys.Page.MN; else { typist.english = latin; store.set("english", latin); }
+                board.page = latin ? Keys.Page.EN : Keys.Page.MN; board.capsLock = false; lastShift = 0;
                 board.requestLayout(); refresh(); board.relayout(); return;
             case DELETE: erase(); break;
             case SPACE:
@@ -308,8 +359,8 @@ public final class ZevKeyboard extends InputMethodService implements KeyboardVie
             default: if (!ready(text)) { if (board.page == Keys.Page.EMOJI) { typist.sign(text); used(text); } else typist.type(text); }
         }
         if (key.kind != Keys.Kind.SPACE) lastSpace = 0;
-        lastShift = 0;
-        if (copied != null) draw(); else show(); // the user writes: no longer an answer to what they copied
+        lastShift = 0; if (typist.assist && !asking && fill != null) fill.clear();
+        if (copied != null || pasted != null) draw(); else show(); // the user writes: no longer an answer to what they copied
     }
     /** The emoji this phone can draw, and first those used last. Read when they are opened: it takes a moment. */
     private void faces() {
@@ -353,12 +404,17 @@ public final class ZevKeyboard extends InputMethodService implements KeyboardVie
         CharSequence selection = ic.getSelectedText(0);
         if (selection != null && selection.length() > 0) { typist.forget(); ic.commitText("",1); }
         else if (!typist.delete()) {
-            CharSequence last = ic.getTextBeforeCursor(1,0); // ❤️ is two code points but one picture
-            ic.deleteSurroundingTextInCodePoints("\ufe0f".contentEquals(last == null ? "" : last) ? 2 : 1, 0);
+            CharSequence before = ic.getTextBeforeCursor(32,0); // a flag, a family, a heart: many characters but one picture
+            if (before == null || before.length() == 0) ic.deleteSurroundingTextInCodePoints(1, 0); else ic.deleteSurroundingText(last(before.toString()), 0);
         }
         typist.cleared(); // deleting is not sending
     }
+    /** How long the last sign of a text is, as a person counts signs. */
+    static int last(String s) {
+        android.icu.text.BreakIterator signs = android.icu.text.BreakIterator.getCharacterInstance(Locale.ROOT); signs.setText(s); int end = signs.last(), from = signs.previous(); return from == android.icu.text.BreakIterator.DONE ? end : end - from;
+    }
     @Override public void deleteWord() {
+        if (hunt != null) { hunt = ""; hunting(); return; }
         if (asking) again(); else keep();
         InputConnection ic = typing();
         if (flow.state != DraftFlow.State.IDLE || ic == null) { erase(); return; }
@@ -368,6 +424,7 @@ public final class ZevKeyboard extends InputMethodService implements KeyboardVie
         typist.forget(); typist.cleared(); ic.deleteSurroundingText(Math.max(1,n-i),0); refresh();
     }
     @Override public void moveCursor(int steps) {
+        if (hunt != null) return;
         if (asking) { typist.forget(); line.move(steps); return; }
         InputConnection ic = getCurrentInputConnection();
         ExtractedText t = flow.state != DraftFlow.State.IDLE || ic == null ? null : ic.getExtractedText(new ExtractedTextRequest(),0);
@@ -417,6 +474,7 @@ public final class ZevKeyboard extends InputMethodService implements KeyboardVie
         boolean qa = debuggable && store.flag("qa", false), idle = flow.state == DraftFlow.State.IDLE;
         String selection = voiceAllowed && idle && !asking && said == null && selecting && server() ? selection() : "";
         copied = voiceAllowed && idle && !asking && !qa && said == null && selection.isEmpty() && server() ? fresh() : null; if (!voiceAllowed || !idle) listing = false;
+        pasted = editor != null && idle && !asking && !typist.assist && !secret(editor) && unlocked() ? plainCopy() : null;
         panel.setVisibility(voiceAllowed && (asking || !idle || qa || said != null || answer != null || reading != null || listing || !selection.isEmpty()) ? View.VISIBLE : View.GONE);
         if (asking) askPanel();
         else if (voiceAllowed && idle && listing) clipList();
@@ -718,6 +776,10 @@ public final class ZevKeyboard extends InputMethodService implements KeyboardVie
         if (!store.flag("copied", true) || b != null && b.length() > 0 || a != null && a.length() > 0) return null;
         android.content.ClipDescription d = clip(); long at = d == null ? 0 : d.getTimestamp(), age = now - at; if (at == 0 || at == clipSeen || age < 0 || age >= 180_000) return null;
         if (clipPicture() != null) return new Fresh(null, true, false); String text = clipText(); return text == null ? null : new Fresh(text, false, false);
+    }
+    private String plainCopy() {
+        Fresh f = clips.picture != null ? null : fresh(); if (f == null || f.picture) return null;
+        return Clips.fits(f.text, (editor.inputType & InputType.TYPE_MASK_CLASS) != InputType.TYPE_CLASS_TEXT ? Clips.DIGITS : literal(editor) ? Clips.ADDRESS : Clips.ANY) ? f.text.trim() : null;
     }
     private void seen() { android.content.ClipDescription d = clip(); if (d != null) clipSeen = d.getTimestamp(); }
     private KeyboardView.Tool tool(String text, String hint, boolean clip, Runnable run) { return new KeyboardView.Tool(text, hint, clip, () -> { if (valid()) run.run(); else reset(null); }); }

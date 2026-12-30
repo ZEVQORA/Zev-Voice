@@ -31,6 +31,7 @@ Push-Location desktop
 $ErrorActionPreference = 'Continue'
 cargo test types_into -- --ignored --nocapture 2>&1 | Select-Object -Last 12 | ForEach-Object { "$_" }
 $code = $LASTEXITCODE
+if (-not $code) { cargo test sees_text -- --ignored --nocapture 2>&1 | Select-Object -Last 8 | ForEach-Object { "$_" }; $code = $LASTEXITCODE; Shot 'selected' }
 $ErrorActionPreference = 'Stop'
 Pop-Location
 Shot 'paste'

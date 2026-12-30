@@ -1,5 +1,6 @@
 <input-method xmlns:android="http://schemas.android.com/apk/res/android"
     android:settingsActivity="com.zevqora.zevvoice.SetupActivity"
+    android:supportsInlineSuggestions="true"
     android:supportsSwitchingToNextInputMethod="true">
     <subtype android:imeSubtypeLocale="mn_MN" android:imeSubtypeMode="keyboard" />
 </input-method>

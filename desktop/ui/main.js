@@ -43,7 +43,7 @@ async function draw() {
   $("proofbox").hidden = now.google; $("proof").required = !now.google;
   initial();
   $("sounds").checked = now.sounds;
-  $("autostart").checked = now.autostart;
+  $("autostart").checked = now.autostart; $("spotrow").hidden = now.spot === null; $("spot").checked = !!now.spot;
   for (const [group, value] of [["modes", now.mode], ["themes", now.theme], ["scripts", now.script]]) for (const b of $(group).children) b.setAttribute("aria-pressed", b.value === value);
   for (const k of document.querySelectorAll("[data-keys]")) { k.hidden = !signed; k.replaceChildren(...caps(now.shortcut)); }
   document.querySelector("[data-editkeys]").replaceChildren(...caps(now.edit));
@@ -71,7 +71,7 @@ async function draw() {
   $("words").textContent = `${many(now.words)} үг`;
   $("took").textContent = now.took ? seconds(now.took) : "–";
   $("tryout").placeholder = now.words ? "Энд дараад туршаад үзээрэй" : "Энд дар. Дараа нь товчоо дараад «Сайн уу, Тэмүгэ» гэж хэлээрэй";
-  if ($("stage").dataset.phase === "idle") $("say").textContent = !signed || !now.agreed ? "Ярь. Бичвэр болно." : now.taken.includes("speak") && !now.wayland ? "Ярих товчоо солиорой" : "Хаана ч дараад ярь";
+  if ($("stage").dataset.phase === "idle") $("say").textContent = !signed ? "Чөлөөтэй ярь. Хялбар бич." : !now.agreed ? "Ярь. Бичвэр болно." : now.taken.includes("speak") && !now.wayland ? "Ярих товчоо солиорой" : "Хаана ч дараад ярь";
   slides();
   renew(now.update);
   // Another program was first: said where the shortcut stands, or it would only seem broken.
@@ -180,8 +180,13 @@ function turn(to) {
 for (const b of $("side").children) b.onclick = () => turn(b.value);
 $("sign").onsubmit = (e) => { e.preventDefault(); act("sign", async () => { try { await account(side); } catch (code) { if (code === "exists") turn("sign_in"); if (code === "unconfirmed") sent(); throw code; } finally { $("password").value = ""; } }).then(pause); };
 
-/** Google's page opens in the browser and comes back to the app by itself. Only when the server says that it works. */
-invoke("has_google").then((there) => ($("google").hidden = !there)).catch(() => {});
+/** Google's page opens in the browser and comes back to the app by itself. Not when the server says that it does not work.
+    A computer that has just been turned on may not be on the network yet: then it asks again. */
+(async function offered() {
+  const there = await invoke("has_google").catch(() => null);
+  $("google").hidden = there === false;
+  if (there === null) setTimeout(offered, 5000);
+})();
 $("google").onclick = () => { note("sign", say("google_waits")); invoke("google").then(() => note("sign", ""), (code) => code !== "stopped" && note("sign", say(code), true)).then(draw); };
 
 /** What is left of the month, as a voice wave: the blue bars are still to be spoken (Amount.java). */
@@ -362,11 +367,12 @@ $("sync").onchange = async (e) => {
 listen("lists", draw);
 
 async function options(change) {
-  try { await invoke("set_options", { mode: now.mode, sounds: now.sounds, autostart: now.autostart, ...change }); } catch (code) { note("feel", say(code), true); }
+  try { await invoke("set_options", { mode: now.mode, sounds: now.sounds, spot: now.spot !== false, autostart: now.autostart, ...change }); } catch (code) { note("feel", say(code), true); }
   await draw();
 }
 for (const b of $("modes").children) b.onclick = () => options({ mode: b.value });
 $("sounds").onchange = (e) => options({ sounds: e.target.checked });
+$("spot").onchange = (e) => options({ spot: e.target.checked });
 $("autostart").onchange = (e) => options({ autostart: e.target.checked });
 
 /** What is plugged in now. One that was chosen and is not there keeps its place in the list. */

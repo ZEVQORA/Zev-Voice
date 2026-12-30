@@ -31,7 +31,7 @@ log = logging.getLogger("zev.service")
 
 OUTPUT_LANGUAGES = ("mn", "en")
 STYLES = ("raw", "natural")
-TEXT_TASKS = ("natural", "translate", "cyrillic", "mongolian", "proofread", "edit", "reply", "scam", "gist")
+TEXT_TASKS = ("natural", "translate", "cyrillic", "mongolian", "proofread", "edit", "reply", "scam", "gist", "explain")
 MOCK_SCENARIOS = ("ok", "empty_result", "stage_unavailable", "timeout", "busy", "not_ready")
 
 
@@ -152,11 +152,11 @@ class TranscriptionService:
 
     async def rewrite(self, text: str, task: str, image: str | None = None) -> TranscriptionResult:
         """One text step the user asked for. The original always comes back as raw_text."""
-        work = getattr(self.editor, task) if task in ("mongolian", "proofread", "scam", "gist") else None
+        work = getattr(self.editor, task) if task in ("mongolian", "proofread", "scam", "gist", "explain") else None
         if image:
             work = partial(work, image=image)
-        stage = {"mongolian": self.editor, "proofread": self.editor, "scam": self.editor, "gist": self.editor, "natural": self.polisher, "translate": self.translator, "cyrillic": self.latin}[task]
-        label = {"mongolian": "translation", "proofread": "polish", "scam": "scam", "gist": "gist", "natural": "polish", "translate": "translation", "cyrillic": "cyrillic"}[task]
+        stage = {"mongolian": self.editor, "proofread": self.editor, "scam": self.editor, "gist": self.editor, "explain": self.editor, "natural": self.polisher, "translate": self.translator, "cyrillic": self.latin}[task]
+        label = {"mongolian": "translation", "proofread": "polish", "scam": "scam", "gist": "gist", "explain": "explain", "natural": "polish", "translate": "translation", "cyrillic": "cyrillic"}[task]
 
         def run() -> TranscriptionResult:
             warnings: list[dict] = []

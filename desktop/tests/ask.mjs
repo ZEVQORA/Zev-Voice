@@ -1,7 +1,7 @@
 // «Зэвээс асуух» in the real app, on a screen of its own (Linux, X11): the field it is about is a page in Chromium, the
 // server is a small one here. Nothing leaves this computer, and the answers are made up: this says nothing about quality.
 // Needs a debug build (cargo build), Xvfb, openbox, xdotool, dbus-launch, scrot and Playwright.
-// Usage: NODE_PATH=$(npm root -g) node desktop/tests/ask.mjs <folder for pictures>
+// Usage: NODE_PATH=$(npm root -g) node desktop/tests/ask.mjs <folder for pictures>. ONLY="small button" runs the steps with that in their name.
 import { createRequire } from "node:module";
 import { execFileSync, spawn } from "node:child_process";
 import { createServer } from "node:http";
@@ -73,7 +73,7 @@ try {
   const fill = async (text, select) => { await wait(1000); /* the clipboard goes back after a paste */ await page.fill("#t", text); await page.bringToFront(); await page.focus("#t"); await page.evaluate((s) => { const t = document.querySelector("#t"); s ? t.select() : t.setSelectionRange(t.value.length, t.value.length); }, select); await wait(200); };
   const inPanel = () => until("the panel has the keyboard", () => front() === "Zev Voice"), inField = () => until("the field has the keyboard", () => front().startsWith("Field"));
   const open = async () => { key("ctrl+alt+a"); await inPanel(); await wait(200); };
-  const step = async (name, work) => { await work(); console.log("ok  ", name); };
+  const only = process.env.ONLY, step = async (name, work) => { if (only && !name.includes(only)) return; await work(); console.log("ok  ", name); };
 
   await step("the panel opens with the keyboard, and what is typed goes into it, not into the field", async () => {
     await fill("сайн уу");
@@ -161,6 +161,22 @@ try {
     key("Tab", "Tab", "Tab"); key("space"); await wait(300); key("space"); await until("sent", () => reports().length === 1); await shot("20-sent");
     assert.deepEqual(reports()[0].body, { text: "Буруу хариу." }); assert.equal(await field(), "миний бичвэр");
     key("Escape"); await inField();
+  });
+  await step("text that is selected brings a small button. It opens under the pointer, and reads only after a tap", async () => {
+    const drag = async (x1, y1, x2, y2) => { x("mousemove", x1, y1, "mousedown", 1); await wait(120); x("mousemove", (x1 + x2) / 2, y2); await wait(80); x("mousemove", x2, y2); await wait(80); x("mouseup", 1); };
+    const near = () => { try { return x("search", "--onlyvisible", "--name", "^Zev Voice$").split("\n").map((w) => Object.fromEntries(x("getwindowgeometry", "--shell", w).split("\n").map((l) => l.split("=")))).find((g) => +g.HEIGHT <= 48); } catch { return null; } };
+    await wait(6000); await fill("Photosynthesis is how plants eat light."); const b = await page.locator("#t").boundingBox(), top = await page.evaluate(() => screenY + outerHeight - innerHeight), left = await page.evaluate(() => screenX);
+    const line = top + b.y + 14, from = left + b.x + 4, before = texts().length;
+    x("mousemove", from + 40, line, "click", 1); await wait(700); assert.ok(!near(), "a click is no selection");
+    await drag(from, line, from + 330, line); await until("the small button", near); await shot("21-spot"); assert.equal(+near().WIDTH, 44); assert.equal(texts().length, before, "nothing was read");
+    assert.ok(front().startsWith("Field"));
+    let g = near(); x("mousemove", +g.X + 15, +g.Y + 20); await until("it opens", () => +near()?.WIDTH > 200); await wait(500); await shot("22-spot-open");
+    answer = () => [200, { final_text: "Ургамал гэрлээр хоол хийдэг үйл явц.", warnings: [] }];
+    g = near(); x("mousemove", +g.X + 50, +g.Y + 24, "click", 1); await until("asked what it means", () => texts().length > before); assert.equal(texts().at(-1).body.task, "explain"); assert.match(texts().at(-1).body.text, /^Photosynthesis is how/);
+    await wait(900); await shot("23-explained"); assert.ok(!near()); assert.equal(await field(), "Photosynthesis is how plants eat light.", "the text stays as it is");
+    const off = async () => { x("mousemove", from + 300, line + 90, "click", 1); await wait(700); }; // dragging what is selected would move it
+    await off(); await drag(from, line, from + 330, line); await until("again", near); await wait(5200); assert.ok(!near(), "it goes away by itself");
+    await off(); await drag(from, line, from + 200, line); await until("once more", near); g = near(); x("mousemove", +g.X + 15, +g.Y + 20); await until("open", () => +near()?.WIDTH > 200); await wait(400); g = near(); x("mousemove", +g.X + 265, +g.Y + 24, "click", 1); await inPanel(); await wait(600); await shot("24-spot-ask"); key("Escape"); await inField();
   });
   await step("the field is gone: the text is copied and nothing is typed anywhere", async () => {
     answer = () => [200, { final_text: "хариу", answer: true, warnings: [] }];

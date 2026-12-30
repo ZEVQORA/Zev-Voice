@@ -16,7 +16,7 @@ Microsoft Store: [доор](#microsoft-store-2026-12-29).
 | Гарын загварын нэр | iPhone шиг, Samsung шиг | Сонгодог, Тоон мөртэй: өөр компанийн нэргүй |
 | Нууцлал, нөхцөл | `/privacy`, `/terms` | `/legal/privacy`, `/legal/terms`: цэсгүй, үнэ рүү хүрэх замгүй |
 | Гараас ярих (iPhone) | Гар дээрээ шууд. Нэвтрэх, зөвшөөрөл дутуу бол «Апп нээх» товч | Гар дээрээ шууд. Дутуу зүйлийг үгээр хэлнэ, өөр апп нээхгүй (4.4.1). Ард ажиллах горимгүй (2.5.4) |
-| Хувилбарын дугаар (iPhone) | 0.29 | 1.0-оос эхэлнэ: 2.2 туршилтын хувилбар хориглодог |
+| Хувилбарын дугаар (iPhone) | 0.30 | 1.0-оос эхэлнэ: 2.2 туршилтын хувилбар хориглодог |
 | Google-ээр нэвтрэх (iPhone) | Асаавал | Үгүй: Sign in with Apple хамт байх ёстой (4.8) |
 
 Build: Android `ZEV_KEYSTORE=… ZEV_KEYSTORE_PASSWORD_FILE=… gradle -p android :app:bundleRelease -PzevStore -PzevApiBaseUrl=…` (хоёр хувьсагчгүй бол гарын үсэггүй гарна, Play авахгүй). iPhone: [testflight.md](testflight.md).
@@ -163,7 +163,7 @@ Windows-ийн апп Store-ийн MSIX хэлбэрээр гарна. **Нэг 
 | Шинэчлэлт | Апп өөрөө | Microsoft Store |
 | Компьютер асахад нээгдэх | Манай бичлэг | Windows-ийн Startup. Тэнд унтраавал зөвхөн тэндээс асаана |
 | Багц, QPay | Тийм | Тийм: тоглоом биш компьютерийн апп [өөрийн төлбөрөө ашиглаж болно](https://learn.microsoft.com/en-us/windows/apps/publish/store-policies) (10.8.1) |
-| Дугаар | 0.18.0 | 1.18.0.0: Store 0-оор эхэлсэн дугаар [авдаггүй](https://learn.microsoft.com/en-us/windows/apps/publish/publish-your-app/msix/app-package-requirements) |
+| Дугаар | 0.19.0 | 1.19.0.0: Store 0-оор эхэлсэн дугаар [авдаггүй](https://learn.microsoft.com/en-us/windows/apps/publish/publish-your-app/msix/app-package-requirements) |
 
 Файл: GitHub → Actions → **Desktop** → `ZevVoice-microsoft-store`. Жинхэнэ Windows Server 2025 дээр суулгаж, нээж, өөр програмд бичүүлж, арилгаж шалгадаг (`desktop/tests/store.ps1`). Тэнд микрофон байхгүй тул яриаг шалгаагүй. Windows микрофоны зөвшөөрлийг аппын нэрээр асууна; хаалттай бол апп хаанаас асаахыг хэлнэ.
 

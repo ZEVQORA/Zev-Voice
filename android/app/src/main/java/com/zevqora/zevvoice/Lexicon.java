@@ -172,6 +172,29 @@ final class Lexicon {
         return out;
     }
     private static final String[] NONE = {};
+    /** Known words one slip away from a word that is not known: a letter beside the right one, two that changed places, one too few or too many. Offered, never put in by itself. */
+    List<String> near(String typed, String previous, int max) {
+        String s = typed.toLowerCase(Locale.ROOT); boolean cyr = Translit.hasCyrillic(s); Map<String, Integer> known = cyr ? mn : en; int n = s.length();
+        if (n < 4 || known.containsKey(s) || !s.chars().allMatch(Character::isLetter)) return Collections.emptyList();
+        String[] rows = cyr ? Keys.MN : Keys.EN; Map<String, Double> found = new HashMap<>(); String letters = String.join("", rows);
+        for (int i = 0; i <= n; i++) {
+            String a = s.substring(0, i), b = s.substring(i); double first = i == 0 ? 15 : 0; char here = i < n ? b.charAt(0) : 0, last = i > 0 ? s.charAt(i - 1) : 0;
+            if (i < n) found.merge(a + b.substring(1), first + (here == last ? 5 : 14), Math::min);
+            if (i + 1 < n) found.merge(a + b.charAt(1) + here + b.substring(2), first + 5, Math::min);
+            for (int k = 0; k < letters.length(); k++) {
+                char c = letters.charAt(k); found.merge(a + c + b, first + (c == last || c == here ? 5 : 12), Math::min);
+                if (i < n) found.merge(a + c + b.substring(1), first + (beside(rows, c, here) ? 8 : 20), Math::min);
+            }
+        }
+        List<Word> out = new ArrayList<>();
+        for (Map.Entry<String, Double> e : found.entrySet()) { Integer often = known.get(e.getKey()); if (often != null && often - e.getValue() > 25) out.add(new Word(e.getKey(), (cyr ? language(e.getKey(), previous) : often) - e.getValue(), !cyr)); }
+        Collections.sort(out, (x, y) -> x.score != y.score ? Double.compare(y.score, x.score) : x.text.compareTo(y.text)); List<String> say = new ArrayList<>();
+        for (Word w : out) if (say.size() < max) say.add(caseOf(typed, cyr ? w.text : Translit.proper.getOrDefault(w.text, w.text))); return say;
+    }
+    private static boolean beside(String[] rows, char a, char b) {
+        double[] p = spot(rows, a), q = spot(rows, b); return p != null && q != null && Math.abs(p[0] - q[0]) <= 1 && Math.abs(p[1] - q[1]) <= 1;
+    }
+    private static double[] spot(String[] rows, char c) { for (int r = 0; r < rows.length; r++) { int i = rows[r].indexOf(c); if (i >= 0) return new double[]{i - rows[r].length() / 2.0, r}; } return null; }
     /** Puts word i in its place among the best, once; of two equal ones the first in the alphabet comes first. `way`: how it was found. */
     private static int keep(int[] best, double[] most, int[] from, int n, int i, double s, int way) {
         for (int k = 0; k < n; k++) if (best[k] == i) { if (most[k] >= s) return n; for (; k + 1 < n; k++) { best[k] = best[k + 1]; most[k] = most[k + 1]; from[k] = from[k + 1]; } n--; }

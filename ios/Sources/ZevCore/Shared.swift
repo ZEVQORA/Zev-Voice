@@ -60,8 +60,8 @@ public final class Shared {
     public var dim: Double { get { min(0.7, max(0.2, d?.object(forKey: "dim") as? Double ?? Picture.dim)) } set { d?.set(newValue, forKey: "dim") } }
     /// Whose keyboard it is like, the keys' shape and where they stand.
     public var form: KeyForm {
-        get { KeyForm(make: d?.object(forKey: "make") as? Int ?? KeyForm.iphone, shape: d?.integer(forKey: "shape") ?? 0, place: d?.integer(forKey: "layout") ?? 0, flat: d?.bool(forKey: "flat") ?? false, font: d?.integer(forKey: "font") ?? 0) }
-        set { d?.set(newValue.make, forKey: "make"); d?.set(newValue.shape, forKey: "shape"); d?.set(newValue.place, forKey: "layout"); d?.set(newValue.flat, forKey: "flat"); d?.set(newValue.font, forKey: "font") }
+        get { KeyForm(make: d?.object(forKey: "make") as? Int ?? KeyForm.iphone, shape: d?.integer(forKey: "shape") ?? 0, place: d?.integer(forKey: "layout") ?? 0, flat: d?.bool(forKey: "flat") ?? false, font: d?.integer(forKey: "font") ?? 0, high: d?.object(forKey: "tall") as? Int ?? 1) }
+        set { d?.set(newValue.make, forKey: "make"); d?.set(newValue.shape, forKey: "shape"); d?.set(newValue.place, forKey: "layout"); d?.set(newValue.flat, forKey: "flat"); d?.set(newValue.font, forKey: "font"); d?.set(newValue.high, forKey: "tall") }
     }
     /// Spoken text goes straight into the field. Off: the keyboard shows it first and it goes in with a tap.
     public var direct: Bool { get { d?.object(forKey: "direct") as? Bool ?? true } set { d?.set(newValue, forKey: "direct") } }

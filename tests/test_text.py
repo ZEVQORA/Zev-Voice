@@ -487,3 +487,16 @@ def test_a_long_voice_message_in_a_few_lines(stub):
     stub.reply = short([])
     assert ask().json()["warnings"][0]["code"] == "gist_failed"
     assert ask("а" * 16_001).status_code == 422 and ask("а" * 2001, "scam").status_code == 422
+
+
+def test_a_selected_text_is_explained(stub):
+    c, long = app_with(stub, editor=GeminiTextStage("edit", KEY, model="m", base_url=f"http://127.0.0.1:{stub.server_port}")), "Photosynthesis is how plants eat light. " * 100
+    ask = lambda text=long: c.post("/v1/text", json={"text": text, "task": "explain"})
+    stub.reply = said("Ургамал нарны гэрлээр хоол хийдэг үйл явц.")
+    body = ask().json()
+    assert body["final_text"] == "Ургамал нарны гэрлээр хоол хийдэг үйл явц." and body["raw_text"].startswith("Photosynthesis")
+    for bad in ("Plants make food from light.", "а" * 1501):
+        stub.reply = said(bad)
+        body = ask().json()
+        assert body["final_text"] is None and body["warnings"][0]["code"] == "explain_failed", bad[:20]
+    assert ask("a" * 16_001).status_code == 422

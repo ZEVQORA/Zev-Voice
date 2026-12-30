@@ -20,7 +20,7 @@ public struct Theme: Equatable, Sendable {
     /// The plain look of each make (`ZevUi.java`): Zev by day and night, Samsung's grays. Nil: iPhone, the phone's own.
     public static func plain(_ make: Int, night: Bool) -> Theme? {
         switch make {
-        case KeyForm.zev: return night ? .init("Zev", true, 0x031636, 0x031636, 0x17386b, 0x0d2a59, 0xf2f7ff, 0x76c8fc, 0x022259, 0x179bfc) : .init("Zev", false, 0xd3e2f6, 0xd3e2f6, 0xffffff, 0xb9cde9, 0x022259, 0x022259, 0xffffff, 0x179bfc)
+        case KeyForm.zev: return night ? .init("Zev", true, 0x1b4b8a, 0x1b4b8a, 0x3b74bd, 0x2a61a9, 0xffffff, 0xb5e1ff, 0x022259, 0x179bfc) : .init("Zev", false, 0xd3e2f6, 0xd3e2f6, 0xffffff, 0xb9cde9, 0x022259, 0x022259, 0xffffff, 0x179bfc)
         case KeyForm.samsung: return night ? .init("Samsung", true, 0x17181b, 0x17181b, 0x3b3d42, 0x282a2e, 0xffffff, 0xffffff, 0x1c1c1e, 0x179bfc) : .init("Samsung", false, 0xeceef2, 0xeceef2, 0xffffff, 0xd9dde4, 0x000000, 0x1c1c1e, 0xffffff, 0x179bfc)
         default: return nil
         }
@@ -35,11 +35,14 @@ public struct KeyForm: Equatable, Sendable {
     public static let makes = Channel.store ? ["Zev", "Сонгодог", "Тоон мөртэй"] : ["Zev", "iPhone шиг", "Samsung шиг"], shapes = ["Энгийн", "Дугуй", "Хурц"], places = ["Энгийн", "Хуваасан", "Зүүн", "Баруун"]
     /// The letters: the phone's own font, the brand's, or the phone's in bold.
     public static let fonts = ["Утасных", "Zev", "Тод"]
-    public var make = KeyForm.iphone, shape = 0, place = 0, flat = false, font = 0
-    public init(make: Int = KeyForm.iphone, shape: Int = 0, place: Int = 0, flat: Bool = false, font: Int = 0) { self.font = min(2, max(0, font)); self.make = min(2, max(0, make)); self.shape = min(2, max(0, shape)); self.place = min(3, max(0, place)); self.flat = flat }
+    public static let heights = ["Намхан", "Энгийн", "Өндөр"]
+    public var make = KeyForm.iphone, shape = 0, place = 0, flat = false, font = 0, high = 1
+    public init(make: Int = KeyForm.iphone, shape: Int = 0, place: Int = 0, flat: Bool = false, font: Int = 0, high: Int = 1) { self.high = min(2, max(0, high)); self.font = min(2, max(0, font)); self.make = min(2, max(0, make)); self.shape = min(2, max(0, shape)); self.place = min(3, max(0, place)); self.flat = flat }
     public var radius: Double { [8.5, 17, 3][shape] }
     /// Samsung's has a row of digits, so it is a little taller.
     public var tall: Double { make == KeyForm.samsung ? 1.06 : 1 }
+    /// The user's own choice of height, as on Android.
+    public var rise: Double { [0.88, 1, 1.13][high] }
     /// Room between a key's area and what is drawn.
     public func inset(mongolian: Bool) -> (x: Double, y: Double) { make == KeyForm.samsung ? (2.2, 3.2) : make == KeyForm.zev ? (2.6, 4.3) : (mongolian ? 2.5 : 3, 5.5) }
 }

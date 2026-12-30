@@ -354,6 +354,11 @@ pub fn mongolian(text: &str) -> Option<String> {
     (was == 0 && now > 0 && now * 2 >= latin).then_some(new)
 }
 
+/// Which way to translate: what is in Cyrillic into English, everything else into Mongolian.
+pub fn other(text: &str) -> &'static str {
+    if text.chars().any(|c| ('\u{400}'..='\u{52f}').contains(&c)) { "translate" } else { "mongolian" }
+}
+
 /// Whichever it is not yet, and whether it is Cyrillic now. English words among Cyrillic ones do not count as Latin.
 pub fn turned(text: &str) -> Option<(String, bool)> {
     let (cyr, all) = text.chars().filter(|c| c.is_alphabetic()).fold((0, 0), |(c, n), x| (c + cyrillic(x) as usize, n + 1));

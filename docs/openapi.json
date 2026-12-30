@@ -364,7 +364,8 @@
               "edit",
               "reply",
               "scam",
-              "gist"
+              "gist",
+              "explain"
             ],
             "title": "Task",
             "type": "string"
@@ -4159,7 +4160,8 @@
                         "edit",
                         "reply",
                         "scam",
-                        "gist"
+                        "gist",
+                        "explain"
                       ],
                       "type": "string"
                     },

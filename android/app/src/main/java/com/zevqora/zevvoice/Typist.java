@@ -178,6 +178,7 @@ final class Typist {
                 if (!x.english) out.add(new Suggestion(Lexicon.caseLike(w, x.text), convert && correct && out.isEmpty()));
             if (words.isEnglish(w) || out.isEmpty()) for (String c : words.complete(w, null, 2)) out.add(new Suggestion(c, false));
         } else for (String c : words.complete(w, prev, 3)) out.add(new Suggestion(c, false));
+        if (out.isEmpty() || out.size() < 3 && Translit.hasCyrillic(w)) for (String c : words.near(w, prev, 3)) if (out.stream().noneMatch(o -> o.text.equals(c))) out.add(new Suggestion(c, false)); // a slip of the finger
         return out.size() > 3 ? out.subList(0, 3) : out;
     }
     void pick(String text) {

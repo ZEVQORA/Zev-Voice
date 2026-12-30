@@ -60,7 +60,7 @@ final class Skin {
     }
     /** Changes whenever the keyboard has to be drawn anew. */
     static String signature(Store s) {
-        return s.number("theme", 0) + "/" + s.number("photo", 0) + "/" + s.number("shape", 0) + "/" + s.flag("flat", false) + "/" + s.number("dim", 20) + "/" + s.number("solid", 60) + "/" + s.number("layout", 0) + "/" + s.number("make", usual()) + "/" + s.number("font", 0);
+        return s.number("theme", 0) + "/" + s.number("photo", 0) + "/" + s.number("shape", 0) + "/" + s.flag("flat", false) + "/" + s.number("dim", 20) + "/" + s.number("solid", 60) + "/" + s.number("layout", 0) + "/" + s.number("tall", 1) + "/" + s.flag("loose", false) + "/" + s.number("make", usual()) + "/" + s.number("font", 0);
     }
     /** Until the user chooses: on a Samsung the keyboard people know from it. */
     static int usual() { return "samsung".equalsIgnoreCase(android.os.Build.MANUFACTURER) ? Keys.SAMSUNG : Keys.ZEV; }
