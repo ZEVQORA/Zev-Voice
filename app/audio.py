@@ -12,6 +12,7 @@ import sys
 import warnings
 import wave
 from array import array
+from bisect import insort
 from dataclasses import dataclass, replace
 
 try:
@@ -53,6 +54,17 @@ class AudioClip:
 
 def _looks_like_wav(data: bytes) -> bool:
     return len(data) >= 12 and data[0:4] == b"RIFF" and data[8:12] == b"WAVE"
+
+
+def silent(pcm: bytes) -> bool:
+    """No signal at all: a microphone that is off."""
+    if audioop is not None:  # 30 s of sound: 1 ms instead of 16, in which nobody else is served
+        return audioop.max(pcm, 2) < SILENCE_PEAK_THRESHOLD
+    samples = array("h")
+    samples.frombytes(pcm)
+    if sys.byteorder != "little":
+        samples.byteswap()
+    return max(max(samples), -min(samples)) < SILENCE_PEAK_THRESHOLD
 
 
 def decode_audio(data: bytes, *, max_bytes: int, max_seconds: float) -> AudioClip:
@@ -102,15 +114,7 @@ def decode_audio(data: bytes, *, max_bytes: int, max_seconds: float) -> AudioCli
     if duration < MIN_DURATION_SECONDS:
         raise ApiError(422, errors.AUDIO_EMPTY, "Audio contains no samples or is too short")
 
-    if audioop is not None:  # 30 s of sound: 1 ms instead of 16, in which nobody else is served
-        peak = audioop.max(pcm, 2)
-    else:
-        samples = array("h")
-        samples.frombytes(pcm)
-        if sys.byteorder != "little":
-            samples.byteswap()
-        peak = max(max(samples), -min(samples))
-    if peak < SILENCE_PEAK_THRESHOLD:
+    if silent(pcm):
         raise ApiError(422, errors.AUDIO_EMPTY, "Audio is silent")
 
     return AudioClip(pcm16=pcm, sample_rate=sample_rate, channels=channels,
@@ -145,3 +149,41 @@ def tighten(clip: AudioClip) -> AudioClip:
     last = spans[-1][1] == count - 1
     pcm = b"".join(clip.pcm16[a * size:(b + 1) * size] for a, b in spans) + (clip.pcm16[count * size:] if last else b"")
     return replace(clip, pcm16=pcm, duration_seconds=round(len(pcm) / (2 * clip.channels * clip.sample_rate), 3))
+
+
+class Gate:
+    """`tighten` for sound that is still coming in: gives on what was said and holds silence back, because the model that
+    listens along is paid by the minute whether anybody speaks or not. The same frames, edges and pauses. A held pause goes on
+    whole when speech comes back within 1.2 s, so nothing between two words is lost, and only silence is ever late."""
+
+    def __init__(self) -> None:
+        self._rest, self._held, self._levels, self._peak, self._quiet = b"", [], [], 0.0, PAUSE_FRAMES + 1
+        self.passed = 0  # bytes given on
+
+    def feed(self, pcm: bytes) -> bytes:
+        """The part of 16 kHz mono PCM16 that is worth hearing, often nothing."""
+        if audioop is None:
+            self.passed += len(pcm)
+            return pcm
+        size, out, self._rest = 16 * FRAME_MS * 2, [], self._rest + pcm
+        for i in range(0, len(self._rest) - size + 1, size):
+            frame = self._rest[i:i + size]
+            level = audioop.rms(frame, 2) / 32768
+            insort(self._levels, level)
+            self._peak = max(self._peak, level)
+            limit = min(self._peak * 0.25, max(0.0015, self._levels[len(self._levels) // 10] * 2))
+            if self._peak >= 0.002 and level >= limit:
+                out += self._held if self._quiet <= PAUSE_FRAMES else self._held[-EDGE_FRAMES:]
+                out.append(frame)
+                self._held, self._quiet = [], 0
+                continue
+            self._quiet += 1
+            if self._quiet <= EDGE_FRAMES:
+                out.append(frame)
+            else:
+                self._held.append(frame)
+                if self._quiet > PAUSE_FRAMES:
+                    del self._held[:-EDGE_FRAMES]
+        self._rest = self._rest[len(self._rest) // size * size:]
+        self.passed += sum(map(len, out))
+        return b"".join(out)

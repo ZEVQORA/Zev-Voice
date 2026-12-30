@@ -35,6 +35,14 @@ final class CoreTests: XCTestCase {
         let (t, f) = make(true); for (a, b) in [("khaana", "хаана"), ("khool", "хоол"), ("khun", "хүн")] { t.style.observe(a, b) }
         f.before = "ire"; XCTAssertTrue(t.suggestions().contains { $0.text == "irekh" })
     }
+    /// A sum: only the answer is offered, and nothing goes into the field before it is tapped.
+    func testSums() throws {
+        for line in try String(contentsOf: Self.shared.appendingPathComponent("sums.tsv"), encoding: .utf8).split(separator: "\n") where !line.hasPrefix("#") {
+            let p = line.split(separator: "\t", omittingEmptySubsequences: false).map(String.init), (t, f) = make(false); f.before = p[0]
+            XCTAssertEqual(Sums.of(p[0]) ?? "", p[1], "sum \(p[0])"); guard !p[1].isEmpty else { continue }
+            XCTAssertEqual(t.suggestions().map(\.text), [p[1]]); t.pick(p[1]); XCTAssertEqual(f.before, p[0] + p[1] + " ")
+        }
+    }
     /// A slip of the finger: the word that was meant is offered and nothing changes by itself.
     func testSlips() throws {
         for line in try String(contentsOf: Self.shared.appendingPathComponent("near.tsv"), encoding: .utf8).split(separator: "\n") where !line.hasPrefix("#") {

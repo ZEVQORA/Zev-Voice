@@ -162,6 +162,7 @@ final class Typist {
         String w = lastWord(b), prev = previous(b);
         List<Suggestion> out = new ArrayList<>();
         if (w.isEmpty()) {
+            String sum = Sums.of(b); if (sum != null) { out.add(new Suggestion(sum, false)); return out; }
             if (b.endsWith(" ") && prev != null) for (String n : words.next(prev, 3))
                 out.add(new Suggestion(english && !(convert && correct) ? Translit.toLatin(n, style) : n, false));
             return out;

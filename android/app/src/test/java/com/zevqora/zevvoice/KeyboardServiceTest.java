@@ -116,6 +116,11 @@ public class KeyboardServiceTest {
         tap(at(Keys.Kind.EMOJI, "😊")); layout(); tap(at(Keys.Kind.TEXT, "😂")); tap(at(Keys.Kind.TEXT, "❤️")); assertEquals("😂❤️", text()); shoot("emoji");
         tap(at(Keys.Kind.DELETE, null)); assertEquals("😂", text()); tap(at(Keys.Kind.DELETE, null)); assertEquals("", text());
     }
+    /** A sum on the number page: its answer stands above the keys and goes in after a tap, not before. */
+    @Test public void sumOnTheKeys() throws Exception {
+        tap(at(Keys.Kind.PAGE, "123")); type("3"); tap(at(Keys.Kind.PAGE, "#+=")); type("*"); tap(at(Keys.Kind.PAGE, "123")); type("4500"); tap(at(Keys.Kind.PAGE, "#+=")); type("=");
+        assertEquals("3*4500=", text()); settle(); shoot("sum"); tap(new float[]{board.getWidth() / 2f, 20}); assertEquals("3*4500=13500 ", text());
+    }
     /** All emoji: a finger scrolls them, a key goes to a group, and the one used last stands first the next time. */
     @Test public void everyEmoji() throws Exception {
         tap(at(Keys.Kind.EMOJI, "😊")); layout(); float d = root.getResources().getDisplayMetrics().density; float[] p = at(Keys.Kind.TEXT, "😂");
