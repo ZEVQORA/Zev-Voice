@@ -13,7 +13,7 @@ const FACTS = JSON.stringify({
   "@context": "https://schema.org",
   "@graph": [
     { "@type": "Organization", "@id": SITE + "/#zevqora", name: "ZEVQORA", url: SITE + "/team", logo: SITE + "/apple-icon.png" },
-    { "@type": "WebSite", name: "Zev Voice", alternateName: ["ZevVoice", "Зэв Войс", "Zev"], url: SITE + "/", inLanguage: ["mn", "en"], publisher: { "@id": SITE + "/#zevqora" } },
+    { "@type": "WebSite", name: "Zev Voice", alternateName: ["ZevVoice", "Зэв Войс", "Zev", "zev-voice.xyz"], url: SITE + "/", inLanguage: ["mn", "en"], publisher: { "@id": SITE + "/#zevqora" } },
     { "@type": "SoftwareApplication", name: "Zev Voice", description: pageMeta("mn", "/")!.description, url: SITE + "/", image: SITE + "/opengraph-image.jpg", applicationCategory: "UtilitiesApplication", operatingSystem: "Android, iOS, Windows, macOS, Linux", downloadUrl: SITE + "/download", offers: { "@type": "Offer", price: "0", priceCurrency: "MNT" }, publisher: { "@id": SITE + "/#zevqora" } },
   ],
 }).replace(/</g, "\\u003c");
