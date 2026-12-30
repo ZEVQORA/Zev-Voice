@@ -15,6 +15,9 @@ import UIKit
     func cancelVoice() {}
     func take(_ offer: Offer) {}
     func closeLine() {}
+    func hunt() {}
+    func found(_ emoji: String) {}
+    func hunted() {}
 }
 
 MainActor.assumeIsolated {
@@ -36,6 +39,7 @@ MainActor.assumeIsolated {
         ("ask-long", 375, { $0.line = "Энэ мессежийг илүү эелдэг болгоод, уулзах цагийг маргааш өглөөний арван цаг болгож өөрчлөөд, төгсгөлд нь талархал нэмээд өгөөч" }),
         ("ask-waiting", 393, { $0.line = "Англиар орчуул"; $0.voice = .init(note: "Бодож байна…") }),
         ("need", 393, { $0.opens = true; $0.voice = .init(note: "Аппад нэг удаа нэвтэр") }),
+        ("hunt", 393, { $0.hunt = "зүрх"; $0.found = ["❤️", "💔", "💘", "💝", "💖"] }), ("hunt-small", 320, { $0.hunt = ""; $0.found = ["😂", "😭", "🔥", "🙏"] }), ("hunt-none", 393, { $0.hunt = "йййй" }),
     ]
     func save(_ name: String, _ k: KeyboardView, _ style: UIUserInterfaceStyle, _ back: UIColor, pressed: Keys.Key? = nil, long: Bool = false) {
         let format = UIGraphicsImageRendererFormat(); format.scale = 3
