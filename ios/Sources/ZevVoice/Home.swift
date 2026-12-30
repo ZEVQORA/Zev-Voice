@@ -45,7 +45,7 @@ private struct Art: View {
 private struct Sky: View {
     @Environment(\.colorScheme) private var scheme
     var body: some View {
-        GeometryReader { g in Art(name: scheme == .dark ? "sky_night" : "sky_day").scaledToFill().frame(width: g.size.width, height: g.size.height, alignment: scheme == .dark ? .bottomTrailing : .bottom).clipped() } // at night the ger with its light stays in sight
+        GeometryReader { g in Art(name: scheme == .dark ? "sky_night" : "sky_day").scaledToFill().frame(width: g.size.width, height: g.size.height, alignment: .bottomTrailing).clipped() } // the ger stays in sight
             .ignoresSafeArea().accessibilityHidden(true)
     }
 }
