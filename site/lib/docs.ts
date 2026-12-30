@@ -34,7 +34,9 @@ export const DOCS: Record<Lang, Docs> = {
         phone: ["Ярихдаа «Зэв ээ» гэж эхэлнэ.", "Эсвэл гар дээрх Temuge-г дараад бичнэ.", "Хариу таалагдвал «Оруулах» дарна."],
         computer: ["Ярихдаа «Зэв ээ» гэж эхэлнэ.", { text: "Эсвэл бичиж асууна.", keys: ["Ctrl", "Alt", "A"] }, "Хариу таалагдвал «Оруулах» дарна."] },
         try: ["Зэв ээ, баярын мэндчилгээ бич", "Танд болон гэр бүлд тань баярын мэнд хүргэе!"] },
-      select: { name: "Сонгоод тайлбарлуулах", short: "Windows, Linux дээр", steps: ["Аль ч апп дотор текстээ хулганаар сонгоно.", "Дэргэд нь гарсан Temuge дээр очно.", "«Тайлбарлах», «Орчуулах», «Асуух»-аас сонгоно."], try: ["Photosynthesis", "Ургамал нарны гэрлээр хоол хийдэг үйл явц."] },
+      select: { name: "Сонгоод тайлбарлуулах", short: "Ойлгоогүй зүйлээ шууд", steps: {
+        phone: ["Android дээр аль ч апп дотор текст дээрээ удаан дарж сонгоно.", "Гарсан цэснээс «Зэвээс асуух» дарна, харагдахгүй бол «⋮» дотор бий.", "«Тайлбарлах», «Орчуулах», «Асуух»-аас сонгоно.", "iPhone дээр текстээ хуулаад «Зэв ээ, хуулсныг тайлбарла» гэж хэлнэ."],
+        computer: ["Windows, Linux дээр аль ч апп дотор текстээ хулганаар сонгоно.", "Дэргэд нь гарсан Temuge дээр очно.", "«Тайлбарлах», «Орчуулах», «Асуух»-аас сонгоно."] }, try: ["Photosynthesis", "Ургамал нарны гэрлээр хоол хийдэг үйл явц."] },
       fix: { name: "Засах, орчуулах", short: "Бичсэнээ нэг товчоор", steps: {
         phone: ["Бичээд түр хүлээхэд гар дээр Temuge гарна.", "Дараад «Алдаа засах», «Эелдэг болгох», «Орчуулах»-аас сонгоно.", "Таалагдахгүй бол «Буцаах» дарна."],
         computer: [{ text: "Бичвэртэй талбар дээрээ энэ товчлолыг дарна.", keys: ["Ctrl", "Alt", "A"] }, "«Алдаа засах», «Эелдэг болгох», «Орчуулах»-аас сонгоно."] },
@@ -80,7 +82,9 @@ export const DOCS: Record<Lang, Docs> = {
         phone: ["Start with “Зэв ээ” when you speak.", "Or tap Temuge on the keyboard and type.", "Press “Оруулах” to put the answer in."],
         computer: ["Start with “Зэв ээ” when you speak.", { text: "Or type your question.", keys: ["Ctrl", "Alt", "A"] }, "Press “Оруулах” to put the answer in."] },
         try: ["Зэв ээ, баярын мэндчилгээ бич", "Танд болон гэр бүлд тань баярын мэнд хүргэе!"] },
-      select: { name: "Select and explain", short: "On Windows and Linux", steps: ["Select text with the mouse in any app.", "Point at Temuge beside it.", "Choose “Тайлбарлах” to explain, “Орчуулах” to translate or “Асуух” to ask."], try: ["Photosynthesis", "Ургамал нарны гэрлээр хоол хийдэг үйл явц."] },
+      select: { name: "Select and explain", short: "Whatever you do not understand", steps: {
+        phone: ["On Android press and hold the text in any app to select it.", "Press “Зэвээс асуух” in the menu; if you do not see it, look under “⋮”.", "Choose “Тайлбарлах” to explain, “Орчуулах” to translate or “Асуух” to ask.", "On iPhone copy the text and say “Зэв ээ, хуулсныг тайлбарла”."],
+        computer: ["On Windows and Linux select text with the mouse in any app.", "Point at Temuge beside it.", "Choose “Тайлбарлах” to explain, “Орчуулах” to translate or “Асуух” to ask."] }, try: ["Photosynthesis", "Ургамал нарны гэрлээр хоол хийдэг үйл явц."] },
       fix: { name: "Fix and translate", short: "One button for your text", steps: {
         phone: ["Write, wait a moment, and Temuge appears.", "Tap it and choose to fix, soften or translate.", "Press “Буцаах” to take it back."],
         computer: [{ text: "Press these keys in the field with your text.", keys: ["Ctrl", "Alt", "A"] }, "Choose to fix, soften or translate."] },

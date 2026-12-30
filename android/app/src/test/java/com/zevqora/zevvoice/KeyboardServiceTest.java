@@ -16,6 +16,8 @@ import android.widget.LinearLayout;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.lang.reflect.Field;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.concurrent.TimeUnit;
 import org.junit.Before;
 import org.junit.Test;
@@ -761,6 +763,33 @@ public class KeyboardServiceTest {
             f.set(a, me); ((android.view.ViewGroup) g.get(a)).removeAllViews(); call(a, "home"); waitFor(all, "30 хоног сунгах"); assertTrue(shows(all, "Pro авах") && shows(all, Plans.until(1801000000L))); assertFalse(shows(all, "Plus авах")); app(a, "app-plans-plus");
         } finally { meta.putString("ZEV_API_BASE_URL", before); server.close(); }
     }
+    /** Text selected in another app: nothing is asked before a tap, and nothing goes back to that app. */
+    @Test public void selectedElsewhere() throws Exception {
+        String token = "h." + java.util.Base64.getUrlEncoder().withoutPadding().encodeToString("{\"email_verified\":true}".getBytes(java.nio.charset.StandardCharsets.UTF_8)) + ".s"; List<String> asked = java.util.Collections.synchronizedList(new ArrayList<>());
+        java.net.ServerSocket server = new java.net.ServerSocket(0, 50, java.net.InetAddress.getByName("127.0.0.1"));
+        Thread serving = new Thread(() -> { while (!server.isClosed()) try (java.net.Socket x = server.accept()) {
+            java.io.InputStream in = x.getInputStream(); StringBuilder h = new StringBuilder(); while (h.indexOf("\r\n\r\n") < 0) { int c = in.read(); if (c < 0) break; h.append((char) c); }
+            java.util.regex.Matcher n = java.util.regex.Pattern.compile("(?i)content-length: (\\d+)").matcher(h); String body = n.find() ? new String(in.readNBytes(Integer.parseInt(n.group(1))), java.nio.charset.StandardCharsets.UTF_8) : ""; asked.add(h.toString().split(" ")[1] + " " + body);
+            boolean over = body.contains("\"edit\""); byte[] b = (over ? "{\"error\":{\"code\":\"plan_required\"}}" : "{\"raw_text\":\"x\",\"final_text\":\"Ургамал нарны гэрлээр хоол хийдэг үйл явц.\"}").getBytes(java.nio.charset.StandardCharsets.UTF_8);
+            x.getOutputStream().write(("HTTP/1.1 " + (over ? "402 No" : "200 OK") + "\r\nContent-Type: application/json\r\nContent-Length: " + b.length + "\r\nConnection: close\r\n\r\n").getBytes()); x.getOutputStream().write(b);
+        } catch (java.io.IOException e) { /* the next one */ } }); serving.setDaemon(true); serving.start();
+        android.os.Bundle meta = Shadows.shadowOf(service.getPackageManager()).getInternalMutablePackageInfo(service.getPackageName()).applicationInfo.metaData; String before = meta.getString("ZEV_API_BASE_URL"); meta.putString("ZEV_API_BASE_URL", "http://127.0.0.1:" + server.getLocalPort());
+        try {
+            android.content.Intent menu = new android.content.Intent(android.content.Intent.ACTION_PROCESS_TEXT).setType("text/plain").putExtra(android.content.Intent.EXTRA_PROCESS_TEXT, "Photosynthesis is how plants eat light.");
+            ReadActivity a = Robolectric.buildActivity(ReadActivity.class, menu).setup().get(); View all = a.getWindow().getDecorView(); new Store(service).number("agreed", 2, true);
+            read(a, "read-choose"); tapOn(all, "Тайлбарлах"); assertTrue(shows(all, "Эхлээд апп дотор зөвшөөрөл өгнө үү") && shows(all, "Апп нээх")); tapOn(all, "Хаах"); assertTrue(a.isFinishing()); new Store(service).number("agreed", 1, true);
+            a = Robolectric.buildActivity(ReadActivity.class, menu).setup().get(); all = a.getWindow().getDecorView(); tapOn(all, "Орчуулах"); assertTrue("not signed in", shows(all, "Нэвтрэх шаардлагатай")); assertTrue(asked.isEmpty());
+            Account me = new Account("http://127.0.0.1:1", "http://127.0.0.1:" + server.getLocalPort(), "AIzaTest", new Account.Vault() { public String load() { return token + "\nr\n" + Long.MAX_VALUE / 2 + "\ntemuge@example.com"; } public boolean save(String x) { return true; } public void clear() {} });
+            Field f = ReadActivity.class.getDeclaredField("account"); f.setAccessible(true); a = Robolectric.buildActivity(ReadActivity.class, menu).setup().get(); all = a.getWindow().getDecorView(); f.set(a, me); assertTrue("not before a tap", asked.isEmpty());
+            tapOn(all, "Тайлбарлах"); waitFor(all, "Ургамал нарны гэрлээр хоол хийдэг үйл явц."); assertEquals(1, asked.size()); assertTrue(asked.get(0), asked.get(0).startsWith("/v1/text {\"task\":\"explain\",\"text\":\"Photosynthesis")); read(a, "read-answer");
+            tapOn(all, "Хуулах"); assertTrue(a.isFinishing()); assertNull("nothing goes back", Shadows.shadowOf(a).getResultIntent()); assertEquals("Ургамал нарны гэрлээр хоол хийдэг үйл явц.", service.getSystemService(android.content.ClipboardManager.class).getPrimaryClip().getItemAt(0).getText().toString());
+            a = Robolectric.buildActivity(ReadActivity.class, menu).setup().get(); all = a.getWindow().getDecorView(); f.set(a, me); tapOn(all, "Асуух"); ((android.widget.EditText) field(all)).setText("Энэ юу гэсэн үг вэ?"); read(a, "read-ask"); tapOn(all, "Асуух"); waitFor(all, "Энэ сарын үнэгүй «Зэв ээ» дууслаа"); assertTrue(shows(all, "Багц харах")); read(a, "read-plan");
+            String longer = "а".repeat(2001); a = Robolectric.buildActivity(ReadActivity.class, new android.content.Intent(menu).putExtra(android.content.Intent.EXTRA_PROCESS_TEXT, longer)).setup().get(); all = a.getWindow().getDecorView(); f.set(a, me); int so = asked.size(); tapOn(all, "Орчуулах"); assertTrue(shows(all, "Хэт урт байна. 2000 тэмдэгт хүртэл сонгоорой")); assertEquals(so, asked.size());
+        } finally { meta.putString("ZEV_API_BASE_URL", before); server.close(); }
+    }
+    private static void tapOn(View all, String caption) { ArrayList<View> found = new ArrayList<>(); all.findViewsWithText(found, caption, View.FIND_VIEWS_WITH_TEXT); for (View v : found) if (v instanceof android.widget.Button && caption.contentEquals(((android.widget.Button) v).getText())) { v.performClick(); return; } fail(caption); }
+    private void read(ReadActivity a, String name) throws Exception { settle(); View old = root; root = a.getWindow().getDecorView(); shoot(name); root = old; }
+    private static View field(View v) { if (v instanceof android.widget.EditText) return v; if (v instanceof android.view.ViewGroup) for (int i = 0; i < ((android.view.ViewGroup) v).getChildCount(); i++) { View f = field(((android.view.ViewGroup) v).getChildAt(i)); if (f != null) return f; } return null; }
     private void toast(String text) throws Exception { for (int i = 0; i < 150 && !text.equals(org.robolectric.shadows.ShadowToast.getTextOfLatestToast()); i++) { Thread.sleep(20); Shadows.shadowOf(Looper.getMainLooper()).idle(); } assertEquals(text, org.robolectric.shadows.ShadowToast.getTextOfLatestToast()); }
     private static void waitFor(View all, String text) throws Exception { for (int i = 0; i < 150 && !shows(all, text); i++) { Thread.sleep(20); Shadows.shadowOf(Looper.getMainLooper()).idle(); } assertTrue(text, shows(all, text)); }
     /** The key this build carries. Tests set it themselves, so they pass with and without app/web-key.txt. */
