@@ -37,6 +37,7 @@ public struct BackendError: Error, Equatable {
         case "no_network": return "Сүлжээний холболт алга"
         case "unauthorized": return "Дахин нэвтэрнэ үү"
         case "bad_email": return "Имэйл хаягаа шалгана уу"
+        case "gmail": return "Имэйлийн төгсгөлийг @gmail.com гэж бичээрэй"
         case "weak_password": return "Нууц үг 8-аас доошгүй тэмдэгттэй байна"
         case "wrong_password": return "Имэйл эсвэл нууц үг буруу байна"
         case "exists": return "Энэ имэйл бүртгэлтэй. «Нэвтрэх» дарна уу"
@@ -112,7 +113,16 @@ public actor Backend {
     public func signOut() { session = nil; usage = nil; until = nil; vault.save(nil) }
 
     public func signIn(_ email: String, _ password: String) async throws { try await enter("signInWithPassword", email, password) }
-    public func create(_ email: String, _ password: String) async throws { try await enter("signUp", email, password) }
+    public func create(_ email: String, _ password: String) async throws {
+        if Self.misspelled(email) { throw BackendError("gmail") }
+        try await enter("signUp", email, password)
+    }
+    /// Gmail misspelled so that no letter can reach it. shared/mail.tsv
+    public static func misspelled(_ address: String) -> Bool {
+        let host = address.split(separator: "@").last.map(String.init) ?? ""
+        return noMail.contains(host.trimmingCharacters(in: .whitespacesAndNewlines).lowercased())
+    }
+    private static let noMail: Set<String> = ["gmail.co", "gmail.cm", "gmail.om", "gmail.con", "gmail.cim", "gmail.comm", "gmail.vom", "gmail.xom", "gmail.mn", "gmai.com", "gmial.com", "gmal.com", "gmaill.com"]
     private func enter(_ how: String, _ email: String, _ password: String) async throws {
         let (s, d) = try await auth(config.users + "/v1/accounts:" + how, ["email": email, "password": password, "returnSecureToken": true])
         _ = try keep(s, d, email)

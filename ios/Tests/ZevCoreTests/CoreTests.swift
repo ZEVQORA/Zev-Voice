@@ -236,6 +236,9 @@ final class CoreTests: XCTestCase {
         for line in try String(contentsOf: Self.shared.appendingPathComponent("risky.tsv"), encoding: .utf8).split(separator: "\n") where !line.hasPrefix("#") {
             let p = line.split(separator: "\t"); XCTAssertEqual(Clips.risky(String(p[0])), p[1] == "yes", String(p[0]))
         }
+        for line in try String(contentsOf: Self.shared.appendingPathComponent("mail.tsv"), encoding: .utf8).split(separator: "\n") where !line.hasPrefix("#") {
+            let p = line.split(separator: "\t"); XCTAssertEqual(Backend.misspelled(String(p[0])), p[1] == "yes", String(p[0]))
+        }
         for t in ["See you at the meeting", "明日の会議は何時ですか"] { XCTAssertTrue(Clips.foreign(t), t) }
         for t in ["https://zev-voice.vercel.app", "99112233", "AB12", "name@mail.com", "Маргааш ok"] { XCTAssertFalse(Clips.foreign(t), t) }
         XCTAssertTrue(Clips.several("чи хэзээ")); for t in ["", "за ?", "10 20", "сайн "] { XCTAssertFalse(Clips.several(t), t) }

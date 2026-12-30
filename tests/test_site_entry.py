@@ -11,7 +11,8 @@ from scripts.web_key import ROOT
 
 SITE = ROOT / "site"
 ASK = """
-import { check, entryHref, entryOf, isAccount, letterAfter, place } from "./lib/entry.ts";
+import { readFileSync } from "node:fs";
+import { check, entryHref, entryOf, isAccount, letterAfter, misspelled, place } from "./lib/entry.ts";
 const ok = "a@example.com";
 console.log(JSON.stringify({
   forms: ["", "?mode=signup", "?mode=forgot", "?mode=SIGNUP", "?mode=admin", "?mode=verifyEmail&oobCode=x"].map(entryOf),
@@ -20,6 +21,8 @@ console.log(JSON.stringify({
   empty: check("in", "", ""), typo: check("up", "a@b", "x"), none: check("in", ok, ""), short: check("up", ok, "1234567"),
   old: check("in", ok, "1234567"), spaces: check("up", ok, " ".repeat(8)), forgot: check("forgot", ok, ""),
   exists: place("up", "exists"), wrong: place("in", "wrong"), policy: place("up", "weak"), odd: place("in", new Error("x")),
+  gmail: ["in", "up", "forgot"].map((m) => check(m, "a@gmail.co", "12345678")?.say ?? null),
+  shared: readFileSync("../shared/mail.tsv", "utf8").split("\\n").filter((l) => l && l[0] !== "#").map((l) => l.split("\\t")).filter(([m, a]) => misspelled(m) !== (a === "yes")),
   letter: [letterAfter("network", true), letterAfter("network", false), letterAfter("wait", true)],
 }));
 """
@@ -40,6 +43,7 @@ def test_the_forms_answer_beside_the_right_field():
     assert a["exists"] == {"at": "email", "say": "exists"} and a["policy"]["at"] == "password"
     assert a["wrong"]["at"] == "both"  # never tells which of the two was wrong
     assert a["odd"] == {"at": "form", "say": "failed"}
+    assert a["gmail"] == [None, "gmail", "gmail"] and a["shared"] == []  # who already has such an account can still sign in
     assert a["letter"] == ["unknown", "failed", "failed"]  # a lost answer is neither sent nor failed
 
 

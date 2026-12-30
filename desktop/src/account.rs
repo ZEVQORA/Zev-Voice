@@ -42,6 +42,16 @@ fn confirmed(token: &str) -> bool {
     claims(token)["email_verified"] == true
 }
 
+/// Gmail misspelled so that no letter can reach it. shared/mail.tsv
+fn misspelled(address: &str) -> bool {
+    const NO_MAIL: [&str; 13] = [
+        "gmail.co", "gmail.cm", "gmail.om", "gmail.con", "gmail.cim", "gmail.comm", "gmail.vom",
+        "gmail.xom", "gmail.mn", "gmai.com", "gmial.com", "gmal.com", "gmaill.com",
+    ];
+    let host = address.trim().rsplit('@').next().unwrap_or("").to_lowercase();
+    NO_MAIL.contains(&host.as_str())
+}
+
 fn error_code(status: u16, body: &Value) -> &'static str {
     let message = body["error"]["message"].as_str().unwrap_or("");
     match message.split(' ').next().unwrap_or("") {
@@ -132,6 +142,9 @@ impl Account {
     /// "unconfirmed" means the email with the link is on its way.
     pub fn enter(&mut self, create: bool, email: &str, password: &str) -> Result<(), &'static str> {
         let email = email.trim();
+        if create && misspelled(email) {
+            return Err("gmail");
+        }
         let what = if create { "signUp" } else { "signInWithPassword" };
         let body = self.users(what, json!({"email": email, "password": password, "returnSecureToken": true}))?;
         self.keep(&body, email)?;
@@ -241,6 +254,14 @@ impl Account {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_misspelled_gmail_is_noticed() {
+        for line in include_str!("../../shared/mail.tsv").lines().filter(|l| !l.starts_with('#')) {
+            let (address, answer) = line.split_once('\t').unwrap();
+            assert_eq!(misspelled(address), answer == "yes", "{address}");
+        }
+    }
 
     #[test]
     fn firebase_errors_become_our_codes() {

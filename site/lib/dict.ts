@@ -306,7 +306,7 @@ const mn = {
     },
     get: "Апп татах", remove: "Бүртгэлээ устгах", sure: ["Бүртгэлээ устгах уу?", "Бүртгэл, үлдсэн багц, хадгалсан үгс бүрмөсөн устна. Буцаах боломжгүй.", "Бүрмөсөн устгах", "Болих"], removed: "Бүртгэл устлаа.",
     busy: "Түр хүлээнэ үү…", again: "Дахин оролдох", down: "Мэдээллийг уншиж чадсангүй. Дахин оролдоорой.",
-    error: { wrong: "Имэйл эсвэл нууц үг буруу байна.", exists: "Энэ имэйл бүртгэлтэй байна.", weak: "Нууц үг дор хаяж 8 тэмдэгт байна.", easy: "Өөр нууц үг сонгоно уу. Урт, таахад хэцүү байх тусмаа сайн.", noEmail: "Имэйл хаягаа оруулна уу.", badEmail: "Имэйл хаягаа зөв бичсэн эсэхээ шалгаарай.", noPassword: "Нууц үгээ оруулна уу.", wait: "Олон удаа оролдлоо. Түр хүлээгээд дахин оролдоорой.", again: "Дахин нэвтэрнэ үү.", network: "Интернэт холболтоо шалгаад дахин оролдоно уу.", failed: "Болсонгүй. Түр хүлээгээд дахин оролдоно уу." },
+    error: { wrong: "Имэйл эсвэл нууц үг буруу байна.", exists: "Энэ имэйл бүртгэлтэй байна.", weak: "Нууц үг дор хаяж 8 тэмдэгт байна.", easy: "Өөр нууц үг сонгоно уу. Урт, таахад хэцүү байх тусмаа сайн.", noEmail: "Имэйл хаягаа оруулна уу.", badEmail: "Имэйл хаягаа зөв бичсэн эсэхээ шалгаарай.", gmail: "Төгсгөлийг нь @gmail.com гэж бичээрэй.", noPassword: "Нууц үгээ оруулна уу.", wait: "Олон удаа оролдлоо. Түр хүлээгээд дахин оролдоорой.", again: "Дахин нэвтэрнэ үү.", network: "Интернэт холболтоо шалгаад дахин оролдоно уу.", failed: "Болсонгүй. Түр хүлээгээд дахин оролдоно уу." },
   },
   lost: { none: ["Хуудас олдсонгүй", "Хаяг хуучирсан эсвэл буруу бичигдсэн байж магадгүй.", "Нүүр хуудас руу"], broken: ["Алдаа гарлаа", "Энэ нь манай талынх. Дахин оролдоорой.", "Дахин оролдох"] },
   paid: {
@@ -639,7 +639,7 @@ const en: Dict = {
     },
     get: "Get the app", remove: "Delete my account", sure: ["Delete your account?", "Your account, the rest of your plan and your saved words are deleted for good. This cannot be undone.", "Delete for good", "Keep it"], removed: "Your account is deleted.",
     busy: "One moment…", again: "Try again", down: "We could not read your account. Please try again.",
-    error: { wrong: "The email or the password is wrong.", exists: "This email already has an account.", weak: "The password needs at least 8 characters.", easy: "Choose another password. Longer and harder to guess is better.", noEmail: "Enter your email address.", badEmail: "Check that the email address is right.", noPassword: "Enter your password.", wait: "Too many tries. Wait a moment and try again.", again: "Please sign in again.", network: "Check your internet connection and try again.", failed: "That did not work. Wait a moment and try again." },
+    error: { wrong: "The email or the password is wrong.", exists: "This email already has an account.", weak: "The password needs at least 8 characters.", easy: "Choose another password. Longer and harder to guess is better.", noEmail: "Enter your email address.", badEmail: "Check that the email address is right.", gmail: "It should end with @gmail.com.", noPassword: "Enter your password.", wait: "Too many tries. Wait a moment and try again.", again: "Please sign in again.", network: "Check your internet connection and try again.", failed: "That did not work. Wait a moment and try again." },
   },
   lost: { none: ["This page is not here", "The address may be old or mistyped.", "Go to the front page"], broken: ["Something went wrong", "It is on our side. Please try again.", "Try again"] },
   paid: {
