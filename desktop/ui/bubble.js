@@ -61,12 +61,14 @@ addEventListener("keydown", (e) => {
 });
 addEventListener("focus", () => typing() && line.focus());
 
+let reading = false; // the answer is about a text that was selected: it is read, and the text stays as it is
 let warned = false; // the answer is about a message that may be a fraud
 const PUT = ["done", "raw", "copied", "cut", "changed", "look", "check", "cyrillic", "latin"];
 function show({ phase, text, others = [], sounds, took, usage, again, panel }) {
   clearInterval(clock); clearTimeout(forget); clearTimeout(back);
   answered = phase === "answer" ? { phase, text, others, panel } : null;
   open = !!panel;
+  if (phase !== "answer") reading = phase === "writing" && text === "selected";
   if (phase === "ask" || phase === "listening") warned = false;
   // Done or answered: the line is free again. Closed by the user: what they typed waits five minutes, in memory only.
   if (!["ask", "gone", "error", "listening", "writing"].includes(phase)) line.value = "";
@@ -77,10 +79,10 @@ function show({ phase, text, others = [], sounds, took, usage, again, panel }) {
   $("face").src = pet || `gen/temuge_${face}.webp`;
   // Getting low: say so together with the good news, before it is a surprise.
   const left = PUT.includes(phase) && usage && month(usage).low ? ` · ${month(usage).brief}` : "";
-  $("title").textContent = phase === "error" ? say(text) : phase === "listening" && text === "edit" ? "Юу хийх вэ? Хэл" : text === "copied" && phase === "writing" ? "Хуулсныг уншиж байна" : open && phase === "writing" ? "Бодож байна…" : title + left;
+  $("title").textContent = phase === "error" ? say(text) : phase === "listening" && text === "edit" ? "Юу хийх вэ? Хэл" : text === "copied" && phase === "writing" ? "Хуулсныг уншиж байна" : reading ? "Сонгосныг уншиж байна" : open && phase === "writing" ? "Бодож байна…" : title + left;
   $("pill").classList.toggle("ask", phase === "listening" && text === "edit" && !open);
   $("pill").classList.toggle("said", phase === "writing" && $("pill").classList.contains("said"));
-  $("answer").hidden = phase !== "answer"; flagging = false; $("putin").textContent = "Оруулах"; $("close").textContent = "Хаах"; $("flag").hidden = false;
+  $("answer").hidden = phase !== "answer"; flagging = false; $("putin").textContent = reading ? "Хуулах" : "Оруулах"; $("close").textContent = "Хаах"; $("flag").hidden = false;
   if (phase === "answer") {
     // About a fraud: what was found stands first and bold, it must be understood at a glance.
     const end = warned ? text.indexOf("\n") : -1;
@@ -145,7 +147,7 @@ function beside(text, yes, no) { // the answer makes room for a question about i
 }
 $("flag").onclick = () => { flagging = true; beside("Энэ хариуг буруу, доромж гэж Zev-ийн багт илгээх үү? Зөвхөн энэ хариулт очно, хүн уншина.", "Илгээх", "Болих"); };
 $("putin").onclick = async () => {
-  if (!flagging) return invoke("answer_click", { putIn: true });
+  if (!flagging) return reading ? invoke("answer_copy") : invoke("answer_click", { putIn: true });
   flagging = false; $("putin").hidden = true;
   const now = answered, sent = await invoke("report").catch(() => false);
   if (now === answered) beside(sent ? "Илгээлээ. Баярлалаа" : "Болсонгүй. Цагт нэг хариулт мэдэгдэж болно, дараа дахин оролдоорой", "", "Хаах");

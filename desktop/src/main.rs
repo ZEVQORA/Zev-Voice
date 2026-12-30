@@ -16,6 +16,7 @@ mod orders;
 mod own;
 mod snippets;
 mod speech;
+mod spot;
 mod store;
 mod style;
 mod update;
@@ -77,6 +78,8 @@ struct Config {
     color: String,
     /// The bubble without words, and where the user dragged it.
     small: bool,
+    /// Selected text brings a small Zev button beside it (spot.rs).
+    spot: bool,
     place: Option<(i32, i32)>,
     style: style::Style,
     /// Own words and short phrases on the user's other devices too, and what was the same everywhere last time.
@@ -115,7 +118,7 @@ impl Config {
 
 impl Default for Config {
     fn default() -> Self {
-        Self { shortcut: SHORTCUT.into(), edit: EDIT.into(), letters: LETTERS.into(), copied: COPIED.into(), ask: ASK.into(), mic: Default::default(), script: "cyrillic".into(), mode: Mode::Raw, sounds: true, key: String::new(), words: 0, theme: "auto".into(), color: "#179bfc".into(), small: false, place: None, style: style::Style::default(), sync: false, common: None, updates: true, updated: None, unasked: false, agreed: false, own: None }
+        Self { shortcut: SHORTCUT.into(), edit: EDIT.into(), letters: LETTERS.into(), copied: COPIED.into(), ask: ASK.into(), mic: Default::default(), script: "cyrillic".into(), mode: Mode::Raw, sounds: true, key: String::new(), words: 0, theme: "auto".into(), color: "#179bfc".into(), small: false, spot: true, place: None, style: style::Style::default(), sync: false, common: None, updates: true, updated: None, unasked: false, agreed: false, own: None }
     }
 }
 
@@ -528,7 +531,7 @@ fn ask_mend(app: AppHandle, what: &str) {
         with_token(&state, |token| match what {
             "scam" => net::rewrite("scam", bare, token),
             "polite" => net::edit(text, "Илүү эелдэг болго", None, None, "", &[], token),
-            "translate" => net::rewrite(if text.chars().any(|c| ('\u{400}'..='\u{52f}').contains(&c)) { "translate" } else { "mongolian" }, text, token),
+            "translate" => net::rewrite(letters::other(text), text, token),
             _ => net::rewrite("proofread", text, token),
         })
         .and_then(|mut new| {
@@ -995,6 +998,16 @@ fn answer_click(app: AppHandle, put_in: bool, other: Option<usize>) {
     }
 }
 
+/// "Хуулах" under what was read to the person: the text it is about stays as it is.
+#[tauri::command(async)]
+fn answer_copy(app: AppHandle) {
+    let state = app.state::<App>();
+    let (id, text) = (lock(&state.phase).0, lock(&state.last).clone());
+    show_bubble(&app);
+    bubble(&app, if insert::copy(&text) { "copied" } else { "error" }, &text);
+    hide_later(&app, id, Duration::from_millis(2500));
+}
+
 /// The person has just said yes to sending this one answer. Nothing else goes along.
 #[tauri::command(async)]
 fn report(app: AppHandle) -> bool {
@@ -1248,7 +1261,7 @@ fn state(app: AppHandle) -> Value {
         "configured": account.configured(), "email": account.email(), "google": account.google(), "ready": account.ready(),
         "shortcut": config.shortcut, "edit": config.edit, "letters": config.letters, "copied": config.copied, "ask": config.ask, "mic": config.mic, "script": config.script, "follows": cfg!(windows), "mode": config.mode, "sounds": config.sounds,
         "autostart": starts(&app),
-        "wayland": insert::wayland(), "words": config.words, "theme": config.theme, "loaded": *lock(&s.loaded), "color": config.color, "small": config.small, "moved": config.place.is_some(), "style": config.style, "sync": config.sync, "took": *lock(&s.took), "version": app.package_info().version.to_string(), "update": update,
+        "wayland": insert::wayland(), "words": config.words, "theme": config.theme, "loaded": *lock(&s.loaded), "color": config.color, "small": config.small, "spot": spot::can().then_some(config.spot), "moved": config.place.is_some(), "style": config.style, "sync": config.sync, "took": *lock(&s.took), "version": app.package_info().version.to_string(), "update": update,
     })
 }
 
@@ -1389,8 +1402,8 @@ fn paid(app: AppHandle, number: u64) -> Result<Option<String>, &'static str> {
 }
 
 #[tauri::command(async)]
-fn has_google() -> bool {
-    net::offer().is_some_and(|o| o["google"] == true)
+fn has_google() -> Option<bool> {
+    net::offer().map(|o| o["google"] == true)
 }
 
 /// Signs in with Google: its page in the browser, and the answer back to this computer only (google.rs).
@@ -1640,11 +1653,11 @@ fn set_mic(app: AppHandle, id: &str, name: &str) {
 }
 
 #[tauri::command(async)]
-fn set_options(app: AppHandle, mode: Mode, sounds: bool, autostart: bool) -> Result<(), String> {
+fn set_options(app: AppHandle, mode: Mode, sounds: bool, spot: bool, autostart: bool) -> Result<(), String> {
     {
         let s = app.state::<App>();
         let mut c = lock(&s.config);
-        (c.mode, c.sounds) = (mode, sounds);
+        (c.mode, c.sounds, c.spot) = (mode, sounds, spot);
     }
     save(&app);
     if starts(&app) == autostart {
@@ -1720,7 +1733,7 @@ fn main() {
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, Some(vec!["--hidden"])))
-        .invoke_handler(tauri::generate_handler![state, agree, account, restore, connect, web, ask_about, about_copied, about_came, about_read, plans, prices, buy, paid, has_google, google, plan, set_look, set_style, learn, set_sync, pet, set_pet, bubble_drag, set_key, set_shortcut, set_script, mics, set_mic, set_options, update, bubble_again, bubble_click, answer_click, report, take_back, ask_send, ask_mend, ask_speak, ask_close, ask_room, file::file_open, file::file_sound, file::file_read, file::file_close, file::file_copy, file::file_gist])
+        .invoke_handler(tauri::generate_handler![state, agree, account, restore, connect, web, ask_about, about_copied, about_came, about_read, plans, prices, buy, paid, has_google, google, plan, set_look, set_style, learn, set_sync, pet, set_pet, bubble_drag, set_key, set_shortcut, set_script, mics, set_mic, set_options, update, bubble_again, bubble_click, answer_click, answer_copy, report, take_back, ask_send, ask_mend, ask_speak, ask_close, ask_room, spot::spot_click, file::file_open, file::file_sound, file::file_read, file::file_close, file::file_copy, file::file_gist])
         .setup(|app| {
             let handle = app.handle().clone();
             let mut config: Config = app
@@ -1817,6 +1830,7 @@ fn main() {
                     _ => app.exit(0),
                 })
                 .build(app)?;
+            spot::watch(&handle);
             // A build on a developer's computer is not an installed app, and the Store brings its own updates.
             if !cfg!(debug_assertions) && !store::packaged() {
                 update::watch(&handle);

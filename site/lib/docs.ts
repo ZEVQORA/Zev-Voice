@@ -4,7 +4,7 @@ import type { Lang } from "./dict";
  * How to use Zev Voice. One subject, one page, at most four steps, and a step is one sentence. The facts are those of
  * desktop/README.md, android/README.md and lib/guide.ts: change them together. `keys` are shown as key caps.
  */
-export const TOPICS = ["start", "speak", "file", "look", "slide", "zev", "fix", "reply", "scam", "about", "words", "latin", "plan", "help"] as const;
+export const TOPICS = ["start", "speak", "file", "look", "slide", "saved", "zev", "select", "fix", "reply", "scam", "about", "words", "latin", "plan", "help"] as const;
 export type Topic = (typeof TOPICS)[number];
 export type Step = string | { text: string; keys: string[] };
 export type Doc = { name: string; short: string; steps: Step[] | { phone: Step[]; computer: Step[] }; try?: [string, string]; more?: [string, string] };
@@ -26,10 +26,12 @@ export const DOCS: Record<Lang, Docs> = {
         computer: ["Апп дотор «Гар» хэсэг нээнэ.", "Бичлэгээ чирж оруулна эсвэл сонгоно.", "Дуусахад «Хуулах» дарна.", "Урт бол «Гол санааг нь харах» дарна."] } },
       look: { name: "Гараа тохируулах", short: "Танил загвар, фонт", steps: ["Апп дотор «Гар» → «Загвар» нээнэ.", "Zev, iPhone, Samsung шиг загвараас сонгоно.", "Үсгийн фонтоо сонгоно.", "Өнгө эсвэл өөрийн зургаа ард нь тавина."] },
       slide: { name: "Гулсуулж бичих", short: "Утсан дээр, хуруугаа авалгүй", steps: ["Үгийн эхний үсгийг дарна.", "Хуруугаа авалгүй дараагийн үсгүүд дээр гулсуулна.", "Авахад үг, зай хамт орно.", "Өөр үг гарвал дээрх саналаас сонгоно."] },
+      saved: { name: "Нууц үг бөглөх", short: "Google-д хадгалснаа нэг товшоод", steps: ["Android 11 болон түүнээс дээш утсанд ажиллана.", "Нэвтрэх талбар дээр дарахад хадгалсан нэр, нууц үг гар дээр гарна.", "Товшиход Android өөрөө бөглөнө, Zev нууц үгийг харахгүй.", "Гарахгүй бол утасныхаа тохиргооны «Нууц үг, бүртгэл» дээр Google-г сонгоно."] },
       zev: { name: "Зэвээс асуух", short: "Бичүүлэх, асуух", steps: {
         phone: ["Ярихдаа «Зэв ээ» гэж эхэлнэ.", "Эсвэл гар дээрх Temuge-г дараад бичнэ.", "Хариу таалагдвал «Оруулах» дарна."],
         computer: ["Ярихдаа «Зэв ээ» гэж эхэлнэ.", { text: "Эсвэл бичиж асууна.", keys: ["Ctrl", "Alt", "A"] }, "Хариу таалагдвал «Оруулах» дарна."] },
         try: ["Зэв ээ, баярын мэндчилгээ бич", "Танд болон гэр бүлд тань баярын мэнд хүргэе!"] },
+      select: { name: "Сонгоод тайлбарлуулах", short: "Windows, Linux дээр", steps: ["Аль ч апп дотор текстээ хулганаар сонгоно.", "Дэргэд нь гарсан Temuge дээр очно.", "«Тайлбарлах», «Орчуулах», «Асуух»-аас сонгоно."], try: ["Photosynthesis", "Ургамал нарны гэрлээр хоол хийдэг үйл явц."] },
       fix: { name: "Засах, орчуулах", short: "Бичсэнээ нэг товчоор", steps: {
         phone: ["Бичээд түр хүлээхэд гар дээр Temuge гарна.", "Дараад «Алдаа засах», «Эелдэг болгох», «Орчуулах»-аас сонгоно.", "Таалагдахгүй бол «Буцаах» дарна."],
         computer: [{ text: "Бичвэртэй талбар дээрээ энэ товчлолыг дарна.", keys: ["Ctrl", "Alt", "A"] }, "«Алдаа засах», «Эелдэг болгох», «Орчуулах»-аас сонгоно."] },
@@ -67,10 +69,12 @@ export const DOCS: Record<Lang, Docs> = {
         computer: ["Open “Гар” in the app.", "Drop your recording there, or choose it.", "When it is done, press “Хуулах” to copy.", "If it is long, press “Гол санааг нь харах” for the main points."] } },
       look: { name: "Set up your keyboard", short: "A look and font you know", steps: ["In the app open “Гар” → “Загвар”.", "Choose a keyboard like Zev, iPhone or Samsung.", "Choose the font of the letters.", "Choose a colour, or put your own picture behind the keys."] },
       slide: { name: "Slide to type", short: "On the phone, without lifting", steps: ["Touch the first letter of a word.", "Slide over the other letters without lifting.", "Lift, and the word goes in with a space.", "Not the word? Pick another one above the keys."] },
+      saved: { name: "Saved passwords", short: "From Google, with one tap", steps: ["This works on Android 11 and later.", "Tap a sign-in field and your saved name and password appear over the keys.", "Tap one and Android fills it in; Zev never sees the password.", "Nothing there? Choose Google under passwords and accounts in the phone’s settings."] },
       zev: { name: "Ask Zev", short: "Have it write or answer", steps: {
         phone: ["Start with “Зэв ээ” when you speak.", "Or tap Temuge on the keyboard and type.", "Press “Оруулах” to put the answer in."],
         computer: ["Start with “Зэв ээ” when you speak.", { text: "Or type your question.", keys: ["Ctrl", "Alt", "A"] }, "Press “Оруулах” to put the answer in."] },
         try: ["Зэв ээ, баярын мэндчилгээ бич", "Танд болон гэр бүлд тань баярын мэнд хүргэе!"] },
+      select: { name: "Select and explain", short: "On Windows and Linux", steps: ["Select text with the mouse in any app.", "Point at Temuge beside it.", "Choose “Тайлбарлах” to explain, “Орчуулах” to translate or “Асуух” to ask."], try: ["Photosynthesis", "Ургамал нарны гэрлээр хоол хийдэг үйл явц."] },
       fix: { name: "Fix and translate", short: "One button for your text", steps: {
         phone: ["Write, wait a moment, and Temuge appears.", "Tap it and choose to fix, soften or translate.", "Press “Буцаах” to take it back."],
         computer: [{ text: "Press these keys in the field with your text.", keys: ["Ctrl", "Alt", "A"] }, "Choose to fix, soften or translate."] },

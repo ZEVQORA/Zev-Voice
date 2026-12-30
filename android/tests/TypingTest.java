@@ -90,6 +90,9 @@ public class TypingTest {
 
         // Latin stays Latin unless the user turns conversion on, and so does what is offered: English, or Mongolian as they spell it.
         for (String line : Files.readAllLines(Paths.get("../shared/latin.tsv"), StandardCharsets.UTF_8)) if (!line.startsWith("#")) { String[] p = line.split("\t", -1); Field l = new Field(); Typist lt = typist(l, true, false); l.put(p[0]); same(p[1], String.join(" | ", offers(lt)), "offered for " + p[0]); }
+        // A slip of the finger: the word that was meant is offered and nothing changes by itself.
+        for (String line : Files.readAllLines(Paths.get("../shared/near.tsv"), StandardCharsets.UTF_8)) if (!line.startsWith("#")) { String[] p = line.split("\t", -1); Field l = new Field(); Typist lt = typist(l, !Translit.hasCyrillic(p[0]), false); l.put(p[0]); same(p[1], String.join(" | ", offers(lt)), "meant by " + p[0]); same(p[0], l.s, "as typed"); }
+        long from = System.nanoTime(); for (int i = 0; i < 200; i++) words.near("баярлаллаа", null, 3); check((System.nanoTime() - from) / 200 < 3_000_000, "fast enough for a key");
         Field f = new Field(); Typist t = typist(f, true, false);
         write(t, "sain bna"); for (String o : offers(t)) check(!Translit.hasCyrillic(o), "no Cyrillic is offered: " + offers(t));
         write(t, " uu"); same("sain bna uu", f.s, "nothing is changed behind the user's back");
@@ -147,7 +150,7 @@ public class TypingTest {
         // Geometry: every point hits a key, no overlaps, thumbs-size targets on a small phone.
         for (Keys.Page p : Keys.Page.values()) for (float w : new float[]{320, 360, 411, 800}) for (int e = 0; e < (p == Keys.Page.EMOJI ? 9 : 1); e++) {
           for (int make = 0; make < 3; make++) {
-            List<Keys.Key> keys = Keys.layout(p, e * 731, w, 46, 54, make); Keys.Key like = null;
+            List<Keys.Key> keys = Keys.layout(p, e * 731, w, 46, 54, make, Keys.Field.TEXT); Keys.Key like = null;
             for (Keys.Key k : keys) if ((p == Keys.Page.MN || p == Keys.Page.EN) && k.kind == Keys.Kind.TEXT && Character.isLetter(k.text.charAt(0))) { if (like == null) like = k; check(Math.abs(k.seen() - like.seen()) < .01f, p + " letters are drawn equally wide: " + k.text); }
             for (float x = 1; x < w; x += 7) for (float y = 47; y < 46 + 4 * 54; y += 9) {
                 int n = 0; for (Keys.Key k : keys) if (k.has(x, y)) n++;
@@ -155,6 +158,14 @@ public class TypingTest {
             }
             for (Keys.Key k : keys) check(k.width() >= (p == Keys.Page.EMOJI ? k.kind == Keys.Kind.TEXT ? 40 : w / 13 : w / 12.1f), p + " " + w + " narrow key " + k.text + " " + k.width());
         } }
+        // An address has its sign beside the space bar, a password and a chat do not; every letter of the first row is also a number.
+        for (int make = 0; make < 3; make++) for (Keys.Page p : new Keys.Page[]{Keys.Page.MN, Keys.Page.EN, Keys.Page.NUMBERS}) for (Keys.Field w : Keys.Field.values()) {
+            List<Keys.Key> keys = Keys.layout(p, 0, 360, 0, 50, make, w); StringBuilder foot = new StringBuilder(); float end = 0; float low = keys.get(keys.size() - 1).top; for (Keys.Key k : keys) if (k.top == low) { check(Math.abs(k.left - end) < .01f && k.width() >= 360 / 12.1f, "no gap, no narrow key"); end = k.right; if (k.kind == Keys.Kind.TEXT) foot.append(k.text); }
+            boolean sign = w != Keys.Field.TEXT && p != Keys.Page.NUMBERS; String dot = make == Keys.IPHONE && !sign ? "" : "."; same((sign ? w == Keys.Field.EMAIL ? "@" : "/" : make == Keys.SAMSUNG ? "," : "") + dot, foot.toString(), make + " " + p + " " + w); same(360f, end, "to the edge");
+        }
+        for (String row : new String[]{"фцужэнгшүз", "qwertyuiop"}) for (int i = 0; i < 10; i++) { String n = "1234567890".substring(i, i + 1); check((" " + Keys.more(row.substring(i, i + 1)) + " ").contains(" " + n + " "), "a number under " + row.charAt(i)); }
+        same("ү", Keys.more("у").split(" ")[0], "the other letter first"); check(Clips.fits(" 482 913 ", Clips.DIGITS) && Clips.fits("+976 9911-2233", Clips.DIGITS) && !Clips.fits("код 4821", Clips.DIGITS) && !Clips.fits("--", Clips.DIGITS), "numbers");
+        check(Clips.fits("bat@mail.mn\n", Clips.ADDRESS) && Clips.fits("https://zev-voice.xyz/docs", Clips.ADDRESS) && !Clips.fits("сайн уу. за", Clips.ADDRESS) && !Clips.fits("сайн", Clips.ADDRESS) && Clips.fits("сайн уу", Clips.ANY) && !Clips.fits(" ", Clips.ANY), "addresses");
         // Silence is cut, speech is kept.
         byte[] pcm = new byte[Wav.RATE * 2 * 3]; for (int i = Wav.RATE; i < 2 * Wav.RATE; i++) { short v = (short) (6000 * Math.sin(i * .2)); pcm[2 * i] = (byte) v; pcm[2 * i + 1] = (byte) (v >> 8); }
         double kept = (Wav.trim(Wav.pcm16Mono(pcm, pcm.length)).length - 44) / 2.0 / Wav.RATE; check(kept > 1.5 && kept < 1.7, "trimmed to speech plus margins " + kept);

@@ -8,6 +8,8 @@ import java.util.Locale;
 final class Keys {
     private Keys() {}
     enum Page { MN, EN, NUMBERS, MORE, EMOJI }
+    /** An address needs a sign that the letters do not have: @ or /, beside the space bar. */
+    enum Field { TEXT, EMAIL, WEB }
     enum Kind { TEXT, SHIFT, DELETE, SPACE, RETURN, PAGE, LANGUAGE, EMOJI }
 
     static final class Key {
@@ -51,7 +53,7 @@ final class Keys {
         java.util.LinkedHashSet<String> all = new java.util.LinkedHashSet<>(used); java.util.Collections.addAll(all, start); List<String> l = new ArrayList<>(all); return l.subList(0, Math.min(RECENT, l.size())).toArray(new String[0]);
     }
     /** Long press: letter, then the choices. щ has no key of its own; it is only in a few loanwords. */
-    static final String[] LONG = {"ш щ","е ё","ь ъ","у ү","о ө","ү у","ө о","и й",
+    static final String[] LONG = {"ф 1","ц 2","у ү 3","ж 4","э 5","н 6","г 7","ш щ 8","ү у 9","з 0","е ё","ь ъ","о ө","ө о","и й",
             "q 1","w 2","e 3 é","r 4","t 5","y 6","u 7 ü ү","i 8","o 9 ö ө","p 0","a á","s ş","c ç","n ñ",
             ". , ? ! … :","? ¿","! ¡","- – —","' ’ ‘","\" « » “ ”","₮ $ € ¥","0 °"};
 
@@ -60,9 +62,9 @@ final class Keys {
     private static final String DIGITS = "1234567890";
     private static final String[] SAMSUNG_NUMBERS = {DIGITS,"+×÷=/_<>[]","!@#₮%^&*()","-'\":;,?"}, SAMSUNG_MORE = {DIGITS,"`~\\|{}€£¥$","°•○●□■♤♡◇♧","☆▪¤《》¡¿"};
 
-    static List<Key> layout(Page page, int set, float width, float top, float rowHeight) { return layout(page, set, width, top, rowHeight, ZEV); }
+    static List<Key> layout(Page page, int set, float width, float top, float rowHeight) { return layout(page, set, width, top, rowHeight, ZEV, Field.TEXT); }
     /** `rowHeight` is that of four rows; more rows share the same room. */
-    static List<Key> layout(Page page, int set, float width, float top, float rowHeight, int make) {
+    static List<Key> layout(Page page, int set, float width, float top, float rowHeight, int make, Field field) {
         List<Key> out = new ArrayList<>(); boolean samsung = make == SAMSUNG, letters = page == Page.MN || page == Page.EN;
         if (page == Page.EMOJI) return emoji(set, width, top, rowHeight);
         String[] own = page == Page.MN ? MN : EN, rows = letters ? samsung ? new String[]{DIGITS, own[0], own[1], own[2]} : own : page == Page.NUMBERS ? samsung ? SAMSUNG_NUMBERS : NUMBERS : samsung ? SAMSUNG_MORE : MORE;
@@ -83,8 +85,11 @@ final class Keys {
             if (last) add(out, new Key(Kind.DELETE, "⌫", ""), width - side, width, top, r, h);
         }
         Key pages = new Key(Kind.PAGE, letters ? "123" : "АБВ", ""), language = new Key(Kind.LANGUAGE, "🌐", ""), smile = new Key(Kind.EMOJI, "😊", ""), space = new Key(Kind.SPACE, " ", ""), dot = new Key(Kind.TEXT, ".", more(".")), enter = new Key(Kind.RETURN, "\n", "");
-        if (make == IPHONE) row(out, new Key[]{pages, smile, language, space, enter}, new float[]{.125f, .115f, .115f, .42f, .225f}, width, top, rows.length, h);
-        else if (samsung) row(out, new Key[]{pages, smile, language, new Key(Kind.TEXT, ",", more(",")), space, dot, enter}, new float[]{.14f, .1f, .11f, .09f, .33f, .09f, .14f}, width, top, rows.length, h);
+        Key sign = !letters || field == Field.TEXT ? null : new Key(Kind.TEXT, field == Field.EMAIL ? "@" : "/", "");
+        if (make == IPHONE && sign != null) row(out, new Key[]{pages, smile, language, space, sign, dot, enter}, new float[]{.125f, .115f, .115f, .24f, .09f, .09f, .225f}, width, top, rows.length, h);
+        else if (make == IPHONE) row(out, new Key[]{pages, smile, language, space, enter}, new float[]{.125f, .115f, .115f, .42f, .225f}, width, top, rows.length, h);
+        else if (samsung) row(out, new Key[]{pages, smile, language, sign != null ? sign : new Key(Kind.TEXT, ",", more(",")), space, dot, enter}, new float[]{.14f, .1f, .11f, .09f, .33f, .09f, .14f}, width, top, rows.length, h);
+        else if (sign != null) row(out, new Key[]{pages, language, smile, space, sign, dot, enter}, new float[]{.13f, .11f, .1f, .31f, .09f, .09f, .17f}, width, top, rows.length, h);
         else row(out, new Key[]{pages, language, smile, space, dot, enter}, new float[]{.13f, .11f, .1f, .4f, .09f, .17f}, width, top, rows.length, h);
         return out;
     }

@@ -134,6 +134,53 @@ public class KeyboardServiceTest {
     @Test public void aSlipToTheNextKeyIsNotAWord() throws Exception {
         float[] a = at(Keys.Kind.TEXT, "а"), b = at(Keys.Kind.TEXT, "х"); touch(MotionEvent.ACTION_DOWN, a); touch(MotionEvent.ACTION_MOVE, b); touch(MotionEvent.ACTION_UP, b); assertEquals("Х", text());
     }
+    private static final int PASSWORD = InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD, EMAIL = InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS;
+    /** What Android itself would draw: a chip with a name and dots. */
+    private java.util.List<View> chips(String... names) {
+        java.util.List<View> out = new java.util.ArrayList<>(); ZevUi ui = new ZevUi(service).wear(Skin.of(service)); float d = root.getResources().getDisplayMetrics().density;
+        for (String n : names) { android.widget.TextView v = new android.widget.TextView(service); v.setText(n); v.setTextSize(14.5f); v.setTextColor(ui.fg); v.setGravity(android.view.Gravity.CENTER); v.setPadding((int) (12 * d), 0, (int) (12 * d), 0); android.graphics.drawable.Drawable back = service.getDrawable(R.drawable.chip); back.setTint(ui.control); v.setBackground(back); out.add(v); } return out;
+    }
+    private boolean shown(View v) { return v.getVisibility() == View.VISIBLE; }
+    /** Google's, or another password manager's: this keyboard only makes room for them. */
+    @Test public void savedPasswordsStandOverTheKeys() throws Exception {
+        android.view.inputmethod.InlineSuggestionsRequest asks = service.onCreateInlineSuggestionsRequest(new android.os.Bundle()); assertEquals(1, asks.getInlinePresentationSpecs().size());
+        android.os.Bundle style = asks.getInlinePresentationSpecs().get(0).getStyle(); assertEquals(java.util.Collections.singletonList("androidx.autofill.inline.ui.version:v1"), style.getStringArrayList("androidx.autofill.inline.ui.version:key")); assertTrue(style.getBundle("androidx.autofill.inline.ui.version:v1").getBundle("title_style").getBoolean("text_view_style"));
+        open(PASSWORD, 0); Fill fill = (Fill) get("fill"); assertEquals(View.GONE, fill.getVisibility()); int plain = root.getMeasuredHeight();
+        fill.put(chips("bat@mail.mn", "Нууц үг санал болгох")); draw(); layout(); assertTrue(shown(fill)); assertFalse(board.stripVisible); assertTrue(root.getMeasuredHeight() > plain); int tall = root.getMeasuredHeight(); shoot("saved-password");
+        type("ab"); assertEquals("ab", text()); assertTrue("the choice is Android's to change", shown(fill)); fill.clear(); draw(); layout(); assertEquals("its room stays: nothing jumps", tall, root.getMeasuredHeight()); assertEquals(View.INVISIBLE, fill.getVisibility());
+        open(InputType.TYPE_CLASS_TEXT, 0); fill = (Fill) get("fill"); fill.put(chips("Бат-Эрдэнэ")); draw(); layout(); assertTrue(shown(fill)); assertFalse(board.stripVisible);
+        assertTrue("a way back to the words", shown(fill.getChildAt(1))); shoot("saved-name");
+        type("б"); assertFalse(shown(fill)); assertTrue("the words are back", board.stripVisible);
+    }
+    @Test public void lettersInPasswordsAndAddresses() throws Exception {
+        for (int type : new int[]{PASSWORD, EMAIL}) {
+            open(type, 0); assertEquals(Keys.Page.EN, board.page); tap(at(Keys.Kind.LANGUAGE, null)); assertEquals(Keys.Page.MN, board.page); tap(at(Keys.Kind.PAGE, "123")); tap(at(Keys.Kind.PAGE, "АБВ")); assertEquals("as chosen", Keys.Page.MN, board.page);
+            tap(at(Keys.Kind.LANGUAGE, null)); assertEquals(Keys.Page.EN, board.page); open(InputType.TYPE_CLASS_TEXT, 0); assertEquals("the chats keep theirs", Keys.Page.MN, board.page);
+        }
+        open(EMAIL, 0); type("bat@"); assertEquals("bat@", text()); shoot("email"); open(InputType.TYPE_CLASS_TEXT, EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING); assertEquals("incognito is no address", Keys.Page.MN, board.page);
+        open(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI, 0); assertNotNull(at(Keys.Kind.TEXT, "/"));
+    }
+    @Test public void aCopiedCodeOrAddressIsOneTapAway() throws Exception {
+        copy(android.content.ClipData.newPlainText("", " 482913 "));
+        open(InputType.TYPE_CLASS_NUMBER, 0); assertTrue(board.stripVisible); shoot("paste-code"); for (String f : new String[]{"mDecorViewVisible", "mIsInputViewShown"}) set(android.inputmethodservice.InputMethodService.class, f, true); tool(0); assertEquals("482913", text());
+        copy(android.content.ClipData.newPlainText("", "Таны код 482913")); open(InputType.TYPE_CLASS_NUMBER, 0); assertFalse(board.stripVisible);
+        open(PASSWORD, 0); assertFalse("never in a password", board.stripVisible);
+    }
+    @Test public void onePictureIsOneBackspace() throws Exception {
+        for (String s : new String[]{"🇲🇳", "👨‍👩‍👧‍👦", "❤️", "👍🏽", "1️⃣", "й", "a"}) { field.setText("за " + s); field.setSelection(field.length()); service.onUpdateSelection(0, 0, field.length(), field.length(), -1, -1); tap(at(Keys.Kind.DELETE, "⌫")); assertEquals(s, "за ", text()); }
+    }
+    @Test public void shiftIsHeldAndWordsAreSweptAway() throws Exception {
+        open(InputType.TYPE_CLASS_TEXT, 0); float[] shift = at(Keys.Kind.SHIFT, "⇧"), a = at(Keys.Kind.TEXT, "а"), del = at(Keys.Kind.DELETE, "⌫"); float d = root.getResources().getDisplayMetrics().density;
+        two(shift, a); two(null, at(Keys.Kind.TEXT, "б")); touch(MotionEvent.ACTION_UP, shift); layout(); tap(a); assertEquals("АБа", text());
+        field.setText("нэг хоёр гурав "); field.setSelection(field.length()); touch(MotionEvent.ACTION_DOWN, del); assertEquals("нэг хоёр гурав", text()); for (int i = 1; i <= 6; i++) touch(MotionEvent.ACTION_MOVE, new float[]{del[0] - i * 10 * d, del[1]}); touch(MotionEvent.ACTION_UP, del); layout(); assertEquals("нэг ", text());
+    }
+    /** A second finger taps while the first stays down. */
+    private void two(float[] first, float[] second) {
+        long now = android.os.SystemClock.uptimeMillis(); if (first != null) { touch(MotionEvent.ACTION_DOWN, first); stays = first; }
+        MotionEvent.PointerProperties[] who = {new MotionEvent.PointerProperties(), new MotionEvent.PointerProperties()}; who[1].id = 1; MotionEvent.PointerCoords[] where = {new MotionEvent.PointerCoords(), new MotionEvent.PointerCoords()}; where[0].x = stays[0]; where[0].y = stays[1]; where[1].x = second[0]; where[1].y = second[1];
+        for (int act : new int[]{MotionEvent.ACTION_POINTER_DOWN, MotionEvent.ACTION_POINTER_UP}) { MotionEvent e = MotionEvent.obtain(now, now, act | 1 << MotionEvent.ACTION_POINTER_INDEX_SHIFT, 2, who, where, 0, 0, 1, 1, 0, 0, 0, 0); board.onTouchEvent(e); e.recycle(); }
+    }
+    private float[] stays;
     @Test public void slidingCanBeTurnedOff() throws Exception { new Store(service).set("slide", false); service.onStartInputView(service.getCurrentInputEditorInfo(), false); layout(); slide("сайн", null); assertEquals("Н", text()); }
     @Test public void neverInAPassword() throws Exception { open(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD, 0); assertFalse(board.sliding); }
     /** Two thumbs: the second finger lands before the first lifts. Letters must stay in order. */
@@ -169,7 +216,7 @@ public class KeyboardServiceTest {
         type("bna "); assertEquals("bna ", text()); shoot("password");
     }
     @Test public void incognitoLearnsNothing() throws Exception {
-        new Store(service).set("learn", true); open(InputType.TYPE_CLASS_TEXT, EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);
+        new Store(service).set("learn", true); open(InputType.TYPE_CLASS_TEXT, EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING); tap(at(Keys.Kind.LANGUAGE, null));
         type("bna "); assertEquals(0, ((Typist) get("typist")).style.learnedWords());
     }
 

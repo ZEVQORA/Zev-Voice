@@ -131,6 +131,8 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
     var enableInputClicksWhenVisible: Bool { true }
 
     var page = Keys.Page.mn, shift = false, capsLock = false, english = false, convert = false, globe = false
+    /// What the field is for, and the sign of what Return does there.
+    var field = Keys.Field.text, action = "return"
     /// False: automatic correction is off in the app.
     var convertible = true
     /// Nobody types: there is room for the choice between Latin and Cyrillic. While somebody types the words have the whole strip.
@@ -187,6 +189,8 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
     private final class Finger { var key: Keys.Key; let start: CGPoint; var x: CGFloat; var pop: PopView?; var dragging = false, open = false, choice = 0; var timer: Timer?
         /// Where it went, when it began on a letter, and whether it writes a word.
         var way: [CGPoint] = [], slides = false
+        /// Shift was held down while a letter was tapped.
+        var used = false
         init(_ k: Keys.Key, _ p: CGPoint) { key = k; start = p; x = p.x } }
     private var fingers: [ObjectIdentifier: Finger] = [:]
     /// A finger may slide over the letters of a word.
@@ -240,8 +244,8 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
         guard bounds.width > 0 else { return }
         measure()
         let room: CGFloat = (bounds.height - Self.strip - lift - 2) / 4, edge: Double = quietSpace && bounds.width < 500 ? 3.67 : 0
-        let now = "\(bounds.size) \(lift) \(page) \(shift) \(capsLock) \(english) \(globe)", same = now == drawn; drawn = now
-        if !same { keys = Keys.layout(page, width: bounds.width, top: Self.strip + lift, row: room, globe: globe, form: form, margin: edge) }
+        let now = "\(bounds.size) \(lift) \(page) \(shift) \(capsLock) \(english) \(globe) \(field) \(action)", same = now == drawn; drawn = now
+        if !same { keys = Keys.layout(page, width: bounds.width, top: Self.strip + lift, row: room, globe: globe, form: form, margin: edge, field: field) }
         grid.isHidden = page != .emoji
         if !grid.isHidden { grid.fit(CGRect(x: 0, y: Self.strip + lift, width: bounds.width, height: 3 * room), paint) }
         tell()
@@ -341,6 +345,7 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
         c.saveGState(); UIBezierPath(roundedRect: bounds, cornerRadius: 20).addClip(); c.drawLinearGradient(g, start: .zero, end: CGPoint(x: 0, y: bounds.height), options: []); c.restoreGState()
     }
     override func draw(_ dirty: CGRect) {
+        letters = form.font // another keyboard may have been drawn meanwhile
         drawBack()
         if dirty.minY < top.height { drawStrip() }
         drawKeys(dirty)
@@ -397,7 +402,7 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
             case .space: if !quietSpace || blank { label(blank ? "" : page == .mn ? "Монгол" : page == .en ? "English" : "зай", r, 15, paint.quiet) }
             case .shift: symbol(capsLock ? "capslock.fill" : shift ? "shift.fill" : "shift", r, 18)
             case .delete: symbol(down ? "delete.left.fill" : "delete.left", r, 18)
-            case .enter: line == nil ? symbol("return", r, 18) : label("Асуух", r.insetBy(dx: 2, dy: 0), 16, paint.text)
+            case .enter: line == nil ? symbol(action, r, 18) : label("Асуух", r.insetBy(dx: 2, dy: 0), 16, paint.text)
             case .globe: symbol("globe", r, 19)
             case .emoji: symbol("face.smiling", r, 21)
             case .language: label(page == .en || page != .mn && english ? "МН" : "EN", r, 16, paint.text)
@@ -434,6 +439,7 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
             // Fast typing: the second finger lands before the first lifts. Finish the first key now, in order.
             for (id, f) in fingers where f.key.kind != .shift && !f.dragging { finish(id) }
             guard let k = Keys.at(keys, p.x, p.y) else { continue }
+            if k.kind == .text, let held = fingers.values.first(where: { $0.key.kind == .shift }) { held.used = true; if !capsLock { shift = true; setNeedsDisplay() } }
             let f = Finger(k, p); if sliding, letter(k) { f.way = [p] }; fingers[ObjectIdentifier(t)] = f; show(f); touched?()
             switch k.kind {
             case .delete: delegate?.press(k, ""); repeatDelete(f, 0)
@@ -463,6 +469,8 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
             else if f.key.kind == .space {
                 if !f.dragging && abs(p.x - f.start.x) > 24 { f.dragging = true; f.timer?.invalidate(); f.x = p.x; setNeedsDisplay() }
                 else if f.dragging { let n = Int((p.x - f.x) / 9); if n != 0 { f.x += CGFloat(n) * 9; delegate?.moveCursor(n) } }
+            } else if f.key.kind == .delete { // to the left: word after word
+                while f.x - p.x >= 28 { f.x -= 28; f.timer?.invalidate(); touched?(); delegate?.deleteWord() }
             } else if !f.way.isEmpty, slides(f, t, event) { continue }
             else if f.key.kind == .text, !rect(f.key).insetBy(dx: -6, dy: -6).contains(p), let k = Keys.at(keys, p.x, p.y), k.kind == .text { let was = f.key; f.key = k; setNeedsDisplay(rect(was)); show(f); hold(f) }
         }
@@ -498,9 +506,9 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
         f.timer?.invalidate(); f.pop?.removeFromSuperview()
         f.dragging ? setNeedsDisplay() : setNeedsDisplay(rect(f.key))
         if f.slides { trail.end(); delegate?.slid(way(f)); return }
-        if f.dragging || f.key.kind == .delete { return }
+        if f.dragging || f.used || f.key.kind == .delete { return }
         let s = f.open ? f.key.more[f.choice] : f.key.text
-        delegate?.press(f.key, upper ? s.uppercased() : s)
+        delegate?.press(f.key, upper || fingers.values.contains { $0.key.kind == .shift } ? s.uppercased() : s)
     }
 
     // MARK: VoiceOver
@@ -514,7 +522,7 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
         case .shift: return capsLock ? "Том үсэг түгжээтэй" : shift ? "Том үсэг идэвхтэй" : "Том үсэг"
         case .delete: return "Арилгах"
         case .space: return "Зай"
-        case .enter: return line == nil ? "Шинэ мөр" : "Асуух"
+        case .enter: return line != nil ? "Асуух" : ["magnifyingglass": "Хайх", "checkmark": "Дуусгах", "arrow.right": "Үргэлжлүүлэх"][action] ?? "Шинэ мөр"
         case .page: return k.text == "АБВ" ? "Үсэг" : "Тоо, тэмдэг"
         case .language: return "Хэл солих"
         case .globe: return "Дараагийн гар"

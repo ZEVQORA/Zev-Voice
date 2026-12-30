@@ -132,6 +132,8 @@ pub fn insert(text: &str, window: Option<u64>, over: bool) -> Outcome {
 
 /// The longest text the server changes.
 pub const LONGEST: usize = 2000;
+/// The longest text it explains.
+pub const READ: usize = 16_000;
 
 /// The text the user has selected in the window in front. It is read through the clipboard, which gets its own content
 /// back at once. None: nothing is selected, or the window changed.

@@ -66,13 +66,14 @@ final class KeyboardView extends View {
     boolean convertible = true; // false: automatic correction is off in the settings
     boolean shift, capsLock, english, convert, micOn, stripVisible, haptics = true, password, sliding;
     /** askOn: Temuge stands at the left of the idle tools. asks: the keys write into Zev's line, which has the strip's place, and Return asks. */
-    boolean askOn, asks; int action; // what Return does in this field, 0: a new line (ZevKeyboard.action)
+    boolean askOn, asks; /** The row of what is saved for this field stands in the strip's place. */
+    boolean filled; Keys.Field field = Keys.Field.TEXT; int action; // what Return does in this field, 0: a new line (ZevKeyboard.action)
 
     /** Something the keyboard can do when there is no word to suggest: at most two, beside the voice key. */
     static final class Tool { final String text, hint; final boolean clip; final Runnable run; Tool(String text, String hint, boolean clip, Runnable run) { this.text = text; this.hint = hint; this.clip = clip; this.run = run; } }
     private List<Tool> tools = Collections.emptyList();
 
-    private static final class Touch { Keys.Key key; float x0, y0, x; Trail trail; boolean dragging, repeated; int choice = -1; boolean open; long since = SystemClock.uptimeMillis(); Runnable timer; }
+    private static final class Touch { Keys.Key key; float x0, y0, x; Trail trail; boolean dragging, repeated, used; int choice = -1; boolean open; long since = SystemClock.uptimeMillis(); Runnable timer; }
     /** The way of a finger that slides over a word: drawn while it is on, and for a moment after. */
     private static final class Trail {
         float[] x = new float[64], y = new float[64]; int n; boolean on; long ended;
@@ -96,7 +97,7 @@ final class KeyboardView extends View {
     private boolean landscape() { return getResources().getConfiguration().screenWidthDp > getResources().getConfiguration().screenHeightDp; }
     /** Of four rows. Samsung's has a row of numbers more, in a little more room. */
     private float rowHeight() { return d(landscape() ? 42 : 50) * (make != Keys.SAMSUNG ? 1 : landscape() ? 1.13f : 1.06f); }
-    private float stripHeight() { return stripVisible ? d(STRIP) : asks ? 0 : d(6); }
+    private float stripHeight() { return stripVisible ? d(STRIP) : asks || filled ? 0 : d(6); }
 
     /** The full height with the top strip; the voice stage takes the same room, so nothing jumps. */
     int fullHeight() { return Math.round(d(STRIP) + 4 * rowHeight() + d(4)); }
@@ -116,7 +117,7 @@ final class KeyboardView extends View {
     @Override protected void onSizeChanged(int w, int h, int a, int b) { relayout(); }
     void relayout() {
         String now = page.name(); if (!now.equals(turnedTo)) { if (!turnedTo.isEmpty()) turned = SystemClock.uptimeMillis(); turnedTo = now; gone.clear(); }
-        if (getWidth() > 0) keys = Keys.layout(page, Math.round(scroll), getWidth(), stripHeight(), rowHeight(), make);
+        if (getWidth() > 0) keys = Keys.layout(page, Math.round(scroll), getWidth(), stripHeight(), rowHeight(), make, field);
         if (layout != 0 && getWidth() > 0) keys = Keys.arrange(keys, layout, getWidth());
         buildStrip(); invalidate();
     }
@@ -333,7 +334,9 @@ final class KeyboardView extends View {
         }
         // Fast typing: the second finger lands before the first lifts. Finish the first key now, in order.
         for (int n = touches.size() - 1; n >= 0; n--) { Touch t = touches.valueAt(n); if (t.key.kind != Keys.Kind.SHIFT && !t.dragging) finish(touches.keyAt(n)); }
-        Touch t = new Touch(); t.key = Keys.at(keys, x, y); t.x0 = t.x = x; t.y0 = y;
+        Keys.Key at = Keys.at(keys, x, y); // Shift held down with one finger: every letter is a capital until it is let go
+        if (at != null && at.kind == Keys.Kind.TEXT) for (int n = 0; n < touches.size(); n++) if (touches.valueAt(n).key.kind == Keys.Kind.SHIFT) { touches.valueAt(n).used = true; if (!capsLock) shift = true; }
+        Touch t = new Touch(); t.key = at; t.x0 = t.x = x; t.y0 = y;
         if (t.key == null) return;
         if (sliding && t.key.kind == Keys.Kind.TEXT && (page == Keys.Page.MN || page == Keys.Page.EN) && Character.isLetter(t.key.text.charAt(0))) { t.trail = new Trail(); t.trail.add(x, y); }
         touches.put(id, t); buzz(); listener.tapped(t.key.kind != Keys.Kind.TEXT);
@@ -366,6 +369,10 @@ final class KeyboardView extends View {
             else if (t.dragging) { int steps = (int) ((x - t.x) / d(9)); if (steps != 0) { t.x += steps * d(9); listener.moveCursor(steps); } }
             return;
         }
+        if (t.key.kind == Keys.Kind.DELETE) { // to the left: word after word
+            while (t.x - x >= d(28)) { t.x -= d(28); handler.removeCallbacks(t.timer); buzz(); listener.tapped(true); listener.deleteWord(); }
+            return;
+        }
         if (t.trail != null) {
             t.trail.add(x, y);
             // Farther than a slip to the next key: the finger writes a word.
@@ -395,7 +402,7 @@ final class KeyboardView extends View {
         Touch t = touches.get(id); if (t == null) return;
         if (slides(t)) { touches.remove(id); handler.removeCallbacks(t.timer); left = t.trail; left.ended = SystemClock.uptimeMillis(); invalidate(); listener.slid(way(t.trail)); return; }
         touches.remove(id); handler.removeCallbacks(t.timer); gone.add(new Gone(t.key, SystemClock.uptimeMillis())); invalidate();
-        if (t.dragging || t.repeated) return;
+        if (t.dragging || t.repeated || t.used) return;
         String out = t.open ? t.key.more[t.choice] : t.key.text;
         listener.key(t.key, shift || capsLock ? out.toUpperCase(java.util.Locale.ROOT) : out);
     }

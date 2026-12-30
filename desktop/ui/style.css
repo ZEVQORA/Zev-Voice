@@ -312,3 +312,13 @@ button:disabled { opacity: .5; cursor: default; }
 .offers .cost { font-size: 20px; margin-bottom: 6px; } .offers .cost small { font-weight: 400; font-size: 13px; } .offers p { margin: 0; } .offers button { flex: none; margin-top: auto; } .offers p:last-of-type { margin-bottom: 12px; }
 #buying { padding: 0 6px; } #plans [data-web] { margin-left: 6px; color: var(--soft); }
 .offers .cost small { display: inline; } #plans .note { padding: 0 6px; margin: 0 0 8px; font-size: 15px; font-weight: 500; } #plans .note:not(.bad) { color: var(--ink); } #plans .note:empty { display: none; }
+
+/* ---------- the button beside a selected text ---------- */
+.spot { height: 100vh; overflow: hidden; background: transparent; user-select: none; -webkit-user-select: none; }
+.spot .dot, .spot .acts { position: absolute; inset: 4px; border-radius: 20px; background: var(--navy); color: #fff; opacity: 0; transform: scale(.7); transform-origin: 18px 50%; }
+.spot.on .dot, .spot.on .acts { opacity: 1; transform: none; transition: transform .3s var(--voice), opacity .12s; }
+.spot .dot { inset: 4px auto auto 4px; width: 36px; height: 36px; display: grid; place-items: center; overflow: hidden; } .spot .dot img { width: 32px; height: 32px; object-fit: contain; }
+.spot .acts, .spot.wide .dot { display: none; } .spot.wide .acts { display: flex; gap: 2px; padding: 3px; }
+.spot button { flex: 1 1 auto; padding: 0 12px; border-radius: 17px; color: #fff; font-size: 14px; font-weight: 500; transition: background .15s, transform .2s var(--voice); }
+.spot button:hover { background: rgba(255, 255, 255, .16); } .spot button:active { transform: scale(.96); }
+@media (prefers-reduced-motion: reduce) { .spot.on :is(.dot, .acts) { transition: none; } }

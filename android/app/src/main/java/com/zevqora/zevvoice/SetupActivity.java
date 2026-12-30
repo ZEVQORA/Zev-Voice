@@ -905,7 +905,7 @@ public final class SetupActivity extends Activity {
         EditText email = field("ner@example.com"), password = field("Нууц үг");
         email.setText(typedEmail); email.setSingleLine(); email.setContentDescription("Имэйл хаяг");
         email.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS);
-        email.setAutofillHints(View.AUTOFILL_HINT_EMAIL_ADDRESS); email.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_YES);
+        email.setAutofillHints(View.AUTOFILL_HINT_USERNAME, View.AUTOFILL_HINT_EMAIL_ADDRESS); email.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_YES);
         Runnable keep = () -> typedEmail = email.getText().toString().trim();
         Button back = back("Буцах", () -> { keep.run(); entry = reset ? EntryPage.LOGIN : EntryPage.WELCOME; show(); });
         back.setGravity(Gravity.START | Gravity.CENTER_VERTICAL); back.setPadding(0, 0, 0, 0); add(host, back, 0);

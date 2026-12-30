@@ -4,6 +4,8 @@ import Foundation
 /// as on Android and on computers: they fill the width and every letter is exactly as wide as the others. ё is under е and ъ under ь. Key areas touch, so no tap falls between keys.
 public enum Keys {
     public enum Page { case mn, en, numbers, more, emoji }
+    /// An address needs a sign that the letters do not have: @ or /, beside the space bar.
+    public enum Field { case text, email, web }
     public enum Kind { case text, shift, delete, space, enter, page, language, emoji, globe }
     public struct Key: Equatable {
         public let kind: Kind; public let text: String; public let more: [String]
@@ -20,7 +22,7 @@ public enum Keys {
     ]
     private static let digits = "1234567890"
     private static let samsung: [Page: [String]] = [.numbers: ["+×÷=/_<>[]", "!@#₮%^&*()", "-'\":;,?"], .more: ["`~\\|{}€£¥$", "°•○●□■♤♡◇♧", "☆▪¤《》¡¿"]]
-    static let long: [String: String] = ["ш": "щ", "е": "ё", "ь": "ъ", "у": "ү", "о": "ө", "ү": "у", "ө": "о", "и": "й", "q": "1", "w": "2", "e": "3 é", "r": "4",
+    static let long: [String: String] = ["ф": "1", "ц": "2", "у": "ү 3", "ж": "4", "э": "5", "н": "6", "г": "7", "ш": "щ 8", "ү": "у 9", "з": "0", "е": "ё", "ь": "ъ", "о": "ө", "ө": "о", "и": "й", "q": "1", "w": "2", "e": "3 é", "r": "4",
         "t": "5", "y": "6", "u": "7 ü ү", "i": "8", "o": "9 ö ө", "p": "0", "a": "á", "s": "ş", "c": "ç", "n": "ñ", ".": ", ? ! … :", "?": "¿", "!": "¡",
         "-": "– —", "'": "’ ‘", "\"": "« » “ ”", "₮": "$ € ¥", "0": "°"]
     /// What stands under each key at the bottom of the emoji page: what was used last, the groups of shared/emoji.tsv, and signs put together.
@@ -51,8 +53,8 @@ public enum Keys {
     /// `row`: the height of four rows; Samsung's five share the same room. `globe`: iOS asks some phones to show a key for the next keyboard.
     /// `margin`: room at the sides where nothing is drawn, though it still types the key beside it. The emoji themselves scroll in a view of
     /// their own over three rows: of that page only the last row is here.
-    public static func layout(_ page: Page, width: Double, top: Double, row: Double, globe: Bool = false, form: KeyForm = KeyForm(), margin: Double = 0) -> [Key] {
-        let keys = build(page, width: width, top: top, row: row, globe: globe, make: form.make)
+    public static func layout(_ page: Page, width: Double, top: Double, row: Double, globe: Bool = false, form: KeyForm = KeyForm(), margin: Double = 0, field: Field = .text) -> [Key] {
+        let keys = build(page, width: width, top: top, row: row, globe: globe, make: form.make, field: field)
         if form.place != 0 && page != .emoji { return arrange(keys, form.place, width) }
         guard margin > 0 else { return keys }
         let k = (width - 2 * margin) / width
@@ -76,7 +78,7 @@ public enum Keys {
         }
         return out
     }
-    private static func build(_ page: Page, width: Double, top: Double, row room: Double, globe: Bool, make: Int) -> [Key] {
+    private static func build(_ page: Page, width: Double, top: Double, row room: Double, globe: Bool, make: Int, field: Field) -> [Key] {
         let like = make == KeyForm.samsung && page != .emoji, h = like ? room * 4 / 5 : room, foot = like ? 4 : 3
         var out: [Key] = []
         func add(_ k: Key, _ a: Double, _ b: Double, _ r: Int) { var k = k; k.x = a; k.width = b - a; k.y = top + Double(r) * h; k.height = h; out.append(k) }
@@ -106,9 +108,10 @@ public enum Keys {
             if last { add(Key(.delete, "⌫"), width - side, width, r) }
         }
         let pages = Key(.page, letters ? "123" : "АБВ"), smile = Key(.emoji, "😊"), language = Key(.language, "МН"), space = Key(.space, " "), enter = Key(.enter, "\n")
-        if like { bottom([(pages, 0.14)] + next + [(smile, 0.1), (language, 0.11), (key(","), 0.09), (space, 0.33), (key("."), 0.09), (enter, 0.14)]) }
-        else if make == KeyForm.zev { bottom([(pages, 0.13)] + next + [(language, 0.11), (smile, 0.1), (space, 0.4), (key("."), 0.09), (enter, 0.17)]) }
-        else { bottom([(Key(.page, letters ? "123" : "АБВ"), 0.125)] + next + [(Key(.emoji, "😊"), 0.115), (Key(.language, "МН"), 0.115), (Key(.space, " "), 0.42), (Key(.enter, "\n"), 0.225)]) }
+        let sign: String? = !letters || field == .text ? nil : field == .email ? "@" : "/", also = sign.map { [(key($0), 0.09)] } ?? []
+        if like { bottom([(pages, 0.14)] + next + [(smile, 0.1), (language, 0.11), (key(sign ?? ","), 0.09), (space, 0.33), (key("."), 0.09), (enter, 0.14)]) }
+        else if make == KeyForm.zev { bottom([(pages, 0.13)] + next + [(language, 0.11), (smile, 0.1), (space, sign == nil ? 0.4 : 0.31)] + also + [(key("."), 0.09), (enter, 0.17)]) }
+        else { bottom([(pages, 0.125)] + next + [(smile, 0.115), (language, 0.115), (space, sign == nil ? 0.42 : 0.24)] + also + (sign == nil ? [] : [(key("."), 0.09)]) + [(enter, 0.225)]) }
         return out
     }
     public static func at(_ keys: [Key], _ x: Double, _ y: Double) -> Key? {
