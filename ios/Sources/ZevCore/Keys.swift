@@ -86,7 +86,9 @@ public enum Keys {
         }
         let next = globe ? [(Key(.globe, "🌐"), 0.1)] : []
         if page == .emoji {
-            bottom([(Key(.page, "АБВ"), 0.11)] + next + groups.map { (Key(.emoji, $0), 0.078) } + [(Key(.delete, "⌫"), 0.11)])
+            var row: [(Key, Double)] = [(Key(.page, "АБВ"), 0.11)]; row += next
+            for g in groups { row.append((Key(.emoji, g), 0.078)) }
+            row.append((Key(.delete, "⌫"), 0.11)); bottom(row)
             return out
         }
         let letters = page == .mn || page == .en, unit = width / (page == .mn ? 12 : 10)

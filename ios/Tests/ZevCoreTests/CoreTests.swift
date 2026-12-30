@@ -59,7 +59,8 @@ final class CoreTests: XCTestCase {
           for margin in [0, 3.67] {
             let keys = Keys.layout(p, width: w, top: 44, row: 54, globe: globe, form: KeyForm(make: make), margin: margin)
             XCTAssertEqual(keys.map { $0.x + $0.before }.min()!, margin, accuracy: 1, "nothing is drawn at the edge")
-            for x in stride(from: 1.0, to: w, by: 7) { for y in stride(from: p == .emoji ? 44 + 3 * 54 + 1 : 45.0, to: 44 + 4 * 54, by: 9) { XCTAssertEqual(keys.filter { $0.contains(x, y) }.count, 1, "\(p) \(w) \(x) \(y)") } }
+            let from: Double = p == .emoji ? 207 : 45, to: Double = 260
+            for x in stride(from: 1.0, to: w, by: 7) { for y in stride(from: from, to: to, by: 9) { XCTAssertEqual(keys.filter { $0.contains(x, y) }.count, 1, "\(p) \(w) \(x) \(y)") } }
             guard make == KeyForm.iphone else { continue }
             let drawn = keys.filter { $0.kind == .text && p != .emoji && ($0.y < 44 + 2 * 54 || p == .mn || p == .en) }.map { $0.width - $0.before - $0.after }
             for d in drawn { XCTAssertEqual(d, drawn[0], accuracy: 0.001, "letters are drawn equally wide") }

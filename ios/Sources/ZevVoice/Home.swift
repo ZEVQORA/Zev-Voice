@@ -1189,8 +1189,9 @@ private struct LookColors {
             return Color(red: part(16), green: part(8), blue: part(0))
         }
         if let t { back = [c(t.top), c(t.bottom)]; key = c(t.key); side = c(t.side); text = c(t.text); voice = c(t.voice) }
-        else { back = night ? [c(0x212121), c(0x212121)] : [c(0xD1D4DB), c(0xD1D4DB)]; let glass: Bool = if #available(iOS 26, *) { true } else { false } // as Palette.glass
-            key = .white.opacity(night ? (glass ? 0.164 : 0.3) : 1); side = glass ? key : night ? .white.opacity(0.12) : c(0xABB1BA); text = night ? .white : .black; voice = c(0x0A7CFF) }
+        else { back = night ? [c(0x212121), c(0x212121)] : [c(0xD1D4DB), c(0xD1D4DB)]; var glass = false; if #available(iOS 26, *) { glass = true } // as Palette.glass
+            let lit: Color = .white.opacity(night ? (glass ? 0.164 : 0.3) : 1), low: Color = night ? .white.opacity(0.12) : c(0xABB1BA)
+            key = lit; side = glass ? lit : low; text = night ? .white : .black; voice = c(0x0A7CFF) }
     }
 }
 /// The real key positions, small.
@@ -1214,7 +1215,11 @@ private struct LookPreview: View {
                 if !(form.flat && k.kind == .text) { c.fill(Path(roundedRect: r, cornerRadius: min(CGFloat(form.radius) * 0.85, r.height / 2)), with: .color(k.kind == .text || k.kind == .space ? l.key : l.side)) }
                 let name: String? = switch k.kind { case .shift: "shift"; case .delete: "delete.left"; case .enter: "return"; case .emoji: "face.smiling"; default: nil }
                 if let name { c.draw(Text(Image(systemName: name)).font(.system(size: 14)).foregroundStyle(l.text), at: CGPoint(x: r.midX, y: r.midY)) }
-                else { c.draw(Text(k.kind == .space ? "Монгол" : k.kind == .language ? "EN" : k.text).font(form.font == 1 ? .custom(k.kind == .text ? "Onest-Regular" : "Onest-Medium", fixedSize: k.kind == .text ? 19 : 13) : .system(size: k.kind == .text ? 19 : 13, weight: form.font == 2 ? .bold : .regular)).foregroundStyle(l.text), at: CGPoint(x: r.midX, y: r.midY)) }
+                else {
+                    let word: String = k.kind == .space ? "Монгол" : k.kind == .language ? "EN" : k.text, letter = k.kind == .text, size: CGFloat = letter ? 19 : 13
+                    let face: Font = form.font == 1 ? .custom(letter ? "Onest-Regular" : "Onest-Medium", fixedSize: size) : .system(size: size, weight: form.font == 2 ? .bold : .regular)
+                    c.draw(Text(word).font(face).foregroundStyle(l.text), at: CGPoint(x: r.midX, y: r.midY))
+                }
             }
         }
         .frame(height: 212).clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous)).accessibilityHidden(true).animation(.easeOut(duration: 0.2), value: theme).animation(.easeOut(duration: 0.2), value: form)

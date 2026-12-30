@@ -21,9 +21,12 @@ struct Palette {
     /// stand on a thin shadow. The numbers are measured from both.
     nonisolated(unsafe) static var glass: Bool = { if #available(iOS 26, *) { return true }; return false }()
     static var apple: Palette {
-        Palette(key: glass ? pair(0xFFFFFF, 0.9, 0xFFFFFF, 0.164) : pair(0xFFFFFF, 1, 0xFFFFFF, 0.3), side: glass ? pair(0xFFFFFF, 0.9, 0xFFFFFF, 0.164) : pair(0xABB1BA, 1, 0xFFFFFF, 0.12),
-                down: glass ? pair(0xC3C6CE, 1, 0xFFFFFF, 0.34) : pair(0xFFFFFF, 1, 0xFFFFFF, 0.36), text: pair(0x000000, 1, 0xFFFFFF, 1), quiet: pair(0x3C3C43, 0.6, 0xEBEBF5, 0.6), line: pair(0x3C3C43, 0.2, 0xEBEBF5, 0.18),
-                bubble: pair(0xFFFFFF, 1, 0x6B6B70, 1), voice: color(0x0A7CFF), accent: pair(0x0759C4, 1, 0x0A6FD8, 1), onAccent: color(0xFFFFFF), shadow: glass ? nil : pair(0x000000, 0.3, 0x000000, 0.7))
+        let key = glass ? pair(0xFFFFFF, 0.9, 0xFFFFFF, 0.164) : pair(0xFFFFFF, 1, 0xFFFFFF, 0.3)
+        let side = glass ? key : pair(0xABB1BA, 1, 0xFFFFFF, 0.12)
+        let down = glass ? pair(0xC3C6CE, 1, 0xFFFFFF, 0.34) : pair(0xFFFFFF, 1, 0xFFFFFF, 0.36)
+        let shadow: UIColor? = glass ? nil : pair(0x000000, 0.3, 0x000000, 0.7)
+        return Palette(key: key, side: side, down: down, text: pair(0x000000, 1, 0xFFFFFF, 1), quiet: pair(0x3C3C43, 0.6, 0xEBEBF5, 0.6), line: pair(0x3C3C43, 0.2, 0xEBEBF5, 0.18),
+                       bubble: pair(0xFFFFFF, 1, 0x6B6B70, 1), voice: color(0x0A7CFF), accent: pair(0x0759C4, 1, 0x0A6FD8, 1), onAccent: color(0xFFFFFF), shadow: shadow)
     }
     /// Keys on the user's own picture.
     static func photo(dark: Bool, solid: Double) -> Palette {
@@ -236,9 +239,9 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
     func relayout() {
         guard bounds.width > 0 else { return }
         measure()
-        let room: CGFloat = (bounds.height - Self.strip - lift - 2) / 4
+        let room: CGFloat = (bounds.height - Self.strip - lift - 2) / 4, edge: Double = quietSpace && bounds.width < 500 ? 3.67 : 0
         let now = "\(bounds.size) \(lift) \(page) \(shift) \(capsLock) \(english) \(globe)", same = now == drawn; drawn = now
-        if !same { keys = Keys.layout(page, width: bounds.width, top: Self.strip + lift, row: room, globe: globe, form: form, margin: apples && Palette.glass && bounds.width < 500 ? 3.67 : 0) }
+        if !same { keys = Keys.layout(page, width: bounds.width, top: Self.strip + lift, row: room, globe: globe, form: form, margin: edge) }
         grid.isHidden = page != .emoji
         if !grid.isHidden { grid.fit(CGRect(x: 0, y: Self.strip + lift, width: bounds.width, height: 3 * room), paint) }
         tell()
@@ -268,8 +271,10 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
             let w = (right - left) / CGFloat(max(1, suggestions.count))
             for (i, s) in suggestions.enumerated() { slots.append((CGRect(x: left + CGFloat(i) * w, y: 0, width: w, height: Self.strip), s.text, s.primary, { [weak self] in self?.delegate?.pick(s.text) })) }
         }
-        accessibilityElements = slots.map { slot in element(slot.title, slot.rect, slot.run) } + [mic].compactMap { $0 } + (page == .emoji ? [grid] : [])
-            + keyElements(same)
+        var all: [Any] = slots.map { slot in element(slot.title, slot.rect, slot.run) }
+        if let mic { all.append(mic) }
+        if page == .emoji { all.append(grid) }
+        accessibilityElements = all + keyElements(same)
         same ? setNeedsDisplay(top) : setNeedsDisplay()
     }
     /// Keys like Apple's own.
@@ -367,6 +372,9 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
     }
     private func drawKeys(_ dirty: CGRect) {
         let blank = fingers.values.contains { $0.dragging }, corner = apples && form.shape == 0 ? (Palette.glass ? 8.2 : 5) : CGFloat(form.radius), like = form.make == KeyForm.samsung
+        var big: CGFloat = 21
+        if apples { big = page == .en ? 25 : page == .mn ? 23.5 : 22; if upper, page == .en || page == .mn { big -= 2.5 } }
+        else if !like { big = upper ? 22 : 24; if bounds.width <= 500 { big -= 1 } }
         for k in keys where rect(k).intersects(dirty) {
             let r = seen(k), down = fingers.values.contains { $0.key == k } && !pops(k), plain = k.kind == .text || k.kind == .space
             if page == .emoji {
@@ -385,7 +393,7 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
             if !(form.flat && k.kind == .text && !down) { if let shadow = paint.shadow { fill(r.offsetBy(dx: 0, dy: 1), min(corner, r.height / 2), shadow) }; fill(r, min(corner, r.height / 2), down ? paint.down : plain || k.kind == .shift && upper ? paint.key : paint.side) } // flat: only letters, no boxes
             if blank && k.kind != .space { continue }
             switch k.kind {
-            case .text: label(shown(k), r.insetBy(dx: -2, dy: 0), like ? 21 : apples ? (page == .en ? (upper ? 22.5 : 25) : page == .mn ? (upper ? 21 : 23.5) : 22) : (upper ? 22 : 24) - (bounds.width > 500 ? 0 : 1), paint.text)
+            case .text: label(shown(k), r.insetBy(dx: -2, dy: 0), big, paint.text)
             case .space: if !quietSpace || blank { label(blank ? "" : page == .mn ? "Монгол" : page == .en ? "English" : "зай", r, 15, paint.quiet) }
             case .shift: symbol(capsLock ? "capslock.fill" : shift ? "shift.fill" : "shift", r, 18)
             case .delete: symbol(down ? "delete.left.fill" : "delete.left", r, 18)
