@@ -162,7 +162,7 @@ public class KeyboardServiceTest {
     }
     @Test public void aCopiedCodeOrAddressIsOneTapAway() throws Exception {
         copy(android.content.ClipData.newPlainText("", " 482913 "));
-        open(InputType.TYPE_CLASS_NUMBER, 0); assertTrue(board.stripVisible); shoot("paste-code"); for (String f : new String[]{"mDecorViewVisible", "mIsInputViewShown"}) set(android.inputmethodservice.InputMethodService.class, f, true); tool(0); assertEquals("482913", text());
+        open(InputType.TYPE_CLASS_NUMBER, 0); assertTrue(board.stripVisible); settle(); shoot("paste-code"); for (String f : new String[]{"mDecorViewVisible", "mIsInputViewShown"}) set(android.inputmethodservice.InputMethodService.class, f, true); tool(0); assertEquals("482913", text());
         copy(android.content.ClipData.newPlainText("", "Таны код 482913")); open(InputType.TYPE_CLASS_NUMBER, 0); assertFalse(board.stripVisible);
         open(PASSWORD, 0); assertFalse("never in a password", board.stripVisible);
     }
