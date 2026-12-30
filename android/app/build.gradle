@@ -1,8 +1,9 @@
 plugins { id 'com.android.application' }
 
-// ZEV_API_BASE_URL: release must be HTTPS (-PzevApiBaseUrl=https://...). Empty = app shows "not configured".
-def releaseApi = (project.findProperty('zevApiBaseUrl') ?: '').toString()
-if (releaseApi && !releaseApi.startsWith('https://')) throw new GradleException('zevApiBaseUrl must start with https://')
+// ZEV_API_BASE_URL: a release always has our server, without being told: 0.30 to 0.32 went out with none and could not hear anybody.
+// -PzevApiBaseUrl=https://... is for another server.
+def releaseApi = (project.findProperty('zevApiBaseUrl') ?: 'https://zev-voice-api-lovat.vercel.app').toString()
+if (!releaseApi.startsWith('https://')) throw new GradleException('zevApiBaseUrl must start with https://')
 def debugApi = project.hasProperty('zevApiBaseUrlDebug') ? project.property('zevApiBaseUrlDebug').toString() : 'http://10.0.2.2:8000'
 
 // Sign-in for voice: the Firebase "Web API key". Public by design, and never the Gemini key.
@@ -11,7 +12,7 @@ def keyFile = file('../../app/web-key.txt')
 def firebaseKey = (project.findProperty('zevFirebaseKey') ?: (keyFile.exists() ? keyFile.text.trim() : '')).toString()
 if (firebaseKey && !firebaseKey.startsWith('AIza')) throw new GradleException('zevFirebaseKey must be the Firebase Web API key (AIza...)')
 gradle.taskGraph.whenReady { graph ->
-    if (releaseApi && !firebaseKey && graph.allTasks.any { it.name.endsWith('Release') }) throw new GradleException('A release with a server needs zevFirebaseKey')
+    if (!firebaseKey && graph.allTasks.any { it.name.endsWith('Release') }) throw new GradleException('A release with a server needs zevFirebaseKey')
 }
 
 // A separately installed mobile test build. Never replace the signed production app.
@@ -27,8 +28,8 @@ android {
         applicationId (preview ? 'com.zevqora.zevvoice.preview017' : 'com.zevqora.zevvoice')
         minSdk 26
         targetSdk 36
-        versionCode 32
-        versionName '0.32'
+        versionCode 33
+        versionName '0.33'
         manifestPlaceholders = [zevFirebaseKey: firebaseKey, zevApiBaseUrl: releaseApi, appLabel: (preview ? 'Zev Voice Preview' : 'Zev Voice')]
     }
     // A bundle for Google Play is signed here, with the key the site's APK has: ZEV_KEYSTORE is its file, ZEV_KEYSTORE_PASSWORD_FILE

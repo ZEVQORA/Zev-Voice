@@ -3,6 +3,7 @@ import base64
 import hashlib
 import json
 import re
+import sys
 from pathlib import Path
 
 import pytest
@@ -39,6 +40,13 @@ def test_installed_phones_are_told_about_the_same_files():
         assert re.fullmatch(r"/downloads/Zev-Voice-[0-9.]+-(Android\.apk|iPhone\.ipa)", new["url"])
     code = json.loads((SITE / "public/updates/android.json").read_text(encoding="utf-8"))["code"]
     assert isinstance(code, int) and code >= 15
+
+
+def test_the_android_app_on_the_site_knows_our_server():
+    """0.30, 0.31 and 0.32 went out without its address: typing worked, speaking said "Серверийн хаяг тохируулаагүй"."""
+    sys.path.insert(0, str(ROOT / "scripts"))
+    from release_phones import has_server
+    assert has_server(SITE / "public" / json.loads((SITE / "public/updates/android.json").read_text(encoding="utf-8"))["url"][1:])
 
 
 def check(file: bytes, signature: str, version: str) -> None:

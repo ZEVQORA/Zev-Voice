@@ -105,7 +105,7 @@ cd android && gradle :app:assembleDebug -PzevApiBaseUrlDebug=https://<api-хая
 Сайтын Android файл нь `com.zevqora.zevvoice` нэртэй, өөр түлхүүртэй (Nero-д байгаа, SHA-256 `1d1ab997…c92fd`). Түлхүүрээ алдвал суулгасан хүмүүс шинэчилж чадахгүй, дахин суулгана. Repo-д хэзээ ч бүү оруул:
 
 ```bash
-cd android && gradle :app:assembleRelease -PzevApiBaseUrl=https://zev-voice-api-lovat.vercel.app
+cd android && gradle :app:assembleRelease
 zipalign -p -f 4 app/build/outputs/apk/release/app-release-unsigned.apk aligned.apk
 apksigner sign --ks zev-voice-android.keystore --out Zev-Voice.apk aligned.apk
 ```
