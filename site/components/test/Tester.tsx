@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import { misspelled } from "@/lib/entry";
 import { useLang } from "@/lib/i18n";
 import { TEST } from "@/lib/test";
 import Field from "../account/Field";
@@ -28,7 +29,7 @@ export default function Tester() {
   const submit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault(); if (state === "leave") return void send("DELETE", { id: place.current }, "left");
     const f = new FormData(e.currentTarget), email = String(f.get("email")).trim(), phone = String(f.get("phone")).trim();
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return setBad("email");
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || misspelled(email)) return setBad("email");
     if (phone.length < 2) return setBad("phone");
     void send("POST", { email, phone, website: String(f.get("website") ?? "") }, "done");
   };

@@ -981,6 +981,7 @@ public final class SetupActivity extends Activity {
     static String says(String code) {
         switch (code) {
             case "bad_email": return "Имэйл хаягаа шалгана уу";
+            case "gmail": return "Имэйлийн төгсгөлийг @gmail.com гэж бичээрэй";
             case "no_password": return "Нууц үгээ оруулна уу";
             case "weak_password": return "Нууц үг 8-аас доошгүй тэмдэгттэй байна";
             case "wrong_password": return "Имэйл эсвэл нууц үг буруу байна";

@@ -35,7 +35,10 @@ final class Account {
 
     /** Each returns null on success or an error code. "unconfirmed": the email with the link is on its way. */
     String signIn(String address, String password) { return enter("signInWithPassword", address, password); }
-    String create(String address, String password) { return enter("signUp", address, password); }
+    String create(String address, String password) { return misspelled(address) ? "gmail" : enter("signUp", address, password); }
+    /** Gmail misspelled so that no letter can reach it. shared/mail.tsv */
+    static boolean misspelled(String address) { return NO_MAIL.contains(address.substring(address.lastIndexOf('@') + 1).trim().toLowerCase(java.util.Locale.ROOT)); }
+    private static final java.util.List<String> NO_MAIL = java.util.Arrays.asList("gmail.co", "gmail.cm", "gmail.om", "gmail.con", "gmail.cim", "gmail.comm", "gmail.vom", "gmail.xom", "gmail.mn", "gmai.com", "gmial.com", "gmal.com", "gmaill.com");
     private String enter(String how, String address, String password) {
         Reply r = post(users + "/v1/accounts:" + how, "{\"email\":" + quote(address.trim()) + ",\"password\":" + quote(password) + ",\"returnSecureToken\":true}");
         if (r.status != 200) return r.error();

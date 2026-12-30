@@ -39,13 +39,18 @@ export function markMember() {
 
 export const LEAST = 8; // characters in a new password, the same as in the apps
 export type Where = "email" | "password" | "both" | "form";
-export type Said = "noEmail" | "badEmail" | "noPassword" | "exists" | "wrong" | "weak" | "easy" | "wait" | "again" | "network" | "failed";
+export type Said = "noEmail" | "badEmail" | "gmail" | "noPassword" | "exists" | "wrong" | "weak" | "easy" | "wait" | "again" | "network" | "failed";
 export type Bad = { at: Where; say: Said };
+
+/** Gmail misspelled so that no letter can reach it. The same list and answers in the apps: shared/mail.tsv. */
+const NO_MAIL = ["gmail.co", "gmail.cm", "gmail.om", "gmail.con", "gmail.cim", "gmail.comm", "gmail.vom", "gmail.xom", "gmail.mn", "gmai.com", "gmial.com", "gmal.com", "gmaill.com"];
+export const misspelled = (email: string) => NO_MAIL.includes(email.trim().toLowerCase().split("@").pop()!);
 
 /** What can be said about a form before anything is sent. A password is only ever looked at, never changed. */
 export function check(mode: Entry, email: string, password: string): Bad | null {
   if (!email) return { at: "email", say: "noEmail" };
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return { at: "email", say: "badEmail" };
+  if (mode !== "in" && misspelled(email)) return { at: "email", say: "gmail" };
   if (mode === "forgot") return null;
   if (!password) return { at: "password", say: "noPassword" };
   return mode === "up" && password.length < LEAST ? { at: "password", say: "weak" } : null;

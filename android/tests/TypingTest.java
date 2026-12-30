@@ -59,6 +59,7 @@ public class TypingTest {
         }
         for (String line : Files.readAllLines(Paths.get("../shared/copied.tsv"), StandardCharsets.UTF_8)) if (!line.startsWith("#")) { String[] p = line.split("\t"); same(p[1].equals("yes"), Orders.copied(p[0]), "about what was copied: " + p[0]); }
         for (String line : Files.readAllLines(Paths.get("../shared/risky.tsv"), StandardCharsets.UTF_8)) if (!line.startsWith("#")) { String[] p = line.split("\t"); same(p[1].equals("yes"), Clips.risky(p[0]), "risky: " + p[0]); }
+        for (String line : Files.readAllLines(Paths.get("../shared/mail.tsv"), StandardCharsets.UTF_8)) if (!line.startsWith("#")) { String[] p = line.split("\t"); same(p[1].equals("yes"), Account.misspelled(p[0]), "misspelled Gmail: " + p[0]); }
         Clips clips = new Clips(); clips.add("нэг", 1000); clips.add("хоёр\nмөр \\ зураас", 2000); clips.add("гурав", 3000); clips.add("нэг", 4000); clips.add("  ", 5000);
         same(3, clips.list(5000).size(), "the same text once, nothing empty"); same("нэг", clips.list(5000).get(0).text, "the newest first"); clips.pin(clips.list(5000).get(2), true); same("хоёр\nмөр \\ зураас", clips.list(5000).get(0).text, "pinned ones on top");
         same(1, clips.list(5000 + Clips.LIFE).size(), "only the pinned one after an hour"); Clips other = new Clips(); other.decode(clips.encode()); same("хоёр\nмөр \\ зураас", other.list(0).get(0).text, "as it was, lines and all");
