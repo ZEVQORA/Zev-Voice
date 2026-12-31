@@ -1,0 +1,28 @@
+# What is said after "Зэв ээ," and what the device does by itself, without asking the server. "-": the server does it. remember: said for short, the whole text.
+Буцаа.	undo
+буцаагаач	undo
+Буцааж өгөөч.	undo
+саяныхыг устга	undo
+Саяныхыг арилгаарай.	undo
+undo	undo
+Устга.	clear
+Үүнийг устгаач.	clear
+Бүгдийг устга!	clear
+бүгдийг нь арилга	clear
+Delete everything.	clear
+Латинаар бич.	latin
+Үүнийг латин болгоод өгөөч.	latin
+латин үсгээр болго	latin
+Кирилл болго.	cyrillic
+Энийг кириллээр бичээч	cyrillic
+кирилл үсгээр хөрвүүл	cyrillic
+Миний дугаар бол 99112233 гэж сана.	remember	миний дугаар	99112233
+миний хаяг гэдэг нь Дархан, 5-р баг гэж санаарай	remember	миний хаяг	Дархан, 5-р баг
+Ажлын имэйл гэхэд office@zevqora.mn гэдгийг хадгал.	remember	ажлын имэйл	office@zevqora.mn
+Энийг илүү зөөлөн болго.	-
+Үүнд хариу бич.	-
+Маргаашийн уулзалтыг буцаасан гэж бич.	-
+Сүүлийн өгүүлбэрийг устга.	-
+Маргааш ирнэ гэж сана	-
+Латинаар бичсэнийг минь зас	-
+Can you make it more gentle?	-

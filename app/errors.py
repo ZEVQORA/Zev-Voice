@@ -41,6 +41,17 @@ AUDIO_TOO_LONG = "audio_too_long"
 UNSUPPORTED_AUDIO_FORMAT = "unsupported_audio_format"
 ENGINE_NOT_READY = "engine_not_ready"
 ENGINE_ERROR = "engine_error"
+UNAUTHORIZED = "unauthorized"
+FORBIDDEN = "forbidden"
+RATE_LIMITED = "rate_limited"
+MAIL_UNAVAILABLE = "mail_unavailable"
+MAIL_SIGN_IN = "mail_sign_in"
+PAYMENT_UNAVAILABLE = "payment_unavailable"
+CODE_UNKNOWN = "code_unknown"
+CODE_USED = "code_used"
+CODE_LOWER = "code_lower"
+QUOTA_EXCEEDED = "quota_exceeded"
+PLAN_REQUIRED = "plan_required"
 BUSY = "busy"
 TIMEOUT = "timeout"
 NOT_FOUND = "not_found"
@@ -59,6 +70,7 @@ def envelope(request_id: str, code: str, message: str) -> dict:
 def error_response(request: Request, status_code: int, code: str, message: str,
                    headers: dict[str, str] | None = None) -> JSONResponse:
     rid = request_id_of(request)
+    request.state.refused = (status_code, code, message)  # counted by app/guard.py
     all_headers = {"X-Request-ID": rid, **(headers or {})}
     return JSONResponse(envelope(rid, code, message), status_code=status_code, headers=all_headers)
 

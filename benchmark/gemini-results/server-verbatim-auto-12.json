@@ -1,0 +1,30 @@
+{
+  "kind": "server",
+  "model": "gemini-transcribe-1",
+  "mode": "VERBATIM",
+  "languages": "auto",
+  "vocabulary": 0,
+  "measured_at": "2026-12-22T11:45:55Z",
+  "accuracy": {
+    "clips": 12,
+    "char_errors": 65,
+    "chars": 1437,
+    "word_errors": 34,
+    "words": 233,
+    "reviewed": 0,
+    "critical_errors": 0,
+    "no_output": 0,
+    "cer": 0.04523312456506611,
+    "wer": 0.1459227467811159,
+    "critical_rate": null
+  },
+  "failures": 0,
+  "seconds": {
+    "final_s": {
+      "median": 0.619,
+      "max": 0.867,
+      "p95": 0.867,
+      "n": 12
+    }
+  }
+}

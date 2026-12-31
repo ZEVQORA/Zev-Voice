@@ -1,0 +1,32 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Microphone is opened only after the user taps the microphone key; INTERNET is only for the ZEV API and sign-in. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO"/>
+    <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- A new version of this app itself, after a tap (src/site, Updater). src/store/AndroidManifest.xml takes both out for Google Play. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
+    <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION"/>
+    <application android:label="${appLabel}" android:icon="@mipmap/ic_launcher" android:theme="@android:style/Theme.Material.Light.NoActionBar"
+        android:allowBackup="false" android:dataExtractionRules="@xml/data_extraction_rules" android:enableOnBackInvokedCallback="false" android:networkSecurityConfig="@xml/network_security_config">
+        <meta-data android:name="ZEV_API_BASE_URL" android:value="${zevApiBaseUrl}"/>
+        <meta-data android:name="ZEV_FIREBASE_KEY" android:value="${zevFirebaseKey}"/>
+        <activity android:name="com.zevqora.zevvoice.SetupActivity" android:exported="true" android:launchMode="singleTask" android:windowSoftInputMode="adjustResize">
+            <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+            <!-- Back from Google's page in the browser, by way of our site. It is taken only as the answer to a question this app asked. -->
+            <intent-filter><action android:name="android.intent.action.VIEW"/><category android:name="android.intent.category.DEFAULT"/><category android:name="android.intent.category.BROWSABLE"/><data android:scheme="zevvoice" android:host="google"/></intent-filter>
+            <!-- "Back to the app" on our page after paying. It says nothing: the app asks our server whether it was paid. -->
+            <intent-filter><action android:name="android.intent.action.VIEW"/><category android:name="android.intent.category.DEFAULT"/><category android:name="android.intent.category.BROWSABLE"/><data android:scheme="zevvoice" android:host="paid"/></intent-filter>
+            <!-- A voice message or a recording shared from another app. Only a content: address is read, and never one of our own (Recording.allowed). -->
+            <intent-filter android:label="Бичвэр болгох"><action android:name="android.intent.action.SEND"/><category android:name="android.intent.category.DEFAULT"/><data android:mimeType="audio/*"/><data android:mimeType="application/ogg"/><data android:mimeType="video/mp4"/></intent-filter>
+        </activity>
+        <!-- Text selected in any app: "Зэвээс асуух" in the phone's own menu, beside "Copy". It shows an answer and gives nothing back to that app. -->
+        <activity android:name="com.zevqora.zevvoice.ReadActivity" android:exported="true" android:label="Зэвээс асуух" android:excludeFromRecents="true" android:taskAffinity="" android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|keyboard" android:windowSoftInputMode="adjustResize" android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter><action android:name="android.intent.action.PROCESS_TEXT"/><category android:name="android.intent.category.DEFAULT"/><data android:mimeType="text/plain"/></intent-filter>
+        </activity>
+        <!-- The phone's own picture chooser for the keyboard; nobody else can open it. -->
+        <activity android:name="com.zevqora.zevvoice.PickActivity" android:exported="false" android:excludeFromRecents="true" android:taskAffinity="" android:configChanges="orientation|screenSize|keyboardHidden" android:theme="@android:style/Theme.Translucent.NoTitleBar"/>
+        <service android:name="com.zevqora.zevvoice.ZevKeyboard" android:label="${appLabel}" android:permission="android.permission.BIND_INPUT_METHOD" android:exported="true">
+            <intent-filter><action android:name="android.view.InputMethod"/></intent-filter>
+            <meta-data android:name="android.view.im" android:resource="@xml/input_method"/>
+        </service>
+    </application>
+</manifest>

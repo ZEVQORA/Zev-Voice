@@ -1,0 +1,30 @@
+{
+  "kind": "batch",
+  "model": "gemini-transcribe-1",
+  "mode": "SMART",
+  "languages": "auto",
+  "vocabulary": 0,
+  "measured_at": "2026-12-22T11:40:07Z",
+  "accuracy": {
+    "clips": 12,
+    "char_errors": 71,
+    "chars": 1437,
+    "word_errors": 33,
+    "words": 233,
+    "reviewed": 0,
+    "critical_errors": 0,
+    "no_output": 0,
+    "cer": 0.049408489909533754,
+    "wer": 0.14163090128755365,
+    "critical_rate": null
+  },
+  "failures": 0,
+  "seconds": {
+    "final_s": {
+      "median": 0.541,
+      "max": 0.633,
+      "p95": 0.633,
+      "n": 12
+    }
+  }
+}

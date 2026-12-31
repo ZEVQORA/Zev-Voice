@@ -1,0 +1,46 @@
+/* The team: a night over the steppe, and three stars to visit. */
+.tm { position: relative; color: #fff; overflow-x: clip; }
+.tm-stage { position: sticky; top: 0; height: 100vh; height: 100lvh; margin-bottom: -100vh; margin-bottom: -100lvh; pointer-events: none; } .tm-stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.tm-tag { position: absolute; left: 0; top: 0; opacity: 0; font-size: clamp(14px, 1.02vw, 18px); line-height: 1.4; font-weight: 520; color: #c3dcf8; } .tm-tag > * { position: absolute; left: clamp(76px, 6.4vw, 120px); top: -0.75em; width: 12.5em; }
+.tm-tag > i { left: clamp(42px, 3.4vw, 62px); top: 0; width: clamp(24px, 2.2vw, 44px); height: 1px; background: #76c8fc; opacity: 0.8; }
+.tm-by { position: sticky; z-index: 2; top: 0; height: 100vh; height: 100svh; margin-bottom: -100vh; margin-bottom: -100svh; pointer-events: none; } .tm-by .hero-by-in { filter: drop-shadow(0 1px 7px rgb(2 14 44 / 0.6)); } /* the same place, size and way out as on the home page */
+.tm-part { position: relative; display: grid; align-items: center; padding: 0 var(--pad); }
+.tm-say { position: relative; z-index: 2; max-width: min(46vw, 46rem); }
+.tm-open { min-height: 100svh; padding-top: 11svh; padding-bottom: clamp(150px, 27svh, 300px); } .tm-open .lead { margin-top: clamp(14px, 2.4vh, 24px); max-width: 27em; color: #d5e6fb; }
+.tm-one { min-height: 118svh; } .tm-one:nth-of-type(3) .tm-say { margin-left: auto; width: min(46vw, 46rem); }
+.tm-one h2 { font-size: clamp(2.2rem, 4.5vw, 5.2rem); font-weight: 720; letter-spacing: -0.045em; line-height: 1.04; }
+.tm-role { margin-top: clamp(10px, 1.1vw, 20px); font-size: clamp(1.1rem, 1.5vw, 1.8rem); font-weight: 640; letter-spacing: -0.02em; line-height: 1.3; color: #8fd2ff; text-wrap: balance; }
+.tm-does { margin-top: clamp(12px, 1.2vw, 22px); max-width: 31em; font-size: clamp(1.05rem, 1.24vw, 1.5rem); line-height: 1.55; color: #dbe9fb; text-wrap: pretty; }
+.tm-links { display: flex; flex-wrap: wrap; gap: 6px 26px; margin-top: clamp(12px, 1.4vw, 24px); font-size: clamp(1rem, 1.1vw, 1.3rem); } .tm-links a { padding: 5px 0; }
+html:not([data-reduced]) .tm-one .tm-say > :not(h2) { transition: opacity 0.7s linear, translate 0.9s var(--ease-out); } html:not([data-reduced]) .tm-one .tm-say:has(> h2:not([data-in])) > :not(h2) { opacity: 0; translate: 0 26px; } .tm-one .tm-role { transition-delay: 0.22s !important; } .tm-one .tm-does { transition-delay: 0.32s !important; } .tm-one .tm-links { transition-delay: 0.42s !important; }
+.tm-end { min-height: 128svh; grid-template-rows: 1fr auto; padding: 0; } .tm-end .tm-say { max-width: none; padding: 0 var(--pad); margin-top: 74svh; text-align: center; align-self: start; } .tm-mail { margin-top: clamp(12px, 1.6vw, 26px); font-size: clamp(1.35rem, 3vw, 3.6rem); font-weight: 660; letter-spacing: -0.035em; color: #9fd8ff; } .tm-end .ft { z-index: 3; margin-bottom: 0; background: #02143a; box-shadow: 0 0 0 100vmax #02143a; clip-path: inset(0 -100vmax); }
+/* the same steppe, asleep: only the three gers still have a fire. It is never cut at the top: on a low screen the whole picture gets smaller */
+.tm-land { --iw: max(min(160vw, 268svh), 101vw, 1500px); --ix: max(calc(78vw - var(--iw) * 0.8235), calc(100% - var(--iw))); position: absolute; z-index: 1; inset: auto 0 0; height: calc(var(--iw) * 0.1484); overflow: hidden; pointer-events: none; }
+.tm-land img { position: absolute; bottom: 0; left: var(--ix); width: var(--iw); max-width: none; height: auto; }
+.tm-land::after { content: ""; position: absolute; inset: 0; background: linear-gradient(transparent 50%, rgb(2 20 58 / 0.9) 92%, #02143a); }
+.tm-land > i { position: absolute; z-index: 1; left: calc(var(--ix) + var(--iw) * var(--x)); bottom: calc(var(--iw) * var(--y)); width: calc(var(--iw) * 0.05); aspect-ratio: 1; translate: -50% 50%; background: radial-gradient(closest-side, rgb(255 190 105 / 0.5), rgb(255 150 60 / 0.16) 45%, transparent); animation: tm-fire 3.1s ease-in-out infinite alternate; } .tm-land > i:nth-of-type(2) { animation-duration: 2.3s; } .tm-land > i:nth-of-type(3) { animation-duration: 3.9s; }
+@keyframes tm-fire { 0%, 100% { opacity: 1; } 35% { opacity: 0.5; } 60% { opacity: 0.85; } 80% { opacity: 0.35; } }
+.tm-end > .tm-land { grid-area: 1 / 1 / 2 / -1; } /* it ends where the footer begins */
+.tm-open .tm-land { -webkit-mask: linear-gradient(#000 52%, transparent 98%); mask: linear-gradient(#000 52%, transparent 98%); }
+.tm-open .accent .c { background-image: linear-gradient(178deg, #d3ecff 14%, #7cc8ff 82%); }
+
+html[data-reduced] .tm-stage, html[data-reduced] .tm-by { position: absolute; left: 0; right: 0; margin: 0; } html[data-reduced] .tm-one { min-height: 0; padding-top: 9svh; padding-bottom: 9svh; } html[data-reduced] .tm-end { min-height: 0; } html[data-reduced] .tm-end .tm-say { margin: 12svh 0 max(240px, 32svh); }
+
+/* a phone on its side */
+@media (min-width: 560px) and (max-width: 899px) and (max-height: 540px) {
+  .tm-part { padding: 0 22px; } .tm-say { max-width: 54vw; } .tm-one:nth-of-type(3) .tm-say { width: 50vw; }
+  .tm-open { padding: 72px 22px 60px; } .tm-open .tm-land { display: none; } .tm-open .h-l { font-size: 2.3rem; } .tm-open .lead { margin-top: 8px; font-size: 1rem; line-height: 1.45; }
+  .tm-tag { font-size: 12.5px; } .tm-tag > * { left: 46px; width: 9.4em; } .tm-tag > i { left: 26px; width: 15px; }
+  .tm-one h2 { font-size: 2.1rem; } .tm-does { font-size: 1rem; line-height: 1.5; } .tm-links { gap: 4px 17px; font-size: 15px; }
+  .tm-end { padding: 0; } .tm-end .tm-say { margin: 74svh 0 150px; } .tm-land { --iw: 124vw; --ix: -24vw; height: calc(var(--iw) * 0.148); }
+}
+@media (max-width: 559px), (max-width: 899px) and (min-height: 541px) {
+  .tm-by .hero-by { left: 22px; }
+  .tm-part { padding: 0 22px; } .tm-say, .tm-one:nth-of-type(3) .tm-say { width: auto; max-width: none; margin: 0; }
+  .tm-open { align-items: end; padding: max(33svh, 236px) 22px max(11svh, 84px); } .tm-open .tm-land { display: none; }
+  .tm-tag { font-size: 13px; } .tm-tag > * { left: 46px; width: 9.2em; top: 0; translate: 0 calc(0.7em - 100%); } .tm-tag > i { left: 26px; width: 15px; translate: none; } /* its last line stands by the belt, clear of the leg below */
+  .tm-one { min-height: 108svh; } .tm-one h2 { font-size: clamp(1.7rem, 8.8vw, 4rem); } .tm-links { gap: 4px 17px; font-size: 15px; } .tm-links a { padding: 8px 0; }
+  .tm-end { min-height: 0; padding: 0; } .tm-end .tm-say { padding: 0 22px; margin: 50svh 0 200px; } .tm-land { --iw: 1500px; --ix: max(calc(50% - 1236px), calc(100% - 1500px)); height: 222px; }
+}
+
+.tm-call { display: flex; justify-content: center; gap: 28px; margin-top: 18px; font-size: 1.25rem; font-weight: 620; }

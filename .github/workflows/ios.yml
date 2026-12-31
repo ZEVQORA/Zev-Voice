@@ -1,0 +1,174 @@
+name: iOS
+# A Mac minute costs ten ordinary ones on GitHub's free plan, so this runs only when the iPhone code changes.
+on:
+  push:
+    branches-ignore: [main]  # built in the branch already; a private repository pays for every minute
+    paths: [ios/**, shared/**, .github/workflows/ios.yml, "!**.md"]
+  workflow_dispatch:
+    inputs:
+      testflight: { description: "Send to TestFlight (needs the four secrets in docs/testflight.md)", type: boolean, default: false }
+      version: { description: "Version in the App Store, higher than the last one", type: string, default: "1.0" }
+permissions: { contents: read }
+concurrency: { group: "ios-${{ github.ref }}", cancel-in-progress: true }
+jobs:
+  build:
+    # Apple silicon machines were taken all day on 2026-12-25 and the job never started. This one builds the same files.
+    runs-on: macos-15-intel
+    timeout-minutes: 60
+    defaults: { run: { working-directory: ios } }
+    steps:
+      - uses: actions/checkout@v5
+      # Homebrew builds it from source on Intel, six minutes. This is the project's own release, pinned.
+      - name: Make the Xcode project
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/xcodegen.zip" https://github.com/yonaskolb/XcodeGen/releases/download/2.44.1/xcodegen.zip
+          echo "a2e905fb68446e9bb4008cdfe2e13e3f176d0cbcca828b71770f8e53fca91b73  $RUNNER_TEMP/xcodegen.zip" | shasum -a 256 -c
+          unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP" && "$RUNNER_TEMP/xcodegen/bin/xcodegen" && xcodebuild -version
+      # The words that come while speaking use a WebSocket, which Swift has on Apple's systems only.
+      - name: Test the shared code
+        run: |
+          python3 -m venv "$RUNNER_TEMP/v" && "$RUNNER_TEMP/v/bin/pip" -q install websockets==16.0
+          "$RUNNER_TEMP/v/bin/python" Tests/live_server.py 8123 & one=$!; "$RUNNER_TEMP/v/bin/python" Tests/plans_server.py 8124 & trap "kill $one $!" EXIT; sleep 2
+          set -o pipefail; ZEV_LIVE_TEST=http://127.0.0.1:8123 ZEV_PLANS_PORT=8124 swift test 2>&1 | tee test.log | tail -15 || { grep -E 'error:' test.log | head -20 | sed 's/^/::error::/'; exit 1; }
+          grep -q "testLiveLine.*passed" test.log && grep -q "testBuying.*passed" test.log
+      - name: Build for the simulator
+        run: |
+          set -o pipefail
+          xcodebuild -project ZevVoice.xcodeproj -scheme ZevVoice -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build ARCHS="$(uname -m)" CODE_SIGNING_ALLOWED=NO build > build.log 2>&1 || {
+            grep -E 'error:' build.log | sort -u | head -40 | sed 's/^/::error::/'; tail -40 build.log; exit 1; }
+          grep -c 'warning:' build.log || true
+          p=build/Build/Products/Debug-iphonesimulator
+          xcrun -sdk iphonesimulator swiftc -swift-version 5 -target "$(uname -m)-apple-ios17.0-simulator" -I "$p" -L "$p" -lZevCore \
+            Tests/Pictures/main.swift Sources/ZevKeyboard/KeyboardView.swift Sources/ZevKeyboard/MicButton.swift Sources/ZevKeyboard/AnswerCard.swift Sources/ZevKeyboard/ClipList.swift -o build/pictures
+      - name: Open it and take pictures
+        run: |
+          id=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print([x['udid'] for k in sorted(d) if 'iOS' in k for x in d[k] if x['name'].startswith('iPhone')][-1])")
+          xcrun simctl boot "$id" && xcrun simctl bootstatus "$id" -b
+          xcrun simctl install "$id" build/Build/Products/Debug-iphonesimulator/ZevVoice.app
+          xcrun simctl launch "$id" com.zevqora.zevvoice
+          sleep 12; mkdir -p shots; xcrun simctl io "$id" screenshot shots/light.png
+          xcrun simctl spawn "$id" launchctl list | grep -q com.zevqora.zevvoice || { echo "::error::The app closed by itself"; exit 1; }
+          # A busy machine needs longer to open the app: an empty picture is a small file. After a minute it is a real problem.
+          shot() { for _ in $(seq 12); do sleep 5; xcrun simctl io "$id" screenshot "$1"; [ "$(stat -f %z "$1")" -gt 60000 ] && return; done; echo "::error::$1 stayed empty"; exit 1; }
+          xcrun simctl ui "$id" appearance dark; sleep 4; xcrun simctl io "$id" screenshot shots/dark.png
+          for tab in 0 1 2 3 4; do xcrun simctl terminate "$id" com.zevqora.zevvoice || true; xcrun simctl launch "$id" com.zevqora.zevvoice -welcomed 1 -openTab $tab; shot shots/tab$tab-dark.png; done
+          xcrun simctl ui "$id" appearance light
+          for tab in 0 1 2 3 4; do xcrun simctl terminate "$id" com.zevqora.zevvoice || true; xcrun simctl launch "$id" com.zevqora.zevvoice -welcomed 1 -openTab $tab; shot shots/tab$tab.png; done
+          # A recording that becomes text: nothing chosen, working, done, failed.
+          for n in 1 2 3 4; do xcrun simctl terminate "$id" com.zevqora.zevvoice || true; xcrun simctl launch "$id" com.zevqora.zevvoice -welcomed 1 -openTab 1 -openRecording $n; shot shots/recording$n.png; done
+          xcrun simctl terminate "$id" com.zevqora.zevvoice || true; xcrun simctl launch "$id" com.zevqora.zevvoice -welcomed 1 -openTab 2 -openAbout 1; shot shots/about.png
+          xcrun simctl spawn "$id" "$PWD/build/pictures" "$PWD/shots" "$PWD/../android/app/src/main/res/drawable-nodpi/sky_day.webp" && ls shots
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: iphone, path: "ios/shots\nios/build.log", if-no-files-found: ignore }
+      # For testing with a free Apple ID, see docs/iphone-free.md. The signature only carries the entitlements;
+      # the installing tool replaces it with the tester's own.
+      - name: Build the file for a real iPhone
+        run: |
+          xcodebuild -project ZevVoice.xcodeproj -scheme ZevVoice -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' \
+            -derivedDataPath build CODE_SIGNING_ALLOWED=NO build > device.log 2>&1 || {
+            grep -E 'error:' device.log | sort -u | head -40 | sed 's/^/::error::/'; tail -40 device.log; exit 1; }
+          rm -rf Payload && mkdir Payload && cp -R build/Build/Products/Release-iphoneos/ZevVoice.app Payload/
+          app=Payload/ZevVoice.app
+          codesign -f -s - --entitlements Support/App.entitlements "$app/PlugIns/ZevKeyboard.appex"
+          codesign -f -s - --entitlements Support/App.entitlements "$app"
+          codesign --verify --deep --strict "$app"
+          for x in "$app" "$app/PlugIns/ZevKeyboard.appex"; do codesign -d --entitlements - "$x" 2>/dev/null | grep -q group.com.zevqora.zevvoice; lipo -archs "$x/$(defaults read "$PWD/$x/Info" CFBundleExecutable)"; done
+          zip -qry ZevVoice.ipa Payload && ls -la ZevVoice.ipa
+      - uses: actions/upload-artifact@v4
+        with: { name: ZevVoice-ipa, path: ios/ZevVoice.ipa, if-no-files-found: error }
+
+  # Beside the first job, not after it: together they are longer than an hour.
+  store:
+    runs-on: macos-15-intel
+    timeout-minutes: 60
+    defaults: { run: { working-directory: ios } }
+    steps:
+      - uses: actions/checkout@v5
+      # Homebrew builds it from source on Intel, six minutes. This is the project's own release, pinned.
+      - name: Make the Xcode project
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/xcodegen.zip" https://github.com/yonaskolb/XcodeGen/releases/download/2.44.1/xcodegen.zip
+          echo "a2e905fb68446e9bb4008cdfe2e13e3f176d0cbcca828b71770f8e53fca91b73  $RUNNER_TEMP/xcodegen.zip" | shasum -a 256 -c
+          unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP" && "$RUNNER_TEMP/xcodegen/bin/xcodegen" && xcodebuild -version
+      # Apple takes only what its newest tools built. The same code for the App Store: no buying, no updating itself (docs/stores.md).
+      - name: The App Store build, with Xcode 26
+        run: |
+          x=$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1); [ -n "$x" ] || { echo "::error::No Xcode 26 here"; exit 1; }
+          export DEVELOPER_DIR="$x/Contents/Developer"; xcodebuild -version
+          cp Support/App-Info.plist "$RUNNER_TEMP/App-Info.plist"; plutil -remove UIBackgroundModes Support/App-Info.plist
+          xcodebuild -project ZevVoice.xcodeproj -scheme ZevVoice -configuration Release -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath store ARCHS="$(uname -m)" CODE_SIGNING_ALLOWED=NO SWIFT_ACTIVE_COMPILATION_CONDITIONS=STORE build > store.log 2>&1 || {
+            grep -E 'error:' store.log | sort -u | head -40 | sed 's/^/::error::/'; tail -40 store.log; exit 1; }
+          # What the store's app must say of itself: Mongolian, iPhone only, nothing in the background.
+          app=store/Build/Products/Release-iphonesimulator/ZevVoice.app
+          cp "$RUNNER_TEMP/App-Info.plist" Support/App-Info.plist
+          if plutil -extract UIBackgroundModes json -o - "$app/Info.plist"; then echo "::error::The store's app may work in the background"; exit 1; fi
+          [ "$(plutil -extract CFBundleDevelopmentRegion raw "$app/Info.plist")" = mn ] || { echo "::error::The app's language is not mn"; exit 1; }
+          for x in "$app" "$app/PlugIns/ZevKeyboard.appex"; do [ "$(plutil -extract UIDeviceFamily json -o - "$x/Info.plist")" = "[1]" ] || { echo "::error::$x is not for the iPhone only"; exit 1; }; done
+          if grep -rqa "byl.mn\|vercel.app/pay/\|zev-voice.xyz/pay/\|updates/iphone.json" "$app"; then echo "::error::Buying or updating by itself is in the store's app"; exit 1; fi
+          xcrun simctl shutdown all
+          id=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; v=lambda k: [int(n) for n in k.split('iOS-')[1].split('-')]; print([x['udid'] for k in sorted((k for k in d if 'iOS-' in k), key=v) for x in d[k] if 'Pro Max' in x['name']][-1])")
+          xcrun simctl list devices | grep "$id"; xcrun simctl boot "$id" && xcrun simctl bootstatus "$id" -b
+          xcrun simctl status_bar "$id" override --time 9:41 --batteryState charged --batteryLevel 100 --cellularBars 4 --wifiBars 3
+          xcrun simctl install "$id" store/Build/Products/Release-iphonesimulator/ZevVoice.app; mkdir -p shots/store
+          # A page that is still opening is one colour in the middle. Two minutes without a picture is a real problem.
+          python3 -m venv "$RUNNER_TEMP/v" && "$RUNNER_TEMP/v/bin/pip" -q install pillow==12.0.0
+          drawn() { "$RUNNER_TEMP/v/bin/python" -c "import sys; from PIL import Image; i=Image.open(sys.argv[1]).convert('RGB'); w,h=i.size; c=i.crop((w//4,h//5,w*3//4,h*4//5)).getcolors(200); sys.exit(c is not None and len(c)<30)" "$1"; }
+          # Twice in a row, because the first may be the home screen that the last app left behind. If it hangs, store.log says where.
+          shot() {
+            local seen=0
+            for n in $(seq 40); do
+              sleep 3; xcrun simctl io "$id" screenshot "$1" 2>/dev/null
+              if drawn "$1"; then seen=$((seen + 1)); else seen=0; fi
+              if [ $seen = 2 ]; then echo "$1 after $((n * 3)) s"; return; fi
+            done
+            { echo "=== $1"; sample ZevVoice 3 -mayDie; } >> store.log 2>&1 || true
+            echo "::error::$1 stayed empty"; exit 1; }
+          xcrun simctl launch "$id" com.zevqora.zevvoice; sleep 8; shot shots/store/welcome.png
+          for n in 5 1 2 3 4 6; do xcrun simctl terminate "$id" com.zevqora.zevvoice || true; xcrun simctl launch "$id" com.zevqora.zevvoice -openStep $n; shot shots/store/step$n.png; done
+          for tab in 0 1 2 3; do xcrun simctl terminate "$id" com.zevqora.zevvoice || true; xcrun simctl launch "$id" com.zevqora.zevvoice -welcomed 1 -openTab $tab; shot shots/store/tab$tab.png; done
+          # The largest letters: every button must still be reachable.
+          xcrun simctl ui "$id" content_size accessibility-extra-large
+          for n in 2 3 4; do xcrun simctl terminate "$id" com.zevqora.zevvoice || true; xcrun simctl launch "$id" com.zevqora.zevvoice -openStep $n; shot shots/store/large-step$n.png; done
+          xcrun simctl ui "$id" content_size large
+          # Apple also opens iPhone apps on an iPad.
+          xcrun simctl shutdown all
+          id=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; v=lambda k: [int(n) for n in k.split('iOS-')[1].split('-')]; print([x['udid'] for k in sorted((k for k in d if 'iOS-' in k), key=v) for x in d[k] if 'iPad' in x['name']][-1])")
+          xcrun simctl list devices | grep "$id"; xcrun simctl boot "$id" && xcrun simctl bootstatus "$id" -b; xcrun simctl install "$id" "$app"
+          for n in 2 4; do xcrun simctl terminate "$id" com.zevqora.zevvoice || true; xcrun simctl launch "$id" com.zevqora.zevvoice -openStep $n; shot shots/store/ipad-step$n.png; done
+          xcrun simctl terminate "$id" com.zevqora.zevvoice || true; xcrun simctl launch "$id" com.zevqora.zevvoice -welcomed 1; shot shots/store/ipad-home.png
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: iphone-store, path: "ios/shots\nios/store.log", if-no-files-found: ignore }
+
+  testflight:
+    if: github.event_name == 'workflow_dispatch' && inputs.testflight
+    needs: [build, store]
+    runs-on: macos-26  # Apple takes only builds of Xcode 26 and newer since April 2026
+    timeout-minutes: 40
+    defaults: { run: { working-directory: ios } }
+    env:
+      TEAM: ${{ secrets.APPLE_TEAM_ID }}
+      KEY_ID: ${{ secrets.ASC_KEY_ID }}
+      ISSUER: ${{ secrets.ASC_ISSUER_ID }}
+    steps:
+      - uses: actions/checkout@v5
+      - run: brew install xcodegen && xcodegen
+      - name: Archive, sign, upload
+        env: { P8: "${{ secrets.ASC_KEY_P8 }}", VERSION: "${{ inputs.version }}" }
+        run: |
+          [ -n "$TEAM" ] && [ -n "$KEY_ID" ] && [ -n "$ISSUER" ] && [ -n "$P8" ] || { echo "::error::Add APPLE_TEAM_ID, ASC_KEY_ID, ASC_ISSUER_ID and ASC_KEY_P8 to the repository secrets"; exit 1; }
+          [[ "$VERSION" =~ ^[1-9][0-9]*(\.[0-9]+){1,2}$ ]] || { echo "::error::The version must look like 1.0"; exit 1; }
+          plutil -remove UIBackgroundModes Support/App-Info.plist # the store's keyboard listens by itself
+          key="$RUNNER_TEMP/key.p8"; (umask 077; printf '%s' "$P8" > "$key"); trap 'rm -f "$key"' EXIT
+          auth=(-allowProvisioningUpdates -authenticationKeyPath "$key" -authenticationKeyID "$KEY_ID" -authenticationKeyIssuerID "$ISSUER")
+          xcodebuild -project ZevVoice.xcodeproj -scheme ZevVoice -configuration Release -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/Zev.xcarchive" \
+            SWIFT_ACTIVE_COMPILATION_CONDITIONS=STORE DEVELOPMENT_TEAM="$TEAM" CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER" MARKETING_VERSION="$VERSION" "${auth[@]}" archive
+          cat > "$RUNNER_TEMP/export.plist" <<X
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict><key>method</key><string>app-store-connect</string><key>destination</key><string>upload</string><key>teamID</key><string>$TEAM</string></dict></plist>
+          X
+          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/Zev.xcarchive" -exportOptionsPlist "$RUNNER_TEMP/export.plist" -exportPath "$RUNNER_TEMP/out" "${auth[@]}"

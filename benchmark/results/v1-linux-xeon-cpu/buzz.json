@@ -1,0 +1,22 @@
+{
+  "engine": "buzz",
+  "device": "cpu",
+  "threads": 4,
+  "processor_config_s": 0.7694256599997971,
+  "total_load_s": 0.9920557629993709,
+  "metrics": {
+    "clips": 12,
+    "char_errors": 119,
+    "chars": 1437,
+    "word_errors": 53,
+    "words": 233,
+    "reviewed": 0,
+    "critical_errors": 0,
+    "no_output": 0,
+    "cer": 0.08281141266527488,
+    "wer": 0.22746781115879827,
+    "critical_rate": null
+  },
+  "failures": 0,
+  "median_s": 16.282039678999354
+}

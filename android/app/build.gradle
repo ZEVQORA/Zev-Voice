@@ -1,0 +1,71 @@
+plugins { id 'com.android.application' }
+
+// ZEV_API_BASE_URL: a release always has our server, without being told: 0.30 to 0.32 went out with none and could not hear anybody.
+// -PzevApiBaseUrl=https://... is for another server.
+def releaseApi = (project.findProperty('zevApiBaseUrl') ?: 'https://zev-voice-api-lovat.vercel.app').toString()
+if (!releaseApi.startsWith('https://')) throw new GradleException('zevApiBaseUrl must start with https://')
+def debugApi = project.hasProperty('zevApiBaseUrlDebug') ? project.property('zevApiBaseUrlDebug').toString() : 'http://10.0.2.2:8000'
+
+// Sign-in for voice: the Firebase "Web API key". Public by design, and never the Gemini key.
+// app/web-key.txt holds it once scripts/web_key.py has checked its restriction; -PzevFirebaseKey wins.
+def keyFile = file('../../app/web-key.txt')
+def firebaseKey = (project.findProperty('zevFirebaseKey') ?: (keyFile.exists() ? keyFile.text.trim() : '')).toString()
+if (firebaseKey && !firebaseKey.startsWith('AIza')) throw new GradleException('zevFirebaseKey must be the Firebase Web API key (AIza...)')
+gradle.taskGraph.whenReady { graph ->
+    if (!firebaseKey && graph.allTasks.any { it.name.endsWith('Release') }) throw new GradleException('A release with a server needs zevFirebaseKey')
+}
+
+// A separately installed mobile test build. Never replace the signed production app.
+def preview = project.hasProperty('zevPreview')
+
+// For Google Play: -PzevStore. No installing of itself, no buying outside Play (docs/stores.md).
+def store = project.hasProperty('zevStore')
+
+android {
+    namespace 'com.zevqora.zevvoice'
+    compileSdk 36
+    defaultConfig {
+        applicationId (preview ? 'com.zevqora.zevvoice.preview017' : 'com.zevqora.zevvoice')
+        minSdk 26
+        targetSdk 36
+        versionCode 35
+        versionName '0.35'
+        manifestPlaceholders = [zevFirebaseKey: firebaseKey, zevApiBaseUrl: releaseApi, appLabel: (preview ? 'Zev Voice Preview' : 'Zev Voice')]
+    }
+    // A bundle for Google Play is signed here, with the key the site's APK has: ZEV_KEYSTORE is its file, ZEV_KEYSTORE_PASSWORD_FILE
+    // holds its password. Neither is ever in the repository.
+    def keystore = System.getenv('ZEV_KEYSTORE')
+    if (keystore) signingConfigs { zev { storeFile file(keystore); storePassword file(System.getenv('ZEV_KEYSTORE_PASSWORD_FILE')).text.trim(); keyPassword storePassword; keyAlias System.getenv('ZEV_KEY_ALIAS') ?: 'zev-voice' } }
+    buildTypes {
+        if (keystore) release { signingConfig signingConfigs.zev }
+        debug {
+            applicationIdSuffix '.qa'
+            manifestPlaceholders = [zevFirebaseKey: firebaseKey, zevApiBaseUrl: debugApi, appLabel: 'Zev Voice QA']
+        }
+    }
+    // Word list and chat spellings, shared with the iOS keyboard.
+    sourceSets.main.assets.srcDirs += '../../shared'
+    sourceSets.main.java.srcDirs += store ? 'src/store/java' : 'src/site/java'
+    sourceSets.test.java.srcDirs += store ? 'src/testStore/java' : 'src/testSite/java'
+    if (store) [sourceSets.debug, sourceSets.release].each { it.manifest.srcFile 'src/store/AndroidManifest.xml' }
+    // Host-side rendering tests only; nothing from here reaches the APK.
+    testOptions.unitTests.includeAndroidResources = true
+    testOptions.unitTests.all {
+        testLogging { quiet { events 'failed'; exceptionFormat 'full' }; events 'failed'; exceptionFormat 'full' } // the build server keeps no report: its log must say which one
+        // Robolectric fetches Android itself, once and without a second try, when the tests start: then all of them fail. Gradle tries again and keeps it.
+        dependsOn 'androidForTests'
+        systemProperty 'robolectric.offline', 'true'
+        systemProperty 'robolectric.dependency.dir', layout.buildDirectory.dir('android-for-tests').get().asFile.path
+    }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+}
+
+configurations { android14ForTests { transitive = false }; android15ForTests { transitive = false } }
+tasks.register('androidForTests', Sync) { from configurations.android14ForTests, configurations.android15ForTests; into layout.buildDirectory.dir('android-for-tests') }
+dependencies {
+    // Android 14, which the tests run on, and 15, the newest this Robolectric knows: it reads both. They go with its version.
+    android14ForTests 'org.robolectric:android-all-instrumented:14-robolectric-10818077-i7'
+    android15ForTests 'org.robolectric:android-all-instrumented:15-robolectric-12650502-i7'
+    testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.robolectric:robolectric:4.14.1'
+}

@@ -6,9 +6,17 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 
+from app.auth import NoAuth
+from app.config import Settings
 from app.engines.buzz import BuzzAsrRecognizer
 from app.engines.mock import MOCK_NATURAL_TEXT_MN, MOCK_RAW_TEXT_MN, MOCK_TEXT_EN
-from app.main import create_app
+from app.main import create_app as _create_app
+
+
+def create_app(settings, **kw):
+    # Contract tests run without auth; auth itself is covered in test_auth.py.
+    kw.setdefault("auth", NoAuth())
+    return _create_app(settings, **kw)
 from tests.conftest import (FakeRecognizer, asr_settings, dev_mock_settings, make_wav,
                             post_audio, unavailable_stages)
 
@@ -158,6 +166,32 @@ def test_asr_natural_and_en_unavailable_keep_raw(wav_bytes):
         assert [w["code"] for w in b["warnings"]] == ["translation_unavailable"]
 
 
+@pytest.mark.parametrize("text", ["", "   ", "\n"])
+def test_asr_empty_text_is_200_with_warning(wav_bytes, text):
+    # A real recognizer can return nothing; that is not an error, and no mock text appears.
+    with _asr_client(FakeRecognizer(text)) as c:
+        r = post_audio(c, wav_bytes)
+        assert r.status_code == 200
+        b = r.json()
+        assert b["mode"] == "asr" and b["raw_text"] == "" and b["final_text"] is None
+        assert [w["code"] for w in b["warnings"]] == ["no_speech_recognized"]
+        assert "MOCK" not in r.text
+
+
+def test_asr_not_ready_recognizer_is_503(wav_bytes):
+    with _asr_client(FakeRecognizer("x", ready=False)) as c:
+        assert_error(post_audio(c, wav_bytes), 503, "engine_not_ready")
+        assert c.get("/readyz").status_code == 503
+
+
+def test_asr_invalid_wav_never_reaches_recognizer():
+    rec = FakeRecognizer("should not run")
+    with _asr_client(rec) as c:
+        assert_error(post_audio(c, b"RIFF\x00\x00\x00\x00WAVEjunk"), 415, "unsupported_audio_format")
+        assert_error(post_audio(c, make_wav(0.5, sample_width=1)), 415, "unsupported_audio_format")
+    assert rec.calls == 0
+
+
 def test_asr_recognizer_exception_is_engine_error(wav_bytes):
     with _asr_client(FakeRecognizer(raises=RuntimeError("secret detail"))) as c:
         r = post_audio(c, wav_bytes)
@@ -290,3 +324,33 @@ def test_no_temp_files_used(monkeypatch, wav_bytes):
     with TestClient(create_app(dev_mock_settings())) as c:
         assert post_audio(c, big).status_code == 200
         assert post_audio(c, make_wav(31.0, rate=16_000)).status_code == 422
+
+
+def test_many_people_behind_one_address_do_not_stop_each_other():
+    """A school or a phone company is one address. Only sign-ins that fail count for it."""
+    from app.auth import Principal
+    from app.errors import ApiError
+
+    class Auth:
+        enabled = True
+
+        def verify(self, authorization):
+            if authorization == "Bearer bad":
+                raise ApiError(401, "unauthorized", "no")
+            return Principal(authorization)
+
+    api = TestClient(create_app(Settings(env="development"), auth=Auth()))
+    get = lambda who: api.get("/v1/account", headers={"Authorization": "Bearer " + who}).status_code  # noqa: E731
+    assert {get(f"u{i}") for i in range(80)} == {200}
+    assert [get("one") for _ in range(6)][-1] == 429  # one person is still one person
+    assert [get("bad") for _ in range(16)][-1] == 429 and get("u1") == 429
+
+
+@pytest.mark.parametrize("headers,app", [
+    ({"x-zev-app": "android/0.22"}, ("android", "0.22")), ({"x-zev-app": "windows/0.12.0"}, ("windows", "0.12.0")),
+    ({"x-zev-app": "android/0.22; Samsung"}, ("other", "")), ({"user-agent": "Dalvik/2.1.0 (Linux; U; Android 14; SM-S918B)"}, ("android", "")),
+    ({"user-agent": "ZevKeyboard/19 CFNetwork/1568 Darwin/24"}, ("iphone", "")),
+    ({"user-agent": "zev-voice-desktop/0.11.0"}, ("computer", "")), ({}, ("other", ""))])
+def test_only_the_kind_of_device_is_known(headers, app):
+    from app.devices import app_of
+    assert app_of(headers) == app

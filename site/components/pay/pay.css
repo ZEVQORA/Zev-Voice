@@ -1,0 +1,12 @@
+/* The payment page: what it costs, a QR or the banks, and one line that says what it is waiting for. */
+.py { justify-content: flex-start; padding-top: 3vh; } .py > .ea-go { margin-top: 26px; max-width: 24rem; }
+.py-what { font-weight: 620; color: #24406f; } .py .py-sum { margin-top: 2px; font-size: clamp(2.600rem, 9vw, 3.400rem); font-weight: 760; letter-spacing: -0.05em; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.py-test { margin-top: 10px; padding: 10px 16px; border-radius: 14px; background: #fff3d6; color: #6b4300; line-height: 1.45; } .py .lead { margin-top: 16px; }
+.py .py-qr { width: min(300px, 74vw); height: auto; margin-top: 22px; padding: 16px; border-radius: 26px; background: #fff; image-rendering: pixelated; }
+.py-banks { width: 100%; margin: 16px 0 0; padding: 0; list-style: none; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.py-banks a { display: flex; align-items: center; gap: 12px; height: 100%; min-height: 64px; padding: 10px 12px; border-radius: 18px; background: rgb(255 255 255 / 0.82); font-weight: 600; line-height: 1.25; text-align: left; transition: transform 0.5s var(--ease-voice); } .py-banks a:active { transform: scale(0.98); }
+.py .py-banks img { flex: none; width: 44px; height: 44px; border-radius: 12px; } .py-banks span { min-width: 0; overflow-wrap: anywhere; }
+.py-more { margin-top: 18px; } .py-more summary { min-height: 44px; display: grid; place-items: center; font-weight: 600; color: #0759c4; cursor: pointer; list-style: none; } .py-more summary::-webkit-details-marker { display: none; }
+.py-wait { display: flex; align-items: center; gap: 10px; margin-top: 24px; color: #24406f; text-align: left; } .py-wait i { flex: none; width: 10px; height: 10px; border-radius: 50%; background: #0866d6; }
+html:not([data-reduced]) .py-wait i { animation: py-wait 1.4s ease-in-out infinite alternate; } @keyframes py-wait { to { opacity: 0.25; transform: scale(0.7); } }
+.py-do { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 26px; margin-top: 8px; } .py-do > * { min-height: 44px; display: inline-flex; align-items: center; font-weight: 620; color: #0759c4; } .py-do button:disabled { opacity: 0.6; }

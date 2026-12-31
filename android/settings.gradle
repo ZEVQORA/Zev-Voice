@@ -1,0 +1,12 @@
+pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
+dependencyResolutionManagement { repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS); repositories {
+    google()
+    // The Android files of the tests, 350 MB: Maven Central refuses the shared build servers now and then (429). This is Google's own copy of it.
+    exclusiveContent {
+        forRepository { maven { url 'https://maven-central.storage-download.googleapis.com/maven2/' } }
+        filter { includeModule('org.robolectric', 'android-all-instrumented') }
+    }
+    mavenCentral()
+} }
+rootProject.name = "ZevVoice"
+include ':app'

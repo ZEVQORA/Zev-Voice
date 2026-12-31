@@ -1,0 +1,54 @@
+/* Pricing: a small steppe, and under it three prices, framed in iron, silver and gold. */
+.pp { color: #022259; }
+.pp-top { position: relative; min-height: 100svh; display: flex; flex-direction: column; --scene: max(250px, min(22.3vw, 46svh)); } /* 22.3vw shows the painting whole; on a lower screen its grass sinks under the edge, never the mountains */
+.pp-scene { position: relative; height: var(--scene); } .pp-sheet { flex: 1; display: flex; flex-direction: column; background: linear-gradient(#fff, #e6f1fd 26%, #eef6ff 60%, #fff); }
+.st { position: absolute; inset: 0 0 -1px; overflow: hidden; } .st canvas { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; } .st[data-live] canvas { opacity: 1; } .st[data-live] img { visibility: hidden; }
+.st-land { position: absolute; bottom: min(0px, calc(var(--scene) - 22.3vw)); left: -1.5%; width: 103%; max-width: none; height: auto; -webkit-mask: linear-gradient(#000 74%, transparent); mask: linear-gradient(#000 74%, transparent); }
+html:not([data-reduced]) .st:not([data-live]) img { animation: st-wait 0.7s linear 1.6s backwards; } @keyframes st-wait { from { opacity: 0; } } /* the living one is expected first */
+.st::after { content: ""; position: absolute; inset: auto 0 0; height: 24%; background: linear-gradient(transparent, #fff 86%); } .st[data-live]::after { display: none; } /* the living picture has its own mist */
+.st-bird { position: absolute; right: 19%; bottom: 38%; width: min(13.5%, 300px); height: auto; }
+
+/* the three prices. Each card has a frame of its metal; the gereges lie in .pl-hang, its corner, drawn by one canvas over the cards */
+.pl-box { --hang: clamp(196px, min(18.4vw, 29svh), 400px); --in: clamp(20px, 2vw, 38px); position: relative; margin: clamp(10px, 1.2vw, 24px) 0 clamp(40px, 6svh, 76px); } .pl-air { display: contents; } .pl-box canvas { position: absolute; z-index: 2; left: 0; top: -10px; width: 100%; height: calc(var(--hang) + var(--in) + 60px); pointer-events: none; opacity: 0; transition: opacity 0.6s linear; } .pl-box[data-live] canvas { opacity: 1; }
+.pl { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: auto auto 1fr; column-gap: clamp(14px, 1.7vw, 34px); padding: 0 var(--pad); }
+.pl-one { position: relative; min-width: 0; display: grid; grid-row: span 3; grid-template-rows: subgrid; grid-template-columns: minmax(0, 1fr); padding: var(--in) var(--in) calc(var(--in) + 26px); border-radius: 30px; background: var(--card); color: var(--ink); -webkit-tap-highlight-color: transparent; transition: box-shadow 0.4s; }
+.is-free { --ink: #022259; --soft: #4a6189; --hi: #41597f; --card: #fff; --a: #6d809c; --b: #c3cedc; --line: #93a3b9; box-shadow: 0 30px 50px -40px rgb(2 34 89 / 0.5); }
+.is-plus { --ink: #022259; --soft: #35558a; --hi: #0a66d8; --card: linear-gradient(#fafdff, #cfe5ff); --a: #7fa3cf; --b: #f7fbff; --line: #4d95e6; box-shadow: 0 34px 56px -38px rgb(10 84 190 / 0.6); }
+.is-pro { --ink: #fff; --soft: #b9cdf0; --hi: #ffd168; --card: radial-gradient(120% 70% at 20% 0, #15479c, transparent 70%), linear-gradient(#08286a, #031540); --a: #b97a14; --b: #ffe9a8; --line: #d9a540; box-shadow: 0 40px 64px -34px rgb(2 21 64 / 0.85); }
+.pl-frame { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; fill: none; } .pl-frame svg { overflow: visible; } .pl-frame path { stroke: var(--line); stroke-width: 1.8; stroke-linejoin: miter; } .pl-frame .s0 { stop-color: var(--a); } .pl-frame .s1 { stop-color: var(--b); }
+.pl-frame .edge { x: 2px; y: 2px; width: calc(100% - 4px); height: calc(100% - 4px); rx: 28px; stroke-width: 4; } .pl-frame .run { fill: var(--line); x: 76px; y: 11.1px; width: calc(100% - 152px); height: 1.8px; } .pl-frame .x.far { y: calc(100% - 12.9px); } .pl-frame .y { x: 11.1px; y: 76px; width: 1.8px; height: calc(100% - 152px); } .pl-frame .y.far { x: calc(100% - 12.9px); }
+
+.pl-top { container-type: inline-size; display: grid; grid-template-columns: calc(var(--hang) * 0.5) minmax(0, 1fr); column-gap: clamp(12px, 1.5vw, 32px); align-items: center; }
+.pl-hang { position: relative; height: var(--hang); cursor: grab; touch-action: pan-x pan-y; user-select: none; -webkit-user-select: none; } .pl-hang:active { cursor: grabbing; }
+.pl-still { position: absolute; left: 50%; top: 50%; width: auto; height: 112.5%; max-width: none; translate: -50% -50%; pointer-events: none; transition: opacity 0.45s linear 0.1s; } .pl-box[data-live] .pl-still { opacity: 0; }
+.pl-say { min-width: 0; } .pl-one h2 { font-size: clamp(1.7rem, 2.3vw, 3rem); font-weight: 740; letter-spacing: -0.042em; line-height: 1.08; } .pl-pass { font-size: clamp(0.92rem, 1vw, 1.24rem); font-weight: 600; line-height: 1.35; color: var(--soft); } .is-pro .pl-pass { color: var(--hi); }
+.pl-cost { margin-top: clamp(8px, 1vw, 20px); white-space: nowrap; } .pl-cost b { display: block; font-size: clamp(1.9rem, 13.9cqw, 5.2rem); font-weight: 780; letter-spacing: -0.058em; line-height: 1.02; } .pl-cost > span { font-size: clamp(0.98rem, 1.1vw, 1.4rem); line-height: 1.5; color: var(--soft); }
+.pl-time { margin-top: clamp(4px, 0.5vw, 10px); font-size: clamp(1.02rem, 1.24vw, 1.58rem); line-height: 1.35; letter-spacing: -0.015em; } .pl-time b { font-weight: 740; color: var(--hi); }
+.pl-do { margin-top: clamp(14px, 1.4vw, 28px); } .pl-do .btn { width: 100%; justify-content: center; font-size: clamp(17px, 1.15vw, 21px); padding: 0 14px; } .is-plus .btn-solid { background: #0a5fd0; box-shadow: 0 18px 30px -18px rgb(10 95 208 / 0.9); } .is-plus .btn-solid::before { background: radial-gradient(130px 90px at var(--mx, 50%) 100%, #54b4ff, transparent 75%); } .is-pro .btn-solid { color: #2b1a00; background: linear-gradient(100deg, #f0b93f, #ffe59b 45%, #e9ab30); box-shadow: 0 18px 34px -18px rgb(240 176 48 / 0.7); } .is-pro .btn-solid::before { background: radial-gradient(130px 90px at var(--mx, 50%) 100%, #fff6d8, transparent 75%); }
+.pl-later { height: 2.5em; padding-top: 0.5em; font-size: clamp(0.98rem, 1.04vw, 1.24rem); line-height: 1.4; text-align: center; } .pl-later a { font-weight: 600; color: var(--hi); }
+.pl-roll { display: grid; justify-items: center; overflow: hidden; } .pl-roll > span { grid-area: 1 / 1; display: inline-flex; align-items: center; gap: 12px; line-height: 1.5; transition: transform 0.55s var(--ease-out), opacity 0.3s linear; } .pl-roll > span[aria-hidden="true"] { transform: translateY(-110%); opacity: 0; } .pl-roll > span:last-child[aria-hidden="true"] { transform: translateY(110%); }
+.pl-one .btn.is-shut { cursor: default; color: var(--ink); background: none; box-shadow: inset 0 0 0 2px var(--line); } .btn.is-shut::before { display: none; }
+.pl-has { margin-top: clamp(4px, 0.5vw, 12px); } .pl-has h3 { font-size: clamp(1rem, 1.1vw, 1.4rem); font-weight: 700; letter-spacing: -0.02em; line-height: 1.35; }
+.pl-has ul { display: grid; gap: clamp(7px, 0.66vw, 13px); margin-top: clamp(9px, 0.85vw, 17px); } .pl-has li { display: grid; grid-template-columns: 1.2em 1fr; gap: 0.6em; align-items: start; font-size: clamp(0.98rem, 1.08vw, 1.36rem); font-weight: 480; line-height: 1.36; letter-spacing: -0.012em; }
+.pl-has li svg { width: 1.2em; height: 1.2em; margin-top: 0.09em; fill: none; stroke: var(--hi); stroke-width: 2.8; stroke-linecap: round; stroke-linejoin: round; }
+.pl-has .pl-tem { padding-bottom: 0.3em; } .pl-tem b { display: block; font-size: 1.22em; font-weight: 760; line-height: 1.2; letter-spacing: -0.03em; } .pl-tem p { margin-top: 0.15em; font-weight: 560; } .pl-has .pl-tem svg { stroke-width: 3.6; }
+.pl-tabs { display: none; }
+
+@keyframes pl-up { from { opacity: 0; translate: 0 16px; } } html:not([data-reduced]) .pl-one { animation: pl-up 0.8s var(--ease-out) calc(var(--n) * 0.08s) backwards; }
+
+.pp .ft { margin-top: auto; color: #022259; }
+
+@media (min-width: 900px) and (max-width: 1100px) { .pl-box { --hang: 188px; } .pl-time { font-size: clamp(14px, 1.6vw, 16.5px); white-space: nowrap; } .pl-do .btn { padding: 0 8px; font-size: clamp(15px, 1.66vw, 17px); } .pl { padding-inline: 22px; } .pl-has li { font-size: 0.94rem; gap: 0.5em; } }
+@media (max-width: 899px) {
+  .st-land { width: 112vw; left: 0; bottom: 0; } .st-bird { right: 10%; width: min(30%, 190px); bottom: 34%; }
+  .pl-tabs { position: relative; z-index: 3; display: grid; grid-template-columns: repeat(3, 1fr); width: min(calc(100% - 44px), 380px); margin: 2px auto 0; padding: 4px; border-radius: 18px; background: #dbe9f9; } .pl-tabs button { position: relative; height: 42px; font-size: 1.02rem; font-weight: 640; color: #3a5788; transition: color 0.3s; } .pl-tabs button[aria-pressed="true"] { color: #022259; }
+  .pl-tabs::before { content: ""; position: absolute; inset: 4px auto 4px 4px; width: calc((100% - 8px) / 3); border-radius: 14px; background: #fff; box-shadow: 0 6px 14px -8px rgb(2 34 89 / 0.45); translate: calc(var(--at) * 100%) 0; transition: translate 0.45s var(--ease-out); }
+  .pl-box { --hang: 224px; --in: 24px; --one: min(86vw, 400px); margin: 16px 0 0; }
+  .pl-box canvas { width: calc(100% + 140px); } .pl { position: relative; display: flex; align-items: stretch; gap: 12px; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; scrollbar-width: none; padding: 0 calc((100vw - var(--one)) / 2) 66px; } .pl::-webkit-scrollbar { display: none; }
+  .pl-one { flex: 0 0 var(--one); display: block; scroll-snap-align: center; } .is-free .pl-has { margin-top: 22px; }
+}
+@media (max-width: 639px) { .pp-top { --scene: calc(58px + 38vw); } .pl-one h2 { font-size: 1.9rem; } .pl-has h3 { font-size: 1.06rem; } .pl-has li { font-size: 0.99rem; gap: 0.5em; } }
+@media (max-width: 374px) { .pl-has li { font-size: 0.95rem; } }
+@media (max-width: 359px) { .pl-box { --hang: 196px; --in: 20px; } .pl-top { column-gap: 9px; } .pl-time { font-size: 0.9rem; } .pl-has h3 { font-size: 0.97rem; } .pl-has li { font-size: 0.95rem; gap: 0.45em; } .pl-do .btn { font-size: 15px; padding: 0 10px; } }
+@media (min-width: 640px) and (max-width: 899px) { .pp-top { --scene: calc(76px + 20vw); } .st-land { width: 112vw; left: -3vw; } }
+@media (min-width: 640px) and (max-width: 899px) and (max-height: 540px) { .pp-top { --scene: 212px; } }

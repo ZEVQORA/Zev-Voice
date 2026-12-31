@@ -1,0 +1,42 @@
+{
+  "buzz/added_tokens.json": {
+    "url": "https://huggingface.co/BuzzASR/mongolian/resolve/185f1bf1f562ad4b1bdbfc71811fb165a9235416/added_tokens.json",
+    "sha256": "56744b67dcd6e96901aaff0f18d891f22b22a454d7aa9c37563f5ce19c1e3102"
+  },
+  "buzz/config.json": {
+    "url": "https://huggingface.co/BuzzASR/mongolian/resolve/185f1bf1f562ad4b1bdbfc71811fb165a9235416/config.json",
+    "sha256": "2b7b24f181184cbc55d5796c82d4ee6b29b861e7ba992dfcf668933ab50bc0a8"
+  },
+  "buzz/generation_config.json": {
+    "url": "https://huggingface.co/BuzzASR/mongolian/resolve/185f1bf1f562ad4b1bdbfc71811fb165a9235416/generation_config.json",
+    "sha256": "b0030e05055a96071e93c73f3b6272fe8780ef4acf57e7517a96fc4967101a3d"
+  },
+  "buzz/merges.txt": {
+    "url": "https://huggingface.co/BuzzASR/mongolian/resolve/185f1bf1f562ad4b1bdbfc71811fb165a9235416/merges.txt",
+    "sha256": "fb700d1ca2a886c6ab96ddb093fbfd16fcbe6091a1978a004348a1ef0d4b8125"
+  },
+  "buzz/model.safetensors": {
+    "url": "https://huggingface.co/BuzzASR/mongolian/resolve/185f1bf1f562ad4b1bdbfc71811fb165a9235416/model.safetensors",
+    "sha256": "f462f2725023a4948788ec707d39758d34ac341714c3133b2d46b0f4aeffd4a7"
+  },
+  "buzz/normalizer.json": {
+    "url": "https://huggingface.co/BuzzASR/mongolian/resolve/185f1bf1f562ad4b1bdbfc71811fb165a9235416/normalizer.json",
+    "sha256": "bf1c507dc8724ca9cf9903640dacfb69dae2f00edee4f21ceba106a7392f26dd"
+  },
+  "buzz/preprocessor_config.json": {
+    "url": "https://huggingface.co/BuzzASR/mongolian/resolve/185f1bf1f562ad4b1bdbfc71811fb165a9235416/preprocessor_config.json",
+    "sha256": "654cf18d3e163b948ceaf9766da56ce0b52de265d58673cf61c9376f126bd499"
+  },
+  "buzz/special_tokens_map.json": {
+    "url": "https://huggingface.co/BuzzASR/mongolian/resolve/185f1bf1f562ad4b1bdbfc71811fb165a9235416/special_tokens_map.json",
+    "sha256": "baea4ea09372eb4fca86b4e4346139fd73cb807d5087e9de0948e971739c3e74"
+  },
+  "buzz/tokenizer_config.json": {
+    "url": "https://huggingface.co/BuzzASR/mongolian/resolve/185f1bf1f562ad4b1bdbfc71811fb165a9235416/tokenizer_config.json",
+    "sha256": "3ec62b01ac4b5b3d8841ed53d80ae912c24b46524bd30c0932485d20858ad59b"
+  },
+  "buzz/vocab.json": {
+    "url": "https://huggingface.co/BuzzASR/mongolian/resolve/185f1bf1f562ad4b1bdbfc71811fb165a9235416/vocab.json",
+    "sha256": "896b7269bd19f5cee7f530a573394263587dfd6d247040de35903f9986b297cd"
+  }
+}

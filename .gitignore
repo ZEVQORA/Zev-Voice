@@ -16,6 +16,8 @@ credentials*.json
 
 # Audio, models, caches — never commit
 *.wav
+# The app's own sound effects, made by tools, not recordings
+!shared/sfx/*.wav
 *.mp3
 *.m4a
 *.aac

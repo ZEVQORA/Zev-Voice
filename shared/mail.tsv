@@ -1,0 +1,28 @@
+# Whether an address is a misspelled Gmail one, so that no letter can ever reach it: address<TAB>yes or no. Asked when an account
+# is made. Only domains that take no mail (looked up 2026-12-30); one that belongs to somebody, like gmil.com, is not refused.
+# Account.java, Backend.swift, account.rs and site/lib/entry.ts give the same answers.
+bat@gmail.co	yes
+bat@gmail.cm	yes
+bat@gmail.om	yes
+bat@gmail.con	yes
+bat@gmail.cim	yes
+bat@gmail.comm	yes
+bat@gmail.vom	yes
+bat@gmail.xom	yes
+bat@gmail.mn	yes
+bat@gmai.com	yes
+bat@gmial.com	yes
+bat@gmal.com	yes
+bat@gmaill.com	yes
+Bat.Bold@Gmail.CO	yes
+ bat@gmail.co 	yes
+bat@gmail.com	no
+bat@GMAIL.COM	no
+bat@googlemail.com	no
+bat@ymail.com	no
+bat@email.com	no
+bat@gmil.com	no
+bat@yahoo.com	no
+bat@num.edu.mn	no
+gmail.co@example.com	no
+bat@my-gmail.co	no

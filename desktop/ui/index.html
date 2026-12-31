@@ -1,0 +1,248 @@
+<!doctype html>
+<html lang="mn"><meta charset="utf-8"><title>Zev Voice</title><link rel="stylesheet" href="style.css">
+<body class="main" data-page="speak">
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="i-about" viewBox="0 0 24 24"><path d="M15.2,8.2a3.2,3.2 0,1 1,-6.4 0a3.2,3.2 0,1 1,6.4 0Z M5.5,19.5c0.6,-3.6 3.2,-5.6 6.5,-5.6s5.9,2 6.5,5.6"/></symbol><symbol id="i-look" viewBox="0 0 24 24"><path d="M12,3.5c3.6,3.9 5.7,7 5.7,10.1a5.7,5.7 0,0 1,-11.4 0c0,-3.1 2.1,-6.2 5.7,-10.1Z M9.2,14.2a2.9,2.9 0,0 0,2.5 2.6"/></symbol><symbol id="i-hot" viewBox="0 0 24 24"><path d="M5.5,5h4q1.5,0 1.5,1.5v2.5q0,1.5 -1.5,1.5h-4q-1.5,0 -1.5,-1.5v-2.5q0,-1.5 1.5,-1.5Z M14.5,5h4q1.5,0 1.5,1.5v2.5q0,1.5 -1.5,1.5h-4q-1.5,0 -1.5,-1.5v-2.5q0,-1.5 1.5,-1.5Z M5.5,13.5h13q1.5,0 1.5,1.5v2.5q0,1.5 -1.5,1.5h-13q-1.5,0 -1.5,-1.5v-2.5q0,-1.5 1.5,-1.5Z"/></symbol><symbol id="i-voice" viewBox="0 0 24 24"><path d="M12,3.5a3,3 0,0 1,3 3v5a3,3 0,0 1,-6 0v-5a3,3 0,0 1,3 -3Z M5.5,11.5a6.5,6.5 0,0 0,13 0 M12,18v2.5"/></symbol><symbol id="i-file" viewBox="0 0 24 24"><path d="M7.5,3.5h6.5l4.5,4.5v10.5q0,2 -2,2h-9q-2,0 -2,-2v-13q0,-2 2,-2Z M9,13.3v2 M12,11v6.6 M15,12.8v3"/></symbol><symbol id="i-feel" viewBox="0 0 24 24"><path d="M4,9.5v5h3.5l4.5,4v-13l-4.5,4Z M15.5,9.3a4,4 0,0 1,0 5.4 M18.2,6.8a7.6,7.6 0,0 1,0 10.4"/></symbol><symbol id="i-own" viewBox="0 0 24 24"><path d="M4,20h16 M6.5,15.8l0.9,-3.5l8.3,-8.3a1.85,1.85 0,0 1,2.6 2.6l-8.3,8.3Z"/></symbol><symbol id="i-snips" viewBox="0 0 24 24"><path d="M6,4.5h12q2,0 2,2v7q0,2 -2,2h-5.5l-4.5,4v-4h-2q-2,0 -2,-2v-7q0,-2 2,-2Z M8,8.5h8 M8,11.5h5"/></symbol><symbol id="i-terms" viewBox="0 0 24 24"><path d="M7.5,3.5h11.5v17h-11.5a2.5,2.5 0,0 1,-2.5 -2.5v-12a2.5,2.5 0,0 1,2.5 -2.5Z M5,18a2.5,2.5 0,0 1,2.5 -2.5h11.5 M9,8h6"/></symbol><symbol id="i-plans" viewBox="0 0 24 24"><path d="M5.5,5.5h13q2,0 2,2v9q0,2 -2,2h-13q-2,0 -2,-2v-9q0,-2 2,-2Z M3.5,10h17 M7,14.5h3.5"/></symbol><symbol id="i-how" viewBox="0 0 24 24"><path d="M12 3.5a8.5 8.5 0 1 0 0 17a8.5 8.5 0 0 0 0-17Z M9.6 9.5a2.5 2.5 0 1 1 3.6 2.3c-.8.4-1.2.9-1.2 1.7 M12 16.4h.01"/></symbol><symbol id="i-privacy" viewBox="0 0 24 24"><path d="M12,3.5l7,2.6v5.4c0,4.4 -2.9,7.6 -7,9c-4.1,-1.4 -7,-4.6 -7,-9v-5.4Z M9,11.9l2.2,2.2l4,-4.2"/></symbol><symbol id="i-mic" viewBox="0 0 24 24"><path d="M12,3.5a3,3 0,0 1,3 3v5a3,3 0,0 1,-6 0v-5a3,3 0,0 1,3 -3Z M5.5,11.5a6.5,6.5 0,0 0,13 0 M12,18v2.5"/></symbol><symbol id="i-always" viewBox="0 0 24 24"><path d="M4.5 12.5l4.5 4.5L19.5 6.5"/></symbol></svg>
+<div class="grip" data-tauri-drag-region></div>
+<nav class="side" id="nav" hidden>
+  <div class="brand"><svg viewBox="0 0 211 246" aria-hidden="true"><defs><linearGradient id="mark"><stop stop-color="#5BB9FB"/><stop offset="1" stop-color="#0A84F0"/></linearGradient></defs><path fill="url(#mark)" d="M0 110.2C0 93.69 13.39 80.3 29.9 80.3C46.41 80.3 59.8 93.69 59.8 110.2L59.8 157.4C59.8 173.91 46.41 187.3 29.9 187.3C13.39 187.3 0 173.91 0 157.4ZM74.5 31.63C74.5 14.16 88.66 0 106.13 0C123.59 0 137.75 14.16 137.75 31.63L137.75 158C137.75 210 90 247 41 245.3C35 245.2 33 238 39.5 234C60 222 74.5 200 74.5 178ZM152 90.4C152 74.16 165.16 61 181.4 61C197.64 61 210.8 74.16 210.8 90.4L210.8 157.9C210.8 174.14 197.64 187.3 181.4 187.3C165.16 187.3 152 174.14 152 157.9Z"/></svg><b>Zev Voice</b></div>
+  <button value="speak"><svg viewBox="0 0 24 24"><path d="M4.5 11 12 4.5 19.5 11v7a1.8 1.8 0 0 1-1.8 1.8H6.3A1.8 1.8 0 0 1 4.5 18zM9.5 19.5v-5h5v5"/></svg><span>Нүүр</span></button>
+  <button value="keys"><svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="12" rx="3.5"/><path d="M7.5 10h.01M12 10h.01M16.5 10h.01M8.5 14h7"/></svg><span>Гар</span></button>
+  <button value="mine"><svg viewBox="0 0 24 24"><path d="M4 20l1-4.5L16 4.5l3.5 3.5L8.5 19zM13.5 7l3.5 3.5"/></svg><span>Хэв маяг</span></button>
+  <button value="me"><svg viewBox="0 0 24 24"><path d="M8.5,12a3.5,3.5 0,1 0,7 0a3.5,3.5 0,1 0,-7 0 M9.7,2h4.6l0.8,2.5 2,0.9 2.4,-0.7 2.3,4 -1.7,1.9v2.8l1.7,1.9 -2.3,4 -2.4,-0.7 -2,0.9 -0.8,2.5H9.7l-0.8,-2.5 -2,-0.9 -2.4,0.7 -2.3,-4 1.7,-1.9v-2.8L2.2,8.7l2.3,-4 2.4,0.7 2,-0.9Z"/></svg><span>Тохиргоо</span></button>
+  <button class="fresh" id="fresh" hidden><b>Шинэ хувилбар бэлэн</b><small></small></button>
+  <button value="me" class="month" id="month" hidden><b data-amount></b><span class="amount" data-amounts aria-hidden="true"></span><small>ярих хугацаа үлдсэн</small></button>
+</nav>
+
+<main>
+<section class="page" id="speak">
+  <div class="stage" id="stage" data-phase="idle">
+    <img class="temuge" id="temuge" decoding="sync" src="gen/temuge_wink.webp" alt="">
+    <canvas class="wave" id="wave" aria-hidden="true"></canvas>
+    <h1 class="say" id="say" aria-live="polite">Чөлөөтэй ярь. Хялбар бич.</h1>
+    <div class="keys" data-keys hidden></div>
+    <p class="facts" id="facts" hidden></p>
+    <p class="worth"><span><b>Ярь.</b> Хэлснийг чинь бичнэ</span><span><b>Шив.</b> Латиныг кирилл болгоно</span><span><b>«Зэв ээ».</b> Засна, орчуулна, хариулна</span></p>
+  </div>
+  <div class="enter">
+    <section class="card" id="link" hidden>
+      <h2 id="linkTitle">Холбогдож байна</h2><p id="linkText">Zev Voice сервертэй холбогдож байна.</p>
+      <div class="row"><button class="go" id="again">Дахин оролдох</button></div>
+      <button type="button" class="link" id="team">Багийн түлхүүрээр холбогдох</button>
+      <form id="key" hidden><label class="field">Түлхүүр<input id="keyText" placeholder="AIza…" autocomplete="off" spellcheck="false" required></label><div class="row"><button class="plain">Хадгалах</button></div></form>
+      <p class="note" role="status"></p>
+    </section>
+    <form class="card" id="sign" hidden>
+      <button type="button" class="google" id="google" hidden><svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#4285f4" d="M45.1 24.5c0-1.6-.1-3.1-.4-4.5H24v8.5h11.8c-.5 2.8-2.1 5.100-4.400 6.700v5.500h7.100C42.700 36.900 45.100 31.200 45.100 24.500z"/><path fill="#34a853" d="M24 46c5.900 0 10.900-2 14.500-5.300l-7.100-5.500c-2 1.300-4.500 2.100-7.400 2.100-5.700 0-10.500-3.900-12.300-9H4.400v5.700C8 41.100 15.400 46 24 46z"/><path fill="#fbbc05" d="M11.700 28.200c-.4-1.300-.7-2.700-.7-4.200s.3-2.900.7-4.200v-5.700H4.400C2.900 17.100 2 20.500 2 24s.9 6.900 2.400 9.900z"/><path fill="#ea4335" d="M24 10.800c3.200 0 6.100 1.100 8.400 3.300l6.300-6.300C34.900 4.200 29.900 2 24 2 15.400 2 8 6.900 4.400 14.100l7.300 5.700c1.800-5.100 6.600-9 12.300-9z"/></svg>Google-ээр үргэлжлүүлэх</button>
+      <p class="or">эсвэл имэйлээр</p>
+      <div class="modes" id="side" role="group" aria-label="Бүртгэл"><button type="button" value="create">Бүртгүүлэх</button><button type="button" value="sign_in">Нэвтрэх</button></div>
+      <label class="field">Имэйл<input id="email" type="email" autocomplete="username" required></label>
+      <label class="field">Нууц үг<input id="password" type="password" required></label>
+      <p class="hint" id="hint"></p>
+      <div class="row"><button class="go" id="enter"></button></div>
+      <button type="button" class="link" id="reset">Нууц үгээ мартсан</button><p class="note" role="status"></p>
+    </form>
+    <section class="card" id="wait" hidden>
+      <h2>Имэйлээ шалгана уу</h2><p><span id="waitEmail"></span> хаяг руу холбоос явууллаа. Нээгээд энд буцаж ирнэ үү.</p>
+      <div class="row"><button class="go" id="confirm">Нээсэн</button><button class="plain" id="resend">Дахин явуулах</button></div><p class="note" role="status"></p>
+    </section>
+    <section class="card" id="consent" hidden>
+      <h2>Дуу, бичвэрээ илгээхийг зөвшөөрөх үү?</h2><p>Зөвхөн товч дарсан үед чинь: ярьсан дуу, сонгосон бичлэг Google-ийн Gemini хиймэл оюунд, Зэвд өгсөн бичвэр, хуулсан зураг Gemini эсвэл Anthropic-ийн Claude-д очно. Zev хадгалахгүй, Google үйлчилгээгээ сайжруулахад ашиглаж болно. Нууц зүйл бүү ярь.</p>
+      <div class="row"><button class="go" id="yes">Зөвшөөрөх</button><button class="plain" data-web="privacy">Дэлгэрэнгүй</button></div>
+    </section>
+    <div id="use" hidden><section class="card"><textarea id="tryout" aria-label="Туршилт"></textarea></section>
+      <section class="card list"><button class="line open" value="how"><span>Яаж ашиглах вэ?</span><em>6 алхам</em><i></i></button></section></div>
+  </div>
+</section>
+
+<section class="page" id="how"><button class="back" value="speak">Нүүр</button><h1>Яаж ашиглах вэ?</h1>
+  <ol class="steps">
+    <li class="card"><h2>Товчоо дараад ярина</h2><div class="keys small" data-keys></div><p>Бичих газраа дараад товчоо дар. Цонх гарч ирээд сонсоно.</p></li>
+    <li class="card"><h2>Дахин дарахад бичвэр орно</h2><p>Илгээхийг чи өөрөө дарна. Таалагдахгүй бол «Устгах» дар.</p></li>
+    <li class="card"><h2>Зэвээс асууна</h2><p>Товчоо дараад «англиар орчуул» гэж хэл. «Зэв ээ, …» гэж эхэлж ярьсан ч болно. Free-д сар бүр 5 удаа.</p></li>
+    <li class="card" id="howcopy"><h2>Хуулаад хариу авна</h2><div class="keys small" data-copykeys></div><p>Асуулт, мессеж, screenshot хуулаад товчоо дар. «Оруулах» дарж байж талбарт орно.</p></li>
+    <li class="card"><h2>Тэмдэг, эможи хэлнэ</h2><p>«Шинэ мөр», «асуултын тэмдэг», «зүрхэн эможи» гэхэд тэмдэг нь орно.</p></li>
+    <li class="card" id="howletters"><h2>Латинаар бичээд кирилл болгоно</h2><div class="keys small" data-letterkeys></div><p>sain bnuu гэж бичээд товчоо дар: сайн байна уу.</p></li>
+  </ol>
+  <p class="hint" data-askline>Бичиж асуух бол <b data-askshort></b> дар.</p>
+</section>
+
+<section class="page" id="keys">
+  <h1>Гар</h1><p class="lead">Ямар ч програм дээр ажиллана.</p>
+  <section class="card list">
+    <button class="line open" value="look"><svg class="ic" aria-hidden="true"><use href="#i-look"/></svg><span>Загвар<small>Өнгө, дүр</small></span><em class="dot" id="nowcolor"></em><i></i></button>
+    <button class="line open" value="hot"><svg class="ic" aria-hidden="true"><use href="#i-hot"/></svg><span>Товчлол<small>Ярих, засах, хариулах товчнууд</small></span><em data-short></em><i></i></button>
+  </section>
+  <section class="card list">
+    <button class="line open" value="voice"><svg class="ic" aria-hidden="true"><use href="#i-voice"/></svg><span>Ярих<small>Микрофон, кирилл эсвэл латин</small></span><i></i></button>
+    <button class="line open" value="file"><svg class="ic" aria-hidden="true"><use href="#i-file"/></svg><span>Бичлэгийг бичвэр болгох<small>Дуут мессеж, бичлэгийн файл</small></span><i></i></button>
+    <button class="line open" value="feel"><svg class="ic" aria-hidden="true"><use href="#i-feel"/></svg><span>Дуу, цонх<small>Дуут дохио, жижиг цонх</small></span><i></i></button>
+  </section>
+  <p class="note" role="status"></p><p class="note bad" id="lost" role="status" hidden>Зарим товчийг өөр апп ашиглаж байна. Товчлол руу орж солиорой.</p>
+</section>
+
+<section class="page" id="look"><button class="back" value="keys">Гар</button><h1>Загвар</h1>
+  <section class="card list">
+    <div class="line"><span>Өнгө</span><div class="colors" id="colors" role="group" aria-label="Өнгө"><button value="#179bfc"></button><button value="#1fb58f"></button><button value="#ecbf5c"></button><button value="#f26d5b"></button><button value="#e85fa4"></button><button value="#7a6cf6"></button><label class="any" title="Өөр өнгө"><input type="color" id="any" aria-label="Өөр өнгө"></label></div></div>
+    <div class="line"><span>Дүр<small>Тэмүгэгийн оронд өөрийн зураг, pet</small></span><div class="petrow"><img id="petnow" alt=""><button class="plain" id="petpick">Зураг сонгох</button><button class="plain" id="petback" hidden>Тэмүгэ</button><input type="file" id="petfile" accept="image/*" hidden></div></div>
+  </section>
+</section>
+
+<section class="page" id="hot"><button class="back" value="keys">Гар</button><h1>Товчлол</h1>
+  <section class="card hot" id="speakkeys"><h2>Ярих</h2><div class="keys" data-keys></div><button class="plain" id="change">Солих</button><p class="hint">Нэг удаад 5 минут хүртэл ярина.</p><p class="note" role="status"></p></section>
+  <section class="card hot" id="editkeys"><h2>Засах, орчуулах</h2><div class="keys" data-editkeys></div><button class="plain" id="changeedit">Солих</button><p class="hint">Товчоо дараад «Англиар болго», «Илүү эелдэг болго» гэж хэл. Сонгосон хэсгийг, сонгоогүй бол талбарыг бүхэлд нь засна.</p><p class="note" role="status"></p></section>
+  <section class="card hot" id="copykeys"><h2>Хуулсанд хариулах</h2><div class="keys" data-copykeys></div><button class="plain" id="changecopy">Солих</button><p class="hint">Асуулт, мессеж, <span id="shothint">screenshot</span> хуулаад товчоо дар. Хариу нь гарч ирнэ.</p><p class="note" role="status"></p></section>
+  <section class="card hot" id="letterkeys"><h2>Латин ↔ кирилл</h2><div class="keys" data-letterkeys></div><button class="plain" id="changeletters">Солих</button><p class="hint">sain bnuu → сайн байна уу. Кириллийг латин ч болгоно.</p><p class="note" role="status"></p></section>
+  <section class="card hot" id="askkeys"><h2>Зэвээс асуух</h2><div class="keys" data-askkeys></div><button class="plain" id="changeask">Солих</button><p class="hint">Ярихын оронд бичиж асууна. Enter дарахад хариулна.</p><p class="note" role="status"></p></section>
+  <section class="card list" id="spotrow"><label class="line switch"><span>Текст сонгоход Зэв товч гаргах<small>Дээр нь очоод тайлбарлуулна, орчуулна, асууна. Дартал юу ч уншихгүй</small></span><input type="checkbox" id="spot"></label></section>
+  <section class="card list">
+    <div class="line"><span>Дуусгаад оруулах. Мессеж явуулахгүй</span><kbd>Enter</kbd></div>
+    <div class="line"><span>Болих. Юу ч илгээхгүй</span><kbd>Esc</kbd></div>
+  </section>
+</section>
+
+<section class="page" id="voice"><button class="back" value="keys">Гар</button><h1>Ярих</h1>
+  <section class="card list"><button class="line open" value="mics"><svg class="ic" aria-hidden="true"><use href="#i-mic"/></svg><span>Микрофон<small>Ярихад ашиглах төхөөрөмж</small></span><em id="micname"></em><i></i></button></section>
+  <section class="card"><h2>Монгол үгийг ямар үсгээр бичих вэ?</h2>
+    <div class="modes" id="scripts" role="group" aria-label="Үсэг"><button value="cyrillic">Кирилл</button><button value="latin">Латин</button><button value="keyboard" hidden>Гарын хэлээр</button></div><p class="hint" id="scripthint"></p></section>
+  <section class="card list">
+    <label class="line switch"><span>Жижиг үсгээр эхлэх<small>за маргааш уулзъя</small></span><input type="checkbox" id="small"></label>
+    <label class="line switch"><span>Төгсгөлд цэг тавихгүй<small>Маргааш уулзъя</small></span><input type="checkbox" id="open"></label>
+  </section>
+  <section class="card list"><label class="line switch"><span>Аппдаа тохируулах<small>Чатад төгсгөлийн цэггүй, имэйл, баримтад цэгцэлсэн. Зөвхөн программын нэрийг харна</small></span><input type="checkbox" id="fit"></label></section>
+  <section class="card list"><button class="line open" value="always"><svg class="ic" aria-hidden="true"><use href="#i-always"/></svg><span>Үргэлж өөрөө засагдана<small>Мөнгө, цаг, англи үг</small></span><i></i></button></section>
+</section>
+
+<section class="page" id="file"><button class="back" value="keys">Гар</button><h1>Бичлэгийг бичвэр болгох</h1>
+  <section class="card" id="filecard">
+    <p id="filesay"></p>
+    <div class="far" id="filefar" role="progressbar" aria-label="Сонссон" hidden><i></i></div>
+    <div class="heard" id="filetext" tabindex="0" hidden></div>
+    <p class="note" role="status"></p>
+    <div class="row"><button class="go" id="filepick">Файл сонгох</button><button class="go" id="fileagain">Дахин оролдох</button><button id="filecopy">Хуулах</button><button class="plain" id="fileless">Гол санааг нь харах</button><button class="plain" id="fileother">Өөр файл</button><button class="plain" id="filestop">Болих</button></div>
+    <input type="file" id="filefile" accept="audio/*,video/*,.ogg,.oga,.opus,.m4a,.aac" hidden>
+  </section>
+</section>
+
+<section class="page" id="mics"><button class="back" value="voice">Ярих</button><h1>Микрофон</h1><p class="lead">Ярихад аль микрофоныг ашиглах вэ?</p>
+  <section class="card list picks" id="miclist" role="radiogroup" aria-label="Микрофон"></section>
+  <p class="hint" id="michint"></p>
+</section>
+
+<section class="page" id="always"><button class="back" value="voice">Ярих</button><h1>Үргэлж</h1><p class="lead">Аль ч хэлбэрт ингэж бичигдэнэ.</p>
+  <section class="card list">
+    <div class="line"><span>Мөнгө, тоо</span><q>зуун тавин мянга</q><em>150'000</em></div>
+    <div class="line"><span>Цаг</span><q>арван найман цаг гучин минутад</q><em>18:30 цагт</em></div>
+    <div class="line"><span>Англи үг</span><q>гитхаб дээр пуш хий</q><em>GitHub дээр push хий</em></div>
+  </section>
+</section>
+
+<section class="page" id="feel"><button class="back" value="keys">Гар</button><h1>Дуу, цонх</h1>
+  <section class="card list">
+    <label class="line switch"><span>Жижиг цонх<small>Сонсож байхдаа зөвхөн долгион харуулна</small></span><input type="checkbox" id="tiny"></label>
+    <div class="line"><span>Цонхны байрлал<small>Сонсож байхад нь чирээд хүссэн газраа тавь</small></span><button class="plain" id="homeagain">Анхны байранд нь</button></div>
+    <label class="line switch"><span>Дуут дохио<small>Сонсож эхлэх, дуусах үед</small></span><input type="checkbox" id="sounds"></label>
+    <label class="line switch"><span>Компьютер асахад нээх<small>Цагны дэргэд чимээгүй хүлээнэ</small></span><input type="checkbox" id="autostart"></label>
+  </section>
+  <p class="note" role="status"></p>
+</section>
+
+<section class="page" id="mine">
+  <h1>Хэв маяг</h1><p class="lead">Таны яриаг яаж бичих вэ?</p>
+  <div class="choices" id="modes" role="group" aria-label="Бичвэр">
+    <button value="raw"><b>Ярьсан хэвээр</b><q>ааа маргааш гурван цагт уулзъя</q><em>ааа маргааш 3:00 цагт уулзъя</em></button>
+    <button value="tidy"><b>Цэгцэлсэн</b><q>ааа маргааш гурван цагт уулзъя</q><em>Маргааш 3:00 цагт уулзъя.</em></button>
+    <button value="english"><b>Англиар</b><q>маргааш гурван цагт уулзъя</q><em>Let's meet tomorrow at 3:00.</em></button>
+  </div>
+  <section class="card list">
+    <button class="line open" value="about"><svg class="ic" aria-hidden="true"><use href="#i-about"/></svg><span>Миний тухай<small>Zev чамайг таньж бичнэ</small></span><em id="isabout"></em><i></i></button>
+    <button class="line open" value="own"><svg class="ic" aria-hidden="true"><use href="#i-own"/></svg><span>Бичдэгээс минь сур<small>Чиний чатын хэв маягаар бичнэ</small></span><i></i></button>
+    <button class="line open" value="snips"><svg class="ic" aria-hidden="true"><use href="#i-snips"/></svg><span>Товч үг<small>Цөөн үг хэлэхэд бүтэн бичвэр орно</small></span><em id="nsnips"></em><i></i></button>
+    <button class="line open" value="terms"><svg class="ic" aria-hidden="true"><use href="#i-terms"/></svg><span>Миний үгс<small>Нэр, нэр томьёог зөв бичнэ</small></span><em id="nterms"></em><i></i></button>
+  </section>
+</section>
+
+<section class="page" id="about"><button class="back" value="mine">Хэв маяг</button><h1>Миний тухай</h1>
+  <section class="card"><p id="aboutsay"></p>
+    <div class="row" id="aboutwho" role="group" aria-label="AI туслах"><button class="plain">ChatGPT</button><button class="plain">Gemini</button><button class="plain">Claude</button></div>
+    <div class="row"><button class="go" id="aboutpaste" hidden>Хариуг буулгах</button></div>
+    <textarea id="abouttext" maxlength="1500" aria-label="Миний тухай" placeholder="Эсвэл өөрөө бич: Би Дарханд амьдардаг сурагч. Найздаа товч, багшдаа хүндэтгэлтэй бичдэг."></textarea>
+    <div class="row"><button class="go" id="aboutkeep" hidden>Хадгалах</button><button class="plain" id="aboutnot" hidden>Болих</button><button class="plain" id="aboutdrop" hidden>Устгах</button></div><p class="note" role="status"></p></section>
+  <p class="hint">Шифрлэж зөвхөн энэ төхөөрөмжид хадгална. Зэвээр бичүүлэх бүрд Claude эсвэл Gemini-д хамт очно, Google уншиж болзошгүй. Нууц үг, регистр, картын дугаар бүү оруул.</p>
+</section>
+
+<section class="page" id="own"><button class="back" value="mine">Хэв маяг</button><h1>Бичдэгээс минь сур</h1>
+  <section class="card"><p>Өөрийнхөө 3-аас дээш мессежийг мөр мөрөөр нь тавь. Эндээс гадагш гарахгүй, хадгалагдахгүй. Үсэг, цэг, товчлол, emoji-гийн хэрэглээг чинь л тоолно.</p>
+    <textarea id="sample" aria-label="Миний мессежүүд" placeholder="за маргааш уулзъя&#10;би одоо гарлаа"></textarea>
+    <div class="row"><button class="go" id="learn">Сур</button></div><p class="note" role="status"></p>
+    <p>Эсвэл наснаасаа эхэл:</p><div class="modes" id="ages" role="group" aria-label="Нас"><button value="1">13–17</button><button value="2">18–24</button><button value="3">25–39</button><button value="4">40+</button></div></section>
+</section>
+
+<section class="page" id="snips"><button class="back" value="mine">Хэв маяг</button><h1>Товч үг</h1>
+  <section class="card"><p>Богинохон хэлэхэд бүтэн бичвэр орно. Таних системд явуулахгүй.</p>
+    <form class="short" id="short"><input id="brief" placeholder="миний хаяг" aria-label="Ингэж хэлнэ" maxlength="60" required><textarea id="full" rows="2" placeholder="Сүхбаатар дүүрэг, 1-р хороо, 5-р байр" aria-label="Энэ орно" maxlength="1000" required></textarea><button class="go">Нэмэх</button></form>
+    <div class="chips" id="shorts"></div></section>
+</section>
+
+<section class="page" id="terms"><button class="back" value="mine">Хэв маяг</button><h1>Миний үгс</h1>
+  <section class="card"><p>Нэр, нэр томьёогоо нэг удаа зааж өг. Ярихад чинь таних систем эдгээрийг анхаарна.</p>
+    <form class="pair" id="pair"><input id="heard" placeholder="клауд" aria-label="Ингэж сонсдог" required><i>→</i><input id="write" placeholder="Claude" aria-label="Ингэж бич" required><button class="go">Нэмэх</button></form>
+    <div class="chips" id="chips"></div></section>
+</section>
+
+<section class="page" id="me">
+  <h1>Тохиргоо</h1>
+  <section class="card">
+    <button class="person open" value="access"><span class="photo" data-photo></span><b id="who"></b><i></i></button>
+    <div class="who"><b class="big" id="used">…</b><b class="plan" id="plan"></b></div>
+    <span class="amount" data-amounts aria-hidden="true"></span>
+    <p class="hint" id="line"></p><p class="hint" id="taste"></p>
+    <div class="row" id="grow" hidden><button class="go" id="more"></button></div>
+  </section>
+  <section class="card list"><button class="line open" value="plans"><svg class="ic" aria-hidden="true"><use href="#i-plans"/></svg><span>Багц<small>Ярих хугацаа, үнэ</small></span><em id="nowplan"></em><i></i></button></section>
+  <section class="card"><h2>Харагдац</h2><div class="modes" id="themes" role="group" aria-label="Харагдац"><button value="auto">Компьютертой ижил</button><button value="day">Өдөр</button><button value="night">Шөнө</button></div></section>
+  <section class="card list">
+    <button class="line open" value="how"><svg class="ic" aria-hidden="true"><use href="#i-how"/></svg><span>Яаж ашиглах вэ?<small>Алхам алхмаар</small></span><i></i></button>
+    <button class="line open" value="privacy"><svg class="ic" aria-hidden="true"><use href="#i-privacy"/></svg><span>Нууцлал<small>Юу хадгалдаг, юу хадгалдаггүй</small></span><i></i></button>
+  </section>
+  <section class="card list" id="version">
+    <div class="line"><span><span id="running"></span><small id="newer" role="status"></small></span><button class="plain" id="look4"></button></div>
+    <label class="line switch" id="auto" hidden><span>Өөрөө шинэчлэгдэх<small>Апп ашиглаагүй үед чимээгүй солигдоно</small></span><input type="checkbox" id="itself"></label>
+  </section>
+</section>
+
+<section class="page" id="plans"><button class="back" value="me">Тохиргоо</button><h1>Багц</h1>
+  <div class="offers" id="offers"></div>
+  <button type="button" class="link" id="checkpaid" hidden></button><p class="note" role="status"></p><p class="hint" id="buying"></p><button type="button" class="link" data-web="refund">Цуцлалт, буцаалт</button>
+</section>
+
+<section class="page" id="access"><button class="back" value="me">Тохиргоо</button><h1>Бүртгэл</h1>
+  <section class="card list"><div class="line"><span class="person"><span class="photo" data-photo></span><b data-email></b></span><span class="petrow"><button class="plain" id="photopick">Зураг сонгох</button><button class="plain" id="photoback" hidden>Арилгах</button><input type="file" id="photofile" accept="image/*" hidden></span></div></section>
+  <section class="card list" id="synccard"><label class="line switch"><span>Бүх төхөөрөмж дээрээ<small>Миний үгс, товч үг таны бүртгэлд хадгалагдаж, зөвхөн таны төхөөрөмжүүдэд очно. Унтраавал серверээс арчина</small></span><input type="checkbox" id="sync"></label><p class="note" role="status"></p></section>
+  <section class="card list" id="leave">
+    <button class="line act" id="out"><span>Гарах</span></button>
+    <button class="line act danger" id="gone"><span>Бүртгэлээ устгах</span></button><p class="note" role="status"></p>
+  </section>
+  <section class="card" id="parting" hidden>
+    <h2>Гарах уу?</h2><p>Миний тухай, миний үгс, товч үг, сурсан хэв маяг энэ компьютерт үлдэнэ. Компьютераа өөр хүнд өгөх бол арилгаарай.</p>
+    <div class="row"><button class="go" id="outkeep">Гарах</button><button class="plain" id="outclean">Арилгаад гарах</button><button class="plain" id="outstay">Болих</button></div>
+    <p class="note" role="status"></p>
+  </section>
+  <form class="card" id="goodbye" hidden>
+    <p>Бүртгэл, миний тухай, миний үгс, товч үг, сурсан хэв маяг бүрмөсөн устана. Үлдсэн хугацаа, багц сэргэхгүй.</p>
+    <label class="field" id="proofbox">Нууц үг<input id="proof" type="password" autocomplete="current-password"></label>
+    <div class="row"><button class="go danger" type="submit">Бүрмөсөн устгах</button><button class="plain" type="button" id="stay">Болих</button></div>
+    <p class="note" role="status"></p>
+  </form>
+</section>
+
+<section class="page" id="privacy"><button class="back" value="me">Тохиргоо</button><h1>Нууцлал</h1>
+  <section class="card list"><p>Дуу зөвхөн товчлол дарсан үед бичигдэж, Zev серверээр дамжин Google Gemini-д бичвэр болгуулахаар очно. Сонгосон бичлэг ч мөн адил. Зэвээс асуух, засуулах, хуулсанд хариулахад зөвхөн тухайн бичвэр, зураг Gemini эсвэл Anthropic-ийн Claude-д очно. Zev хэлсэн, бичсэнийг чинь хадгалахгүй. Google үйлчилгээгээ сайжруулахад ашиглаж болох тул нууц зүйл бүү ярь.</p><p>Серверт имэйл, багц, төхөөрөмжийн төрөл, аппын хувилбар, үйлдэл бүрийг хэдэн удаа ашигласныг хадгална. «Бүх төхөөрөмж дээрээ» гэдгийг асаавал Миний үгс, Товч үгийг ч хадгална.</p><p>«Миний тухай» энэ компьютерт түгжээтэй хадгалагдаж, зөвхөн Зэвээр бичүүлэх, асуухад хамт очно. Сурсан хэв маяг, профайл зураг, нийт бичсэн үгийн тоо энэ компьютерт л үлдэнэ.</p></section>
+  <section class="card list"><label class="line switch"><span>Дуу, бичвэрээ илгээх<small>Унтраавал ярих, Зэв ажиллахгүй. Латин ↔ кирилл ажиллана</small></span><input type="checkbox" id="agreed"></label></section>
+  <section class="card list">
+    <div class="line"><span>Нийт бичсэн</span><em id="words"></em></div>
+    <div class="line"><span>Сүүлийн хурд<small>Ярьж дууссанаас бичвэр орох хүртэл</small></span><em id="took"></em></div>
+  </section>
+  <section class="card list"><button class="line open" data-web="privacy"><span>Нууцлалын бодлого</span><i></i></button><button class="line open" data-web="terms"><span>Үйлчилгээний нөхцөл</span><i></i></button><button class="line open" data-web="refund"><span>Цуцлалт, буцаалт</span><i></i></button></section>
+</section>
+</main>
+<script src="words.js"></script><script src="wave.js"></script><script src="main.js"></script>

@@ -1,0 +1,22 @@
+{
+  "version": "0.19.0",
+  "pub_date": "2026-12-30T12:24:28Z",
+  "platforms": {
+    "windows-x86_64": {
+      "url": "https://zev-voice.vercel.app/downloads/Zev-Voice-0.19.0-Windows-Setup.exe",
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRcWlHSFpTK2E1cnUzOCt4NXpkMFVNKzlLRE51MDhGVnlXM0FUYy9yZHVNc3V5VksvWmliNGNrMkwwM2lvQ3JsRlR3emRXQzVzeTlDazhBd2R5cUpoNnRqRVNNMFdtQXdVPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4NjMzNDY2CWZpbGU6WmV2LVZvaWNlLTAuMTkuMC1XaW5kb3dzLVNldHVwLmV4ZQl2ZXJzaW9uOjAuMTkuMApIMzBFU3pFaXFHMFVyNU1wRGlzVi80bitWdHVwOGdDOGpYajBKakVHNHpVSGxvRXh2MzJYTVhRMVZwVFI4eGxoa1FsNWJTWnNJdjNBYm1ac3FablFBdz09Cg=="
+    },
+    "linux-x86_64-deb": {
+      "url": "https://zev-voice.vercel.app/downloads/Zev-Voice-0.19.0-Linux.deb",
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRcWlHSFpTK2E1cmxqaXMzQ1JBM1NpZVE5ZzEzN0VoQjlTb2I0bUxQeUFPaDI3L1NldDZmdzZnSWVqSko0RlJadXJwMkJxWGxmVllFdVd4TFVnSy9CQmo1dXRKeE9OelE0PQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4NjMzNDY3CWZpbGU6WmV2LVZvaWNlLTAuMTkuMC1MaW51eC5kZWIJdmVyc2lvbjowLjE5LjAKWjUvMk4xdFVpM1VwOHFtZStvR0Zsczh6NWplYU5uT2xjelZkU1E4Ymd2VFRCNHYrYXR0bnEyblRvdGdOMGUrdk1RaGhRVXRxaTE3cmhneTZJM1UrQmc9PQo="
+    },
+    "darwin-aarch64": {
+      "url": "https://zev-voice.vercel.app/downloads/Zev-Voice-0.19.0-Mac.app.tar.gz",
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRcWlHSFpTK2E1cnJ5UGphai82amg2aVpTdUJQS2p5UXZObUlLMXFvMkNNRlJWd3FFbWIvcEpTYTZRTldoZDFvNmp1N2IxczhUK1ZZeU85RWEyMUxObmswRkw0U281amdnPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4NjMzNDY4CWZpbGU6WmV2LVZvaWNlLTAuMTkuMC1NYWMuYXBwLnRhci5negl2ZXJzaW9uOjAuMTkuMAp0U253SXdDYkVsV0c4enUxb3lROHU4Y3kvdmhyaXNheUtuWmFMSGc1K29xQmtTSHF4VDBqWUY4UnBrN3Q5aCtZczhmdjN2ZmpJQWx3YWNhSlNUYlBBZz09Cg=="
+    },
+    "darwin-x86_64": {
+      "url": "https://zev-voice.vercel.app/downloads/Zev-Voice-0.19.0-Mac.app.tar.gz",
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRcWlHSFpTK2E1cnJ5UGphai82amg2aVpTdUJQS2p5UXZObUlLMXFvMkNNRlJWd3FFbWIvcEpTYTZRTldoZDFvNmp1N2IxczhUK1ZZeU85RWEyMUxObmswRkw0U281amdnPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4NjMzNDY4CWZpbGU6WmV2LVZvaWNlLTAuMTkuMC1NYWMuYXBwLnRhci5negl2ZXJzaW9uOjAuMTkuMAp0U253SXdDYkVsV0c4enUxb3lROHU4Y3kvdmhyaXNheUtuWmFMSGc1K29xQmtTSHF4VDBqWUY4UnBrN3Q5aCtZczhmdjN2ZmpJQWx3YWNhSlNUYlBBZz09Cg=="
+    }
+  }
+}
