@@ -162,10 +162,10 @@ pub fn file_read(app: AppHandle, turn: u64) -> Option<Value> {
     let whole = read(&s.file, turn, &ask, &std::thread::sleep, &|done, w| {
         let _ = app.emit_to("main", "file", json!({"turn": turn, "done": done as f32 / RATE as f32, "text": written(&app, &w.text)}));
     })?;
-    if whole.usage.is_some() {
-        *lock(&s.usage) = whole.usage.clone();
+    if let Some(u) = whole.usage {
+        super::said(&app, u, None);
     }
-    Some(json!({"text": written(&app, &whole.text), "failed": whole.failed, "usage": whole.usage}))
+    Some(json!({"text": written(&app, &whole.text), "failed": whole.failed, "usage": super::usage(&app)}))
 }
 
 /// The page was left, or «Болих».

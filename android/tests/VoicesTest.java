@@ -15,7 +15,7 @@ final class VoicesTest {
     private static int n; private static void is(Object want, Object got) { n++; if (!String.valueOf(want).equals(String.valueOf(got))) throw new AssertionError("want " + want + ", got " + got); }
 
     public static void main(String[] args) throws Exception {
-        // mode, language here, server may be asked, connection, server just failed or nothing left
+        // mode, language here, server may be asked, connection, server just failed
         is(false, Voices.phone(Voices.AUTO, true, true, true, false)); is(true, Voices.phone(Voices.AUTO, true, true, false, false)); is(true, Voices.phone(Voices.AUTO, true, false, true, false)); is(true, Voices.phone(Voices.AUTO, true, true, true, true));
         is(false, Voices.phone(Voices.AUTO, false, false, false, true)); is(true, Voices.phone(Voices.PHONE, false, true, true, false)); is(false, Voices.phone(Voices.CLOUD, true, false, false, true));
 

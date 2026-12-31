@@ -157,3 +157,49 @@ def test_what_an_admin_gives_counts_when_it_is_more():
     assert plans.better(("free", None), (None, None)) == ("free", None) == plans.better(("plus", 5), ("pro", 5))
     assert plans.better(("free", None), ("plus", soon)) == ("plus", soon) == plans.better(("plus", soon), ("pro", 5))
     assert plans.better(("plus", later), ("pro", soon)) == ("pro", soon) and plans.better(("plus", soon), ("plus", later)) == ("plus", later)
+
+
+def test_what_the_device_heard_by_itself_is_told_as_a_number(monkeypatch):
+    import base64
+    import json
+
+    import httpx
+    from fastapi.testclient import TestClient
+
+    from app.auth import Principal
+    from app.config import Settings
+    from app.main import create_app
+    from app.quota import FirestoreQuota
+    sent, status = [], [200]
+
+    def firestore(request):
+        if request.url.path.endswith(":commit"):
+            sent.append(json.loads(request.content)["writes"])
+            return httpx.Response(status[0], json={})
+        return httpx.Response(200, json=[])
+
+    class Verify:
+        def verify(self, header):
+            return Principal("u", "free", None)
+    c = TestClient(create_app(Settings.from_env({"ZEV_ENV": "development", "ZEV_RATE_LIMIT_BURST_10S": "50"}), quota=FirestoreQuota("zev", transport=httpx.MockTransport(firestore)), auth=Verify()))
+    head = {"Authorization": "Bearer " + ".".join(base64.urlsafe_b64encode(json.dumps(p).encode()).decode().rstrip("=") for p in ({}, {"sub": "u1"})) + ".x"}
+    answer = c.post("/v1/heard", json={"seconds": 90}, headers=head)
+    assert answer.status_code == 200 and answer.json()["usage"]["plan"] == "free"
+    [writes] = sent
+    assert len(writes) == 2 and not any("voice_totals" in w["update"]["name"] for w in writes), "everybody's day is about what we pay"
+    ups = {t["fieldPath"]: t["increment"]["integerValue"] for t in writes[0]["updateTransforms"]}
+    assert ups == {"requests": "1", "ms": "90000", "near": "90000"}
+    status[0] = 403  # no room: it was said already, and the app need not tell it again
+    assert c.post("/v1/heard", json={"seconds": 5}, headers=head).status_code == 200
+    status[0] = 500
+    assert c.post("/v1/heard", json={"seconds": 5}, headers=head).status_code == 503, "the app keeps it and tells it later"
+    for bad in ({"seconds": 0}, {"seconds": 3601}, {"seconds": "5"}, {"seconds": 5, "text": "үг"}, {}):
+        assert c.post("/v1/heard", json=bad, headers=head).status_code in (400, 422)
+
+
+def test_every_app_counts_with_the_same_numbers():
+    root = Path(__file__).resolve().parents[1]
+    want = [plans.LIMITS[p]["seconds"] for p in ("pro", "plus", "free")] + [plans.DAILY["seconds"]]
+    for path in ("android/app/src/main/java/com/zevqora/zevvoice/Minutes.java", "ios/Sources/ZevCore/Minutes.swift", "desktop/src/minutes.rs"):
+        text = (root / path).read_text(encoding="utf-8").replace("_", "")
+        assert all(str(n) in text for n in want), path

@@ -115,6 +115,8 @@ public class ApiTest {
             check(page[0].equals("77") && page[1].endsWith("/pay/77") && sent.get().equals("POST /v1/checkout Bearer " + token + " {\"plan\":\"plus\"}"), "buying: a page for this user");
             says.put("/v1/checkout", "{\"id\":77,\"url\":\"https://zev-voice.vercel.app.evil.example/pay/77\"}"); check(c.checkout("plus") == null, "buying: no other address is opened");
             says.put("/v1/checkout/77", "{\"plan\":null}"); check(c.paid(77).isEmpty(), "buying: not paid yet"); says.put("/v1/checkout/77", "{\"plan\":\"plus\"}"); check(c.paid(77).equals("plus"), "buying: paid");
+            says.put("/v1/heard", "{\"until\":null," + usage(.5, 4140, 60).substring(1)); check(c.told(75) && c.usage.left == 4140 && sent.get().equals("POST /v1/heard Bearer " + token + " {\"seconds\":75}"), "heard by the phone: the server learns the seconds, nothing else");
+            check(!new AsrClient("http://127.0.0.1:1", 500, 500, false, me).told(5), "heard by the phone: kept while the server cannot be asked");
         } finally { s.stop(0); }
         String kept = Plans.begun(77, 1000); check(Plans.waiting(kept, 2000) == 77 && Plans.waiting(kept, 1000 + 172_800_000L) == 0 && Plans.waiting("", 5) == 0, "buying: asked about for two days");
         check(Plans.button(0, 0) == null && Plans.button(1, 0).equals("Plus авах") && Plans.button(1, 1).equals("30 хоног сунгах") && Plans.button(1, 2) == null && Plans.money(14900).equals("14,900₮") && Plans.until(1_800_000_000L).equals("1 сарын 15 хүртэл"), "buying: words of the page");

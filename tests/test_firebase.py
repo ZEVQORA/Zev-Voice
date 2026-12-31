@@ -641,6 +641,39 @@ class TestRules:
         phone.forget(bearer()); phone.forget(bearer())
         assert self.http.get(path, headers={"Authorization": bearer()}).status_code == 404
 
+    def test_what_the_device_heard_is_the_users_time_but_not_everybodys_day(self):
+        month, day, total = f"voice_usage/user123/months/{self.month}", f"voice_usage/user123/days/{self.day}", f"voice_totals/{self.day}"
+        self.quota.consume(bearer(), 10)
+        self.quota.near(bearer(), 600)
+        assert self.read(month) == {"requests": 2, "ms": 610_000, "near": 600_000} and self.read(day) == {"requests": 2, "ms": 610_000}
+        assert self.read(total) == {"requests": 1, "ms": 10_000}
+        assert self.quota.used(bearer())[0]["seconds"] == 610
+        self.quota.near(bearer(), 400)  # said already: it goes in whole
+        self.quota.near(bearer(), 30)   # nothing is left: refused, and no error for the app
+        assert self.read(month)["ms"] == 1_010_000 and self.refused(bearer(), 1) == 429
+        self.quota.consume(bearer("payer", plan="plus", until=int(time.time()) + 600), 5)  # the next request goes on as before
+        self.quota.near(bearer("payer", plan="plus", until=int(time.time()) + 600), 3600)
+        self.quota.consume(bearer("payer", plan="plus", until=int(time.time()) + 600), 5)
+        assert self.read(f"voice_usage/payer/months/{self.month}") == {"requests": 3, "ms": 3_610_000, "near": 3_600_000}
+
+    def test_heard_by_the_device_cannot_hide_what_we_heard(self):
+        month, day = f"{DOCS}/voice_usage/user123/months/{self.month}", f"{DOCS}/voice_usage/user123/days/{self.day}"
+        self.quota.consume(bearer(), 10)
+
+        def commit(*writes):
+            body = {"writes": [{"update": {"name": n, "fields": {}}, "updateMask": {"fieldPaths": []}, "updateTransforms": [
+                {"fieldPath": k, "increment": {"integerValue": str(v)}} for k, v in up.items()]} for n, up in writes]}
+            return self.http.post(f"/v1/{DOCS}:commit", json=body, headers={"Authorization": bearer()}).status_code
+        ms = {"requests": 1, "ms": 5000}
+        total = f"{DOCS}/voice_totals/{self.day}"
+        assert commit((month, ms | {"near": 4000}), (day, ms)) == 403      # all of it or none
+        assert commit((month, ms | {"near": -5000}), (day, ms)) == 403
+        assert commit((month, ms), (day, ms)) == 403                       # ours, without everybody's day
+        assert commit((month, ms | {"near": 5000}), (day, {"requests": 1, "ms": 1000})) == 403
+        assert commit((month, {"requests": 1, "ms": 120_001}), (day, {"requests": 1, "ms": 120_001}), (total, {"requests": 1, "ms": 120_001})) == 403
+        assert commit((month, {"requests": 1, "ms": 3_600_001, "near": 3_600_001}), (day, {"requests": 1, "ms": 3_600_001})) == 403
+        assert commit((month, ms | {"near": 5000}), (day, ms)) == 200
+
     def test_a_whole_month_may_go_in_one_day(self):
         limit = plans.LIMITS["free"]
         self.spent((limit["requests"] - 1, limit["seconds"] * 1000 - 1000), (limit["requests"] - 1, limit["seconds"] * 1000 - 1000))

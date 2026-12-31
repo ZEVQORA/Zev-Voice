@@ -109,6 +109,7 @@ final class Recorder {
     @Published var ready = false
     @Published var seconds = 0
     @Published var usage: Usage?
+    private var telling = false
     /// A file that waits for the account or for the yes, and the page that writes recordings down (Recording.swift). Whoever leaves the page takes it all along.
     @Published var file: URL?
     @Published var brought = 0
@@ -138,7 +139,12 @@ final class Recorder {
         Task { await look(); refreshUsage() }
     }
     /// The month's use is on the first screen all the time: what we know at once, then what the server says now.
-    func refreshUsage() { guard email != nil else { return }; Task { if let u = await backend.month() { usage = u; shared.usage = u; until = await backend.until } } }
+    func refreshUsage() { guard email != nil else { return }; Task { await tell(); if let u = await backend.month() { shared.usage = u; until = await backend.until }; usage = shared.usage } }
+    /// Tells the server what it does not know yet: how many seconds this phone heard by itself, nothing else.
+    func tell() async {
+        guard !telling else { return }; telling = true; defer { telling = false }
+        while case let n = shared.owed, n > 0, await backend.told(n) { shared.told(n); if let u = await backend.usage { shared.usage = u } }
+    }
 
     /// From the keyboard: the microphone or the plans. From our page after paying: it says nothing, the server is asked.
     func open(_ url: URL) {
@@ -177,7 +183,7 @@ final class Recorder {
         }
         #endif
     }
-    func heard() async { if let u = await backend.usage { usage = u; shared.usage = u } }
+    func heard() async { if let u = await backend.usage { shared.usage = u }; usage = shared.usage }
     private func run(_ work: @escaping () async throws -> Void) {
         problem = ""
         Task {
@@ -257,7 +263,7 @@ final class Recorder {
         return done
     }
     private func dictation() -> Speech {
-        let phone = near, mode: Voices.Mode = phoneNow ? .phone : shared.hear
+        let phone = shared.room ? near : nil, mode: Voices.Mode = phoneNow ? .phone : shared.hear
         let names = shared.words.names, tidy = shared.tone == 1, backend = backend
         let show: @Sendable (String) -> Void = { _ in }
         return Speech(line: { backend.line(words: names, tidy: tidy, show: $0) }, show: show, phone: phone, mode: mode, toServer())
@@ -330,7 +336,7 @@ final class Recorder {
         run { [self] in
             guard configured || phoneNow else { throw BackendError("not_configured") }
             await look()
-            if phoneNow { guard near != nil else { throw BackendError("voice_none") } } else {
+            if phoneNow { guard near != nil else { throw BackendError("voice_none") }; guard shared.room else { throw BackendError("quota_exceeded") } } else {
                 guard email != nil else { throw BackendError("unauthorized") }
                 guard shared.maySend else { asksConsent = true; return }
             }
@@ -356,6 +362,7 @@ final class Recorder {
         while lending {
             if let ask = shared.voice.next() {
                 switch ask.act {
+                case .start where phase == .idle && phoneNow && !shared.room: outcome = .init(.failed, take: ask.id, problem: BackendError("quota_exceeded").message); last = .distantPast
                 case .start: if phase == .idle, phoneNow ? near != nil : shared.maySend { listen(to: ask.id) }
                 case .finish: answer()
                 case .cancel: if phase == .recording { recorder.take()?.cancel(); take = nil; phase = .idle; last = .distantPast }
@@ -383,7 +390,7 @@ final class Recorder {
             let pulse = Task { while !Task.isCancelled { shared.voice.say(.init(.writing, take: id, near: here)); try? await Task.sleep(for: .seconds(1)) } }
             do {
                 guard let speech, speech.end() else { throw BackendError("empty_result") }
-                text = try await speech.answer().text; ready = true; if speech.fell { trouble = Date() + 120 }; await heard()
+                text = try await speech.answer().text; ready = true; if speech.fell { trouble = Date() + 120 }; shared.heard(speech.cost); await heard(); if !speech.here { Task { await tell(); usage = shared.usage } }
                 outcome = .init(.done, take: id, draft: shared.offer(text.trimmingCharacters(in: .whitespacesAndNewlines)))
                 Task { try? await Task.sleep(for: .seconds(601)); shared.tidy() } // nobody came for it
             } catch {

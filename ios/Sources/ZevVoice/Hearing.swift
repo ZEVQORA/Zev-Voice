@@ -50,8 +50,7 @@ extension Model {
     /// The phone listens, and the server is not asked.
     var phoneNow: Bool {
         guard Hearing.can else { return false }
-        let gone = usage.map { $0.left <= 0 && $0.today <= 0 } ?? false
-        return Voices.phone(shared.hear, ready: !voices.langs.isEmpty, server: configured && email != nil && shared.maySend, online: Net.shared.online, trouble: Date() < trouble || gone)
+        return Voices.phone(shared.hear, ready: !voices.langs.isEmpty, server: configured && email != nil && shared.maySend, online: Net.shared.online, trouble: Date() < trouble)
     }
     #if canImport(ZevNear) && !STORE
     private static var native: Native?
@@ -72,15 +71,22 @@ extension Model {
     func rest() {}
     #endif
     private func lookAtVoices() { shared.hears = !voices.langs.isEmpty; objectWillChange.send() }
+    private func spend(_ sound: [Int16]) { shared.heard(Minutes.of(sound)); usage = shared.usage }
     /// One piece of a recording: on this phone, by the server, or here after the server did not do it.
     func hearing() -> Speech.Ask {
         let server = toServer(), near = near, only = alone, spare = shared.hear == .auto
-        @Sendable func here(_ s: [Int16]) async throws -> String { guard let n = near?() else { throw BackendError("voice_none") }; n.hear(s); return try await withTaskCancellationHandler { try await n.answer() } onCancel: { n.cancel() } }
+        /// `ours`: nobody has counted it. When the server may have, it is not counted twice.
+        let here: @Sendable ([Int16], Bool) async throws -> String = { [weak self] s, ours in
+            guard let n = near?() else { throw BackendError("voice_none") }; guard await self?.shared.room == true else { throw BackendError("quota_exceeded") }
+            n.hear(s); let text = try await withTaskCancellationHandler { try await n.answer() } onCancel: { n.cancel() }
+            if ours { await self?.spend(s) }; return text
+        }
         return { sound in
-            if only { return try await here(sound) }
+            if only { return try await here(sound, true) }
             do { return try await server(sound) } catch {
-                guard spare, near != nil, !Task.isCancelled, !Speech.nobody((error as? BackendError)?.code ?? "") else { throw error }
-                do { return try await here(sound) } catch let e as BackendError where Speech.nobody(e.code) { throw e } catch _ { throw error }
+                let code = (error as? BackendError)?.code ?? ""
+                guard spare, near != nil, code != "quota_exceeded", !Task.isCancelled, !Speech.nobody(code) else { throw error }
+                do { return try await here(sound, code == "no_network") } catch let e as BackendError where Speech.nobody(e.code) { throw e } catch _ { throw error }
             }
         }
     }
@@ -107,7 +113,7 @@ struct HearingPage: View {
                 } header: { head("Хэл") }
             }
             Section { ForEach(v.packs, id: \.self) { pack($0, v) } } header: { head("Төхөөрөмж дээрх хэлнүүд") } footer: {
-                note("Офлайн ярианд хугацаа, төлбөр тооцохгүй. Монгол яриан дунд англи үг олон бол онлайн нь илүү зөв бичнэ. Офлайн ярихад апп нээлттэй байх ёстой.")
+                note("Офлайн яриа ч ярих хугацаанаас хасагдана. Монгол яриан дунд англи үг олон бол онлайн нь илүү зөв бичнэ. Офлайн ярихад апп нээлттэй байх ёстой.")
             }
         }.navigationBarTitleDisplayMode(.inline).onAppear { mode = m.shared.hear; lang = langs.contains(m.shared.hearLang) ? m.shared.hearLang : "" }
         .alert("Мобайл датагаар татах уу?", isPresented: .init(get: { paid != nil }, set: { if !$0 { paid = nil } }), presenting: paid) { p in

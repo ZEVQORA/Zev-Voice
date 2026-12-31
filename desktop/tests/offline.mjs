@@ -34,7 +34,7 @@ const x = (...args) => execFileSync("xdotool", args.map(String), { env }).toStri
 try {
   start("Xvfb", display, "-screen", "0", "1000x700x24"); await wait(1500); start("openbox"); start("pulseaudio", "-n", "-F", join(home, "sound.pa"), "--exit-idle-time=-1", "--daemonize=no", "--disallow-exit"); await wait(1500);
   const bus = execFileSync("dbus-launch", { env }).toString().match(/DBUS_SESSION_BUS_ADDRESS=(.*)\nDBUS_SESSION_BUS_PID=(\d+)/); env.DBUS_SESSION_BUS_ADDRESS = bus[1]; running.push({ kill: () => process.kill(+bus[2]) });
-  start(join(here, "target/debug/zev-voice"), "--hidden"); await wait(4000);
+  const zev = start(join(here, "target/debug/zev-voice"), "--hidden"); await wait(4000);
   browser = await chromium.launch({ headless: false, env, args: ["--no-sandbox", "--window-size=800,500", "--window-position=60,30"] });
   const page = await browser.newPage({ viewport: null }); await page.setContent(`<title>Field</title><textarea id=t style="width:95%;height:180px;font:18px sans-serif"></textarea><script>sent=0;addEventListener("keydown",e=>{if(e.key==="Enter")sent++})</script>`); await page.bringToFront(); await page.focus("#t"); await wait(800);
   const field = () => page.inputValue("#t"), good = (t) => t.startsWith("Пирамид") && t.includes("бүрийн") && t.includes("байдаг");
@@ -43,6 +43,10 @@ try {
   assert.ok(good(text), text); assert.equal(text.split("Пирамид").length, 2, "once"); assert.equal(await page.evaluate(() => sent), 0);
   console.log(`ok   spoken without the internet, ${took} ms after the last word on this computer: ${text}`);
   await page.fill("#t", ""); await page.focus("#t"); key("ctrl+alt+z"); await wait(500); speak(); await wait(3000); key("Escape"); await wait(2500); assert.equal(await field(), ""); console.log("ok   broken off: nothing comes");
+  // It is the user's own time: what was heard is counted on this computer, and when the month is gone it does not listen here either.
+  const kept = () => JSON.parse(readFileSync(join(folder, "settings.json"), "utf8")), spent = kept().minutes; assert.deepEqual([spent.used, spent.owed], [5, 5], "one sentence, and not the one that was broken off");
+  zev.kill(); await wait(800); writeFileSync(join(folder, "settings.json"), JSON.stringify({ ...kept(), minutes: { ...spent, used: 900, today: 60 } })); start(join(here, "target/debug/zev-voice"), "--hidden"); await wait(4000);
+  await page.focus("#t"); key("ctrl+alt+z"); await wait(500); shot("offline-gone"); await speak(); key("ctrl+alt+z"); await wait(1500); assert.equal(await field(), ""); assert.equal(kept().minutes.used, 900); console.log("ok   the month is gone: nothing is heard here either"); key("Escape");
   // The window asks for prices and the way to sign in when it starts, and says nothing about anybody. That is all.
   assert.deepEqual(asked.filter((p) => p !== "/v1/config"), [], "the server was asked"); console.log("ok   nothing was sent");
 } finally { await browser?.close().catch(() => {}); for (const p of running.reverse()) try { p.kill(); } catch {} await wait(500); rmSync(home, { recursive: true, force: true }); server.close(); }

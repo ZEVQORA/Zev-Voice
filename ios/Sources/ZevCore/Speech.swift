@@ -18,7 +18,9 @@ public final class Speech: @unchecked Sendable {
     /// How long the server has for the rest once the user has stopped, when the phone could do it too.
     static let patience = 8.0
     private let phone: (@Sendable () -> Near)?, only: Bool, rescue: Bool
-    private var near: Near?, whole: [Int16] = [], loud = false, asked = false, gone = false, stopped = Date(), nearby: Bool
+    private var near: Near?, whole: [Int16] = [], loud = false, asked = false, gone = false, stopped = Date(), nearby: Bool, spent = 0
+    /// Seconds the phone heard that nobody has counted yet. When the server may have counted them, it is not said twice.
+    public var cost: Int { lock.withLock { spent } }
     /// The phone hears it, not the server.
     public var here: Bool { lock.withLock { nearby } }
     /// The server was asked and did not answer.
@@ -43,8 +45,8 @@ public final class Speech: @unchecked Sendable {
     public func hear(_ new: [Int16]) {
         lock.withLock {
             guard !over, !new.isEmpty else { return }
+            if only || rescue { whole.append(contentsOf: new) }
             if only { loud = loud || Self.rms(new[...]) >= 0.002; near?.hear(new); return }
-            if rescue { whole.append(contentsOf: new) }
             live?.hear(new)
             if let all = cutter.hear(new) { close(all); next() }
         }
@@ -89,15 +91,18 @@ public final class Speech: @unchecked Sendable {
     }
     /// Waits for the text. What failed before is sent again. Never a text with a hole in it.
     public func answer() async throws -> Heard {
-        if here { return try await local() }
+        if here { let r = try await local(); lock.withLock { if only { spent = Minutes.of(whole) } }; return r }
         guard rescue else { return try await server() }
-        let failed: Error, before: Heard?
-        do { let r = try await server(); if !r.cut { return r }; before = r; failed = BackendError("quota_exceeded") } catch {
-            if Self.nobody((error as? BackendError)?.code ?? "") || lock.withLock({ gone }) { throw error }
-            before = nil; failed = error
+        let failed: Error, code: String
+        do { return try await server() } catch {
+            code = (error as? BackendError)?.code ?? ""; failed = error
+            if Self.nobody(code) || code == "quota_exceeded" || lock.withLock({ gone }) { throw error } // a month that is gone is gone here as well
         }
         lock.withLock { nearby = true; live?.cancel(); live = nil; pieces.forEach { $0.work?.cancel() } } // the server's answer is not wanted any more
-        do { return try await local() } catch { if lock.withLock({ gone }) { throw error }; if let before { return before }; throw failed }
+        do {
+            let r = try await local(); if code == "no_network" { lock.withLock { spent = pieces.filter { $0.text == nil }.reduce(0) { $0 + Minutes.of($1.sound) } } }
+            return r
+        } catch { if lock.withLock({ gone }) { throw error }; throw failed }
     }
     /// The whole of it on this phone, once more from the beginning when it was tried already.
     private func local() async throws -> Heard {

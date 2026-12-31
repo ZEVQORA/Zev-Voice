@@ -90,7 +90,7 @@ public actor Backend {
     private let config: Config, vault: Vault
     private var session: Session?, refreshing: Task<String, Error>?
     /// What the last answer said about the month.
-    public private(set) var usage: Usage?
+    public private(set) var usage: Usage? { didSet { if usage?.day == nil { usage?.day = Minutes.day() } } }
     /// When a paid plan ends, unix seconds. Nil: Free, or not asked yet.
     public private(set) var until: Int?
 
@@ -379,8 +379,16 @@ public actor Backend {
         guard config.ready, session != nil, let access = try? await token(), let r = request("account", access) else { return nil }
         struct R: Decodable { let usage: Usage?, until: Int? }
         guard let (d, a) = try? await URLSession.shared.data(for: r), (a as? HTTPURLResponse)?.statusCode == 200, let r = try? JSONDecoder().decode(R.self, from: d) else { return nil }
-        usage = r.usage ?? usage; until = r.until
+        take(r.usage, r.until)
         return usage
+    }
+    private func take(_ new: Usage?, _ end: Int?) { until = end; if var u = new { u.until = end ?? 0; usage = u } }
+    /// This phone heard so many seconds by itself. A number, neither sound nor text. False: the server does not know it yet.
+    public func told(_ seconds: Int) async -> Bool {
+        struct R: Decodable { let usage: Usage?, until: Int? }
+        guard config.ready, session != nil, let d = try? await send("POST", "heard", Data(#"{"seconds":\#(seconds)}"#.utf8)) else { return false }
+        if let r = try? JSONDecoder().decode(R.self, from: d) { take(r.usage, r.until) }
+        return true
     }
     private func auth(_ url: String, _ json: [String: Any]) async throws -> (Int, Data) {
         guard config.ready else { throw BackendError("not_configured") }

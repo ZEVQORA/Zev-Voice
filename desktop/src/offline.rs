@@ -95,15 +95,17 @@ pub fn hear(dir: &Path, lang: &str, words: &str, sound: &[f32], mode: Mode) -> A
 }
 
 /// The server first, but not for long; then here. What the server said is told when nothing came of it here either.
-pub fn either(cloud: impl FnOnce() -> Answer + Send + 'static, here: impl FnOnce() -> Answer) -> Answer {
+/// `here` is told whether the server never got it, so nobody has counted it. When the month is gone it is gone here as well.
+pub fn either(cloud: impl FnOnce() -> Answer + Send + 'static, here: impl FnOnce(bool) -> Answer) -> Answer {
     let (tell, told) = std::sync::mpsc::channel();
     std::thread::spawn(move || tell.send(cloud()));
     let answer = told.recv_timeout(PATIENCE).unwrap_or(Err("timeout".into()));
-    if failed(&answer).is_none() {
+    let wrong = failed(&answer);
+    if wrong.is_none() || wrong == Some("quota_exceeded") {
         return answer;
     }
     fell();
-    let mine = here();
+    let mine = here(wrong == Some("no_network"));
     if failed(&mine).is_some() { answer } else { mine }
 }
 
@@ -285,30 +287,35 @@ mod tests {
         let (dir, asked) = (models(), Arc::new(AtomicU64::new(0)));
         let seen = asked.clone();
         let ask: crate::speech::Ask = Arc::new(move |_| { seen.fetch_add(1, Relaxed); Err("asked".into()) });
-        let speech = crate::speech::Speech::here(Mode::Raw, Take::start(&dir, "", "").unwrap(), ask.clone());
+        let spent = Arc::new(AtomicU64::new(0));
+        let sum = spent.clone();
+        let count: crate::speech::Count = Arc::new(move |s: &[f32]| { sum.fetch_add(crate::minutes::of_sound(s) as u64, Relaxed); });
+        let speech = crate::speech::Speech::here(Mode::Raw, Take::start(&dir, "", "").unwrap(), ask.clone(), count.clone());
         said().chunks(RATE as usize / 20).for_each(|s| speech.hear(s));
         speech.end();
         let pieces = speech.answers();
         assert!(pieces.len() == 1 && right(&pieces[0].answer), "{:?}", pieces[0].answer.as_ref().map(|h| &h.text));
         // Silence is not a dictation, and one that is broken off gives nothing.
-        let quiet = crate::speech::Speech::here(Mode::Raw, Take::start(&dir, "mn", "").unwrap(), ask);
+        let quiet = crate::speech::Speech::here(Mode::Raw, Take::start(&dir, "mn", "").unwrap(), ask, count);
         quiet.hear(&vec![0.0; RATE as usize]);
         quiet.end();
         assert!(quiet.answers().is_empty());
-        assert_eq!(asked.load(Relaxed), 0);
+        assert_eq!((asked.load(Relaxed), spent.load(Relaxed)), (0, 5), "a sentence of seven seconds, two of them silence");
         assert!(Take::start(&dir.join("nowhere"), "", "").is_none());
     }
 
     #[test]
     fn the_server_did_not_answer_so_it_is_heard_here_once() {
         let (dir, n) = (models(), std::cell::Cell::new(0));
-        let here = || { n.set(n.get() + 1); hear(&dir, "", "", &said(), Mode::Tidy) };
+        let here = |ours: bool| { n.set(n.get() + 1); assert!(ours); hear(&dir, "", "", &said(), Mode::Tidy) };
         let a = either(|| Err("no_network".into()), here);
         assert!(right(&a) && a.unwrap().fallback && n.get() == 1 && trouble());
         let good = || Ok(Heard { text: "үг".into(), fallback: false, usage: None });
         assert_eq!((either(good, here).unwrap().text.as_str(), n.get()), ("үг", 1));
         assert_eq!(either(|| Err("no_speech_recognized".into()), here).unwrap_err(), "no_speech_recognized", "nobody spoke: nothing to do again");
-        assert_eq!(either(|| Err("busy".into()), || Err("voice_file".into())).unwrap_err(), "busy");
+        assert_eq!(either(|| Err("busy".into()), |ours| { assert!(!ours, "it may have been counted"); Err("voice_file".into()) }).unwrap_err(), "busy");
+        assert_eq!(either(|| Err("quota_exceeded".into()), here).unwrap_err(), "quota_exceeded", "the month is gone here too");
+        assert_eq!(n.get(), 1);
     }
 
     /// A small server that breaks off, knows parts, and once sends the wrong thing.

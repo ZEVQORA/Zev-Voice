@@ -162,7 +162,7 @@ public final class ZevKeyboard extends InputMethodService implements KeyboardVie
         if (!Offline.fits() || SystemDictation.enabled(this)) return false;
         if (voices == null) { voices = Offline.of(this); nearby = new Here(this); } return !voices.langs().isEmpty();
     }
-    private boolean phoneNow() { int mode = store.number("hear", Voices.AUTO); Usage u = store.usage(); return Voices.phone(mode, near(), refusal() == null, mode != Voices.AUTO || Offline.online(this), SystemClock.elapsedRealtime() < trouble || u != null && u.left <= 0 && u.today <= 0); }
+    private boolean phoneNow() { int mode = store.number("hear", Voices.AUTO); return Voices.phone(mode, near(), refusal() == null, mode != Voices.AUTO || Offline.online(this), SystemClock.elapsedRealtime() < trouble); }
     @Override public void onFinishInputView(boolean finishingInput) { handler.postDelayed(leave, 60_000); hunt = null; handler.removeCallbacks(rest); rests = false; if (asking) { asking = false; aim(); } save(); if (fresh) { fresh = false; String now = String.join(" ", lately); disk.execute(() -> store.secret("recent", now)); } reset(null); super.onFinishInputView(finishingInput); }
     @Override public void onFinishInput() { reset(null); super.onFinishInput(); }
     @Override public void onWindowHidden() { reset(null); super.onWindowHidden(); }
@@ -916,7 +916,7 @@ public final class ZevKeyboard extends InputMethodService implements KeyboardVie
         InputConnection ic = getCurrentInputConnection();
         DraftFlow.Said before = standing(ic) ? said : null; String selection = selection(); said = null;
         if (SystemDictation.enabled(this)) { startSystemVoice(ic); return; }
-        boolean here = phoneNow(); int mode = store.number("hear", Voices.AUTO); String config = here ? near() ? null : "voice_none" : refusal();
+        boolean here = phoneNow(); int mode = store.number("hear", Voices.AUTO); String config = here ? !near() ? "voice_none" : store.room() ? null : "quota_exceeded" : refusal();
         if (config != null) { flow.refuse(ic, config); draw(); return; }
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             flow.refuse(ic, "permission_denied"); draw(); return;
@@ -926,7 +926,7 @@ public final class ZevKeyboard extends InputMethodService implements KeyboardVie
         draw();
         Account a = account; String base = baseUrl(), names = words.names(), lang = store.text("hearLang"); boolean tidy = place == Apps.Kind.WORK && about == null; listing = false;
         speech = new Speech(() -> { AsrClient c = new AsrClient(base, 10_000, 30_000, debuggable, a); c.words = names; c.tidy = tidy; return c; }, t -> { }, // connects while the start sound plays
-                near() ? () -> nearby.take(lang, names) : null, here ? Voices.PHONE : mode);
+                near() && store.room() ? () -> nearby.take(lang, names) : null, here ? Voices.PHONE : mode);
         sfx.play(sfx.start);
         opening = () -> { opening = null; record(); };
         if (sfx.on) handler.postDelayed(opening, Sfx.START_MS); else opening.run();
@@ -1032,7 +1032,7 @@ public final class ZevKeyboard extends InputMethodService implements KeyboardVie
             // "Make it gentler" with nothing chosen: "it" is what stands in the field.
             boolean whole = first != null && text.isEmpty() && !field.isEmpty() && "no_selection".equals(first.code);
             AsrClient.Result made = whole ? edit(client, field, told) : first; String over = whole && !made.fresh ? field : paper ? "" : text;
-            boolean mine = speaking != null && speaking.here; if (mine && speaking.fell()) trouble = SystemClock.elapsedRealtime() + 120_000; if (!mine) disk.execute(this::news); if (speaking != null) store.usage(speaking.usage()); store.usage(client.usage); if (!mine && Lists.due(store)) disk.execute(() -> Lists.sync(store, client()::lists));
+            boolean mine = speaking != null && speaking.here; if (mine && speaking.fell()) trouble = SystemClock.elapsedRealtime() + 120_000; if (!mine) disk.execute(this::news); if (speaking != null) { store.usage(speaking.usage()); store.heard(speaking.cost); } store.usage(client.usage); if (!mine) disk.execute(() -> store.tell(this::client)); if (!mine && Lists.due(store)) disk.execute(() -> Lists.sync(store, client()::lists));
             handler.post(() -> {
                 if (request == client) request = null; if (speech != speaking || !flow.current(id)) return;
                 if (!valid()) { reset(null); return; }

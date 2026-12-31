@@ -392,7 +392,7 @@ final class KeyboardViewController: UIInputViewController, @preconcurrency Edito
             // The user let the app keep its microphone open, and it still is.
             if shared.voice.state != nil { forZev = panel; finished = false; asked = shared.voice.ask(.start); own.set(asked, forKey: "asked") }
             // The recogniser is in the app: a keyboard has too little memory for it.
-            else if Voices.phone(shared.hear, ready: shared.hears, server: mayListen, online: Net.shared.online, trouble: false) { need("Офлайн ярихад аппаа нээ") }
+            else if Voices.phone(shared.hear, ready: shared.hears, server: true, online: Net.shared.online, trouble: false) { need(Self.inApp) }
             else if hasFullAccess, mayListen, ear.ready { triedAgain = false; need(nil); listenHere(about) }
             else { triedAgain = false; begin(about) }
         }
@@ -407,7 +407,7 @@ final class KeyboardViewController: UIInputViewController, @preconcurrency Edito
             guard let self else { return }
             await backend.reload(); mayListen = await backend.email != nil && shared.maySend
             guard case .off = here, view.window != nil else { return } // tapped twice, or the keyboard has gone
-            guard mayListen else { need(shared.maySend ? "Аппад нэг удаа нэвтэр" : "Аппад зөвшөөрлөө өг"); return }
+            guard mayListen else { need(shared.hears && shared.hear == .auto ? Self.inApp : shared.maySend ? "Аппад нэг удаа нэвтэр" : "Аппад зөвшөөрлөө өг"); return }
             ear.load(in: view)
             if ear.ready { listenHere(about) } else { wanted = (about, Date() + 6); tell("Бэлдэж байна…", for: 6); watch() }
         }
@@ -597,7 +597,9 @@ final class KeyboardViewController: UIInputViewController, @preconcurrency Edito
 
     // MARK: speaking right here
 
+    private static let inApp = "Офлайн ярихад аппаа нээ"
     private func prepareEar() {
+        _ = Net.shared // knows whether there is a connection before the first tap
         guard hasFullAccess else { mayListen = false; return }
         Task { [weak self] in
             // Before anybody taps, but not while the keyboard is still sliding in: making the page holds everything up for a moment.

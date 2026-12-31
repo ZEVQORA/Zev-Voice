@@ -85,6 +85,14 @@ public class OfflineTest {
     @Test public void onlyHereNothingLeaves() throws Exception {
         store.number("agreed", 2, true); store.number("hear", Voices.PHONE, true); open(); speak(1); assertEquals(DraftFlow.State.RECORDING, flow().state); assertTrue(((Speech) get("speech")).here); stop();
         assertTrue(flow().error + "|" + field.getText(), mongolian(field.getText().toString())); assertEquals("the network was used", List.of(), asked);
+        until(() -> !store.text("minutes").isEmpty()); int spent = spent(); assertTrue("seconds " + spent, spent >= 5 && spent <= 8);
+    }
+    private int spent() { String[] m = store.text("minutes").split("\\|"); return m.length < 6 ? 0 : Integer.parseInt(m[1]); }
+    /** The month and the minute of the day are gone: the phone does not listen either, whichever way it is set. */
+    @Test public void whenTheTimeIsGoneThePhoneDoesNotListenEither() throws Exception {
+        store.heard(Minutes.of("free")); assertFalse(store.room()); store.number("agreed", 1, true); open();
+        for (int mode : new int[]{Voices.PHONE, Voices.AUTO}) { store.number("hear", mode, true); speak(.1); assertEquals("quota_exceeded", flow().errorCode); call("cancel", new Class<?>[0]); idle(); }
+        assertEquals("", field.getText().toString()); assertEquals(List.of(), asked); assertEquals("nothing more was counted", 900, spent());
     }
     @Test public void withoutTheFileItSaysWhatToDo() throws Exception {
         new File(dir, "mn.tzf").delete(); store.number("hear", Voices.PHONE, true); open(); speak(.1); assertEquals("voice_none", flow().errorCode); assertEquals(List.of(), asked);

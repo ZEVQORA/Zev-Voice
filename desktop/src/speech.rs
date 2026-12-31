@@ -14,6 +14,8 @@ use std::thread::JoinHandle;
 pub type Answer = Result<Heard, String>;
 /// Recognizes one whole piece, when sending it live did not work.
 pub type Ask = Arc<dyn Fn(&[f32]) -> Answer + Send + Sync>;
+/// Told the sound this computer heard by itself.
+pub type Count = Arc<dyn Fn(&[f32]) + Send + Sync>;
 pub type Token = Arc<dyn Fn() -> Result<String, &'static str> + Send + Sync>;
 
 const FRAME: usize = RATE as usize / 20;
@@ -77,7 +79,7 @@ pub struct Speech {
     open: Mutex<Open>,
     closed: Mutex<Vec<(Vec<f32>, JoinHandle<Answer>)>>,
     /// Heard on this computer: then nothing is sent, not even to get ready.
-    here: Option<Mutex<Option<Take>>>,
+    here: Option<(Mutex<Option<Take>>, Count)>,
     /// This computer could do it too, so the server is not waited for long.
     spare: bool,
     said: Arc<Said>,
@@ -110,9 +112,9 @@ impl Said {
 
 impl Speech {
     /// One dictation on this computer alone.
-    pub fn here(mode: Mode, take: Take, ask: Ask) -> Arc<Self> {
+    pub fn here(mode: Mode, take: Take, ask: Ask, count: Count) -> Arc<Self> {
         let (open, said) = (Open { sound: Vec::new(), pieces: None, upload: None }, Arc::new(Said { pieces: Mutex::default(), show: Arc::new(|_: &str| {}) }));
-        Arc::new(Self { mode, words: String::new(), token: Arc::new(|| Err("offline")), ask, open: Mutex::new(open), closed: Mutex::default(), here: Some(Mutex::new(Some(take))), spare: false, said })
+        Arc::new(Self { mode, words: String::new(), token: Arc::new(|| Err("offline")), ask, open: Mutex::new(open), closed: Mutex::default(), here: Some((Mutex::new(Some(take)), count)), spare: false, said })
     }
 
     pub fn start(mode: Mode, words: String, token: Token, ask: Ask, show: Show, spare: bool) -> Arc<Self> {
@@ -138,7 +140,7 @@ impl Speech {
         }
         let mut open = self.open.lock().unwrap();
         open.sound.extend_from_slice(sound);
-        if let Some(here) = &self.here {
+        if let Some((here, _)) = &self.here {
             return here.lock().unwrap().iter().for_each(|t| t.push(sound));
         }
         if let Some(p) = &open.pieces {
@@ -157,10 +159,14 @@ impl Speech {
         }
         open.pieces = None;
         let (upload, ask, sound, spare, mode) = (open.upload.take(), self.ask.clone(), open.sound.clone(), self.spare, self.mode);
-        let take = self.here.as_ref().and_then(|h| h.lock().unwrap().take());
+        let take = self.here.as_ref().and_then(|(h, count)| Some((h.lock().unwrap().take()?, count.clone())));
         let work = std::thread::spawn(move || {
-            if let Some(take) = take {
-                return take.finish(mode);
+            if let Some((take, count)) = take {
+                let answer = take.finish(mode);
+                if answer.is_ok() {
+                    count(&sound);
+                }
+                return answer;
             }
             let live = if spare { offline::within(move || upload.and_then(Upload::finish)) } else { upload.and_then(Upload::finish) };
             live.unwrap_or_else(|| ask(&sound))

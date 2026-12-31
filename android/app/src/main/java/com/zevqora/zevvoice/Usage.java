@@ -11,6 +11,8 @@ final class Usage {
     int zev = -1;
     /** When a paid plan ends, unix seconds. -1: it has no end. 0: this answer did not say. */
     long until;
+    /** The day the server said so. */
+    long day = now().toEpochDay();
     Usage(String plan, int percent, int left, int today, String resets) { this.plan = plan; this.percent = percent; this.left = left; this.today = today; this.resets = resets; }
 
     /** From any answer that has "usage" in it. Null when it has none. */
@@ -26,11 +28,13 @@ final class Usage {
     private static double number(Object o) { return o instanceof Number ? ((Number) o).doubleValue() : 0; }
 
     /** One line for the settings store, and back. Null once the month it speaks of is over. */
-    String pack() { return plan + "|" + percent + "|" + left + "|" + today + "|" + resets + "|" + zev + "|" + until; }
-    static Usage unpack(String s, LocalDate now) {
+    String pack() { return plan + "|" + percent + "|" + left + "|" + today + "|" + resets + "|" + zev + "|" + until + "|" + day; }
+    static Usage unpack(String s, LocalDate now) { Usage u = last(s); return u != null && now.isBefore(LocalDate.parse(u.resets)) ? u : null; }
+    /** Also when its month is over: which plan it was. */
+    static Usage last(String s) {
         try {
             String[] p = s.split("\\|"); Usage u = new Usage(p[0], Integer.parseInt(p[1]), Integer.parseInt(p[2]), Integer.parseInt(p[3]), p[4]); if (p.length > 5) u.zev = Integer.parseInt(p[5]); if (p.length > 6) u.until = Long.parseLong(p[6]);
-            return now.isBefore(LocalDate.parse(u.resets)) ? u : null;
+            u.day = p.length > 7 ? Long.parseLong(p[7]) : 0; LocalDate.parse(u.resets); return u;
         } catch (RuntimeException e) { return null; }
     }
     static LocalDate now() { return LocalDate.now(ZoneOffset.ofHours(8)); } // the month in Ulaanbaatar, as the server counts it

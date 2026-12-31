@@ -62,6 +62,7 @@ final class Recording {
             for (int at = 44; at < wav.length; at += 32_000) { byte[] b = java.util.Arrays.copyOfRange(wav, at, Math.min(wav.length, at + 32_000)); n.hear(b, b.length); } AsrClient.Result r = n.answer(); near = null; return r;
         }
     }
+    private static AsrClient.Result paid(Store store, AsrClient.Result r, byte[] wav) { if (!Speech.blank(r.raw)) store.heard(Minutes.in(wav)); return r; }
     private void away() { Here h; synchronized (open) { h = here; here = null; } if (h != null) h.close(); }
     private volatile java.util.function.Supplier<AsrClient> clients;
 
@@ -71,8 +72,8 @@ final class Recording {
         own = Words.decode(store.secret("words")); tidy = store.number("appTone", 0) == 1; plain = store.number("appTone", 0) == 2;
         int mode = store.number("hear", Voices.AUTO); String lang = store.text("hearLang"); boolean spare; only = Offline.fits() && mode == Voices.PHONE; spare = Offline.fits() && mode == Voices.AUTO && !Offline.of(app).langs().isEmpty();
         FileSpeech[] mine = new FileSpeech[1]; speech = mine[0] = new FileSpeech(wav -> {
-            if (only) return near(app, lang, wav); AsrClient client = client(mine[0]); AsrClient.Result r = client.transcribe(wav, null); synchronized (open) { open.remove(client); } store.usage(client.usage);
-            if (!spare || !Speech.failed(r) || mine[0].canceled()) return r; AsrClient.Result here = near(app, lang, wav); return Speech.failed(here) ? r : here;
+            if (only) return store.room() ? paid(store, near(app, lang, wav), wav) : new AsrClient.Result(0, null, null, "quota_exceeded"); AsrClient client = client(mine[0]); AsrClient.Result r = client.transcribe(wav, null); synchronized (open) { open.remove(client); } store.usage(client.usage);
+            if (!spare || !Speech.failed(r) || "quota_exceeded".equals(r.code) || mine[0].canceled() || !store.room()) return r; AsrClient.Result here = near(app, lang, wav); return Speech.failed(here) ? r : "no_network".equals(r.code) ? paid(store, here, wav) : here;
         }, () -> main.post(this::look));
         run(app, from, base, debuggable, a);
     }

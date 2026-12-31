@@ -11,6 +11,7 @@ mod insert;
 mod letters;
 mod live;
 mod mic;
+mod minutes;
 mod net;
 mod offline;
 mod orders;
@@ -73,6 +74,8 @@ struct Config {
     hear: Hear,
     voice: String,
     sounds: bool,
+    /// What this computer heard by itself, and what the server last said is left (minutes.rs). Numbers only.
+    minutes: minutes::Minutes,
     /// The Firebase Web key when the build has none. It is public: it only names the project.
     key: String,
     /// How many words were written so far. Only the number: the words themselves are never kept.
@@ -123,7 +126,7 @@ impl Config {
 
 impl Default for Config {
     fn default() -> Self {
-        Self { shortcut: SHORTCUT.into(), edit: EDIT.into(), letters: LETTERS.into(), copied: COPIED.into(), ask: ASK.into(), mic: Default::default(), script: "cyrillic".into(), mode: Mode::Raw, hear: Hear::Auto, voice: String::new(), sounds: true, key: String::new(), words: 0, theme: "auto".into(), color: "#179bfc".into(), small: false, spot: true, place: None, style: style::Style::default(), sync: false, common: None, updates: true, updated: None, unasked: false, agreed: false, own: None }
+        Self { shortcut: SHORTCUT.into(), edit: EDIT.into(), letters: LETTERS.into(), copied: COPIED.into(), ask: ASK.into(), mic: Default::default(), script: "cyrillic".into(), mode: Mode::Raw, hear: Hear::Auto, voice: String::new(), minutes: Default::default(), sounds: true, key: String::new(), words: 0, theme: "auto".into(), color: "#179bfc".into(), small: false, spot: true, place: None, style: style::Style::default(), sync: false, common: None, updates: true, updated: None, unasked: false, agreed: false, own: None }
     }
 }
 
@@ -192,9 +195,49 @@ fn built_in_key() -> &'static str {
 fn bubble(app: &AppHandle, phase: &str, text: &str) {
     let sounds = lock(&app.state::<App>().config).sounds;
     let took = *lock(&app.state::<App>().took);
-    let usage = lock(&app.state::<App>().usage).clone();
+    let usage = usage(app);
     let panel = lock(&app.state::<App>().panel).is_some();
-    let _ = app.emit("bubble", json!({"panel": panel, "phase": phase, "text": text, "others": if phase == "answer" { lock(&app.state::<App>().others).clone() } else { Vec::new() }, "sounds": sounds, "took": took, "usage": usage, "again": phase == "error" && lock(&app.state::<App>().kept).is_some(), "near": lock(&app.state::<App>().config).hear == Hear::Cloud && near(app)}));
+    let _ = app.emit("bubble", json!({"panel": panel, "phase": phase, "text": text, "others": if phase == "answer" { lock(&app.state::<App>().others).clone() } else { Vec::new() }, "sounds": sounds, "took": took, "usage": usage, "again": phase == "error" && lock(&app.state::<App>().kept).is_some(), "near": lock(&app.state::<App>().config).hear == Hear::Cloud && near(app) && time(app)}));
+}
+
+/// How full the month is, less what this computer heard and the server does not know yet.
+fn usage(app: &AppHandle) -> Option<Value> {
+    let s = app.state::<App>();
+    let said = lock(&s.usage).clone()?;
+    let shown = lock(&s.config).minutes.shown(minutes::now(), said);
+    Some(shown)
+}
+/// The server said it just now. `until`: when a paid plan ends, where the answer says so.
+fn said(app: &AppHandle, usage: Value, until: Option<i64>) {
+    let s = app.state::<App>();
+    lock(&s.config).minutes.said(minutes::now(), &usage, until);
+    *lock(&s.usage) = Some(usage);
+}
+/// There is time left to speak on this computer.
+fn time(app: &AppHandle) -> bool {
+    lock(&app.state::<App>().config).minutes.room(minutes::now())
+}
+/// This computer heard it: the user's time, like any other.
+fn spent(app: &AppHandle, sound: &[f32]) {
+    lock(&app.state::<App>().config).minutes.heard(minutes::now(), minutes::of_sound(sound));
+    save(app);
+}
+/// Tells the server what it does not know yet: how many seconds, nothing else.
+fn tell(app: &AppHandle, token: &str) {
+    static ONE: Mutex<()> = Mutex::new(());
+    let _one = lock(&ONE); // once, whoever asks
+    loop {
+        let owed = lock(&app.state::<App>().config).minutes.owed(minutes::now()).min(3600);
+        if owed == 0 {
+            return;
+        }
+        let Some(answer) = net::heard(owed, token) else { return };
+        lock(&app.state::<App>().config).minutes.told(minutes::now(), owed);
+        if answer["usage"].is_object() {
+            said(app, answer["usage"].clone(), Some(answer["until"].as_i64().unwrap_or(0)));
+        }
+        save(app);
+    }
 }
 
 fn pill(app: &AppHandle) -> (f64, f64) {
@@ -555,8 +598,8 @@ fn ask_mend(app: AppHandle, what: &str) {
     settle(&app, id, |app| match result {
         Err(code) => fail(app, id, &code),
         Ok(new) => {
-            if new.usage.is_some() {
-                *lock(&state.usage) = new.usage;
+            if let Some(u) = new.usage {
+                said(app, u, None);
             }
             if what == "scam" {
                 return answered(app, id, Vec::new(), bare, new.text, Vec::new()); // to be read, the message stays as it is
@@ -641,9 +684,19 @@ fn asker(app: &AppHandle, mode: Mode, how: Option<Hear>) -> Ask {
             let c = lock(&state.config);
             (how.unwrap_or(c.hear), c.voice.clone(), c.style.names(), c.agreed)
         };
-        let here = || offline::hear(&voices(&app), &voice, &words, sound, mode);
+        // `ours`: nobody has counted it. When the server may have, it is not counted twice.
+        let here = |ours: bool| {
+            if !time(&app) {
+                return Err("quota_exceeded".into());
+            }
+            let answer = offline::hear(&voices(&app), &voice, &words, sound, mode);
+            if ours && answer.is_ok() {
+                spent(&app, sound);
+            }
+            answer
+        };
         if hear == Hear::Offline || hear == Hear::Auto && first(&app) {
-            return here();
+            return here(true);
         }
         if !agreed {
             return Err("not_agreed".into());
@@ -672,7 +725,7 @@ fn first(app: &AppHandle) -> bool {
         let c = lock(&s.config);
         (c.hear, c.agreed)
     };
-    let server = agreed && lock(&s.account).ready() && !lock(&s.usage).as_ref().is_some_and(|u| u["left_seconds"].as_f64().is_some_and(|n| n <= 0.0) && u["today_seconds"].as_f64().is_some_and(|n| n <= 0.0));
+    let server = agreed && lock(&s.account).ready();
     offline::first(hear, near(app), server, offline::trouble())
 }
 
@@ -701,6 +754,10 @@ fn start(app: &AppHandle, edit: bool) {
         drop(phase);
         return fail(app, id, "not_agreed");
     }
+    if here && near(app) && !time(app) {
+        drop(phase);
+        return fail(app, id, "quota_exceeded");
+    }
     let (mode, words, microphone, voice) = {
         let c = lock(&state.config);
         // Mail and documents get the tidied text, unless the user speaks English there anyway.
@@ -713,7 +770,8 @@ fn start(app: &AppHandle, edit: bool) {
             drop(phase);
             return fail(app, id, "voice_none");
         };
-        Speech::here(mode, take, asker(app, mode, None))
+        let mine = app.clone();
+        Speech::here(mode, take, asker(app, mode, None), Arc::new(move |sound: &[f32]| spent(&mine, sound)))
     } else {
         Speech::start(mode, words, Arc::new(move || lock(&signed.state::<App>().account).token()), asker(app, mode, None), Arc::new(move |text: &str| {
             let _ = saying.emit("said", text);
@@ -791,14 +849,16 @@ fn settle(app: &AppHandle, id: u64, then: impl FnOnce(&AppHandle)) {
 fn write(app: &AppHandle, id: u64, speech: Kept, window: Option<u64>, chosen: Option<Option<String>>) {
     let state = app.state::<App>();
     let mut heard = speech::whole(&speech.pieces);
-    if heard.usage.is_some() {
-        *lock(&state.usage) = heard.usage.take();
+    if let Some(u) = heard.usage.take() {
+        said(app, u, None);
+        let app = app.clone();
+        std::thread::spawn(move || { let _ = with_token(&app.state::<App>(), |token| { tell(&app, token); Ok::<_, String>(()) }); });
     }
     // The month ran out in the middle: another try would not help, so what came before goes in.
     let cut = !speech.edit && heard.failed.as_deref() == Some("quota_exceeded") && !heard.text.is_empty();
     if let Some(code) = heard.failed.filter(|_| !cut) {
         return settle(app, id, |app| {
-            if !matches!(code.as_str(), "silent" | "no_speech_recognized" | "voice_none") && (code != "quota_exceeded" || near(app)) {
+            if !matches!(code.as_str(), "silent" | "no_speech_recognized" | "voice_none" | "quota_exceeded") {
                 keep(app, speech);
             }
             fail(app, id, &code)
@@ -935,8 +995,8 @@ fn change(app: &AppHandle, id: u64, speech: Kept, how: &str, chosen: Option<Stri
             fail(app, id, &code)
         }
         Ok(new) => {
-            if new.usage.is_some() {
-                *lock(&state.usage) = new.usage;
+            if let Some(u) = new.usage {
+                said(app, u, None);
             }
             if new.answer {
                 return answered(app, id, talk, how, new.text, Vec::new());
@@ -992,8 +1052,8 @@ fn reply(app: &AppHandle) {
     settle(app, id, |app| match result {
         Err(code) => fail(app, id, if code == "edit_failed" { "reply_failed" } else { &code }),
         Ok(new) => {
-            if new.usage.is_some() {
-                *lock(&state.usage) = new.usage;
+            if let Some(u) = new.usage {
+                said(app, u, None);
             }
             answered(app, id, Vec::new(), if text.is_empty() { "(зураг)" } else { text }, new.text, new.others)
         }
@@ -1348,6 +1408,7 @@ fn account(app: AppHandle, action: &str, email: &str, password: &str) -> Result<
             }
             a.sign_out();
             *lock(&s.usage) = None;
+            lock(&s.config).minutes.leave();
             let _ = set_pet(app.clone(), "me", "");
             let mut c = lock(&s.config);
             (c.sync, c.common) = (false, None);
@@ -1514,13 +1575,13 @@ fn plan(app: AppHandle) -> Option<Value> {
         }
         a.token().ok()?
     };
+    tell(&app, &token);
     let answer = net::plan(&token)?;
-    let mut usage = answer.get("usage").filter(|u| u.is_object()).cloned();
-    *lock(&app.state::<App>().usage) = usage.clone();
-    if let Some(u) = &mut usage {
-        u["until"] = answer["until"].clone();
-    }
-    usage
+    said(&app, answer.get("usage").filter(|u| u.is_object())?.clone(), Some(answer["until"].as_i64().unwrap_or(0)));
+    save(&app); // what is left is known without the internet too
+    let mut usage = usage(&app)?;
+    usage["until"] = answer["until"].clone();
+    Some(usage)
 }
 
 #[tauri::command(async)]

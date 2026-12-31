@@ -31,6 +31,9 @@ final class Speech {
     private final Supplier<Near> phone; private final boolean only, rescue; private Near near; private ByteArrayOutputStream whole = new ByteArrayOutputStream(); private boolean loudEnough, asked; private long stopped;
     /** The phone hears it, not the server. */
     volatile boolean here;
+    /** Seconds the phone heard that nobody has counted yet. When the server may have counted them, it is not said twice. */
+    volatile int cost;
+    private String wrong = "";
 
     /** The words so far, all pieces together. For the screen only; called on any thread. */
     private final java.util.function.Consumer<String> show; private final List<String> said = new ArrayList<>();
@@ -77,10 +80,16 @@ final class Speech {
 
     /** Waits for the text. Pieces that failed before are sent again. Off the main thread. */
     AsrClient.Result answer() {
-        if (only || here) return local();
-        AsrClient.Result r = server(); if (!rescue || !failed(r) && !"cut".equals(r.code)) return r;
+        if (only || here) return paid(local());
+        AsrClient.Result r = server(); wrong = failed(r) ? r.code : ""; if (!rescue || !failed(r) || "quota_exceeded".equals(r.code)) return r; // the month is gone here as well
         List<AsrClient> late; synchronized (this) { if (canceled) return r; late = new ArrayList<>(open); here = true; } for (AsrClient c : late) c.markCanceled(); new Thread(() -> { for (AsrClient c : late) c.disconnectActive(); }, "zev-cancel").start(); // its answer is not wanted any more
-        AsrClient.Result mine = local(); return failed(mine) && !"canceled".equals(mine.code) ? r : mine;
+        AsrClient.Result mine = local(); return failed(mine) && !"canceled".equals(mine.code) ? r : paid(mine);
+    }
+    private synchronized AsrClient.Result paid(AsrClient.Result r) {
+        if (blank(r.raw)) return r;
+        if (only) { byte[] all = whole.toByteArray(); cost = Minutes.in(Wav.trim(Wav.pcm16Mono(all, all.length - all.length % 2))); }
+        else if ("no_network".equals(wrong)) for (Piece p : pieces) if (p.answer == null || failed(p.answer)) cost += Minutes.in(p.wav);
+        wrong = ""; return r;
     }
     /** The same sound again, on this phone: the user asked for it after the server did not answer. */
     synchronized boolean near() { if (phone == null) return false; here = true; return true; }

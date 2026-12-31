@@ -186,6 +186,8 @@ final class AsrClient {
     }
     /** The plan that was paid for, "" while it is not paid, null when it cannot be known now. */
     String paid(long number) { Map<String, Object> r = send("POST", "/v1/checkout/" + number, "{}"); String plan = Json.string(r, "plan"); return r == null ? null : plan == null ? "" : plan; }
+    /** This device heard so many seconds by itself. False: the server does not know it yet. */
+    boolean told(int seconds) { Map<String, Object> r = send("POST", "/v1/heard", "{\"seconds\":" + seconds + "}"); if (r == null) return false; heard(Usage.of(r)); return true; }
     /** Asks how full the month is. Null when it cannot be known now. */
     Usage ask() {
         HttpURLConnection c = null; boolean whole = false;

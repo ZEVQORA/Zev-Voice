@@ -30,8 +30,20 @@ final class Store {
     int number(String name, int otherwise) { return prefs.getInt(name, otherwise); }
     void number(String name, int value, boolean now) { SharedPreferences.Editor e = prefs.edit().putInt(name, value); if (now) e.commit(); else e.apply(); }
     /** The month's use, kept only so that the screen has something to show at once. */
-    Usage usage() { return Usage.unpack(prefs.getString("usage", ""), Usage.now()); }
-    void usage(Usage u) { if (u == null) return; Usage old = usage(); if (u.until == 0 && old != null && old.plan.equals(u.plan)) u.until = old.until; prefs.edit().putString("usage", u.pack()).apply(); }
+    Usage usage() { Usage u = Usage.unpack(prefs.getString("usage", ""), Usage.now()); return u == null ? null : minutes().shown(Usage.now(), u); }
+    void usage(Usage u) { if (u == null) return; Usage old = Usage.unpack(prefs.getString("usage", ""), Usage.now()); if (u.until == 0 && old != null && old.plan.equals(u.plan)) u.until = old.until; prefs.edit().putString("usage", u.pack()).apply(); }
+    /** What this device heard by itself. The keyboard and the app both count. */
+    private Minutes minutes() { return Minutes.unpack(prefs.getString("minutes", "")); }
+    void heard(int seconds) { if (seconds > 0) synchronized (Minutes.class) { Minutes m = minutes(); m.heard(Usage.now(), seconds); prefs.edit().putString("minutes", m.pack()).commit(); } }
+    private void told(int seconds) { synchronized (Minutes.class) { Minutes m = minutes(); m.told(Usage.now(), seconds); prefs.edit().putString("minutes", m.pack()).commit(); } }
+    /** There is time left to speak on this device. */
+    boolean room() { return minutes().room(Usage.now(), Usage.last(prefs.getString("usage", ""))); }
+    /** Tells the server what it does not know yet: how many seconds, nothing else. Off the main thread. */
+    void tell(java.util.function.Supplier<AsrClient> clients) {
+        synchronized (Store.class) { // once, whoever asks
+            for (int n; (n = Math.min(3600, minutes().owed(Usage.now()))) > 0; ) { AsrClient c = clients.get(); if (!c.told(n)) return; told(n); usage(c.usage); }
+        }
+    }
     void remove(String name) { prefs.edit().remove(name).commit(); }
 
     private static SecretKey key() throws Exception {

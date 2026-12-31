@@ -113,6 +113,12 @@ pub fn plan(token: &str) -> Option<Value> {
     (status == 200).then_some(body)
 }
 
+/// This computer heard so many seconds by itself. A number, neither sound nor text.
+pub fn heard(seconds: i64, token: &str) -> Option<Value> {
+    let (status, body) = send(&format!("{}/v1/heard", api()), &[("Authorization", &format!("Bearer {token}")), ("Content-Type", "application/json")], serde_json::json!({ "seconds": seconds }).to_string().as_bytes()).ok()?;
+    (status == 200).then_some(body)
+}
+
 fn read(answer: Result<ureq::http::Response<ureq::Body>, ureq::Error>) -> Result<(u16, Value), &'static str> {
     let mut response = answer.map_err(|e| match e {
         ureq::Error::Timeout(_) => "timeout",

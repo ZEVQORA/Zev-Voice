@@ -521,7 +521,7 @@ async function hearing(all) {
     };
     line.append(s, b); files.append(line);
   }
-  $("hearhint").textContent = now.hear === "offline" && !here.length ? "Офлайн ярихын тулд дээрээс хэлээ татна уу." : "Офлайн ярианд хугацаа, төлбөр тооцохгүй. Монгол яриан дунд англи үг олон бол онлайн нь илүү зөв бичнэ.";
+  $("hearhint").textContent = now.hear === "offline" && !here.length ? "Офлайн ярихын тулд дээрээс хэлээ татна уу." : "Офлайн яриа ч ярих хугацаанаас хасагдана. Монгол яриан дунд англи үг олон бол онлайн нь илүү зөв бичнэ.";
 }
 listen("voices", ({ payload }) => hearing(payload));
 /** A file dropped anywhere else would open in place of the app. */

@@ -534,7 +534,7 @@ public final class SetupActivity extends Activity {
             });
             if (coming) { note[0].setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_NONE); Getting.show = () -> runOnUiThread(() -> { if (isDestroyed() || sub != Sub.HEAR) return; if (Getting.pack == null) show(); else note[0].setText(Getting.line()); }); }
         }
-        foot(page, "Офлайн ярианд хугацаа, төлбөр тооцохгүй. Монгол яриан дунд англи үг олон бол онлайн нь илүү зөв бичнэ.");
+        foot(page, "Офлайн яриа ч ярих хугацаанаас хасагдана. Монгол яриан дунд англи үг олон бол онлайн нь илүү зөв бичнэ.");
     }
     private void getVoice(Voices v, String pack) { Getting.start(getApplicationContext(), v, pack); show(); }
     /** The one download at a time. It goes on when the page is left, and from where it was after a break. */
@@ -629,7 +629,7 @@ public final class SetupActivity extends Activity {
         draw.accept(store.usage());
         String base = meta("ZEV_API_BASE_URL"); if (AsrClient.check(base, (getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) != null) return;
         AsrClient client = new AsrClient(base, 10_000, 15_000, false, account);
-        network.execute(() -> { Usage u = client.ask(); if (u != null) { store.usage(u); runOnUiThread(() -> { if (!isDestroyed() && c.isAttachedToWindow()) draw.accept(u); }); } });
+        network.execute(() -> { store.tell(() -> client); Usage u = client.ask(); if (u != null) { store.usage(u); runOnUiThread(() -> { if (!isDestroyed() && c.isAttachedToWindow()) draw.accept(store.usage()); }); } });
     }
     private void styleTab(LinearLayout page) {
         LinearLayout how = group(page, "Таны яриаг яаж бичих вэ?"); int tone = store.number("appTone", 0);

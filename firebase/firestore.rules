@@ -109,9 +109,9 @@ service cloud.firestore {
     function before(path) { return exists(path) ? get(path).data : {'requests': 0, 'ms': 0}; }
     function old() { return resource == null ? {'requests': 0, 'ms': 0} : resource.data; }
 
-    // One more request and 0-120 s more speech, whole numbers.
+    // One more request and 0-120 s more speech, whole numbers. The day goes with the month, which knows how much was allowed.
     function oneMore(old, now) {
-      return now.keys().hasOnly(['requests', 'ms']) && counts(old, now);
+      return now.keys().hasOnly(['requests', 'ms']) && counts(old, now, 3600000);
     }
     // What was used on which kind of device ("android_speech"), one more at a time. app/devices.py has the same names.
     function uses(old, now) {
@@ -131,15 +131,20 @@ service cloud.firestore {
     }
     // The month also knows how often Zev was called: never less than before, one more at a time.
     function monthMore(old, now) {
-      return now.keys().hasOnly(['requests', 'ms', 'zev', 'use']) && counts(old, now) && uses(old, now)
+      return now.keys().hasOnly(['requests', 'ms', 'zev', 'use', 'near']) && uses(old, now) && now.get('near', 0) is int
+        && (now.get('near', 0) == old.get('near', 0) ? counts(old, now, 120000)
+          : counts(old, now, 3600000) && now.near - old.get('near', 0) == now.ms - old.ms)
         && now.get('zev', 0) is int && now.get('zev', 0) >= old.get('zev', 0)
         && now.get('zev', 0) <= old.get('zev', 0) + 1 && now.get('zev', 0) <= taste();
     }
-    function counts(old, now) {
+    function counts(old, now, most) {
       return now.requests is int && now.ms is int
         && now.requests == old.requests + 1
-        && now.ms >= old.ms && now.ms <= old.ms + 120000;
+        && now.ms >= old.ms && now.ms <= old.ms + most;
     }
+    // What the device heard by itself, without us: up to an hour of it is told at once (`near` in the month). It is the user's
+    // own time like any other, but it cost us nothing, so everybody's day does not move.
+    function hereNow() { return getAfter(monthDoc()).data.get('near', 0) - before(monthDoc()).get('near', 0); }
     function within(count, limit) { return count.requests <= limit.requests && count.ms <= limit.ms; }
     // The last words of the month go in whole, even when they are longer than what is left.
     function room() {
@@ -150,9 +155,9 @@ service cloud.firestore {
     // No counter moves without the others. The day looks at all three; the other two only make sure that the day is there.
     function together() {
       return getAfter(monthDoc()).data.requests == before(monthDoc()).requests + 1
-        && getAfter(totalDoc()).data.requests == before(totalDoc()).requests + 1
         && request.resource.data.ms - old().ms == getAfter(monthDoc()).data.ms - before(monthDoc()).ms
-        && request.resource.data.ms - old().ms == getAfter(totalDoc()).data.ms - before(totalDoc()).ms;
+        && (hereNow() > 0 || getAfter(totalDoc()).data.requests == before(totalDoc()).requests + 1
+          && request.resource.data.ms - old().ms == getAfter(totalDoc()).data.ms - before(totalDoc()).ms);
     }
     function withTheDay() { return getAfter(userDoc()).data.requests == before(userDoc()).requests + 1; }
 
@@ -172,7 +177,7 @@ service cloud.firestore {
     match /voice_totals/{day} {
       allow get: if admin();
       allow create, update: if member() && day == today()
-        && request.resource.data.keys().hasOnly(['requests', 'ms', 'use']) && counts(old(), request.resource.data)
+        && request.resource.data.keys().hasOnly(['requests', 'ms', 'use']) && counts(old(), request.resource.data, 120000)
         && uses(old(), request.resource.data) && within(request.resource.data, myTotal()) && withTheDay();
     }
     // Who uses the app: address, plan, first and last day, and which app version on which kind of device. Everybody writes
