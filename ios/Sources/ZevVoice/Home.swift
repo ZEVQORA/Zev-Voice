@@ -635,7 +635,7 @@ private struct Home: View {
         Card {
             title("Гараа шалгах", 20)
             TextField("Энд дараад бич, эсвэл ярь…", text: $trial, axis: .vertical).font(.zev(18)).lineLimit(2...6).padding(15).background(Brand.field.opacity(0.85), in: RoundedRectangle(cornerRadius: Round.control, style: .continuous))
-            Button("Zev гар гарахгүй байна уу?") { tour(Boards.on == false ? 0 : 2) }.font(.zev(16, "Medium")).foregroundStyle(Brand.link).frame(minHeight: 44)
+            Button("Гараа яаж солих вэ?") { tour(Boards.on == false ? 0 : 2) }.font(.zev(16, "Medium")).foregroundStyle(Brand.link).frame(minHeight: 44)
         }.arrive(3)
         Color.clear.frame(height: 0).onAppear { asksAge = m.shared.age == 0 }
         if asksAge { Card { title("Чи хэдэн настай вэ?", 20); words("Эможи, тэмдэг насанд чинь таарна. Зөвхөн энэ утсанд үлдэнэ.", 14); Ages {} } }
