@@ -4,7 +4,7 @@ import type { Lang } from "./dict";
  * How to use Zev Voice. One subject, one page, at most four steps, and a step is one sentence. The facts are those of
  * desktop/README.md, android/README.md and lib/guide.ts: change them together. `keys` are shown as key caps.
  */
-export const TOPICS = ["start", "speak", "file", "look", "size", "emoji", "sum", "slide", "saved", "zev", "select", "fix", "reply", "scam", "about", "words", "latin", "plan", "help"] as const;
+export const TOPICS = ["start", "speak", "switch", "main", "file", "look", "size", "emoji", "sum", "slide", "saved", "zev", "select", "fix", "reply", "scam", "about", "words", "latin", "plan", "help"] as const;
 export type Topic = (typeof TOPICS)[number];
 export type Step = string | { text: string; keys: string[] };
 export type Doc = { name: string; short: string; steps: Step[] | { phone: Step[]; computer: Step[] }; try?: [string, string]; more?: [string, string] };
@@ -21,6 +21,8 @@ export const DOCS: Record<Lang, Docs> = {
         phone: ["Бичих газраа дарж Zev гараа нээнэ.", "Цэнхэр товчийг дараад ярина.", "Дахин дарахад бичвэр орно."],
         computer: [{ text: "Бичих газраа дараад энэ товчлолыг дарж ярина.", keys: ["Ctrl", "Alt", "Z"] }, "Дахин дарахад бичвэр орно."] },
         try: ["Маргааш гурван цагт уулзъя, асуултын тэмдэг", "Маргааш 3 цагт уулзъя?"] },
+      switch: { name: "iPhone дээр гар солих", short: "Zev рүү, буцаад өөр гар руу", steps: ["Бичих талбар дээр дарж гараа гаргана.", "Гарын доод буланд байх 🌐 дээр удаан дарна.", "Жагсаалтаас «Zev Voice»-ыг сонгоно.", "Өөр гар руу буцахдаа мөн адил 🌐 дээр удаан дараад сонгоно."] },
+      main: { name: "Бүх аппд Zev гаргах", short: "Үндсэн гар болгох", steps: ["Android дээр апп нээгээд «Гар сонгох» → «Zev Voice» дарна, тэгээд бүх аппд гарна.", "iPhone дээр Settings → General → Keyboard → Keyboards нээнэ.", "«Edit» дараад «Zev Voice»-ыг хамгийн дээр чирж, «Done» дарна.", "Өөр гар гарвал 🌐 эсвэл ⌨ дээр удаан дараад «Zev Voice»-ыг сонгоно."] },
       file: { name: "Бичлэгийг бичвэр болгох", short: "Дуут мессеж, бичлэгийн файл", steps: {
         phone: ["Апп дотор «Гар» → «Бичлэгийг бичвэр болгох» нээнэ.", "Бичлэгээ сонгоно.", "Дуусахад «Хуулах» дарна.", "Урт бол «Гол санааг нь харах» дарна."],
         computer: ["Апп дотор «Гар» хэсэг нээнэ.", "Бичлэгээ чирж оруулна эсвэл сонгоно.", "Дуусахад «Хуулах» дарна.", "Урт бол «Гол санааг нь харах» дарна."] } },
@@ -70,6 +72,8 @@ export const DOCS: Record<Lang, Docs> = {
         phone: ["Tap where you write and open the Zev keyboard.", "Press the blue button and speak.", "Press again and the text goes in."],
         computer: [{ text: "Click where you write, press these keys and speak.", keys: ["Ctrl", "Alt", "Z"] }, "Press again and the text goes in."] },
         try: ["Маргааш гурван цагт уулзъя, асуултын тэмдэг", "Маргааш 3 цагт уулзъя?"] },
+      switch: { name: "Switch keyboards on iPhone", short: "To Zev and back again", steps: ["Tap a text field so that the keyboard comes up.", "Hold 🌐 in the bottom corner of the keyboard.", "Choose “Zev Voice” from the list.", "To go back to another keyboard, hold 🌐 again and choose it."] },
+      main: { name: "Zev in every app", short: "Make it your main keyboard", steps: ["On Android open the app, tap “Гар сонгох” → “Zev Voice”, and it comes up in every app.", "On iPhone open Settings → General → Keyboard → Keyboards.", "Tap “Edit”, drag “Zev Voice” to the top and tap “Done”.", "If another keyboard comes up, hold 🌐 or ⌨ and choose “Zev Voice”."] },
       file: { name: "Recording to text", short: "Voice messages, audio files", steps: {
         phone: ["In the app open “Гар” → “Бичлэгийг бичвэр болгох”.", "Choose your recording.", "When it is done, press “Хуулах” to copy.", "If it is long, press “Гол санааг нь харах” for the main points."],
         computer: ["Open “Гар” in the app.", "Drop your recording there, or choose it.", "When it is done, press “Хуулах” to copy.", "If it is long, press “Гол санааг нь харах” for the main points."] } },

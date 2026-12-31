@@ -1,7 +1,7 @@
 // Ships atomically with the site. A published Firestore release takes precedence.
 // Built with `gradle :app:assembleRelease -PzevApiBaseUrl=…` and signed with the Zev Voice key (docs/deploy.md).
 export const androidBeta = {
-  version: "0.34",
-  url: "/downloads/Zev-Voice-0.34-Android.apk",
-  sha256: "90aaa917b513fc538a9fbf6c2735c76dac291a983285ee3f7f39b5319b1788d8",
+  version: "0.35",
+  url: "/downloads/Zev-Voice-0.35-Android.apk",
+  sha256: "0b013a0042e0ffeaa43a5ad3e6d81ccb3841b805e621da172ed795a4e2e56e38",
 };
