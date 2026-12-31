@@ -19,6 +19,13 @@ targets:
     platform: iOS
     sources: [Sources/ZevCore]
     settings: { base: { CODE_SIGN_ENTITLEMENTS: "", APPLICATION_EXTENSION_API_ONLY: YES } }
+  # Speech without the internet, in the app only. `sh ios/native.sh` makes the library first.
+  ZevNear:
+    type: library.static
+    platform: iOS
+    sources: [Sources/ZevNear]
+    dependencies: [{ target: ZevCore, link: false }]
+    settings: { base: { CODE_SIGN_ENTITLEMENTS: "", SWIFT_INCLUDE_PATHS: "$(SRCROOT)/Sources/ZevASR/include" } }
   ZevVoice:
     type: application
     platform: iOS
@@ -42,9 +49,13 @@ targets:
       - { path: ../shared/sfx/voice_start.wav, buildPhase: resources }
       - { path: ../shared/sfx/voice_stop.wav, buildPhase: resources }
       - { path: ../shared/sfx/voice_ready.wav, buildPhase: resources }
-    dependencies: [{ target: ZevCore }, { target: ZevKeyboard }]
+      - { path: ../shared/voices.tsv, buildPhase: resources }
+    dependencies: [{ target: ZevCore }, { target: ZevNear }, { target: ZevKeyboard }]
     settings:
       base:
+        SWIFT_INCLUDE_PATHS: "$(SRCROOT)/Sources/ZevASR/include"
+        LIBRARY_SEARCH_PATHS: "$(SRCROOT)/Native/$(PLATFORM_NAME)"
+        OTHER_LDFLAGS: "-lzev_asr"
         PRODUCT_BUNDLE_IDENTIFIER: com.zevqora.zevvoice
         TARGETED_DEVICE_FAMILY: "1" # here, or XcodeGen makes it an iPad app as well
         INFOPLIST_FILE: Support/App-Info.plist

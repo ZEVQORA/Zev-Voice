@@ -21,6 +21,7 @@ resources:
   - ../shared/sfx/voice_start.wav
   - ../shared/sfx/voice_stop.wav
   - ../shared/sfx/voice_ready.wav
+  - ../shared/voices.tsv
 extensions:
   - product: ZevKeyboard
     infoPath: Support/Keyboard-Info.plist

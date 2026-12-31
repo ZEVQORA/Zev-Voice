@@ -391,6 +391,8 @@ final class KeyboardViewController: UIInputViewController, @preconcurrency Edito
             guard hasFullAccess else { need("Full Access-ийг асаа"); return }
             // The user let the app keep its microphone open, and it still is.
             if shared.voice.state != nil { forZev = panel; finished = false; asked = shared.voice.ask(.start); own.set(asked, forKey: "asked") }
+            // The recogniser is in the app: a keyboard has too little memory for it.
+            else if Voices.phone(shared.hear, ready: shared.hears, server: mayListen, online: Net.shared.online, trouble: false) { need("Офлайн ярихад аппаа нээ") }
             else if hasFullAccess, mayListen, ear.ready { triedAgain = false; need(nil); listenHere(about) }
             else { triedAgain = false; begin(about) }
         }
@@ -435,7 +437,7 @@ final class KeyboardViewController: UIInputViewController, @preconcurrency Edito
         var face = Mic.Face.ready, voice: KeyboardView.Voice?
         switch s?.phase {
         case nil: if mic.face == .writing || mic.face == .listening { asked = nil }
-        case .listening?: face = mine ? .listening : .writing; if mine, let s { appLoud = s.levels.first ?? 0; voice = .init(sound: true, note: Self.clock(s.seconds)) }
+        case .listening?: face = mine ? .listening : .writing; if mine, let s { appLoud = s.levels.first ?? 0; voice = .init(sound: true, note: (s.near == true ? "Офлайн " : "") + Self.clock(s.seconds)) }
         case .writing?: face = .writing; if mine { voice = .init(note: waiting) }
         case .ready?: face = .ready
         case .failed?: face = .ready; if mine { forZev = false; finished = false; asked = nil; own.removeObject(forKey: "asked"); if let p = s?.problem { tell(p) } }
@@ -553,7 +555,7 @@ final class KeyboardViewController: UIInputViewController, @preconcurrency Edito
         if !forZev, let text = shown { shown = nil; enter(text); return }
         guard let d = draft else { return }
         own.set(d.id, forKey: "used"); if Self.waits == nil, hasFullAccess { shared.clearDraft() }; Self.waits = nil; let now = About(text: selected, earlier: standing ? said : nil), called = forZev; forZev = false
-        if let told = Speech.told(d.text) ?? (called ? d.text : nil), mayListen { zev(told, now) } else { put(d.text) }
+        if let told = Speech.told(d.text) ?? (called ? d.text : nil), mayListen || shared.hear == .phone { zev(told, now, spoken: true) } else { put(d.text) }
     }
     // MARK: the line to Zev
 
@@ -671,7 +673,7 @@ final class KeyboardViewController: UIInputViewController, @preconcurrency Edito
     private func here(_ field: UUID) -> Bool { view.window != nil && textDocumentProxy.documentIdentifier == field }
     private static let thinking = "Бодож байна…"
     /// A request that was typed, tapped, or came through the app. Typed words leave the line only when it worked.
-    private func zev(_ told: String, _ about: About) {
+    private func zev(_ told: String, _ about: About, spoken: Bool = false) {
         guard !busy, case .off = here else { return }
         closeAnswer(); lost = nil
         busy = true; tell(Self.thinking, for: 90); refresh(); watch(); let field = textDocumentProxy.documentIdentifier
@@ -679,6 +681,7 @@ final class KeyboardViewController: UIInputViewController, @preconcurrency Edito
             guard let self else { return }
             var failed: BackendError?
             do {
+                if spoken, shared.hear == .phone, Order.of(told) == nil { throw BackendError("voice_only") } // what was said stays on this phone
                 try await zev(told, about, around) { !Task.isCancelled && here(field) }
                 if !here(field) { failed = BackendError("selection_changed") }
             } catch { failed = error as? BackendError ?? BackendError("engine_error") }

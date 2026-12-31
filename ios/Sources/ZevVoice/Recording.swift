@@ -97,10 +97,10 @@ extension Model {
     /// From another app, or chosen here. Nothing is read before the user said yes and is signed in.
     func bring(_ url: URL) {
         leaveRecording(); fromKeyboard = true; file = url; brought += 1; showsRecording = true
-        if shared.maySend { readRecording() } else { asksConsent = true }
+        if mayRead { readRecording() } else { asksConsent = true }
     }
     func readRecording() {
-        guard let file, email != nil, shared.maySend else { return }
+        guard let file, email != nil || alone, mayRead else { return }
         self.file = nil
         let own = shared.words, plain = shared.tone == 2
         recording.start(file, hearing(), write: { own.apply(plain && $0.hasSuffix(".") && !$0.hasSuffix("..") ? String($0.dropLast()) : $0) }) { [weak self] failed in
@@ -129,7 +129,7 @@ struct RecordingPage: View {
             .fileImporter(isPresented: $picks, allowedContentTypes: Self.kinds) { if case .success(let url) = $0 { m.bring(url) } }
             .sheet(isPresented: $login) { SignInPage() }
             .onChange(of: m.email) { _, now in if now != nil { login = false } }
-            .onChange(of: m.asksConsent) { _, asks in if !asks { if m.shared.maySend { m.readRecording() } else if m.file != nil { m.leaveRecording() } } }
+            .onChange(of: m.asksConsent) { _, asks in if !asks { if m.mayRead { m.readRecording() } else if m.file != nil { m.leaveRecording() } } }
     }
     @ViewBuilder private var content: some View {
         if recording.step == .empty { words("Дуут мессеж эсвэл бичлэгээ сонгоно уу. 10 минут хүртэл.") }
@@ -141,14 +141,14 @@ struct RecordingPage: View {
         if !recording.problem.isEmpty { words(recording.problem) }
     }
     @ViewBuilder private var buttons: some View {
-        let out = m.email == nil && Recording.sample == 0
+        let out = m.email == nil && !m.alone && Recording.sample == 0
         switch recording.step {
         case .empty:
             if out { words("Дуугаар бичихэд бүртгэл хэрэгтэй", 14); enter } else { choose("Файл сонгох", main: true) }
         case .working: Button("Болих") { m.leaveRecording() }.buttonStyle(Press(main: false))
         case .done:
             copy(main: true)
-            if recording.isLong { Button(recording.making ? "Товчилж байна…" : recording.brief ? "Бүтнээр нь харах" : "Гол санааг нь харах") { m.shorten() }.buttonStyle(Press(main: false)).disabled(recording.making) }
+            if recording.isLong, !m.alone { Button(recording.making ? "Товчилж байна…" : recording.brief ? "Бүтнээр нь харах" : "Гол санааг нь харах") { m.shorten() }.buttonStyle(Press(main: false)).disabled(recording.making) }
             choose("Өөр файл", main: false)
         case .failed:
             if out { enter } else if recording.again { Button("Дахин оролдох") { recording.retry() }.buttonStyle(Press()) }
@@ -158,7 +158,7 @@ struct RecordingPage: View {
     }
     private var enter: some View { Button("Нэвтрэх") { login = true }.buttonStyle(Press()) }
     private func choose(_ name: String, main: Bool) -> some View {
-        Button(name) { if m.shared.maySend { picks = true } else { m.asksConsent = true } }.buttonStyle(Press(main: main))
+        Button(name) { if m.mayRead { picks = true } else { m.asksConsent = true } }.buttonStyle(Press(main: main))
     }
     private func copy(main: Bool) -> some View {
         Button(copied ? "Хуулсан" : "Хуулах") {

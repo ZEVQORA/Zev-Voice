@@ -43,6 +43,10 @@ public final class Shared {
     public var agreed: Int { get { d?.integer(forKey: "agreed") ?? 0 } set { d?.set(newValue, forKey: "agreed") } }
     /// Those who had the app before it asked read the same on the page about the microphone. In the App Store everybody is asked.
     public var maySend: Bool { agreed == 1 || agreed == 0 && !Channel.store }
+    /// Who listens, in which language ("" finds out by itself), and whether the app has one that it can hear without the internet.
+    public var hear: Voices.Mode { get { Voices.on ? Voices.Mode(rawValue: d?.integer(forKey: "hear") ?? 0) ?? .auto : .cloud } set { d?.set(newValue.rawValue, forKey: "hear") } }
+    public var hearLang: String { get { d?.string(forKey: "hearLang") ?? "" } set { d?.set(newValue, forKey: "hearLang") } }
+    public var hears: Bool { get { Voices.on && d?.bool(forKey: "hears") ?? false } set { d?.set(newValue, forKey: "hears") } }
     public var learn: Bool { get { d?.bool(forKey: "learn") ?? false } set { d?.set(newValue, forKey: "learn") } }
     /// The keyboard's switches in the app. Without `correct` nothing that was typed is ever changed.
     public var correct: Bool { get { d?.object(forKey: "correct") as? Bool ?? true } set { d?.set(newValue, forKey: "correct") } }

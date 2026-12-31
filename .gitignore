@@ -51,4 +51,4 @@ Thumbs.db
 # Rust, and the libraries built from it
 native/*/target/
 android/app/src/main/jniLibs/
-ios/ZevASR.xcframework/
+ios/Native/

@@ -15,9 +15,23 @@ public final class Speech: @unchecked Sendable {
     private let ask: Ask, line: Line?, show: @Sendable (String) -> Void, lock = NSLock()
     private var live: LivePiece?, said: [String] = []
     private var cutter = Cutter(), pieces: [Piece] = [], over = false
+    /// How long the server has for the rest once the user has stopped, when the phone could do it too.
+    static let patience = 8.0
+    private let phone: (@Sendable () -> Near)?, only: Bool, rescue: Bool
+    private var near: Near?, whole: [Int16] = [], loud = false, asked = false, gone = false, stopped = Date(), nearby: Bool
+    /// The phone hears it, not the server.
+    public var here: Bool { lock.withLock { nearby } }
+    /// The server was asked and did not answer.
+    public var fell: Bool { here && !only }
 
     /// `show`: all the words so far, for the screen only. Called on any thread.
-    public init(line: Line? = nil, show: @escaping @Sendable (String) -> Void = { _ in }, _ ask: @escaping Ask) { self.ask = ask; self.line = line; self.show = show; lock.withLock { next() } }
+    /// `phone`: nil when it cannot. Mode `.phone`: the server is not asked at all, not even to get ready. `.auto`: the phone does
+    /// it when the server did not. `.cloud`: the server only.
+    public init(line: Line? = nil, show: @escaping @Sendable (String) -> Void = { _ in }, phone: (@Sendable () -> Near)? = nil, mode: Voices.Mode = .cloud, _ ask: @escaping Ask) {
+        only = mode == .phone && phone != nil; rescue = mode == .auto && phone != nil; nearby = only
+        self.ask = ask; self.line = only ? nil : line; self.show = show; self.phone = phone
+        lock.withLock { if only { near = phone?() } else { next() } }
+    }
     private func next() {
         guard let line else { return }
         let n = said.count; said.append("")
@@ -29,6 +43,8 @@ public final class Speech: @unchecked Sendable {
     public func hear(_ new: [Int16]) {
         lock.withLock {
             guard !over, !new.isEmpty else { return }
+            if only { loud = loud || Self.rms(new[...]) >= 0.002; near?.hear(new); return }
+            if rescue { whole.append(contentsOf: new) }
             live?.hear(new)
             if let all = cutter.hear(new) { close(all); next() }
         }
@@ -58,8 +74,13 @@ public final class Speech: @unchecked Sendable {
         let ask = ask; pieces.append(Piece(sound: speech, text: nil, work: Task { if let t = await live?.finish() { return t }; return try await ask(speech) }))
     }
     /// The microphone is closed. False when nobody spoke.
-    @discardableResult public func end() -> Bool { lock.withLock { if !over { over = true; close(cutter.rest()) }; return !pieces.isEmpty } }
-    public func cancel() { lock.withLock { over = true; live?.cancel(); live = nil; pieces.forEach { $0.work?.cancel() }; pieces = []; cutter = Cutter() } }
+    @discardableResult public func end() -> Bool {
+        lock.withLock {
+            if !over { over = true; stopped = Date(); if only { if !loud { near?.cancel() } } else { close(cutter.rest()) } }
+            return only ? loud : !pieces.isEmpty
+        }
+    }
+    public func cancel() { lock.withLock { over = true; gone = true; near?.cancel(); whole = []; live?.cancel(); live = nil; pieces.forEach { $0.work?.cancel() }; pieces = []; cutter = Cutter() } }
 
     public struct Heard: Equatable, Sendable {
         public let text: String
@@ -68,12 +89,42 @@ public final class Speech: @unchecked Sendable {
     }
     /// Waits for the text. What failed before is sent again. Never a text with a hole in it.
     public func answer() async throws -> Heard {
+        if here { return try await local() }
+        guard rescue else { return try await server() }
+        let failed: Error, before: Heard?
+        do { let r = try await server(); if !r.cut { return r }; before = r; failed = BackendError("quota_exceeded") } catch {
+            if Self.nobody((error as? BackendError)?.code ?? "") || lock.withLock({ gone }) { throw error }
+            before = nil; failed = error
+        }
+        lock.withLock { nearby = true; live?.cancel(); live = nil; pieces.forEach { $0.work?.cancel() } } // the server's answer is not wanted any more
+        do { return try await local() } catch { if lock.withLock({ gone }) { throw error }; if let before { return before }; throw failed }
+    }
+    /// The whole of it on this phone, once more from the beginning when it was tried already.
+    private func local() async throws -> Heard {
+        let n = try lock.withLock { () throws -> Near in
+            guard !gone, let phone else { throw CancellationError() }
+            if near == nil || asked && !only { let new = phone(); new.hear(whole); near = new }
+            asked = true; return near!
+        }
+        return Heard(text: try await n.answer(), cut: false)
+    }
+    /// The answer of a piece, or a timeout when the phone could have done it by now.
+    private func waited(_ work: Task<String, Error>) async throws -> String {
+        guard rescue else { return try await work.value }
+        let left = max(0.001, Self.patience - Date().timeIntervalSince(lock.withLock { stopped })), once = Once<String>()
+        return try await withCheckedThrowingContinuation { c in
+            once.set(c)
+            Task { once.give(await work.result) }
+            Task { try? await Task.sleep(nanoseconds: UInt64(left * 1e9)); once.give(.failure(BackendError("timeout"))) }
+        }
+    }
+    private func server() async throws -> Heard {
         let count = lock.withLock { pieces.count }; var texts: [String] = []
         for i in 0..<count {
             let (sound, had, work) = lock.withLock { i < pieces.count ? (pieces[i].sound, pieces[i].text, pieces[i].work) : ([], nil, nil) }
             if let had { texts.append(had); continue }
             do {
-                let text: String; if let work { text = try await work.value } else { text = try await ask(sound) }
+                let text: String; if let work { text = try await waited(work) } else { text = try await ask(sound) }
                 lock.withLock { if i < pieces.count { pieces[i] = Piece(sound: [], text: text, work: nil) } }; texts.append(text)
             } catch {
                 let e = error as? BackendError ?? BackendError("engine_error")
@@ -87,7 +138,7 @@ public final class Speech: @unchecked Sendable {
         return Heard(text: all, cut: false)
     }
     /// The server heard no words in it.
-    static func nobody(_ code: String) -> Bool { ["empty_result", "no_speech_recognized", "audio_empty"].contains(code) }
+    public static func nobody(_ code: String) -> Bool { ["empty_result", "no_speech_recognized", "audio_empty"].contains(code) }
     static func join(_ t: [String]) -> String { t.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }.joined(separator: " ") }
 
     /// Worth another try with the same sound.
@@ -99,6 +150,13 @@ public final class Speech: @unchecked Sendable {
         guard let r = t.range(of: "^(?:(?:зэв|зев|zev)[ -](?:э{1,3}|ee)|зэвээ|зевээ|зэвэ|zevээ|zevee)(?!\\p{L})[^\\p{L}\\p{N}]*", options: [.regularExpression, .caseInsensitive]) else { return nil }
         let rest = String(t[r.upperBound...]); return rest.isEmpty ? nil : rest
     }
+}
+
+/// The first of two answers.
+private final class Once<T: Sendable>: @unchecked Sendable {
+    private let lock = NSLock(); private var c: CheckedContinuation<T, Error>?
+    func set(_ c: CheckedContinuation<T, Error>) { lock.withLock { self.c = c } }
+    func give(_ r: Result<T, Error>) { lock.withLock { defer { c = nil }; return c }?.resume(with: r) }
 }
 
 /// The user's own names and terms: what is heard, and how this user writes it. Same as Words.java and style.rs.

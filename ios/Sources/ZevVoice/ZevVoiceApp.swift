@@ -134,7 +134,7 @@ final class Recorder {
         func info(_ k: String) -> String { Bundle.main.object(forInfoDictionaryKey: k) as? String ?? "" }
         let c = Backend.Config(api: info("ZevAPIBaseURL"), key: info("ZevFirebaseWebKey"))
         configured = c.ready; backend = Backend(c, KeychainVault(group: shared.name))
-        usage = shared.usage; shared.tidy()
+        usage = shared.usage; shared.tidy(); if !voices.langs.isEmpty != shared.hears { shared.hears.toggle() }
         Task { await look(); refreshUsage() }
     }
     /// The month's use is on the first screen all the time: what we know at once, then what the server says now.
@@ -146,7 +146,7 @@ final class Recorder {
         switch url.host() {
         case "plans": fromKeyboard = true; showPlans = !Channel.store
         case "paid": if !Channel.store { showPlans = true; settle(tell: false) }
-        default: fromKeyboard = true; if !shared.maySend { asksConsent = true }; askedByKeyboard()
+        default: fromKeyboard = true; if !shared.maySend, !phoneNow { asksConsent = true }; askedByKeyboard()
         }
     }
     var waiting: Int? { Plans.waiting(UserDefaults.standard.string(forKey: "paying")) }
@@ -257,12 +257,18 @@ final class Recorder {
         return done
     }
     private func dictation() -> Speech {
+        let phone = near, mode: Voices.Mode = phoneNow ? .phone : shared.hear
         let names = shared.words.names, tidy = shared.tone == 1, backend = backend
         let show: @Sendable (String) -> Void = { _ in }
-        return Speech(line: { backend.line(words: names, tidy: tidy, show: $0) }, show: show, hearing())
+        return Speech(line: { backend.line(words: names, tidy: tidy, show: $0) }, show: show, phone: phone, mode: mode, toServer())
     }
+    /// What the app hears by itself, and where that lies. The keyboard has no room for it.
+    let voices = Voices(dir: URL.applicationSupportDirectory.appendingPathComponent("voices"), list: Bundle.main.url(forResource: "voices", withExtension: "tsv").flatMap { try? String(contentsOf: $0, encoding: .utf8) } ?? "")
+    let getting = Getting()
+    /// Until when the server is taken to be out of reach.
+    var trouble = Date.distantPast
     /// One piece of sound to the server, with the user's own words as a hint.
-    func hearing() -> Speech.Ask {
+    func toServer() -> Speech.Ask {
         let names = shared.words.names, tidy = shared.tone == 1, backend = backend
         return { let t = try await backend.transcribe(Wav.pack($0), words: names, tidy: tidy); return t.final ?? t.raw }
     }
@@ -322,9 +328,12 @@ final class Recorder {
     }
     private func lend(to id: String) {
         run { [self] in
-            guard configured else { throw BackendError("not_configured") }
-            await look(); guard email != nil else { throw BackendError("unauthorized") }
-            guard shared.maySend else { asksConsent = true; return }
+            guard configured || phoneNow else { throw BackendError("not_configured") }
+            await look()
+            if phoneNow { guard near != nil else { throw BackendError("voice_none") } } else {
+                guard email != nil else { throw BackendError("unauthorized") }
+                guard shared.maySend else { asksConsent = true; return }
+            }
             guard await AVAudioApplication.requestRecordPermission() else { problem = "Тохиргооноос микрофоныг зөвшөөрнө үү"; return }
             guard !lending else { return } // tapped twice
             try recorder.open(forKeyboard: true); lending = true; lent = Date(); outcome = .init(.ready); listen(to: id)
@@ -338,7 +347,8 @@ final class Recorder {
     }
     private func interrupted() { if lending && !recorder.open { stopLending() } }
     private func listen(to id: String) {
-        take = id; recorder.begin(dictation()); problem = ""; seconds = 0; levels = [Float](repeating: 0, count: 20); lent = Date(); phase = .recording
+        let speech = dictation(); hearsHere = speech.here
+        take = id; recorder.begin(speech); problem = ""; seconds = 0; levels = [Float](repeating: 0, count: 20); lent = Date(); phase = .recording
     }
     /// Runs in the background for as long as the microphone is open.
     private func lend() async {
@@ -346,7 +356,7 @@ final class Recorder {
         while lending {
             if let ask = shared.voice.next() {
                 switch ask.act {
-                case .start: if phase == .idle, shared.maySend { listen(to: ask.id) }
+                case .start: if phase == .idle, phoneNow ? near != nil : shared.maySend { listen(to: ask.id) }
                 case .finish: answer()
                 case .cancel: if phase == .recording { recorder.take()?.cancel(); take = nil; phase = .idle; last = .distantPast }
                 case .taken: shared.clearDraft(); ready = false; text = ""
@@ -354,7 +364,7 @@ final class Recorder {
             }
             if phase == .recording, let take {
                 levels = [recorder.level] + levels.dropLast(); seconds = Int(Date().timeIntervalSince(lent))
-                shared.voice.say(.init(.listening, take: take, seconds: seconds, levels: Array(levels.prefix(16))))
+                shared.voice.say(.init(.listening, take: take, seconds: seconds, levels: Array(levels.prefix(16)), near: hearsHere))
                 if seconds >= Speech.most { answer() }
             } else if phase == .idle, Date().timeIntervalSince(last) > 1 {
                 last = Date(); shared.voice.say(outcome)
@@ -363,17 +373,17 @@ final class Recorder {
             try? await Task.sleep(for: .milliseconds(phase == .recording ? 90 : 150))
         }
     }
-    private var outcome = VoiceLink.State(.ready)
+    private var outcome = VoiceLink.State(.ready), hearsHere = false
     private func answer() {
         guard phase == .recording, let id = take else { return }
         let speech = recorder.take(); phase = .working; lent = Date(); Sfx.shared.play("voice_stop")
-        shared.voice.say(.init(.writing, take: id))
+        let here = hearsHere; shared.voice.say(.init(.writing, take: id, near: here))
         Task {
             // The server may need longer than the keyboard believes in a silent app.
-            let pulse = Task { while !Task.isCancelled { shared.voice.say(.init(.writing, take: id)); try? await Task.sleep(for: .seconds(1)) } }
+            let pulse = Task { while !Task.isCancelled { shared.voice.say(.init(.writing, take: id, near: here)); try? await Task.sleep(for: .seconds(1)) } }
             do {
                 guard let speech, speech.end() else { throw BackendError("empty_result") }
-                text = try await speech.answer().text; ready = true; await heard()
+                text = try await speech.answer().text; ready = true; if speech.fell { trouble = Date() + 120 }; await heard()
                 outcome = .init(.done, take: id, draft: shared.offer(text.trimmingCharacters(in: .whitespacesAndNewlines)))
                 Task { try? await Task.sleep(for: .seconds(601)); shared.tidy() } // nobody came for it
             } catch {
@@ -386,7 +396,7 @@ final class Recorder {
     func stopLending() {
         guard lending else { return }
         lending = false; take = nil; outcome = .init(.ready); if phase == .recording { phase = .idle }
-        recorder.stop()?.cancel(); shared.voice.leave(); tail.forEach(NotificationCenter.default.removeObserver); tail = []
+        recorder.stop()?.cancel(); rest(); shared.voice.leave(); tail.forEach(NotificationCenter.default.removeObserver); tail = []
     }
 }
 #endif
