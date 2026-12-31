@@ -29,9 +29,9 @@ const text = ["Сайн байна уу, Болд оо. Маргаашийн х�
 const open = async (theme = "day", wide = 1060) => {
   const page = await browser.newPage({ viewport: { width: wide, height: 720 }, deviceScaleFactor: 2 }); page.on("pageerror", (e) => { throw e; }); page.on("console", (m) => m.type() === "error" && console.log("   ", m.text()));
   await page.addInitScript(({ theme, text }) => {
-    const heard = {}, app = window.app = { calls: [], sound: [], fail: null, step: null, agreed: true, tell: (name, payload) => heard[name]?.({ payload }) };
+    const heard = {}, app = window.app = { calls: [], sound: [], fail: null, step: null, agreed: true, hear: "auto", voice: "", tell: (name, payload) => heard[name]?.({ payload }) };
     const style = { small: false, open: false, words: [], snippets: [], fit: false, length: 0, forms: [], emoji: [], age: 0 };
-    const state = () => ({ agreed: app.agreed, taken: [], configured: true, email: "bold@example.mn", google: false, ready: true, shortcut: "Ctrl+Alt+Z", edit: "Ctrl+Alt+X", letters: "Ctrl+Alt+C", copied: "Ctrl+Alt+V", ask: "Ctrl+Alt+A", mic: ["", ""], script: "cyrillic", follows: false, mode: "raw", sounds: true, autostart: false, wayland: false, words: 1204, theme, loaded: true, color: "#179bfc", small: false, moved: false, style, sync: false, took: 900, version: "0.0.0", update: null });
+    const state = () => ({ agreed: app.agreed, hear: "auto", voice: "", taken: [], configured: true, email: "bold@example.mn", google: false, ready: true, shortcut: "Ctrl+Alt+Z", edit: "Ctrl+Alt+X", letters: "Ctrl+Alt+C", copied: "Ctrl+Alt+V", ask: "Ctrl+Alt+A", mic: ["", ""], script: "cyrillic", follows: false, mode: "raw", sounds: true, autostart: false, wayland: false, words: 1204, theme, loaded: true, color: "#179bfc", small: false, moved: false, style, sync: false, took: 900, version: "0.0.0", update: null });
     const wait = () => new Promise((done) => (app.step = done));
     window.__TAURI__ = { event: { listen: async (name, f) => (heard[name] = f) }, core: { invoke: async (cmd, args, options) => {
       app.calls.push(cmd);

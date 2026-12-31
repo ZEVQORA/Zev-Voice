@@ -14,6 +14,7 @@ const caps = (s) => s.split("+").map((k) => Object.assign(document.createElement
 
 const CARDS = { speak: "speakkeys", edit: "editkeys", copied: "copykeys", letters: "letterkeys", ask: "askkeys" };
 
+const WAYS = [["auto", "Автомат", "Интернэтгүй үед төхөөрөмж дээрээ танина."], ["offline", "Зөвхөн офлайн", "Таны яриа төхөөрөмжөөс гарахгүй."], ["cloud", "Үүлэн үйлчилгээ", "Интернэт ашиглан яриаг танина."]];
 async function draw() {
   now = await invoke("state");
   const signed = now.configured && now.ready;
@@ -35,9 +36,10 @@ async function draw() {
   $("link").hidden = now.configured;
   $("sign").hidden = !now.configured || !!now.email || !(now.loaded || waited);
   $("wait").hidden = !now.configured || !now.email || now.ready;
-  $("consent").hidden = !signed || now.agreed;
+  const may = now.agreed || now.hear === "offline"; // then nothing that is said is sent
+  $("consent").hidden = !signed || may;
   $("agreed").checked = now.agreed;
-  $("use").hidden = !signed || !now.agreed;
+  $("use").hidden = !signed || !may; $("nowhear").textContent = WAYS.find(([w]) => w === now.hear)[1];
   $("waitEmail").textContent = $("who").textContent = document.querySelector("[data-email]").textContent = now.email || "";
   $("nowcolor").style.background = now.color;
   $("proofbox").hidden = now.google; $("proof").required = !now.google;
@@ -71,7 +73,7 @@ async function draw() {
   $("words").textContent = `${many(now.words)} үг`;
   $("took").textContent = now.took ? seconds(now.took) : "–";
   $("tryout").placeholder = now.words ? "Энд дараад туршаад үзээрэй" : "Энд дар. Дараа нь товчоо дараад «Сайн уу, Тэмүгэ» гэж хэлээрэй";
-  if ($("stage").dataset.phase === "idle") $("say").textContent = !signed ? "Чөлөөтэй ярь. Хялбар бич." : !now.agreed ? "Ярь. Бичвэр болно." : now.taken.includes("speak") && !now.wayland ? "Ярих товчоо солиорой" : "Хаана ч дараад ярь";
+  if ($("stage").dataset.phase === "idle") $("say").textContent = !signed ? "Чөлөөтэй ярь. Хялбар бич." : !may ? "Ярь. Бичвэр болно." : now.taken.includes("speak") && !now.wayland ? "Ярих товчоо солиорой" : "Хаана ч дараад ярь";
   slides();
   renew(now.update);
   // Another program was first: said where the shortcut stands, or it would only seem broken.
@@ -134,6 +136,7 @@ function go(page) {
   if (page === "me" && now?.ready) plan();
   if (page === "about") arrived();
   if (page === "mics") microphones();
+  if (page === "hear") hearing();
   if (page === "plans") { note("plans", ""); offers(); invoke("prices").catch(() => null).then((p) => { prices = p; asked = true; offers(); }); plan(); }
 }
 for (const b of document.querySelectorAll("#nav button[value], .open[value], .back")) b.onclick = () => go(b.value);
@@ -450,7 +453,7 @@ async function hand(file, turn, mine) {
   record = { done: 0, all: sound.duration };
 }
 async function begin(file) {
-  if (!now?.ready || !now.agreed) return go("speak"); // where the sign-in and the question about sending are
+  if (now?.hear !== "offline" && (!now?.ready || !now.agreed)) return go("speak"); // where the sign-in and the question about sending are
   const id = ++run, mine = () => id === run;
   record = null; paper("work"); far(0, 0);
   try { await hand(file, id, mine); } catch (code) {
@@ -472,7 +475,7 @@ async function hear() {
 }
 listen("file", ({ payload: { turn, done, text } }) => { if (record && turn === run && !$("filefar").hidden) { far(record.done = done, record.all); words(text); } });
 listen("closed", () => document.body.dataset.page === "file" && go("keys"));
-$("filepick").onclick = $("fileother").onclick = () => (now.agreed ? $("filefile").click() : go("speak"));
+$("filepick").onclick = $("fileother").onclick = () => (now.agreed || now.hear === "offline" ? $("filefile").click() : go("speak"));
 $("filefile").onchange = ({ target }) => { const [file] = target.files; if (file) begin(file); target.value = ""; };
 $("filestop").onclick = stopFile;
 $("fileagain").onclick = () => { const text = $("filetext").textContent; paper("work", { text }); far(record.done, record.all); hear(); };
@@ -494,6 +497,33 @@ $("fileless").onclick = async () => {
   }
   words(full ? whole : gist); b.textContent = full ? "Гол санааг нь харах" : "Бүтнээр нь харах";
 };
+/** «Яриа таних горим»: the same page and words as in the phones. */
+const LANGS = { mn: "Монгол", en: "English", ru: "Русский" };
+let voices;
+const pick = (group, text, about, on, click) => { const b = document.createElement("button"), s = document.createElement("span"); b.className = "line pick"; b.setAttribute("role", "radio"); b.setAttribute("aria-checked", on); s.textContent = text; if (about) s.append(Object.assign(document.createElement("small"), { textContent: about })); b.append(s); b.onclick = click; group.append(b); };
+async function hearing(all) {
+  voices = all || await invoke("voice_list");
+  document.querySelector('.open[value="hear"]').hidden = !voices;
+  if (!voices) return;
+  const ways = $("hearways"), which = $("voicepick"), files = $("voicefiles"), here = voices.filter((v) => v.ready).flatMap((v) => v.langs), set = async (hear, voice) => { await invoke("set_hear", { hear, voice }); await draw(); hearing(); };
+  ways.replaceChildren(); which.replaceChildren(); files.replaceChildren();
+  for (const [way, name, about] of WAYS) pick(ways, name, about, way === now.hear, () => set(way, now.voice));
+  $("voicehead").hidden = which.hidden = here.length < 2;
+  for (const l of ["", ...here]) pick(which, LANGS[l] || "Автоматаар таних", "", l === (here.includes(now.voice) ? now.voice : ""), () => set(now.hear, l));
+  for (const v of voices) {
+    const line = document.createElement("div"), s = document.createElement("span"), b = document.createElement("button"), coming = v.coming !== null;
+    line.className = "line"; s.textContent = v.langs.map((l) => LANGS[l] || l).join(", "); b.className = "plain";
+    s.append(Object.assign(document.createElement("small"), { textContent: coming ? `Татаж байна… ${v.coming}%` : v.ready ? "Бэлэн" : v.failed ? say(v.failed) : `${Math.max(1, Math.round(v.bytes / 1e6))} MB` }));
+    b.textContent = coming ? "Болих" : v.ready ? "Устгах" : v.failed ? "Дахин" : "Татах";
+    b.onclick = async () => {
+      if (v.ready && !b.sure) { b.sure = true; b.textContent = "Устгах уу?"; return setTimeout(() => { b.sure = false; if (b.isConnected) b.textContent = "Устгах"; }, 4000); }
+      await invoke("voice_file", { action: coming ? "stop" : v.ready ? "remove" : "get", pack: v.pack }); if (coming || v.ready) hearing();
+    };
+    line.append(s, b); files.append(line);
+  }
+  $("hearhint").textContent = now.hear === "offline" && !here.length ? "Офлайн ярихын тулд дээрээс хэлээ татна уу." : "Офлайн ярианд хугацаа, төлбөр тооцохгүй. Монгол яриан дунд англи үг олон бол онлайн нь илүү зөв бичнэ.";
+}
+listen("voices", ({ payload }) => hearing(payload));
 /** A file dropped anywhere else would open in place of the app. */
 for (const what of ["dragover", "dragleave", "drop"]) addEventListener(what, (e) => {
   if (!e.dataTransfer?.types.includes("Files")) return;
@@ -551,5 +581,5 @@ $("shothint").textContent = mac ? "screenshot (⌃⇧⌘4)" : /Windows/.test(nav
 turn(side);
 friend();
 portrait();
-draw().then(() => now.configured || connect());
+draw().then(() => { now.configured || connect(); hearing(); });
 invoke("restore").then(draw);

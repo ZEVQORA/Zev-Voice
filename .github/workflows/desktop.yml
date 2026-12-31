@@ -1,7 +1,7 @@
 name: Desktop
 on:
   push:
-    paths: [desktop/**, app/web-key.txt, .github/workflows/desktop.yml, "!**.md"]
+    paths: [desktop/**, native/**, shared/voices.tsv, app/web-key.txt, .github/workflows/desktop.yml, "!**.md"]
   workflow_dispatch:
 permissions: { contents: read }
 concurrency: { group: "desktop-${{ github.ref }}", cancel-in-progress: true }
@@ -29,6 +29,9 @@ jobs:
         shell: bash
       - if: runner.os == 'Linux'
         run: sudo apt-get update -q && sudo apt-get install -y -q libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libasound2-dev patchelf file
+      # The recogniser is tested on real speech with the files the app downloads.
+      - run: python scripts/voices.py "$RUNNER_TEMP/voices" && echo "ZEV_MODELS=$RUNNER_TEMP/voices" >> "$GITHUB_ENV"
+        shell: bash
       - run: rustup update stable --no-self-update && cargo test --locked
         working-directory: desktop
       - run: npx -y @tauri-apps/cli@2.13.1 build
