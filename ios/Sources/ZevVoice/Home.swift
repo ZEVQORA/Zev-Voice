@@ -191,8 +191,8 @@ private struct TopBar: View {
             title("Zev Voice", 20)
             Spacer()
             if step > 0 {
-                HStack(spacing: 5) { ForEach(1..<6, id: \.self) { i in Capsule().fill(i <= step ? Brand.ink : Brand.soft.opacity(0.35)).frame(width: 4, height: i == step ? 26 : 10) } }
-                    .animation(.voice, value: step).accessibilityElement(children: .ignore).accessibilityLabel("Алхам \(step), нийт 5")
+                HStack(spacing: 5) { ForEach(1..<7, id: \.self) { i in Capsule().fill(i <= step ? Brand.ink : Brand.soft.opacity(0.35)).frame(width: 4, height: i == step ? 26 : 10) } }
+                    .animation(.voice, value: step).accessibilityElement(children: .ignore).accessibilityLabel("Алхам \(step), нийт 6")
             }
         }.frame(height: 44).padding(.horizontal, 6)
     }
@@ -247,20 +247,21 @@ private struct Welcome: View {
                     .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 6).padding(.top, 14)
             }
             // The screen that comes next, before it comes.
-            if step == 2 || step == 5 {
-                Film(scene: step == 5 ? 2 : film).frame(maxWidth: .infinity, maxHeight: .infinity).id(step).transition(.opacity)
+            if step == 2 || step > 4 {
+                Film(scene: step == 6 ? 3 : step == 5 ? 2 : film).frame(maxWidth: .infinity, maxHeight: .infinity).id(step).transition(.opacity)
                     .task { while !Task.isCancelled, step == 2 { try? await Task.sleep(for: .seconds(5.4)); film = 1 - film } }
             } else { Temuge(pose: ["wink", "wink", "think", "listen", "wink", "happy"][step]).frame(maxWidth: .infinity, maxHeight: .infinity).id(step).transition(.scale(scale: 0.9).combined(with: .opacity)) }
             if step == 0 { Button("Эхлэх", action: next).buttonStyle(Press()) } else { Fit { Card { content } }.id(step).transition(.turn(back: false)) }
         }.padding(.horizontal, 16).padding(.bottom, 10)
-            .onChange(of: scene) { _, now in if now == .active, step == 2, Boards.on == true { next() } }
+            .onChange(of: scene) { _, now in if now == .active, step == 2 && Boards.on == true || step == 6 && Boards.first == true { next() } }
         }
     }
     private func next() {
         var n = step + 1
         if n == 3, m.shared.agreed == 1 { n = 4 }
         if n == 4, !m.configured || m.email != nil { n = 5 }
-        if n > 5 { done() } else { withAnimation(.settle) { step = n } }
+        if n == 6, Boards.first == true { n = 7 }
+        if n > 6 { done() } else { withAnimation(.settle) { step = n } }
     }
     @ViewBuilder private var content: some View {
         switch step {
@@ -275,12 +276,16 @@ private struct Welcome: View {
             Button("Асаасан, үргэлжлүүлэх", action: next).buttonStyle(Press(main: false))
         case 3:
             Consent { _ in next() }
+        case 6:
+            title("Бүх аппд Zev гаргая", 27)
+            Steps(["Тохиргооны General → Keyboard → Keyboards нээ", "«Edit» дараад «Zev Voice»-ыг хамгийн дээр чир", "«Done» дар"])
+            Button("Бэлэн боллоо", action: next).buttonStyle(Press())
         default:
             title("Zev гараа сонгоё", 27)
             Steps(["Доорх талбар дээр дар", "🌐 дээр удаан дараад «Zev Voice»-ыг сонго"])
             TextField("Энд дар…", text: $trial).font(.zev(18)).padding(15).background(Brand.field.opacity(0.85), in: RoundedRectangle(cornerRadius: Round.control, style: .continuous))
             // Asked where it is needed next: the keyboard cannot ask by itself.
-            Button("Бэлэн боллоо") { Task { if m.shared.maySend { _ = await AVAudioApplication.requestRecordPermission() }; next() } }.buttonStyle(Press())
+            Button("Үргэлжлүүлэх") { Task { if m.shared.maySend { _ = await AVAudioApplication.requestRecordPermission() }; next() } }.buttonStyle(Press())
         }
     }
 }
@@ -294,6 +299,15 @@ enum Boards {
         #else
         guard let all = UserDefaults.standard.object(forKey: "AppleKeyboards") as? [String], let me = Bundle.main.bundleIdentifier else { return nil }
         return all.contains { $0.hasPrefix(me) }
+        #endif
+    }
+    /// Ours is at the top of that list. iOS has no "main keyboard": it opens the one used last, and this one comes before the others.
+    static var first: Bool? {
+        #if STORE
+        return nil
+        #else
+        guard on == true, let all = UserDefaults.standard.object(forKey: "AppleKeyboards") as? [String], let me = Bundle.main.bundleIdentifier else { return nil }
+        return all.first?.hasPrefix(me)
         #endif
     }
 }
@@ -613,6 +627,7 @@ private struct Home: View {
             }.arrive(1).sheet(isPresented: $login) { SignInPage() }.onChange(of: m.email) { _, now in if now != nil { login = false } }
         }
         if m.configured, m.email != nil { MicNeeded() }
+        NotFirst { tour(3) }
         #if !STORE
         NewVersion()
         #endif
@@ -689,6 +704,16 @@ private struct MicNeeded: View {
         }.onChange(of: scene) { _, _ in look() }.onChange(of: m.asksConsent) { _, _ in look() }
     }
     private func look() { now = AVAudioApplication.shared.recordPermission }
+}
+/// Another keyboard stands above ours in the phone's list. Shown only when the phone says so.
+private struct NotFirst: View {
+    @Environment(\.scenePhase) private var scene
+    let show: () -> Void
+    @State private var first = Boards.first
+    var body: some View {
+        Group { if first == false { Card { title("Бүх аппд Zev гаргая", 20); words("Одоо жагсаалтын эхэнд өөр гар байна."); Button("Яаж хийхийг үзэх", action: show).buttonStyle(Press(main: false)) }.arrive(2) } }
+            .onChange(of: scene) { _, now in if now == .active { first = Boards.first } }
+    }
 }
 #if !STORE
 /// A newer version is on our site. Apple lets no app outside the App Store install itself, so this shows the way.

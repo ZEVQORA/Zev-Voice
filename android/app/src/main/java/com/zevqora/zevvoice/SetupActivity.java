@@ -328,7 +328,7 @@ public final class SetupActivity extends Activity {
                 add(sheet, button("Тохиргоо нээх", true, this::openKeyboards), 18); break;
             case SELECT:
                 sheet.addView(title("Үндсэн гараа болгоё", 27)); steps(sheet, "Доорх товчийг дар", "Жагсаалтаас «" + app + "»-ыг сонго");
-                add(sheet, button("Гар сонгох", true, this::pickKeyboard), 18); break;
+                add(sheet, button("Гар сонгох", true, this::pickKeyboard), 18); if (moves) stage.postDelayed(() -> { if (step == Step.SELECT && hasWindowFocus() && !selected()) pickKeyboard(); }, 900); break; // the list opens by itself: one tap less
             case MIC:
                 boolean refused = askedMic && sub != Sub.FILE && !shouldShowRequestPermissionRationale(Manifest.permission.RECORD_AUDIO);
                 explain(sheet, systemVoice() || refused ? "Микрофоноо асаая" : "Дуу, бичвэрээ илгээхийг зөвшөөрөх үү?", refused ? "Зөвшөөрөл хаалттай байна. Тохиргооны Permissions хэсгээс Microphone-ыг зөвшөөрнө үү."

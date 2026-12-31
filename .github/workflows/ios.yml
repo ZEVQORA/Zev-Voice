@@ -127,7 +127,7 @@ jobs:
             { echo "=== $1"; sample ZevVoice 3 -mayDie; } >> store.log 2>&1 || true
             echo "::error::$1 stayed empty"; exit 1; }
           xcrun simctl launch "$id" com.zevqora.zevvoice; sleep 8; shot shots/store/welcome.png
-          for n in 5 1 2 3 4; do xcrun simctl terminate "$id" com.zevqora.zevvoice || true; xcrun simctl launch "$id" com.zevqora.zevvoice -openStep $n; shot shots/store/step$n.png; done
+          for n in 5 1 2 3 4 6; do xcrun simctl terminate "$id" com.zevqora.zevvoice || true; xcrun simctl launch "$id" com.zevqora.zevvoice -openStep $n; shot shots/store/step$n.png; done
           for tab in 0 1 2 3; do xcrun simctl terminate "$id" com.zevqora.zevvoice || true; xcrun simctl launch "$id" com.zevqora.zevvoice -welcomed 1 -openTab $tab; shot shots/store/tab$tab.png; done
           # The largest letters: every button must still be reachable.
           xcrun simctl ui "$id" content_size accessibility-extra-large
