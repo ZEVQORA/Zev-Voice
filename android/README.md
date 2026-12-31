@@ -82,6 +82,8 @@ EN гар дээрх **Латин / Кирилл** товч:
 
 ## Build
 
+**Офлайн яриа** ([docs/hybrid-asr.md](../docs/hybrid-asr.md)): `ANDROID_NDK_HOME=<ndk> sh android/native.sh` хөдөлгүүрийг угсарна. Үүнгүйгээр debug апп офлайнгүй ажиллана, release угсрагдахгүй. Гараагүй хувилбарт байгаа.
+
 Android Studio-д `android/` нээ, эсвэл Gradle 8.11.1, JDK 17+:
 
 ```bash
