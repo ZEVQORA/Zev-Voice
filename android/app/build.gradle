@@ -31,6 +31,7 @@ android {
         targetSdk 36
         versionCode 35
         versionName '0.35'
+        testInstrumentationRunner 'com.zevqora.zevvoice.OfflineOnDevice' // android/tests/offline.sh
         manifestPlaceholders = [zevFirebaseKey: firebaseKey, zevApiBaseUrl: releaseApi, appLabel: (preview ? 'Zev Voice Preview' : 'Zev Voice')]
     }
     // A bundle for Google Play is signed here, with the key the site's APK has: ZEV_KEYSTORE is its file, ZEV_KEYSTORE_PASSWORD_FILE
