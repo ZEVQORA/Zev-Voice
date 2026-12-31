@@ -46,9 +46,10 @@ public class OfflineTest {
     private ZevKeyboard keyboard; private EditText field; private Store store; private byte[] said; private ProxySelector before; private File dir;
 
     @Before public void ready() throws Exception {
-        before = ProxySelector.getDefault();
+        // An activity of an earlier test may still wait for its server: what its thread asks is not about this one. All of the keyboard's own threads begin later.
+        before = ProxySelector.getDefault(); java.util.Set<Thread> earlier = new java.util.HashSet<>(Thread.getAllStackTraces().keySet()); earlier.remove(Thread.currentThread());
         ProxySelector.setDefault(new ProxySelector() { // every connection of the app asks here first
-            @Override public List<Proxy> select(URI u) { asked.add(u.getHost() + u.getPath()); return List.of(new Proxy(Proxy.Type.HTTP, new InetSocketAddress("127.0.0.1", 1))); } // nobody is there
+            @Override public List<Proxy> select(URI u) { if (!earlier.contains(Thread.currentThread())) asked.add(u.getHost() + u.getPath()); return List.of(new Proxy(Proxy.Type.HTTP, new InetSocketAddress("127.0.0.1", 1))); } // nobody is there
             @Override public void connectFailed(URI u, SocketAddress a, IOException e) { }
         });
         Shadows.shadowOf(app).grantPermissions(Manifest.permission.RECORD_AUDIO);
