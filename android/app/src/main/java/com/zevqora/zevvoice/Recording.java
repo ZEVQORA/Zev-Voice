@@ -54,26 +54,37 @@ final class Recording {
     Runnable show = () -> {};
     private final Handler main = new Handler(Looper.getMainLooper()); private final List<AsrClient> open = new ArrayList<>();
     private FileSpeech speech; private Words own; private boolean tidy, plain;
+    /** On this phone only: nothing is sent. */
+    private volatile boolean only; private Here here; private volatile Speech.Near near; private final Object turn = new Object();
+    private AsrClient.Result near(Context app, String lang, byte[] wav) {
+        synchronized (turn) { // one after another: together they would only be slower
+            Here h; synchronized (open) { if (here == null) here = new Here(app); h = here; } Speech.Near n = near = h.take(lang, own.names());
+            for (int at = 44; at < wav.length; at += 32_000) { byte[] b = java.util.Arrays.copyOfRange(wav, at, Math.min(wav.length, at + 32_000)); n.hear(b, b.length); } AsrClient.Result r = n.answer(); near = null; return r;
+        }
+    }
+    private void away() { Here h; synchronized (open) { h = here; here = null; } if (h != null) h.close(); }
     private volatile java.util.function.Supplier<AsrClient> clients;
 
     /** Only when the user said yes, is signed in and has the page before them. */
     void start(Context c, String base, boolean debuggable, Account a) {
         Uri from = file; stop(); if (from == null) return; Context app = c.getApplicationContext(); Store store = new Store(app);
         own = Words.decode(store.secret("words")); tidy = store.number("appTone", 0) == 1; plain = store.number("appTone", 0) == 2;
+        int mode = store.number("hear", Voices.AUTO); String lang = store.text("hearLang"); boolean spare; only = Offline.fits() && mode == Voices.PHONE; spare = Offline.fits() && mode == Voices.AUTO && !Offline.of(app).langs().isEmpty();
         FileSpeech[] mine = new FileSpeech[1]; speech = mine[0] = new FileSpeech(wav -> {
-            AsrClient client = client(mine[0]); AsrClient.Result r = client.transcribe(wav, null); synchronized (open) { open.remove(client); } store.usage(client.usage); return r;
+            if (only) return near(app, lang, wav); AsrClient client = client(mine[0]); AsrClient.Result r = client.transcribe(wav, null); synchronized (open) { open.remove(client); } store.usage(client.usage);
+            if (!spare || !Speech.failed(r) || mine[0].canceled()) return r; AsrClient.Result here = near(app, lang, wav); return Speech.failed(here) ? r : here;
         }, () -> main.post(this::look));
         run(app, from, base, debuggable, a);
     }
     void retry(String base, boolean debuggable, Account a) { if (again && speech != null) run(null, null, base, debuggable, a); }
     private void run(Context app, Uri from, String base, boolean debuggable, Account a) {
-        FileSpeech mine = speech; String names = own.names(), wrong = AsrClient.check(base, debuggable); boolean tidied = tidy; step = Step.WORKING; problem = ""; again = false; show.run();
+        FileSpeech mine = speech; String names = own.names(), wrong = only ? null : AsrClient.check(base, debuggable); boolean tidied = tidy; step = Step.WORKING; problem = ""; again = false; show.run();
         clients = wrong != null ? null : () -> { AsrClient n = new AsrClient(base, 10_000, 30_000, debuggable, a); n.words = names; n.tidy = tidied; return n; };
         new Thread(() -> {
             String failed = from == null ? null : read(app, from, mine); if (failed == null) failed = wrong;
             if (failed == null && !mine.canceled()) {
                 main.post(() -> { if (speech == mine) { whole = mine.whole(); show.run(); } });
-                if (!names.isEmpty()) { AsrClient first = client(mine); first.warm(); synchronized (open) { open.remove(first); } } // only a server that says so gets the user's own words
+                if (!names.isEmpty() && !only) { AsrClient first = client(mine); first.warm(); synchronized (open) { open.remove(first); } } // only a server that says so gets the user's own words
                 failed = mine.answer();
             }
             String code = failed; main.post(() -> { if (speech == mine) ended(code); });
@@ -82,14 +93,14 @@ final class Recording {
     private AsrClient client(FileSpeech mine) { AsrClient c = clients.get(); synchronized (open) { open.add(c); } if (mine.canceled()) c.markCanceled(); return c; }
     private void look() { if (speech == null) return; String t = speech.text(); text = own.apply(plain && t.endsWith(".") && !t.endsWith("..") ? t.substring(0, t.length() - 1) : t); at = speech.seconds(); show.run(); }
     private void ended(String code) {
-        look(); boolean cut = "cut".equals(code); again = code != null && !cut && !code.startsWith("file_") && !code.equals("quota_exceeded");
+        look(); away(); boolean cut = "cut".equals(code); again = code != null && !cut && !code.startsWith("file_") && !code.equals("quota_exceeded");
         problem = code == null ? "" : DraftFlow.why(cut ? "quota_exceeded" : code); step = code == null || cut ? Step.DONE : Step.FAILED; if (!again) speech = null; // the sound is not needed any more
         show.run();
     }
     /** Nothing stays. */
     void stop() {
         FileSpeech old = speech; speech = null; file = null; step = Step.EMPTY; text = problem = gist = ""; brief = making = false; at = whole = 0; again = false; if (old == null) return;
-        old.cancel(); List<AsrClient> all; synchronized (open) { all = new ArrayList<>(open); open.clear(); } for (AsrClient c : all) c.markCanceled();
+        old.cancel(); Speech.Near n = near; if (n != null) n.cancel(); away(); List<AsrClient> all; synchronized (open) { all = new ArrayList<>(open); open.clear(); } for (AsrClient c : all) c.markCanceled();
         if (!all.isEmpty()) new Thread(() -> { for (AsrClient c : all) c.disconnectActive(); }, "zev-cancel").start();
     }
 

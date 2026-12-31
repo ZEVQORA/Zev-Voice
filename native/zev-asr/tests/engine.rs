@@ -1,5 +1,4 @@
-//! The real recogniser on real files: ZEV_MODELS is a folder with the files of shared/voices.tsv (and their .gz), ZEV_SPEECH one
-//! recorded Mongolian sentence. scripts/voices.py fetches both. Without them these tests fail: a stub is not a recogniser.
+//! The real recogniser on real files: ZEV_MODELS is the folder scripts/voices.py made. Without it these tests fail: a stub is not a recogniser.
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
@@ -7,7 +6,7 @@ use zev_asr::engine::{Engine, Fail};
 use zev_asr::{audio, desk, store};
 
 fn dir() -> PathBuf { std::env::var("ZEV_MODELS").expect("ZEV_MODELS: python scripts/voices.py <folder>").into() }
-fn speech() -> Vec<f32> { audio::wav(&std::env::var("ZEV_SPEECH").expect("ZEV_SPEECH")).unwrap() }
+fn speech() -> Vec<f32> { audio::wav(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/mn.wav")).unwrap() }
 fn setup(lang: &str) -> zev_asr::engine::Setup { store::setup(&dir(), lang, vec![], 2).expect("files") }
 fn folder(name: &str) -> PathBuf { let d = std::env::temp_dir().join(format!("zev-asr-{name}-{}", std::process::id())); let _ = std::fs::remove_dir_all(&d); std::fs::create_dir_all(&d).unwrap(); d }
 fn say(e: &Arc<Engine>, lang: &str, a: &[f32]) -> Result<zev_asr::engine::Heard, Fail> { let t = e.start(setup(lang)); for c in a.chunks(800) { t.push(c) } t.finish() }
@@ -16,7 +15,7 @@ fn say(e: &Arc<Engine>, lang: &str, a: &[f32]) -> Result<zev_asr::engine::Heard,
 fn hears_mongolian_alone_and_among_languages_the_same() {
     let e = Arc::new(Engine::new());
     let one = say(&e, "mn", &speech()).unwrap();
-    assert!(one.text.split(' ').count() > 5 && one.text.chars().any(|c| "өүӨҮ".contains(c)), "{one:?}");
+    assert!(one.text.starts_with("Пирамид") && one.text.contains("бүрийн") && one.text.contains("байдаг"), "{one:?}");
     let all = say(&e, "", &speech()).unwrap();
     assert_eq!(all.langs, ["mn"]);
     assert_eq!(e.loaded(), 1, "another language was loaded for nothing");

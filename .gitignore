@@ -16,6 +16,7 @@ credentials*.json
 
 # Audio, models, caches — never commit
 *.wav
+!native/zev-asr/tests/mn.wav
 # The app's own sound effects, made by tools, not recordings
 !shared/sfx/*.wav
 *.mp3
