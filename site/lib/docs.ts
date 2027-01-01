@@ -4,7 +4,7 @@ import type { Lang } from "./dict";
  * How to use Zev Voice. One subject, one page, at most four steps, and a step is one sentence. The facts are those of
  * desktop/README.md, android/README.md and lib/guide.ts: change them together. `keys` are shown as key caps.
  */
-export const TOPICS = ["start", "speak", "switch", "main", "file", "look", "size", "emoji", "sum", "slide", "saved", "zev", "select", "fix", "reply", "scam", "about", "words", "latin", "plan", "help"] as const;
+export const TOPICS = ["start", "speak", "switch", "main", "offline", "file", "look", "size", "emoji", "sum", "slide", "saved", "zev", "select", "fix", "reply", "scam", "about", "words", "latin", "plan", "help"] as const;
 export type Topic = (typeof TOPICS)[number];
 export type Step = string | { text: string; keys: string[] };
 export type Doc = { name: string; short: string; steps: Step[] | { phone: Step[]; computer: Step[] }; try?: [string, string]; more?: [string, string] };
@@ -23,6 +23,9 @@ export const DOCS: Record<Lang, Docs> = {
         try: ["Маргааш гурван цагт уулзъя, асуултын тэмдэг", "Маргааш 3 цагт уулзъя?"] },
       switch: { name: "iPhone дээр гар солих", short: "Zev рүү, буцаад өөр гар руу", steps: ["Бичих талбар дээр дарж гараа гаргана.", "Гарын доод буланд байх 🌐 дээр удаан дарна.", "Жагсаалтаас «Zev Voice»-ыг сонгоно.", "Өөр гар руу буцахдаа мөн адил 🌐 дээр удаан дараад сонгоно."] },
       main: { name: "Бүх аппд Zev гаргах", short: "Үндсэн гар болгох", steps: ["Android дээр апп нээгээд «Гар сонгох» → «Zev Voice» дарна, тэгээд бүх аппд гарна.", "iPhone дээр Settings → General → Keyboard → Keyboards нээнэ.", "«Edit» дараад «Zev Voice»-ыг хамгийн дээр чирж, «Done» дарна.", "Өөр гар гарвал 🌐 эсвэл ⌨ дээр удаан дараад «Zev Voice»-ыг сонгоно."] },
+      offline: { name: "Интернэтгүй ярих", short: "Хэлээ нэг удаа татна", steps: {
+        phone: ["Апп дотор «Гар» → «Яриа таних горим» нээнэ.", "«Монгол»-ын хажууд «Татах» дарна, 39 MB.", "Интернэт тасрахад утас өөрөө таньж бичнэ.", "iPhone дээр интернэтгүй ярихад Zev Voice апп нээлттэй байх ёстой."],
+        computer: ["Апп дотор «Гар» → «Яриа таних горим» нээнэ.", "«Монгол»-ын хажууд «Татах» дарна, 39 MB.", "Интернэт тасрахад компьютер өөрөө таньж бичнэ.", "Англи үг олон хольдог бол онлайн нь илүү зөв бичнэ."] } },
       file: { name: "Бичлэгийг бичвэр болгох", short: "Дуут мессеж, бичлэгийн файл", steps: {
         phone: ["Апп дотор «Гар» → «Бичлэгийг бичвэр болгох» нээнэ.", "Бичлэгээ сонгоно.", "Дуусахад «Хуулах» дарна.", "Урт бол «Гол санааг нь харах» дарна."],
         computer: ["Апп дотор «Гар» хэсэг нээнэ.", "Бичлэгээ чирж оруулна эсвэл сонгоно.", "Дуусахад «Хуулах» дарна.", "Урт бол «Гол санааг нь харах» дарна."] } },
@@ -59,7 +62,7 @@ export const DOCS: Record<Lang, Docs> = {
         computer: ["Латинаар бичнэ.", { text: "Энэ товчлол кирилл болгоно, дахин дарахад буцаана.", keys: ["Ctrl", "Alt", "C"] }] },
         try: ["margaash uulzah uu", "маргааш уулзах уу"] },
       plan: { name: "Багц, хугацаа", short: "Хэдэн минут үлдсэн бэ", steps: ["Илүү их ярих бол «Үнэ» хуудаснаас Plus, Pro сонгож, QPay-ээр төлнө.", "Үлдсэн хугацаагаа апп эсвэл «Миний бүртгэл» дээр харна.", "Дууссан ч өдөр бүр 1 минут үнэгүй ярина.", "Гараар шивэх нь үргэлж хязгааргүй."], more: ["Үнэ харах", "/pricing"] },
-      help: { name: "Ажиллахгүй бол", short: "Түгээмэл асуудал", steps: ["Бичвэр гарахгүй бол интернэтээ шалгана.", "Дуу сонсохгүй бол микрофоны зөвшөөрлөө асаана.", "Имэйл ирээгүй бол спам хавтсаа шалгана.", "Хуучин хувилбар бол аппаа шинэчилнэ."], more: ["Бидэнд бичих", "mail"] },
+      help: { name: "Ажиллахгүй бол", short: "Түгээмэл асуудал", steps: ["Бичвэр гарахгүй бол интернэтээ шалгана, эсвэл хэлээ татаж офлайн ярина.", "Дуу сонсохгүй бол микрофоны зөвшөөрлөө асаана.", "Имэйл ирээгүй бол спам хавтсаа шалгана.", "Хуучин хувилбар бол аппаа шинэчилнэ."], more: ["Бидэнд бичих", "mail"] },
     },
   },
   en: {
@@ -74,6 +77,9 @@ export const DOCS: Record<Lang, Docs> = {
         try: ["Маргааш гурван цагт уулзъя, асуултын тэмдэг", "Маргааш 3 цагт уулзъя?"] },
       switch: { name: "Switch keyboards on iPhone", short: "To Zev and back again", steps: ["Tap a text field so that the keyboard comes up.", "Hold 🌐 in the bottom corner of the keyboard.", "Choose “Zev Voice” from the list.", "To go back to another keyboard, hold 🌐 again and choose it."] },
       main: { name: "Zev in every app", short: "Make it your main keyboard", steps: ["On Android open the app, tap “Гар сонгох” → “Zev Voice”, and it comes up in every app.", "On iPhone open Settings → General → Keyboard → Keyboards.", "Tap “Edit”, drag “Zev Voice” to the top and tap “Done”.", "If another keyboard comes up, hold 🌐 or ⌨ and choose “Zev Voice”."] },
+      offline: { name: "Speak offline", short: "Download your language once", steps: {
+        phone: ["In the app open “Гар” → “Яриа таних горим”.", "Press “Татах” next to “Монгол” to download it, 39 MB.", "When the internet is gone, the phone writes what you say by itself.", "On iPhone the Zev Voice app has to stay open for that."],
+        computer: ["In the app open “Гар” → “Яриа таних горим”.", "Press “Татах” next to “Монгол” to download it, 39 MB.", "When the internet is gone, the computer writes what you say by itself.", "With many English words mixed in, online is more accurate."] } },
       file: { name: "Recording to text", short: "Voice messages, audio files", steps: {
         phone: ["In the app open “Гар” → “Бичлэгийг бичвэр болгох”.", "Choose your recording.", "When it is done, press “Хуулах” to copy.", "If it is long, press “Гол санааг нь харах” for the main points."],
         computer: ["Open “Гар” in the app.", "Drop your recording there, or choose it.", "When it is done, press “Хуулах” to copy.", "If it is long, press “Гол санааг нь харах” for the main points."] } },
@@ -110,7 +116,7 @@ export const DOCS: Record<Lang, Docs> = {
         computer: ["Type in Latin letters.", { text: "These keys turn it into Cyrillic, and back.", keys: ["Ctrl", "Alt", "C"] }] },
         try: ["margaash uulzah uu", "маргааш уулзах уу"] },
       plan: { name: "Plans and time", short: "How much is left", steps: ["To speak more, choose Plus or Pro on the Pricing page and pay by QPay.", "See what is left in the app or in “My account”.", "When it runs out you still speak one minute a day, free.", "Typing by hand never has a limit."], more: ["See prices", "/pricing"] },
-      help: { name: "If it does not work", short: "Common problems", steps: ["No text? Check your internet connection.", "It does not hear you? Allow the microphone.", "No email? Look in the spam folder.", "An old version? Update the app."], more: ["Write to us", "mail"] },
+      help: { name: "If it does not work", short: "Common problems", steps: ["No text? Check your internet connection, or download your language and speak offline.", "It does not hear you? Allow the microphone.", "No email? Look in the spam folder.", "An old version? Update the app."], more: ["Write to us", "mail"] },
     },
   },
 };

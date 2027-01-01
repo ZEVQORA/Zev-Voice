@@ -2,10 +2,12 @@ import Foundation
 
 /// How full the month is, as the server last said it. Numbers only. The server and the database hold the limits.
 public struct Usage: Codable, Equatable, Sendable {
-    public let plan: String, share: Double, left: Int, today: Int, resets: String
+    public let plan: String; var share: Double; public var left: Int, today: Int; public let resets: String
     /// How often Free can still call Zev this month. Nil: no such limit.
     public let zev: Int?
-    enum CodingKeys: String, CodingKey { case plan, share, left = "left_seconds", today = "today_seconds", resets, zev = "zev_left" }
+    /// The day the server said so, and when a paid plan ends, unix seconds. 0: it has no end. Nil: this answer did not say.
+    var day: String? = nil, until: Int? = nil
+    enum CodingKeys: String, CodingKey { case plan, share, day, until, left = "left_seconds", today = "today_seconds", resets, zev = "zev_left" }
 
     /// Never says full while something is left.
     public var percent: Int { left <= 0 ? 100 : min(99, Int(share * 100)) }
@@ -34,8 +36,6 @@ public struct Usage: Codable, Equatable, Sendable {
     public var brief: String { let s = left > 0 ? left : today; return s < 60 ? "\(s) сек үлдсэн" : s < 3600 ? "\(s / 60) мин үлдсэн" : "\(s / 3600) цаг үлдсэн" }
     /// False once the month it speaks of is over. The month is counted in Ulaanbaatar, as the server does.
     public func stands(_ now: Date = Date()) -> Bool {
-        var c = Calendar(identifier: .gregorian); c.timeZone = TimeZone(secondsFromGMT: 8 * 3600)!
-        let d = c.dateComponents([.year, .month, .day], from: now)
-        return String(format: "%04d-%02d-%02d", d.year!, d.month!, d.day!) < resets
+        Minutes.day(now) < resets
     }
 }

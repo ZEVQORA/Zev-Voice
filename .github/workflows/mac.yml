@@ -2,7 +2,7 @@ name: Mac
 # Apart from Desktop: GitHub often has no free Mac, and that must not hold Windows and Linux back.
 on:
   push:
-    paths: [desktop/**, .github/workflows/mac.yml, "!**.md"]
+    paths: [desktop/**, native/**, shared/voices.tsv, .github/workflows/mac.yml, "!**.md"]
   workflow_dispatch:
 permissions: { contents: read }
 concurrency: { group: "mac-${{ github.ref }}", cancel-in-progress: true }
@@ -18,6 +18,8 @@ jobs:
             ~/.cargo/registry
             desktop/target
           key: mac-${{ hashFiles('desktop/Cargo.lock') }}
+      # The recogniser is tested on real speech with the files the app downloads.
+      - run: python3 scripts/voices.py "$RUNNER_TEMP/voices" && echo "ZEV_MODELS=$RUNNER_TEMP/voices" >> "$GITHUB_ENV"
       - run: rustup update stable --no-self-update && rustup target add aarch64-apple-darwin x86_64-apple-darwin && cargo test --locked
         working-directory: desktop
       - run: npx -y @tauri-apps/cli@2.13.1 build --target universal-apple-darwin

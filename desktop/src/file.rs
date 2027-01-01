@@ -8,7 +8,7 @@ use crate::mic::RATE;
 use crate::speech::{self, failed, Ask, Piece, Whole};
 use serde_json::{json, Value};
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
-use std::sync::{Arc, Mutex};
+use std::sync::Mutex;
 use std::time::Duration;
 use tauri::ipc::{InvokeBody, Request};
 use tauri::{AppHandle, Emitter, Manager};
@@ -114,8 +114,14 @@ fn written(app: &AppHandle, text: &str) -> String {
 #[tauri::command(async)]
 pub fn file_open(app: AppHandle, turn: u64) -> Result<(), &'static str> {
     let s = app.state::<App>();
+    let here = super::first(&app);
     let token = {
         let mut a = lock(&s.account);
+        if here {
+            drop(a);
+            lock(&s.file).begin(turn);
+            return Ok(()); // nothing is asked of the server
+        }
         if !a.configured() || !a.ready() {
             return Err(if !a.configured() { "not_configured" } else if a.email().is_some() { "unconfirmed" } else { "unauthorized" });
         }
@@ -152,15 +158,14 @@ pub fn file_sound(app: AppHandle, request: Request<'_>) -> Result<(), &'static s
 pub fn file_read(app: AppHandle, turn: u64) -> Option<Value> {
     let s = app.state::<App>();
     let mode = lock(&s.config).mode;
-    let (plain, asking) = (asker(&app, mode), app.clone());
-    let ask: Ask = Arc::new(move |sound| if lock(&asking.state::<App>().config).agreed { plain(sound) } else { Err("not_agreed".into()) });
+    let ask = asker(&app, mode, None);
     let whole = read(&s.file, turn, &ask, &std::thread::sleep, &|done, w| {
         let _ = app.emit_to("main", "file", json!({"turn": turn, "done": done as f32 / RATE as f32, "text": written(&app, &w.text)}));
     })?;
-    if whole.usage.is_some() {
-        *lock(&s.usage) = whole.usage.clone();
+    if let Some(u) = whole.usage {
+        super::said(&app, u, None);
     }
-    Some(json!({"text": written(&app, &whole.text), "failed": whole.failed, "usage": whole.usage}))
+    Some(json!({"text": written(&app, &whole.text), "failed": whole.failed, "usage": super::usage(&app)}))
 }
 
 /// The page was left, or «Болих».
@@ -189,6 +194,7 @@ pub fn file_copy(text: &str) -> bool {
 mod tests {
     use super::*;
     use crate::net::Heard;
+    use std::sync::Arc;
 
     const SECOND: usize = RATE as usize;
 

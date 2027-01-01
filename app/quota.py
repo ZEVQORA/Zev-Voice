@@ -179,6 +179,21 @@ class FirestoreQuota:
         return (f"{self._root}/voice_usage/{user}/months/{at.tm_year * 100 + at.tm_mon}",
                 f"{self._root}/voice_usage/{user}/days/{_today()}")
 
+    def near(self, authorization: str, seconds: int) -> None:
+        """What a device heard by itself: the user's own time, but nothing of everybody's day. No room for it is no error: it
+        was said already."""
+        user = _subject(authorization)
+        mine = self._mine(user)
+        self._used.pop(user, None)
+        body = {"writes": [_add(mine[0], seconds, near=True), _add(mine[1], seconds)]}
+        try:
+            status = self._commit(body, {"Authorization": authorization}).status_code
+        except httpx.HTTPError as exc:
+            log.error("quota_unreachable type=%s", type(exc).__name__)
+            status = 0
+        if status not in (200, 403):
+            raise ApiError(503, errors.BUSY, "The time could not be counted", {"Retry-After": "5"})
+
     def consume(self, authorization: str, seconds: float, zev: int | None = None,
                 app: tuple[str, str] = ("other", ""), feature: str = "speech") -> tuple[dict, dict] | None:
         """Counts one request before the paid call. seconds=0 is a text request. zev, for Free only: 1 when Zev is called,
@@ -233,8 +248,8 @@ def _today() -> int:
     return int((time.time() + 8 * 3600) // 86400)  # the day in Ulaanbaatar, as the rules count it
 
 
-def _add(name: str, seconds: float, zev: int | None = None, use: str | None = None) -> dict:
-    count = {"requests": 1, "ms": round(seconds * 1000)} | ({} if zev is None else {"zev": zev}) | ({f"use.{use}": 1} if use else {})
+def _add(name: str, seconds: float, zev: int | None = None, use: str | None = None, near: bool = False) -> dict:
+    count = {"requests": 1, "ms": round(seconds * 1000)} | ({"near": round(seconds * 1000)} if near else {}) | ({} if zev is None else {"zev": zev}) | ({f"use.{use}": 1} if use else {})
     return {"update": {"name": name, "fields": {}}, "updateMask": {"fieldPaths": []},
             "updateTransforms": [{"fieldPath": k, "increment": {"integerValue": str(v)}} for k, v in count.items()]}
 

@@ -103,6 +103,9 @@ final class DraftFlow {
             case "audio_too_large": return "Бичлэг хэт том байна";
             case "unsupported_audio_format": return "Аудионы формат тохирохгүй байна";
             case "no_recognizer": return "Утасны яриа таних үйлчилгээг идэвхжүүлнэ үү";
+            case "voice_none": return "Офлайн ярихын тулд эхлээд хэлээ татна уу";
+            case "voice_file": return "Хэлний файл уншигдсангүй. Апп дотор дахин татна уу";
+            case "voice_only": return "Офлайн горимд «Зэв ээ» ажиллахгүй. Дуу чинь утаснаас гараагүй";
             case "no_language": return "Утас энэ хэлийг дэмжихгүй байна. Zev Voice тохиргооноос хэлийг солино уу";
             case "microphone_unavailable": return "Микрофон ашиглах боломжгүй байна";
             case "not_configured": return "Серверийн хаяг тохируулаагүй";

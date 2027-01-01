@@ -46,11 +46,12 @@ const mn = {
         rows: [
           ["Тэмдэг, эможи", "«Шинэ мөр», «асуултын тэмдэг», «зүрхэн эможи» гэж хэлэхэд тэмдэг нь өөрөө орно."],
           ["Урт яриа", "5 минут хүртэл тасралтгүй ярина. Интернэт тасарвал дахин ярихгүй, нэг товчоор дахин илгээнэ."],
+          ["Интернэтгүй үед", "Хэлээ нэг удаа татахад төхөөрөмж өөрөө таньж бичнэ. Энэ ч ярих хугацаанаас хасагдана."],
           ["Дуут мессеж, бичлэг", "Файлаа сонгоход 10 минут хүртэлх яриа бичвэр болно. Урт бол гол санааг нь гаргаж өгнө."],
           ["Таны үгс", "Нэр, нэр томьёогоо зааж өгнө. Хаяг, дугаараа хадгалаад «миний хаяг» гэж хэлэхэд бүтнээрээ орно."],
           ["Апп бүрт өөрөөр", "Чатад төгсгөлийн цэггүй, захидалд цэгцтэй бичнэ. Хүсвэл асаана."],
         ],
-        note: "Ярихад интернэт хэрэгтэй. Нэр, нутгийн аялгуунд андуурч магадгүй тул уншаад илгээгээрэй.",
+        note: "Нэр, нутгийн аялгуунд андуурч магадгүй тул уншаад илгээгээрэй. Англи үг холих бол онлайн нь илүү зөв.",
       },
       fix: {
         name: "Засах", short: "Алдаа засна, эелдэг болгоно, орчуулна", a: "Нэг товчоор", b: "засна.",
@@ -379,11 +380,12 @@ const en: Dict = {
         rows: [
           ["Signs and emoji", "Say “new line”, “question mark” or “heart emoji” in Mongolian and the sign itself goes in."],
           ["Long speech", "Up to five minutes without a break. If the internet drops, one button sends it again and you don’t repeat yourself."],
+          ["Without the internet", "Download your language once and the device writes what you say by itself. It uses the same minutes."],
           ["Voice messages, recordings", "Choose a file and up to ten minutes of speech become text. If it is long, Zev gives you the main points."],
           ["Your words", "Teach it names and terms. Save your address, say “my address”, and all of it goes in."],
           ["Different in each app", "No full stop at the end of a chat, tidy sentences in a letter. You turn it on if you want it."],
         ],
-        note: "Speaking needs the internet. Names and dialects can go wrong, so read it before you send.",
+        note: "Names and dialects can go wrong, so read it before you send. With English words mixed in, online is more accurate.",
       },
       fix: {
         name: "Fix", short: "Mends mistakes, softens, translates", a: "One tap", b: "and it’s right.",

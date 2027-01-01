@@ -2,6 +2,8 @@
     <!-- Microphone is opened only after the user taps the microphone key; INTERNET is only for the ZEV API and sign-in. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO"/>
     <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- Is there a connection: without one the phone hears by itself. Nobody is asked for it. -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
     <!-- A new version of this app itself, after a tap (src/site, Updater). src/store/AndroidManifest.xml takes both out for Google Play. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
     <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION"/>
@@ -28,5 +30,7 @@
             <intent-filter><action android:name="android.view.InputMethod"/></intent-filter>
             <meta-data android:name="android.view.im" android:resource="@xml/input_method"/>
         </service>
+        <!-- The recogniser on the phone, in a process of its own. No other app can reach it. -->
+        <service android:name="com.zevqora.zevvoice.OfflineService" android:exported="false" android:process=":voice"/>
     </application>
 </manifest>

@@ -64,7 +64,7 @@ addEventListener("focus", () => typing() && line.focus());
 let reading = false; // the answer is about a text that was selected: it is read, and the text stays as it is
 let warned = false; // the answer is about a message that may be a fraud
 const PUT = ["done", "raw", "copied", "cut", "changed", "look", "check", "cyrillic", "latin"];
-function show({ phase, text, others = [], sounds, took, usage, again, panel }) {
+function show({ phase, text, others = [], sounds, took, usage, again, near, panel }) {
   clearInterval(clock); clearTimeout(forget); clearTimeout(back);
   answered = phase === "answer" ? { phase, text, others, panel } : null;
   open = !!panel;
@@ -79,7 +79,7 @@ function show({ phase, text, others = [], sounds, took, usage, again, panel }) {
   $("face").src = pet || `gen/temuge_${face}.webp`;
   // Getting low: say so together with the good news, before it is a surprise.
   const left = PUT.includes(phase) && usage && month(usage).low ? ` · ${month(usage).brief}` : "";
-  $("title").textContent = phase === "error" ? say(text) : phase === "listening" && text === "edit" ? "Юу хийх вэ? Хэл" : text === "copied" && phase === "writing" ? "Хуулсныг уншиж байна" : reading ? "Сонгосныг уншиж байна" : open && phase === "writing" ? "Бодож байна…" : title + left;
+  $("title").textContent = phase === "error" ? say(text) : phase === "listening" && text === "edit" ? "Юу хийх вэ? Хэл" : phase === "listening" && text === "here" ? `Офлайн · ${title}` : text === "copied" && phase === "writing" ? "Хуулсныг уншиж байна" : reading ? "Сонгосныг уншиж байна" : open && phase === "writing" ? "Бодож байна…" : title + left;
   $("pill").classList.toggle("ask", phase === "listening" && text === "edit" && !open);
   $("pill").classList.toggle("said", phase === "writing" && $("pill").classList.contains("said"));
   $("answer").hidden = phase !== "answer"; flagging = false; $("putin").textContent = reading ? "Хуулах" : "Оруулах"; $("close").textContent = "Хаах"; $("flag").hidden = false;
@@ -94,7 +94,7 @@ function show({ phase, text, others = [], sounds, took, usage, again, panel }) {
   $("answertext").hidden = pick; $("putin").hidden = pick || warned; // what is said about a fraud is not for the field
    $("choices").hidden = !pick;
   $("choices").replaceChildren(...(pick ? [text, ...others] : []).map((t, i) => Object.assign(document.createElement("button"), { textContent: t, onclick: () => invoke("answer_click", { putIn: true, other: i ? i - 1 : null }) })));
-  $("again").hidden = !again;
+  $("again").hidden = !again; $("near").hidden = !again || !near;
   const more = phase !== "error" ? null : text === "plan_required" ? "Plus" : text === "quota_exceeded" ? (usage ? month(usage).next : "Plus") : null;
   $("more").hidden = !more; $("more").textContent = `${more} үзэх`;
   $("undo").textContent = ["changed", "look", "cyrillic", "latin", "erased"].includes(phase) ? "Буцаах" : "Устгах";
@@ -118,7 +118,7 @@ function show({ phase, text, others = [], sounds, took, usage, again, panel }) {
     const tick = () => {
       const s = Math.floor((Date.now() - since) / 1000);
       const left = 300 - s, ending = left <= 15;
-      $("clock").textContent = ending ? `−${Math.max(0, left)}` : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+      $("clock").textContent = ending ? `−${Math.max(0, left)}` : `${text === "here" ? "Офлайн " : ""}${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
       $("pill").classList.toggle("ending", ending);
     };
     tick();
@@ -137,7 +137,8 @@ listen("said", ({ payload }) => {
 listen("level", ({ payload }) => $("pill").dataset.phase === "listening" && wave.push(payload));
 $("stop").onclick = () => invoke("bubble_click", { stop: true });
 $("more").onclick = () => { invoke("plans"); open ? invoke("ask_close") : invoke("bubble_click", { stop: false }); };
-$("again").onclick = () => invoke("bubble_again");
+$("again").onclick = () => invoke("bubble_again", { near: false });
+$("near").onclick = () => invoke("bubble_again", { near: true });
 /** A wrong or offensive answer goes to the team only after a second tap, and nothing else goes along. The same words as on the phones. */
 let flagging = false, answered = null;
 function beside(text, yes, no) { // the answer makes room for a question about it

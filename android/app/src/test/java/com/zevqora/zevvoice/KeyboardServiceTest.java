@@ -741,6 +741,19 @@ public class KeyboardServiceTest {
         Class<?> pages = Class.forName("com.zevqora.zevvoice.SetupActivity$Sub"); java.lang.reflect.Field deep = SetupActivity.class.getDeclaredField("sub"); deep.setAccessible(true); deep.set(a, page(pages, "ACCOUNT")); ((android.view.ViewGroup) g.get(a)).removeAllViews(); call(a, "home");
         View all = a.getWindow().getDecorView(); assertTrue(shows(all, "Бүртгэлээ устгах") && shows(all, "Гарах") && shows(all, "Үгсээ бүх төхөөрөмж дээрээ")); app(a, "app-account-page");
     }
+    /** How speech is heard: three ways, the languages on the phone, and what "only offline" changes elsewhere. */
+    @Test public void hearing() throws Exception {
+        webKey("AIzaTest"); org.robolectric.shadows.ShadowBuild.setSupported64BitAbis(new String[]{"arm64-v8a"}); Store s = new Store(service); s.set("welcomed", true); s.number("age", 1, true); File dir = new File(service.getNoBackupFilesDir(), "voices"); dir.mkdirs();
+        SetupActivity a = Robolectric.buildActivity(SetupActivity.class).setup().get(); View all = a.getWindow().getDecorView(); a.step = null; a.tab = 1; call(a, "show"); assertTrue(shows(all, "Яриа таних горим") && shows(all, "Автомат")); app(a, "app-keyboard-hear"); press(a, "Яриа таних горим");
+        for (String t : new String[]{"Автомат", "Интернэтгүй үед төхөөрөмж дээрээ танина.", "Зөвхөн офлайн", "Таны яриа төхөөрөмжөөс гарахгүй.", "Үүлэн үйлчилгээ", "Интернэт ашиглан яриаг танина.", "Төхөөрөмж дээрх хэлнүүд", "Монгол", "39 MB", "English, Русский"}) assertTrue(t, shows(all, t)); assertFalse(shows(all, "Автоматаар таних")); app(a, "app-hear");
+        press(a, "Зөвхөн офлайн"); assertEquals(Voices.PHONE, s.number("hear", 0)); assertTrue(shows(all, "Офлайн ярихын тулд доороос хэлээ татна уу."));
+        for (Voices.Item i : Offline.of(service).items) try (java.io.RandomAccessFile f = new java.io.RandomAccessFile(new File(dir, i.name), "rw")) { f.setLength(i.size); } // as long as the real ones; only what the page says is looked at here
+        call(a, "show"); assertTrue(shows(all, "Автоматаар таних") && shows(all, "Бэлэн") && shows(all, "Устгах")); assertFalse(shows(all, "Офлайн ярихын тулд доороос хэлээ татна уу.")); { java.util.ArrayList<View> v = new java.util.ArrayList<>(); all.findViewsWithText(v, "Русский", View.FIND_VIEWS_WITH_TEXT); for (View x : v) if ("Русский".contentEquals(((android.widget.TextView) x).getText())) assertTrue(((View) x.getParent()).performClick()); } assertEquals("ru", s.text("hearLang")); app(a, "app-hear-ready");
+        s.set("night", true); a = Robolectric.buildActivity(SetupActivity.class).setup().get(); a.step = null; a.tab = 1; call(a, "show"); press(a, "Яриа таних горим"); app(a, "app-hear-night"); s.set("night", false);
+        // Only offline: nothing to agree to, the microphone alone is asked for.
+        s.number("agreed", 2, true); Shadows.shadowOf(RuntimeEnvironment.getApplication()).denyPermissions(android.Manifest.permission.RECORD_AUDIO); a = Robolectric.buildActivity(SetupActivity.class, new android.content.Intent().putExtra(SetupActivity.EXTRA_FOCUS_MIC, true)).setup().get(); all = a.getWindow().getDecorView(); app(a, "app-hear-microphone"); assertTrue(shows(all, "Зөвхөн товч дарсан үед сонсоно. Дуу чинь утаснаас гарахгүй.")); assertEquals(2, s.number("agreed", 0));
+        for (File f : dir.listFiles()) f.delete(); s.number("hear", 0, true); s.text("hearLang", "");
+    }
     /** The plans page: closed, open, and the whole way from the button to the plan with a server of our own. */
     @Test public void plans() throws Exception {
         java.util.concurrent.atomic.AtomicBoolean open = new java.util.concurrent.atomic.AtomicBoolean(), paid = new java.util.concurrent.atomic.AtomicBoolean(); String resets = Usage.now().plusMonths(1).withDayOfMonth(1).toString();

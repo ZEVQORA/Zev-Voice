@@ -95,6 +95,11 @@ class CheckoutRequest(BaseModel):
     code: str | None = Field(default=None, max_length=40)
 
 
+class HeardRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    seconds: int = Field(ge=1, le=3600, strict=True)
+
+
 class ReportRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     text: str = Field(min_length=1, max_length=4000)
@@ -419,10 +424,21 @@ def create_app(
 
     @app.get("/v1/account", summary="The user's plan and this month's use", responses=openapi_spec.ACCOUNT_RESPONSES)
     async def account(request: Request) -> dict:
-        counts = await left(request, await check_in(request, warm_limiter))
+        return await account_of(request, await check_in(request, warm_limiter))
+
+    async def account_of(request: Request, authorization: str | None) -> dict:
+        counts = await left(request, authorization)
         plan = request.state.plan
         return {"request_id": errors.request_id_of(request), "plan": plan, "until": request.state.until, "limit": plans.LIMITS[plan],
                 "used": {k: counts[0][k] for k in ("requests", "seconds")} if counts else None, "usage": plans.usage(plan, *counts) if counts else None}
+
+    @app.post("/v1/heard", summary="How many seconds the device heard by itself, without us", responses=openapi_spec.ACCOUNT_RESPONSES)
+    async def heard(request: Request, body: HeardRequest) -> dict:
+        """The user's time is one, with the internet and without it. A number only: neither sound nor text comes here."""
+        authorization = await check_in(request, warm_limiter)
+        if isinstance(quota, FirestoreQuota) and authorization:
+            await run_in_threadpool(quota.near, authorization, body.seconds)
+        return await account_of(request, authorization)
 
     async def own(request: Request) -> str:
         authorization = await check_in(request, warm_limiter)

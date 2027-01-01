@@ -1,0 +1,28 @@
+# Sentences to be read aloud for measuring speech with and without the internet: python benchmark/say.py. Made up, about nobody.
+# id, kind (chat mixed number name term short negation switch), sentence, words that must be right
+c01	chat	Сайн байна уу, юу хийж байна даа?	юу хийж байна
+c02	chat	За тэгвэл орой зургаагаас хойш ярья.	орой;хойш
+c03	chat	Гэртээ хариад чам руу залгая аа.	гэртээ;залгая
+c04	chat	Өчигдөр үнэхээр сайхан байсан шүү, баярлалаа.	өчигдөр;баярлалаа
+c05	chat	Ингээд л болчихлоо доо, өөр юм байна уу?	өөр юм
+m01	mixed	Шинэ update гарсан байна, татаад үзээрэй.	update;татаад
+m02	mixed	Маргааш meeting-ээ online хийе.	meeting;online
+m03	mixed	Энэ file-аа Google Drive руу upload хийгээрэй.	file;Google Drive;upload
+m04	mixed	Client-аас feedback ирсэн, deadline нь баасан гарагт.	client;feedback;deadline;баасан
+m05	mixed	Миний password ажиллахгүй байна, reset хийж өгөөч.	password;ажиллахгүй;reset
+m06	mixed	GitHub дээр branch нээгээд pull request явуулчих.	GitHub;branch;pull request
+n01	number	Маргааш хоёр цаг гучин минутад уулзъя.	14:30|2:30|хоёр цаг гучин
+n02	number	Нийт нь нэг зуун хорин таван мянган төгрөг болно.	125
+n03	number	Хорин таван хувь хямдарсан.	25%|25 хувь
+n04	number	Миний утас есөн есөн нэг нэг, хоёр хоёр гурав гурав.	99112233|9911 2233
+n05	number	Гурван сарын арван долоонд нисэх онгоцтой.	3 сарын 17|гурван сарын арван долоо
+p01	name	Дарханаас Эрдэнэт хүртэл хоёр цаг явна.	Дархан;Эрдэнэт
+p02	name	Болормаа, Тэмүүлэн хоёр Улаанбаатарт байгаа.	Болормаа;Тэмүүлэн;Улаанбаатар
+t01	term	Серверийн API key-г environment дотор хадгална.	API;key;environment
+t02	term	Zev Voice апп iPhone, Samsung дээр ажиллана.	Zev Voice;iPhone;Samsung
+s01	short	За.	за
+s02	short	Болно оо.	болно
+s03	short	Үгүй ээ.	үгүй
+g01	negation	Би тэр мөнгийг аваагүй, битгий явуулаарай.	аваагүй;битгий
+g02	negation	Маргааш ирэхгүй байж магадгүй.	ирэхгүй;магадгүй
+w01	switch	Сайн байна уу. I will send the report tomorrow morning. Баярлалаа.	report;tomorrow;Баярлалаа

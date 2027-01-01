@@ -12,6 +12,7 @@ Mongolian-first keyboard with voice typing. Speak or type, check the text, inser
 | `ios/` | Keyboard + app: Swift, built with xtool | `ios/README.md`. `project.yml` and `.github/workflows/ios.yml` build it on a Mac, `docs/iphone-free.md`, `docs/testflight.md` |
 | `desktop/` | Windows, Mac and Linux app: Rust + Tauri, one shortcut | `desktop/README.md`, built by `.github/workflows/desktop.yml` and `mac.yml` |
 | `shared/` | Word list, chat spellings, snippet, app and manner cases, golden cases, sounds (`sfx/`), font (`fonts/`) | Used by Android **and** iOS |
+| `native/` | Speech without the internet: `tinyasr` (Apache 2.0, upstream as it is) and ours, `zev-asr`, in Rust | Used by all three apps. Read `docs/hybrid-asr.md` |
 | `firebase/` | Firestore rules: usage limits, download links | `sh firebase/test.sh` runs them in Google's emulator |
 | `supabase/` | Not used since 2026-12-22, kept as a fallback | `supabase/README.md` |
 | `benchmark/`, `training/`, `tools/` | Measurements, own-model work, word list builder | Not deployed |
@@ -20,12 +21,13 @@ Mongolian-first keyboard with voice typing. Speak or type, check the text, inser
 Voice: phone → `wss /v1/live` (sound while speaking; nothing is written in the field before it is finished) → `gemini-transcribe-live-1`; if anything fails, the same sound goes `POST /v1/transcribe` (WAV + Firebase ID token) → `gemini-transcribe-1` → text → straight into the field at the cursor, with a button that takes exactly that back.
 Tidy, translate, hard Latin text: `POST /v1/text` → `gemini-3.1-flash-lite`, checked by `gemini_text.check`.
 "Зэв ээ" (`task=edit`, `reply`): Claude when `ZEV_CLAUDE_API_KEY` is set, with the same prompts and checks: Haiku writes, changes and answers messages, Sonnet takes questions and pictures; a sum, a percentage, the date and the time are answered by `app/sums.py` with no model at all; without credit or an answer, Gemini (`app/engines/claude_text.py`, `docs/claude.md`).
+Without the internet, or on «Зөвхөн офлайн»: phone or computer → `native/zev-asr` → the same field. It comes off the same minutes.
 Typing, Latin ↔ Cyrillic and the learned style run on the phone, offline and free.
 
 ## Rules that must not break
 
 1. Never auto-send, press Enter for the user, or change text that is already sent.
-2. MN/EN typing works offline. Do not promise offline speech recognition.
+2. MN/EN typing works offline. Offline speech works after a language was downloaded (since 2027-01-01). It was tried in tests, emulators and on Linux, not on real phones: promise no speed or battery for it. On «Зөвхөн офлайн» no sound and no spoken text goes to any server, not even when the device fails (`OfflineTest`, `desktop/tests/offline.mjs`, `VoicesTests`).
 3. No audio or text in logs, databases, telemetry or files. One exception, off until the user turns it on: their own words and short phrases, `voice_words/{uid}`, which no other user can read. A second: one answer of Zev that the user reports as wrong with the flag and a second tap, `voice_reports`, which only an admin reads and then deletes. A third: what the user's own ChatGPT or Claude wrote about them through their private link, `voice_about/{uid}`, locked with the server's key and deleted once an app of theirs has shown it. ZEVQORA gets model, latency, tokens, cost, status only.
 4. Style learning is off by default, stays encrypted on the device (`Store.java`, `Safe.swift`, `own.rs`; own words, phrases and «Миний тухай» too), never reads other people's messages, skips password and incognito fields.
 5. Never weaken sign-in, TLS, rate or daily limits. `index.py` refuses to start without sign-in and the shared limit.
@@ -40,6 +42,8 @@ Typing, Latin ↔ Cyrillic and the learned style run on the phone, offline and f
 Run what you touched, all of it before a pull request:
 
 ```bash
+python scripts/voices.py /tmp/voices && export ZEV_MODELS=/tmp/voices   # speech without the internet, about 80 MB
+cd native/zev-asr && cargo test --release --features jni
 pip install -r requirements-dev.txt && python -m pytest -q tests
 sh firebase/test.sh
 npm --prefix site ci && npm --prefix site run build
@@ -75,6 +79,8 @@ cd desktop && cargo test
 - A slip of the finger («маргаш»): `Lexicon.near` in Java and Swift change together; `shared/near.tsv` must pass in both. It is only offered. What Google or another password manager saved comes in Android's own row (`Fill.java`); the keyboard never knows what is in it.
 - The button beside selected text on Windows and Linux: `spot.rs`. It reads nothing before a tap (`task=explain`, `translate`, or the window for questions). On Android the same three stand behind «Зэвээс асуух» in the menu of any app's selected text: `ReadActivity.java`; it only shows the answer and gives nothing back to that app.
 - Sliding over the letters: `Glide.java` and `Glide.swift` change together; `shared/glide.tsv` must pass in both. Its ways are made on a disk thread after the word list. Nothing of a way is kept.
+- Speech without the internet: who listens (`Voices.phone` in Java and Swift, `first` in `offline.rs`) and the page «Яриа таних горим» change together. What was heard is written by `native/zev-asr` the way the server writes it: changed `app/numbers.py` or `app/spoken.py`? Change `numbers.rs`, `spoken.rs` too, `native/zev-asr/tests/text.tsv` must pass. The files are named in `shared/voices.tsv`; none goes into Git. One switch in each app turns it off.
+- What a device hears by itself is the user's time too: it comes off the same minutes, also without the internet, and nothing is heard when they are gone. `Minutes.java`, `Minutes.swift` and `minutes.rs` change together; `shared/minutes.tsv` must pass in all three. The server is told the seconds, nothing else (`POST /v1/heard`, `near` in the rules), and what it may have counted already is not counted twice.
 - A recording made into text: `FileSpeech.java`, `FileSpeech.swift`, `file.rs`. Cut and resampled on the device, sent piece by piece to `/v1/transcribe`, at most five in ten seconds and twenty a minute; the file is never written or kept. Same words and order on all three.
 - New phone versions: `scripts/release_phones.py <apk> <ipa>`. Android puts them in after a tap (`Updater.java`), the only place that may install, and only this app. It is in `src/site`; the Google Play build (`-PzevStore`, `src/store`) has neither it nor its two permissions.
 - The builds for the stores (`Channel.java`, `Channel.swift`): no updating itself, no prices, no buying, 18+. New code that sells or updates asks `Channel` first. `docs/stores.md`.

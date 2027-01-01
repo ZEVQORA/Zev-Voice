@@ -4585,6 +4585,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "tinyasr"
+version = "0.1.0"
+
+[[package]]
 name = "tinystr"
 version = "0.8.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6120,8 +6124,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "zev-asr"
+version = "0.1.0"
+dependencies = [
+ "flate2",
+ "regex",
+ "sha2 0.10.9",
+ "tinyasr",
+]
+
+[[package]]
 name = "zev-voice"
-version = "0.19.0"
+version = "0.20.0"
 dependencies = [
  "arboard",
  "base64 0.22.1",
@@ -6147,6 +6161,7 @@ dependencies = [
  "windows 0.61.3",
  "windows-sys 0.61.2",
  "x11rb",
+ "zev-asr",
 ]
 
 [[package]]

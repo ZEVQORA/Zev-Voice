@@ -43,6 +43,10 @@ public final class Shared {
     public var agreed: Int { get { d?.integer(forKey: "agreed") ?? 0 } set { d?.set(newValue, forKey: "agreed") } }
     /// Those who had the app before it asked read the same on the page about the microphone. In the App Store everybody is asked.
     public var maySend: Bool { agreed == 1 || agreed == 0 && !Channel.store }
+    /// Who listens, in which language ("" finds out by itself), and whether the app has one that it can hear without the internet.
+    public var hear: Voices.Mode { get { Voices.on ? Voices.Mode(rawValue: d?.integer(forKey: "hear") ?? 0) ?? .auto : .cloud } set { d?.set(newValue.rawValue, forKey: "hear") } }
+    public var hearLang: String { get { d?.string(forKey: "hearLang") ?? "" } set { d?.set(newValue, forKey: "hearLang") } }
+    public var hears: Bool { get { Voices.on && d?.bool(forKey: "hears") ?? false } set { d?.set(newValue, forKey: "hears") } }
     public var learn: Bool { get { d?.bool(forKey: "learn") ?? false } set { d?.set(newValue, forKey: "learn") } }
     /// The keyboard's switches in the app. Without `correct` nothing that was typed is ever changed.
     public var correct: Bool { get { d?.object(forKey: "correct") as? Bool ?? true } set { d?.set(newValue, forKey: "correct") } }
@@ -70,9 +74,25 @@ public final class Shared {
     public var theme: Int { get { d?.integer(forKey: "theme") ?? 0 } set { d?.set(newValue, forKey: "theme") } }
     /// The month's use, for the app at once and for the keyboard. Nil when the month is over.
     public var usage: Usage? {
-        get { d?.data(forKey: "usage").flatMap { try? JSONDecoder().decode(Usage.self, from: $0) }.flatMap { $0.stands() ? $0 : nil } }
-        set { d?.set(newValue.flatMap { try? JSONEncoder().encode($0) }, forKey: "usage") }
+        get { said.flatMap { $0.stands() ? minutes.shown(Minutes.day(), $0) : nil } }
+        set {
+            var u = newValue; if u?.day == nil { u?.day = Minutes.day() }; if u?.until == nil, let old = said, old.plan == u?.plan { u?.until = old.until }
+            d?.set(u.flatMap { try? JSONEncoder().encode($0) }, forKey: "usage")
+        }
     }
+    /// What the server last said, also when its month is over: which plan it was.
+    private var said: Usage? { d?.data(forKey: "usage").flatMap { try? JSONDecoder().decode(Usage.self, from: $0) } }
+    /// What this phone heard by itself. Only the app hears, so only the app writes it.
+    private var minutes: Minutes {
+        get { d?.data(forKey: "minutes").flatMap { try? JSONDecoder().decode(Minutes.self, from: $0) } ?? Minutes() }
+        set { d?.set(try? JSONEncoder().encode(newValue), forKey: "minutes") }
+    }
+    public func heard(_ seconds: Int) { if seconds > 0 { var m = minutes; m.heard(Minutes.day(), seconds); minutes = m } }
+    public func told(_ seconds: Int) { var m = minutes; m.told(Minutes.day(), seconds); minutes = m }
+    /// Seconds the server does not know yet, at most what it takes at once.
+    public var owed: Int { min(3600, minutes.owed(Minutes.day())) }
+    /// There is time left to speak on this phone.
+    public var room: Bool { minutes.room(Minutes.day(), said) }
     /// The user's own names and terms, written in the app.
     public var words: Words {
         get { safe.read("words", d).flatMap { try? JSONDecoder().decode(Words.self, from: $0) } ?? Words() }

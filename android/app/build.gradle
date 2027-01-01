@@ -12,6 +12,7 @@ def keyFile = file('../../app/web-key.txt')
 def firebaseKey = (project.findProperty('zevFirebaseKey') ?: (keyFile.exists() ? keyFile.text.trim() : '')).toString()
 if (firebaseKey && !firebaseKey.startsWith('AIza')) throw new GradleException('zevFirebaseKey must be the Firebase Web API key (AIza...)')
 gradle.taskGraph.whenReady { graph ->
+    if (graph.allTasks.any { it.name.endsWith('Release') } && !file('src/main/jniLibs/arm64-v8a/libzev_asr.so').exists()) throw new GradleException('First: sh android/native.sh')
     if (!firebaseKey && graph.allTasks.any { it.name.endsWith('Release') }) throw new GradleException('A release with a server needs zevFirebaseKey')
 }
 
@@ -28,8 +29,9 @@ android {
         applicationId (preview ? 'com.zevqora.zevvoice.preview017' : 'com.zevqora.zevvoice')
         minSdk 26
         targetSdk 36
-        versionCode 35
-        versionName '0.35'
+        versionCode 36
+        versionName '0.36'
+        testInstrumentationRunner 'com.zevqora.zevvoice.OfflineOnDevice' // android/tests/offline.sh
         manifestPlaceholders = [zevFirebaseKey: firebaseKey, zevApiBaseUrl: releaseApi, appLabel: (preview ? 'Zev Voice Preview' : 'Zev Voice')]
     }
     // A bundle for Google Play is signed here, with the key the site's APK has: ZEV_KEYSTORE is its file, ZEV_KEYSTORE_PASSWORD_FILE
@@ -54,6 +56,9 @@ android {
         testLogging { quiet { events 'failed'; exceptionFormat 'full' }; events 'failed'; exceptionFormat 'full' } // the build server keeps no report: its log must say which one
         // Robolectric fetches Android itself, once and without a second try, when the tests start: then all of them fail. Gradle tries again and keeps it.
         dependsOn 'androidForTests'
+        // OfflineTest hears real speech with the real recogniser: ZEV_ASR_LIB is libzev_asr.so for this computer, ZEV_MODELS the
+        // folder scripts/voices.py made. The server that checks every change has both.
+        if (System.getenv('ZEV_ASR_LIB')) systemProperty 'zev.asr', System.getenv('ZEV_ASR_LIB'); else exclude '**/OfflineTest.class'
         systemProperty 'robolectric.offline', 'true'
         systemProperty 'robolectric.dependency.dir', layout.buildDirectory.dir('android-for-tests').get().asFile.path
     }

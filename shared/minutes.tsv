@@ -1,0 +1,27 @@
+# The user's time is one, with the internet and without it. What a device heard by itself is taken off here at once and told
+# to the server when it is asked the next time. Minutes.java, Minutes.swift and minutes.rs must agree on every line.
+# now	what the server last said: plan,left,today,the day it said so,resets,until (- : nothing yet)	heard here (day+seconds) and told to the server (day!seconds)	left	today	not told yet
+# Nobody is signed in, or the server was never asked: as much as Free has, counted on this device.
+2026-12-10	-		900	60	0
+2026-12-10	-	2026-12-10+600	300	0	600
+2026-12-10	-	2026-12-10+880 2026-12-10+45	0	0	925
+2026-12-11	-	2026-12-10+900	0	60	900
+2026-12-11	-	2026-12-10+900 2026-12-11+25	0	35	925
+2027-01-01	-	2026-12-10+900	900	60	0
+# The server said it. What it does not know yet comes off, and what it was told does not come off twice.
+2026-12-10	plus,7000,60,2026-12-10,2027-01-01,2026-12-30		7000	60	0
+2026-12-10	plus,7000,60,2026-12-10,2027-01-01,2026-12-30	2026-12-10+1000	6000	0	1000
+2026-12-10	plus,6000,0,2026-12-10,2027-01-01,2026-12-30	2026-12-10+1000 2026-12-10!1000	6000	0	0
+2026-12-10	plus,6000,0,2026-12-10,2027-01-01,2026-12-30	2026-12-10+1000 2026-12-10!600	5600	0	400
+2026-12-12	plus,7000,20,2026-12-10,2027-01-01,2026-12-30	2026-12-11+100	6900	60	100
+# The month is gone: one minute a day.
+2026-12-10	free,0,40,2026-12-10,2027-01-01,-	2026-12-10+30	0	10	30
+2026-12-10	free,0,40,2026-12-10,2027-01-01,-	2026-12-10+50	0	0	50
+2026-12-11	free,0,0,2026-12-10,2027-01-01,-	2026-12-10+50	0	60	50
+# A new month without the internet: the whole of the plan while it was paid for, and Free after that.
+2027-01-05	plus,10,0,2026-12-30,2027-01-01,2027-01-20	2026-12-30+60 2027-01-05+100	7100	0	100
+2027-02-01	pro,10,0,2026-12-30,2027-01-01,-		32400	60	0
+2027-01-25	plus,10,0,2026-12-30,2027-01-01,2027-01-20	2027-01-05+100	800	60	100
+2026-12-20	plus,5000,60,2026-12-10,2027-01-01,2026-12-15	2026-12-12+100	800	60	100
+# The clock was set back: what was heard still counts.
+2026-12-09	-	2026-12-10+600	300	0	600

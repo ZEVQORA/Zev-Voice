@@ -324,3 +324,4 @@ button:disabled { opacity: .5; cursor: default; }
 .spot button { flex: 1 1 auto; padding: 0 12px; border-radius: 17px; color: #fff; font-size: 14px; font-weight: 500; transition: background .15s, transform .2s var(--voice); }
 .spot button:hover { background: rgba(255, 255, 255, .16); } .spot button:active { transform: scale(.96); }
 @media (prefers-reduced-motion: reduce) { .spot.on :is(.dot, .acts) { transition: none; } }
+#hear .over { margin: 18px 6px 8px; font-size: 15px; font-weight: 600; color: var(--soft); }

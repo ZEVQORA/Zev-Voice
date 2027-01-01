@@ -59,6 +59,8 @@
 
 ## Build
 
+**Офлайн яриа** ([docs/hybrid-asr.md](../docs/hybrid-asr.md)): хөдөлгүүр апптай хамт угсрагдана. `cargo test`-д загвар хэрэгтэй: `python scripts/voices.py /tmp/voices`, `ZEV_MODELS=/tmp/voices`. Микрофоноос талбар хүртэл: `tests/offline.mjs`. Гараагүй хувилбарт байгаа.
+
 GitHub Actions-ийн **Desktop** ажил `desktop/**` өөрчлөгдөх бүрд хоёр системийн файлыг гаргана (`ZevVoice-windows`, `ZevVoice-linux`). `app/web-key.txt` байвал Firebase Web түлхүүр апп дотор нь орно. Байхгүй бол апп анх нээхэд нэг удаа асууна. Файлыг гараар бичихгүй: `scripts/web_key.py` түлхүүрийн хязгаарлалтыг шалгаад өөрөө бичнэ ([deploy.md](../docs/deploy.md) §3).
 
 ```bash

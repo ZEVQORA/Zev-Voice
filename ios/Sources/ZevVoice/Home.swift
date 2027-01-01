@@ -141,7 +141,7 @@ struct Backdrop: View {
     }
 }
 /// A page of grouped rows, as in the phone's own settings.
-private struct Page<Content: View>: View {
+struct Page<Content: View>: View {
     let name: String
     @ViewBuilder let content: Content
     @Environment(\.colorScheme) private var scheme
@@ -154,7 +154,7 @@ private struct Page<Content: View>: View {
     }
 }
 /// A row that opens a page: what it is, what is behind it in a few words, and how it is set now. The same words as on Android.
-private struct Entry: View {
+struct Entry: View {
     let symbol: String, name: String, about: String
     var value = ""
     var body: some View {
@@ -169,8 +169,8 @@ private struct Entry: View {
 }
 /// The arrow a list draws by itself only for a link.
 private struct Onward: View { var body: some View { Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).foregroundStyle(.tertiary) } }
-private func head(_ s: String) -> some View { Text(s).font(.zev(14, "Medium")).foregroundStyle(Brand.soft).textCase(nil) }
-private func note(_ s: String) -> some View { Text(s).font(.zev(13)).foregroundStyle(Brand.soft) }
+func head(_ s: String) -> some View { Text(s).font(.zev(14, "Medium")).foregroundStyle(Brand.soft).textCase(nil) }
+func note(_ s: String) -> some View { Text(s).font(.zev(13)).foregroundStyle(Brand.soft) }
 /// A page of the site, opened in the browser.
 private func site(_ name: String, _ page: String) -> some View { Link(name, destination: URL(string: "https://zev-voice.xyz/" + page)!) }
 private struct MadeBy: View {
@@ -905,6 +905,7 @@ private struct KeyboardTab: View {
     @State private var dim = Picture.dim
     @State private var form = KeyForm()
     @State private var photo: UIImage?
+    @State private var sample = UserDefaults.standard.bool(forKey: "openHearing")
     var body: some View {
         Page("Гар") {
             Section {
@@ -918,10 +919,12 @@ private struct KeyboardTab: View {
             Section {
                 NavigationLink { TypingPage() } label: { Entry(symbol: "character.cursor.ibeam", name: "Бичих", about: "Автомат засвар, үгийн санал") }
                 NavigationLink { SpeakingPage() } label: { Entry(symbol: "mic", name: "Ярих", about: "Шууд оруулах, микрофон") }
+                if Hearing.can { NavigationLink { HearingPage(getting: m.getting) } label: { Entry(symbol: "ear", name: Hearing.name, about: "Интернэттэй, интернэтгүй", value: Hearing.modes[m.shared.hear.rawValue].name) } }
                 if m.configured { Button { m.showsRecording = true } label: { HStack { Entry(symbol: "waveform", name: RecordingPage.name, about: "Дуут мессеж, бичлэгийн файл"); Onward() } } }
                 NavigationLink { FeelPage() } label: { Entry(symbol: "speaker.wave.2", name: "Дуу, чичиргээ", about: "Товч дарах, ярих үед") }
             }
         }.onAppear { look = m.shared.look; solid = m.shared.solid; dim = m.shared.dim; form = m.shared.form; photo = m.shared.photo > 0 ? m.shared.photoFile.flatMap { UIImage(contentsOfFile: $0.path) } : nil }
+        .navigationDestination(isPresented: $sample) { HearingPage(getting: m.getting) } // `-openHearing 1`, for the picture ios.yml takes
         .navigationDestination(isPresented: $m.showsRecording) { RecordingPage(recording: m.recording) }
     }
 }
@@ -1188,6 +1191,7 @@ private struct PrivacyPage: View {
     var body: some View {
         Page("Нууцлал") {
             Section {
+                if Hearing.can { Text("«Зөвхөн офлайн» горимд дуу чинь утаснаас гарахгүй.") }
                 Text("Дуу зөвхөн гар дээрх цэнхэр товчийг дарсан үед бичигдэж, Zev серверээр дамжин Google Gemini-д бичвэр болгуулахаар очно. Сонгосон бичлэг ч мөн адил. «Цэгцлэх», «Англиар» дарах, Зэвээс асуухад зөвхөн тухайн бичвэр, зураг, асуулт Gemini эсвэл Anthropic-ийн Claude-д очно. Google үйлчилгээгээ сайжруулахад ашиглаж болох тул нууц зүйл бүү ярь. Чат руу өөрөө илгээхгүй.")
                 Text("Zev сервер имэйл, багц, төхөөрөмжийн төрөл, аппын хувилбар, функц бүрийг хэдэн удаа ашигласныг хадгална. Хэлсэн, бичсэнийг чинь хадгалахгүй. Зэвийн буруу хариуг өөрөө мэдэгдвэл зөвхөн тэр хариултыг хүн уншаад устгана. «Үгсээ бүх төхөөрөмж дээрээ» асаавал зөвхөн тэр үгс хадгалагдана.")
                 Text("«Миний тухай» энэ утсанд түгжээтэй хадгалагдаж, зөвхөн Зэвээр бичүүлэх, асуухад хамт очно. Нас, профайл зураг, сурсан хэв маяг чинь зөвхөн энэ утсанд үлдэнэ.")

@@ -15,9 +15,11 @@ public final class VoiceLink {
         public var seconds = 0, levels: [Float] = []
         /// The draft that holds the finished text, or why there is none.
         public var draft: String?, problem: String?
+        /// It is heard on the phone and not by the server.
+        public var near: Bool?
         var at = 0.0
-        public init(_ phase: Phase, take: String? = nil, seconds: Int = 0, levels: [Float] = [], draft: String? = nil, problem: String? = nil) {
-            self.phase = phase; self.take = take; self.seconds = seconds; self.levels = levels; self.draft = draft; self.problem = problem
+        public init(_ phase: Phase, take: String? = nil, seconds: Int = 0, levels: [Float] = [], draft: String? = nil, problem: String? = nil, near: Bool? = nil) {
+            self.near = near; self.phase = phase; self.take = take; self.seconds = seconds; self.levels = levels; self.draft = draft; self.problem = problem
         }
     }
     /// The app writes at least once a second. Older than this: it is gone, whatever the file says.
