@@ -12,7 +12,7 @@ import "./features.css";
 
 /** What a person wants to do, under which sky it is told, where each of its rows works (android/, ios/ and desktop/README.md), and its guide. */
 const PARTS = [
-  ["speak", "clear", ["all", "all", "all", "all", "open"], "/docs/speak"],
+  ["speak", "clear", ["all", "all", "all", "all", "all", "open"], "/docs/speak"],
   ["fix", "white", ["all", "all", "all", "all"], "/docs/fix"],
   ["ask", "cloudy", ["all", "all", "all", "all"], "/docs/zev"],
   ["check", "cloudy", ["all", "all", "all"], "/docs/scam"],

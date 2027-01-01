@@ -12,7 +12,7 @@ Mongolian-first keyboard with voice typing. Speak or type, check the text, inser
 | `ios/` | Keyboard + app: Swift, built with xtool | `ios/README.md`. `project.yml` and `.github/workflows/ios.yml` build it on a Mac, `docs/iphone-free.md`, `docs/testflight.md` |
 | `desktop/` | Windows, Mac and Linux app: Rust + Tauri, one shortcut | `desktop/README.md`, built by `.github/workflows/desktop.yml` and `mac.yml` |
 | `shared/` | Word list, chat spellings, snippet, app and manner cases, golden cases, sounds (`sfx/`), font (`fonts/`) | Used by Android **and** iOS |
-| `native/` | Speech without the internet: `tinyasr` (Apache 2.0, upstream as it is) and ours, `zev-asr`, in Rust | Used by all three apps. Read `docs/hybrid-asr.md`. Not released yet |
+| `native/` | Speech without the internet: `tinyasr` (Apache 2.0, upstream as it is) and ours, `zev-asr`, in Rust | Used by all three apps. Read `docs/hybrid-asr.md` |
 | `firebase/` | Firestore rules: usage limits, download links | `sh firebase/test.sh` runs them in Google's emulator |
 | `supabase/` | Not used since 2026-12-22, kept as a fallback | `supabase/README.md` |
 | `benchmark/`, `training/`, `tools/` | Measurements, own-model work, word list builder | Not deployed |
@@ -21,13 +21,13 @@ Mongolian-first keyboard with voice typing. Speak or type, check the text, inser
 Voice: phone → `wss /v1/live` (sound while speaking; nothing is written in the field before it is finished) → `gemini-transcribe-live-1`; if anything fails, the same sound goes `POST /v1/transcribe` (WAV + Firebase ID token) → `gemini-transcribe-1` → text → straight into the field at the cursor, with a button that takes exactly that back.
 Tidy, translate, hard Latin text: `POST /v1/text` → `gemini-3.1-flash-lite`, checked by `gemini_text.check`.
 "Зэв ээ" (`task=edit`, `reply`): Claude when `ZEV_CLAUDE_API_KEY` is set, with the same prompts and checks: Haiku writes, changes and answers messages, Sonnet takes questions and pictures; a sum, a percentage, the date and the time are answered by `app/sums.py` with no model at all; without credit or an answer, Gemini (`app/engines/claude_text.py`, `docs/claude.md`).
-Without the internet, or on «Зөвхөн офлайн»: phone or computer → `native/zev-asr` → the same field. Not released yet.
+Without the internet, or on «Зөвхөн офлайн»: phone or computer → `native/zev-asr` → the same field. It comes off the same minutes.
 Typing, Latin ↔ Cyrillic and the learned style run on the phone, offline and free.
 
 ## Rules that must not break
 
 1. Never auto-send, press Enter for the user, or change text that is already sent.
-2. MN/EN typing works offline. Offline speech is on a branch and was tried in tests and emulators, not on phones: do not promise it before it is released. On «Зөвхөн офлайн» no sound and no spoken text goes to any server, not even when the device fails (`OfflineTest`, `desktop/tests/offline.mjs`, `VoicesTests`).
+2. MN/EN typing works offline. Offline speech works after a language was downloaded (since 2027-01-01). It was tried in tests, emulators and on Linux, not on real phones: promise no speed or battery for it. On «Зөвхөн офлайн» no sound and no spoken text goes to any server, not even when the device fails (`OfflineTest`, `desktop/tests/offline.mjs`, `VoicesTests`).
 3. No audio or text in logs, databases, telemetry or files. One exception, off until the user turns it on: their own words and short phrases, `voice_words/{uid}`, which no other user can read. A second: one answer of Zev that the user reports as wrong with the flag and a second tap, `voice_reports`, which only an admin reads and then deletes. A third: what the user's own ChatGPT or Claude wrote about them through their private link, `voice_about/{uid}`, locked with the server's key and deleted once an app of theirs has shown it. ZEVQORA gets model, latency, tokens, cost, status only.
 4. Style learning is off by default, stays encrypted on the device (`Store.java`, `Safe.swift`, `own.rs`; own words, phrases and «Миний тухай» too), never reads other people's messages, skips password and incognito fields.
 5. Never weaken sign-in, TLS, rate or daily limits. `index.py` refuses to start without sign-in and the shared limit.
