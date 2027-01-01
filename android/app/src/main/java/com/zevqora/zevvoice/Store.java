@@ -23,6 +23,8 @@ final class Store {
     Store(Context c) { prefs = c.getApplicationContext().getSharedPreferences("zev", Context.MODE_PRIVATE); }
 
     boolean flag(String name, boolean otherwise) { return prefs.getBoolean(name, otherwise); }
+    /** Whether the user was ever asked. */
+    boolean has(String name) { return prefs.contains(name); }
     void set(String name, boolean value) { prefs.edit().putBoolean(name, value).apply(); }
     /** Nothing private: that goes into `secret`. */
     String text(String name) { return prefs.getString(name, ""); }

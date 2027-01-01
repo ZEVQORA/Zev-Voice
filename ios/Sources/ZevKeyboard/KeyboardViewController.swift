@@ -9,8 +9,8 @@ import ZevCore
 final class KeyboardViewController: UIInputViewController, @preconcurrency Editor, KeyboardViewDelegate {
     nonisolated private static let loader = Task.detached(priority: .userInitiated) { () -> Lexicon? in
         func read(_ n: String) -> Data? { Bundle.main.url(forResource: n, withExtension: "tsv").flatMap { try? Data(contentsOf: $0, options: .mappedIfSafe) } }
-        guard let w = read("lexicon"), let c = read("chat"), let e = read("english") else { return nil }
-        return Lexicon(words: w, chat: c, english: e)
+        guard let w = read("lexicon"), let c = read("chat"), let e = read("english"), let s = read("sounds") else { return nil }
+        return Lexicon(words: w, chat: c, english: e, sounds: s)
     }
     private let mic = Mic()
     /// What this keyboard asked for, and whether the user pressed "done" here: only then the text goes in by itself.

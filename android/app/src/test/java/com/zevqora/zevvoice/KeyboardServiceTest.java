@@ -824,7 +824,8 @@ public class KeyboardServiceTest {
     @Test public void firstRun() throws Exception {
         webKey("");
         org.robolectric.android.controller.ActivityController<SetupActivity> c = Robolectric.buildActivity(SetupActivity.class).setup(); SetupActivity a = c.get();
-        assertEquals(SetupActivity.Step.WELCOME, a.step); app(a, "app-welcome"); press(a, "Эхлэх"); assertEquals(SetupActivity.Step.AGE, a.step); app(a, "app-age"); press(a, "13–17"); assertEquals(1, new Store(a).number("age", 0)); assertEquals(SetupActivity.Step.ENABLE, a.step); app(a, "app-enable");
+        assertEquals(SetupActivity.Step.WELCOME, a.step); app(a, "app-welcome"); press(a, "Эхлэх"); assertEquals(SetupActivity.Step.AGE, a.step); app(a, "app-age"); press(a, "13–17"); assertEquals(1, new Store(a).number("age", 0));
+        assertEquals(SetupActivity.Step.LEARN, a.step); app(a, "app-learn"); assertFalse("nothing is learned before they said so", new Store(a).flag("learn", false)); press(a, "Үргэлжлүүлэх"); assertTrue("it is on when they only go on", new Store(a).flag("learn", false)); assertEquals(SetupActivity.Step.ENABLE, a.step); app(a, "app-enable");
         for (SetupActivity.Step s : new SetupActivity.Step[]{SetupActivity.Step.SELECT, SetupActivity.Step.MIC, SetupActivity.Step.TRY}) { next(a); app(a, "app-" + s.name().toLowerCase()); assertEquals(s, a.step); if (s == SetupActivity.Step.MIC) {
             Shadows.shadowOf(RuntimeEnvironment.getApplication()).grantPermissions(android.Manifest.permission.RECORD_AUDIO); c.pause().resume(); assertEquals("no account in this build, so straight to trying", SetupActivity.Step.TRY, a.step); break; } }
         app(a, "app-try"); press(a, "Бэлэн боллоо"); assertNull(a.step); app(a, "app-home");

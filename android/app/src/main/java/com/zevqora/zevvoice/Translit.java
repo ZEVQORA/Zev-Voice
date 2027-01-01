@@ -213,18 +213,30 @@ final class Translit {
     static volatile Map<String, String> english = new HashMap<>();
     /** English words with capitals of their own: "iphone" is written "iPhone". */
     static volatile Map<String, String> proper = new HashMap<>();
-    private static final java.util.Set<String> ENDINGS = new java.util.HashSet<>(Arrays.asList(("ууд үүд нууд нүүд чууд чүүд ийн ын йн ийг ыг йг г н д т ас эс ос өс аас ээс оос өөс гаас гээс гоос гөөс "
+    /** The English words known by their sound, shared/sounds.tsv. Null until they are read. */
+    static volatile Sounds sounds;
+    private static final java.util.Set<String> ENDINGS = new java.util.HashSet<>(Arrays.asList(("ууд үүд нууд нүүд чууд чүүд ийн ын йн ийг ыг йг г н д т ад эд од өд ат эт от өт ас эс ос өс аас ээс оос өөс гаас гээс гоос гөөс "
             + "аар ээр оор өөр гаар гээр гоор гөөр тай тэй той гүй руу рүү луу лүү аа ээ оо өө гаа гээ гоо гөө хан хэн хон ч ийнх ынх").split(" ")));
 
     /** Mongolian endings, at most three after each other ("ууд" + "аас" + "аа"), or a verb made of the word ("тест" + "лэх"). */
-    private static boolean endings(String rest, int most) {
+    static boolean endings(String rest, int most) {
         if (rest.isEmpty() || most == 3 && rest.length() > 2 && rest.charAt(0) == 'л' && VOWELS.indexOf(rest.charAt(1)) >= 0) return true;
         if (most > 0) for (int i = Math.min(4, rest.length()); i > 0; i--) if (ENDINGS.contains(rest.substring(0, i)) && endings(rest.substring(i), most - 1)) return true;
         return false;
     }
-    /** "site" + "iin" is hard to read, so people leave a space after a vowel: "site iin", but "serveriin", "sited". */
+    /** "site" + "iin" is hard to read, so people leave a space after a vowel: "site iin", but "serveriin", "sited". So is
+     *  "waitlistd": a "d" or "t" after two consonants stands apart. */
     private static String join(String word, String ending) {
-        return !ending.isEmpty() && "aeiouy".indexOf(Character.toLowerCase(word.charAt(word.length() - 1))) >= 0 && "aeiouy".indexOf(ending.charAt(0)) >= 0 ? word + " " + ending : word + ending;
+        if (ending.isEmpty()) return word;
+        int n = word.length(); char a = ending.charAt(0), z = Character.toLowerCase(word.charAt(n - 1)), y = n > 1 ? Character.toLowerCase(word.charAt(n - 2)) : 'a';
+        boolean apart = vowel(z) ? vowel(a) : (a == 'd' || a == 't') && (z == 'd' || z == 't' || !vowel(y));
+        return apart ? word + " " + ending : word + ending;
+    }
+    private static boolean vowel(char c) { return "aeiouy".indexOf(c) >= 0; }
+    /** An ending behind an English word. The vowel before a "d" is only there to say it: "листэд" is "list d". */
+    private static String behind(String word, String ending, Style style) {
+        boolean said = ending.length() == 2 && "аэоө".indexOf(ending.charAt(0)) >= 0 && "дт".indexOf(ending.charAt(1)) >= 0;
+        return join(word, letters(said ? ending.substring(1) : ending, style));
     }
     /** Letter by letter, as most people spell it: counted in public Mongolian text in Latin letters, docs/latin.md. */
     private static String letters(String word, Style style) { return letters(word, style, ""); }
@@ -243,13 +255,15 @@ final class Translit {
         }
         return w.toString();
     }
-    private static String word(String lower, Style style) {
+    private static String word(String lower, boolean name, Style style) {
         String own = style == null ? null : style.spelling(lower); if (own != null) return own;
         for (int i = lower.length(); i > 1; i--) {
             String e = english.get(lower.substring(0, i));
-            if (e != null && endings(lower.substring(i), 3)) return join(e, letters(lower.substring(i), style));
+            if (e == null || !endings(lower.substring(i), 3)) continue;
+            return behind(e, lower.substring(i), style);
         }
-        return letters(lower, style);
+        String[] heard = sounds == null ? null : sounds.one(lower, name);
+        return heard != null ? behind(heard[0], heard[1], style) : letters(lower, style);
     }
 
     static String toLatin(String text, Style style) {
@@ -260,15 +274,23 @@ final class Translit {
             while (j < text.length() && cyrillic(text.charAt(j))) j++;
             String word = text.substring(i, j), lower = word.toLowerCase(Locale.ROOT); i = j;
             if (n > 2 && out.charAt(n - 1) == '-' && out.charAt(n - 2) >= 'a' && out.charAt(n - 2) <= 'z' && endings(lower, 3)) { // "sprint-ийн" is "sprintiin", "API-ийн" keeps its line
-                String before = out.substring(n - 2, n - 1); out.setLength(n - 2); out.append(join(before, letters(lower, style))); continue;
+                int from = Math.max(0, n - 3); String before = out.substring(from, n - 1); out.setLength(from); out.append(behind(before, lower, style)); continue;
             }
-            String w = word(lower, style);
+            String w = null;
+            if (sounds != null && j + 1 < text.length() && text.charAt(j) == ' ' && cyrillic(text.charAt(j + 1))) { // "вэйт лист" is "waitlist"
+                int k = j + 1; while (k < text.length() && cyrillic(text.charAt(k))) k++;
+                String[] both = sounds.two(lower, text.substring(j + 1, k).toLowerCase(Locale.ROOT));
+                if (both != null) { w = behind(both[0], both[1], style); i = k; }
+            }
+            if (w == null) w = word(lower, Character.isUpperCase(word.charAt(0)) && inside(text, j - word.length()), style);
             if (word.length() > 1 && word.equals(word.toUpperCase(Locale.ROOT))) out.append(w.toUpperCase(Locale.ROOT));
             else if (Character.isUpperCase(word.charAt(0)) && w.equals(w.toLowerCase(Locale.ROOT))) out.append(w.substring(0, 1).toUpperCase(Locale.ROOT)).append(w.substring(1));
             else out.append(w);
         }
         return out.toString();
     }
+    /** Not at the beginning of a sentence. */
+    private static boolean inside(String text, int at) { while (at > 0 && " \"'«(".indexOf(text.charAt(at - 1)) >= 0) at--; return at > 0 && ".!?\n".indexOf(text.charAt(at - 1)) < 0; }
     /** What a finger slides for a word on the Latin keys: its letters, ө as u, never an English word. */
     static String slid(String word) { return letters(word.replace('ө', 'ү'), null); }
 

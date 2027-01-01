@@ -73,6 +73,7 @@ targets:
       - { path: ../shared/lexicon.tsv, buildPhase: resources }
       - { path: ../shared/chat.tsv, buildPhase: resources }
       - { path: ../shared/english.tsv, buildPhase: resources }
+      - { path: ../shared/sounds.tsv, buildPhase: resources }
       - { path: ../shared/emoji.tsv, buildPhase: resources }
       - { path: ../shared/emojifind.tsv, buildPhase: resources }
       - { path: ../shared/fonts/Onest-Regular.ttf, buildPhase: resources }

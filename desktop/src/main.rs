@@ -9,6 +9,7 @@ mod file;
 mod google;
 mod insert;
 mod letters;
+mod sounds;
 mod live;
 mod mic;
 mod minutes;
