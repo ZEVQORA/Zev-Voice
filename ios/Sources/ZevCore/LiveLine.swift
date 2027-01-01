@@ -8,12 +8,16 @@ public protocol LivePiece: Sendable {
     func hear(_ sound: [Int16])
     /// The microphone is closed: the whole text. Nil: this way did not work, send the sound as usual.
     func finish() async -> String?
+    /// `own`: waits for what the phone heard of the same sound. The server joins the two (app/ears.py).
+    func finish(own: Own?) async -> String?
     func cancel()
 }
+public typealias Own = @Sendable () async -> String?
+extension LivePiece { public func finish(own: Own?) async -> String? { await finish() } }
 
 /// The sound out and the words back over one WebSocket to our own server.
 public final class LiveLine: LivePiece, @unchecked Sendable {
-    private enum Step: Sendable { case sound(Data), end }
+    private enum Step: Sendable { case sound(Data), end(Own?) }
     private let steps: AsyncStream<Step>, push: AsyncStream<Step>.Continuation
     private let lock = NSLock()
     private var rest = Data(), socket: URLSessionWebSocketTask?, work: Task<String?, Never>?, over = false
@@ -42,7 +46,10 @@ public final class LiveLine: LivePiece, @unchecked Sendable {
                 for await step in steps {
                     switch step {
                     case .sound(let d): try await s.send(.data(d))
-                    case .end: try await s.send(.string(#"{"end":true}"#))
+                    case .end(nil): try await s.send(.string(#"{"end":true}"#))
+                    case .end(let own?):
+                        try await s.send(.string(#"{"end":true,"own":true}"#))
+                        Task { if let d = try? JSONSerialization.data(withJSONObject: ["own": await own() ?? ""]) { try? await s.send(.string(String(decoding: d, as: UTF8.self))) } }
                     }
                 }
             } catch { return nil }
@@ -61,8 +68,9 @@ public final class LiveLine: LivePiece, @unchecked Sendable {
             if rest.count >= Self.piece { push.yield(.sound(rest)); rest = Data() }
         }
     }
-    public func finish() async -> String? {
-        lock.withLock { if !over { if !rest.isEmpty { push.yield(.sound(rest)) }; push.yield(.end); push.finish(); over = true } }
+    public func finish() async -> String? { await finish(own: nil) }
+    public func finish(own: Own?) async -> String? {
+        lock.withLock { if !over { if !rest.isEmpty { push.yield(.sound(rest)) }; push.yield(.end(own)); push.finish(); over = true } }
         return await work?.value
     }
     public func cancel() { let s = lock.withLock { over = true; push.finish(); return socket }; work?.cancel(); s?.cancel(with: .goingAway, reason: nil) }

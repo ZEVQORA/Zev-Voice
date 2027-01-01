@@ -526,7 +526,7 @@ public final class SetupActivity extends Activity {
     private boolean alone() { return hears() && hear() == Voices.PHONE; }
     private boolean may() { return alone() || ZevKeyboard.agreed(this, store); }
     private void hearing(LinearLayout page) {
-        String[] about = {"Интернэтгүй үед төхөөрөмж дээрээ танина.", "Таны яриа төхөөрөмжөөс гарахгүй.", "Интернэт ашиглан яриаг танина."}; Voices v = Offline.of(this); LinearLayout how = group(page, null);
+        String[] about = {"Хэл татвал илүү зөв танина, интернэтгүй ч ажиллана.", "Таны яриа төхөөрөмжөөс гарахгүй.", "Интернэт ашиглан яриаг танина."}; Voices v = Offline.of(this); LinearLayout how = group(page, null);
         for (int i = 0; i < MODES.length; i++) { int to = i; option(how, MODES[i], about[i], i == hear() ? "✓" : "", () -> { store.number("hear", to, true); show(); }); }
         List<String> langs = v.langs(); if (alone() && langs.isEmpty()) foot(page, "Офлайн ярихын тулд доороос хэлээ татна уу.");
         if (langs.size() > 1) {

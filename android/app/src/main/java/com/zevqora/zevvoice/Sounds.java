@@ -20,7 +20,7 @@ import java.util.regex.Pattern;
  */
 final class Sounds {
     private static final class Word { final String text, sound; final int common; Word(String t, String s, int c) { text = t; sound = s; common = c; } }
-    private static final String CYRILLIC = "абвгдежзийклмнопрстуфхцчшщыэюяёөү", LATIN = "abvgdejziiklmnoprstufhscxxieuaooou", HARD = "dgzvpjx", SOFT = "tksbbcc";
+    private static final String CYRILLIC = "абвгдежзийклмнопрстуфхцчшщыэюяёөү", LATIN = "abvgdejziiklmnoprstufhscxxieuaoou", HARD = "dgzvpjx", SOFT = "tksbbcc";
     private static final String NEAR = " bp dt gk sz bv fp xs cj xj cx jz gh kh mn zx vu tc ts ";
     /** Letters and groups of letters that hardly stand in a word of our own. */
     private static final Pattern FOREIGN = Pattern.compile("[кфпщ]|^[вр]|^[бвгджзйклмнпрстфхцчшщ]{2}|эй.|оу|ау|айл|шн|инг|[бвгджзклмнпрстфхцчш][вйлмнр]$");

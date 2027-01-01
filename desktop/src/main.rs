@@ -774,9 +774,14 @@ fn start(app: &AppHandle, edit: bool) {
         let mine = app.clone();
         Speech::here(mode, take, asker(app, mode, None), Arc::new(move |sound: &[f32]| spent(&mine, sound)))
     } else {
+        // Both hear it, and the server joins the two: ours knows Mongolian better, Gemini English (docs/two-ears.md).
+        let ear = (lock(&state.config).hear == Hear::Auto && near(app)).then(|| {
+            let (dir, names) = (voices(app), words.clone());
+            Arc::new(move || offline::Take::start(&dir, &voice, &names)) as speech::Ear
+        });
         Speech::start(mode, words, Arc::new(move || lock(&signed.state::<App>().account).token()), asker(app, mode, None), Arc::new(move |text: &str| {
             let _ = saying.emit("said", text);
-        }), lock(&state.config).hear == Hear::Auto && near(app))
+        }), ear)
     };
     let (levels, full, ear) = (app.clone(), app.clone(), speech.clone());
     let sound = mic::start(

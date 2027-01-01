@@ -7,7 +7,7 @@ import Foundation
 final class Sounds: @unchecked Sendable {
     typealias Found = (word: String, ending: String)
     private struct Word { let text: String; let sound: [UInt8]; let common: Int }
-    private static let letters = Dictionary(uniqueKeysWithValues: zip("абвгдежзийклмнопрстуфхцчшщыэюяёөү".utf16, "abvgdejziiklmnoprstufhscxxieuaooou".utf8))
+    private static let letters = Dictionary(uniqueKeysWithValues: zip("абвгдежзийклмнопрстуфхцчшщыэюяёөү".utf16, "abvgdejziiklmnoprstufhscxxieuaoou".utf8))
     private static let soft = Dictionary(uniqueKeysWithValues: zip("dgzvpjx".utf8, "tksbbcc".utf8)), vowels = Set("aeiou".utf8), dropped = Set("aeiouh".utf8), weak = Set("hrn".utf8)
     private static let near = Set("bp dt gk sz bv fp xs cj xj cx jz gh kh mn zx vu tc ts".split(separator: " ").flatMap { p -> [Int] in let c = Array(p.utf8).map(Int.init); return [c[0] << 8 | c[1], c[1] << 8 | c[0]] })
     /// Letters and groups of letters that hardly stand in a word of our own.

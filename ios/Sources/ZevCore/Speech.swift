@@ -18,7 +18,7 @@ public final class Speech: @unchecked Sendable {
     /// How long the server has for the rest once the user has stopped, when the phone could do it too.
     static let patience = 8.0
     private let phone: (@Sendable () -> Near)?, only: Bool, rescue: Bool
-    private var near: Near?, whole: [Int16] = [], loud = false, asked = false, gone = false, stopped = Date(), nearby: Bool, spent = 0
+    private var near: Near?, ear: Near?, whole: [Int16] = [], loud = false, asked = false, gone = false, stopped = Date(), nearby: Bool, spent = 0
     /// Seconds the phone heard that nobody has counted yet. When the server may have counted them, it is not said twice.
     public var cost: Int { lock.withLock { spent } }
     /// The phone hears it, not the server.
@@ -27,8 +27,8 @@ public final class Speech: @unchecked Sendable {
     public var fell: Bool { here && !only }
 
     /// `show`: all the words so far, for the screen only. Called on any thread.
-    /// `phone`: nil when it cannot. Mode `.phone`: the server is not asked at all, not even to get ready. `.auto`: the phone does
-    /// it when the server did not. `.cloud`: the server only.
+    /// `phone`: nil when it cannot. Mode `.phone`: the server is not asked at all, not even to get ready. `.auto`: both hear it and
+    /// the server joins the two; the phone does it alone when the server did not. `.cloud`: the server only.
     public init(line: Line? = nil, show: @escaping @Sendable (String) -> Void = { _ in }, phone: (@Sendable () -> Near)? = nil, mode: Voices.Mode = .cloud, _ ask: @escaping Ask) {
         only = mode == .phone && phone != nil; rescue = mode == .auto && phone != nil; nearby = only
         self.ask = ask; self.line = only ? nil : line; self.show = show; self.phone = phone
@@ -37,7 +37,7 @@ public final class Speech: @unchecked Sendable {
     private func next() {
         guard let line else { return }
         let n = said.count; said.append("")
-        live = line { [weak self] t in self?.say(n, t) }
+        live = line { [weak self] t in self?.say(n, t) }; ear = rescue ? phone?() : nil
     }
     private func say(_ n: Int, _ text: String) { let all = lock.withLock { said[n] = text; return over ? nil : Self.join(said) }; if let all { show(all) } }
 
@@ -47,7 +47,7 @@ public final class Speech: @unchecked Sendable {
             guard !over, !new.isEmpty else { return }
             if only || rescue { whole.append(contentsOf: new) }
             if only { loud = loud || Self.rms(new[...]) >= 0.002; near?.hear(new); return }
-            live?.hear(new)
+            live?.hear(new); ear?.hear(new)
             if let all = cutter.hear(new) { close(all); next() }
         }
     }
@@ -71,9 +71,9 @@ public final class Speech: @unchecked Sendable {
         return loud.suffix(quiet).max()! < loud.sorted()[loud.count * 9 / 10] * 0.15
     }
     private func close(_ all: [Int16]) {
-        let live = live; self.live = nil
-        guard let speech = Wav.trim(all) else { live?.cancel(); return } // nobody spoke: the server does not hear about it
-        let ask = ask; pieces.append(Piece(sound: speech, text: nil, work: Task { if let t = await live?.finish() { return t }; return try await ask(speech) }))
+        let live = live, ear = ear; self.live = nil; self.ear = nil
+        guard let speech = Wav.trim(all) else { live?.cancel(); ear?.cancel(); return } // nobody spoke: the server does not hear about it
+        let ask = ask; pieces.append(Piece(sound: speech, text: nil, work: Task { let own: Own? = ear.map { e in { try? await e.answer() } }, t = await live?.finish(own: own); ear?.cancel(); if let t { return t }; return try await ask(speech) }))
     }
     /// The microphone is closed. False when nobody spoke.
     @discardableResult public func end() -> Bool {
@@ -82,7 +82,7 @@ public final class Speech: @unchecked Sendable {
             return only ? loud : !pieces.isEmpty
         }
     }
-    public func cancel() { lock.withLock { over = true; gone = true; near?.cancel(); whole = []; live?.cancel(); live = nil; pieces.forEach { $0.work?.cancel() }; pieces = []; cutter = Cutter() } }
+    public func cancel() { lock.withLock { over = true; gone = true; near?.cancel(); whole = []; live?.cancel(); live = nil; ear?.cancel(); ear = nil; pieces.forEach { $0.work?.cancel() }; pieces = []; cutter = Cutter() } }
 
     public struct Heard: Equatable, Sendable {
         public let text: String

@@ -14,7 +14,7 @@ const caps = (s) => s.split("+").map((k) => Object.assign(document.createElement
 
 const CARDS = { speak: "speakkeys", edit: "editkeys", copied: "copykeys", letters: "letterkeys", ask: "askkeys" };
 
-const WAYS = [["auto", "Автомат", "Интернэтгүй үед төхөөрөмж дээрээ танина."], ["offline", "Зөвхөн офлайн", "Таны яриа төхөөрөмжөөс гарахгүй."], ["cloud", "Үүлэн үйлчилгээ", "Интернэт ашиглан яриаг танина."]];
+const WAYS = [["auto", "Автомат", "Хэл татвал илүү зөв танина, интернэтгүй ч ажиллана."], ["offline", "Зөвхөн офлайн", "Таны яриа төхөөрөмжөөс гарахгүй."], ["cloud", "Үүлэн үйлчилгээ", "Интернэт ашиглан яриаг танина."]];
 async function draw() {
   now = await invoke("state");
   const signed = now.configured && now.ready;

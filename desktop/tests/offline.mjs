@@ -66,7 +66,7 @@ try {
       window.come = () => { for (const f of files) Object.assign(f, { ready: true, coming: null }); on.voices({ payload: structuredClone(files) }); };
     }, theme);
     await page.goto(`http://127.0.0.1:${web.address().port}/index.html`); await page.waitForTimeout(600); const shows = (t) => page.locator("#hear").getByText(t, { exact: true });
-    await page.click('#nav [value="keys"]'); await page.click('.open[value="hear"]'); await shows("Интернэтгүй үед төхөөрөмж дээрээ танина.").waitFor(); await page.waitForTimeout(500); await page.screenshot({ path: join(out, `hear-${theme}.png`) });
+    await page.click('#nav [value="keys"]'); await page.click('.open[value="hear"]'); await shows("Хэл татвал илүү зөв танина, интернэтгүй ч ажиллана.").waitFor(); await page.waitForTimeout(500); await page.screenshot({ path: join(out, `hear-${theme}.png`) });
     await page.locator("#voicefiles .line").first().getByRole("button").click(); await shows("Татаж байна… 42%").waitFor(); await page.locator("#hearways button", { hasText: "Зөвхөн офлайн" }).click(); await shows("Офлайн ярихын тулд дээрээс хэлээ татна уу.").waitFor();
     await page.evaluate(() => come()); await page.locator("#voicepick button", { hasText: "English" }).click(); await page.waitForTimeout(500);
     assert.deepEqual(await page.evaluate(() => did.filter(([w]) => w === "set_hear").at(-1)[1]), { hear: "offline", voice: "en" }); await page.screenshot({ path: join(out, `hear-ready-${theme}.png`) });

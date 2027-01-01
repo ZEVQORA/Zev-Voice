@@ -75,7 +75,7 @@ public class ApiTest {
     /** A small server that speaks WebSocket: says the words so far, then the whole answer. */
     static void liveWords() throws Exception {
         AsrClient.app("0.22-qa"); check(AsrClient.app.equals("android/0.22"), "only the platform and our version: " + AsrClient.app); AsrClient.app("x\r\nEvil: 1"); check(AsrClient.app.equals("android"), "nothing odd in the header"); AsrClient.app("0.22");
-        for (String how : new String[]{"good", "cut", "refused"}) {
+        for (String how : new String[]{"good", "both", "cut", "refused"}) {
             java.net.ServerSocket s = new java.net.ServerSocket(0, 50, java.net.InetAddress.getByName("127.0.0.1")); java.nio.charset.Charset utf = StandardCharsets.UTF_8;
             java.io.ByteArrayOutputStream sound = new java.io.ByteArrayOutputStream(); List<String> texts = java.util.Collections.synchronizedList(new java.util.ArrayList<>()); int[] ordinary = {0};
             Thread serving = new Thread(() -> { while (!s.isClosed()) try { java.net.Socket x = s.accept(); new Thread(() -> { try (x) {
@@ -85,7 +85,7 @@ public class ApiTest {
                     out.write(("HTTP/1.1 101 X\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: " + java.util.Base64.getEncoder().encodeToString(java.security.MessageDigest.getInstance("SHA-1").digest((k.group(1) + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11").getBytes(utf))) + "\r\n\r\n").getBytes(utf));
                     while (true) {
                         int kind = in.read() & 15, n = in.read(); if (n < 0) return; n &= 127; if (n == 126) n = in.readUnsignedShort(); else if (n == 127) n = (int) in.readLong(); byte[] m = new byte[4], d = new byte[n]; in.readFully(m); in.readFully(d); for (int q = 0; q < n; q++) d[q] ^= m[q & 3];
-                        if (kind == 2) { sound.write(d); if (how.equals("cut")) return; out.write(frame("{\"partial\":\"маргааш\"}")); } else if (kind == 1) { texts.add(new String(d, utf)); if (texts.get(texts.size() - 1).contains("end")) out.write(frame(how.equals("refused") ? "{\"status\":429,\"error\":{\"code\":\"quota_exceeded\"}}" : "{\"status\":200,\"mode\":\"asr\",\"raw_text\":\"Маргааш уулзъя.\",\"final_text\":\"Маргааш уулзъя.\",\"warnings\":[]}")); }
+                        if (kind == 2) { sound.write(d); if (how.equals("cut")) return; out.write(frame("{\"partial\":\"маргааш\"}")); } else if (kind == 1) { texts.add(new String(d, utf)); if (texts.get(texts.size() - 1).contains(how.equals("both") ? "утас" : "end")) out.write(frame(how.equals("refused") ? "{\"status\":429,\"error\":{\"code\":\"quota_exceeded\"}}" : "{\"status\":200,\"mode\":\"asr\",\"raw_text\":\"Маргааш уулзъя.\",\"final_text\":\"Маргааш уулзъя.\",\"warnings\":[]}")); }
                     }
                 }
                 boolean warm = h.indexOf("/v1/warm") > 0; if (!warm) { ordinary[0]++; java.util.regex.Matcher n = java.util.regex.Pattern.compile("(?i)content-length: (\\d+)").matcher(h); if (n.find()) in.readNBytes(Integer.parseInt(n.group(1))); else { byte[] tail = new byte[0]; StringBuilder b = new StringBuilder(); while (b.indexOf("\r\n0\r\n\r\n") < 0) { int c = in.read(); if (c < 0) break; b.append((char) c); } } }
@@ -93,10 +93,12 @@ public class ApiTest {
                 out.write(("HTTP/1.1 200 X\r\nContent-Length: " + b.length + "\r\nConnection: close\r\n\r\n").getBytes(utf)); out.write(b); out.flush();
             } catch (Exception e) { } }).start(); } catch (java.io.IOException e) { } }); serving.setDaemon(true); serving.start();
             List<String> shown = java.util.Collections.synchronizedList(new java.util.ArrayList<>());
-            Speech speech = new Speech(() -> { AsrClient c = new AsrClient("http://127.0.0.1:" + s.getLocalPort(), 2000, 5000, false, null); c.words = "Тэнүүн"; return c; }, shown::add);
+            Speech speech = new Speech(() -> { AsrClient c = new AsrClient("http://127.0.0.1:" + s.getLocalPort(), 2000, 5000, false, null); c.words = "Тэнүүн"; return c; }, shown::add,
+                    how.equals("good") ? null : () -> new Speech.Near() { int n; boolean gone; public void hear(byte[] b, int k) { n += k; } public AsrClient.Result answer() { return gone ? new AsrClient.Result(0, null, null, "canceled") : new AsrClient.Result(200, "утас \"" + n, null, null); } public void cancel() { gone = true; } }, how.equals("both") ? Voices.AUTO : Voices.CLOUD);
             byte[] tone = new byte[32_000]; for (int k = 0; k < tone.length / 2; k++) { int v = (int) (Math.sin(k * .17) * 9000); tone[2 * k] = (byte) v; tone[2 * k + 1] = (byte) (v >> 8); }
             for (int k = 0; k < 4; k++) { speech.hear(tone, tone.length); Thread.sleep(60); } check(speech.end(), "somebody spoke"); AsrClient.Result r = speech.answer(); s.close();
-            if (how.equals("good")) { check("Маргааш уулзъя.".equals(r.raw) && ordinary[0] == 0, "the live answer is the answer: " + r.raw + " " + ordinary[0]); check(shown.contains("маргааш"), "words while speaking " + shown); check(sound.size() == 4 * tone.length, "all of the sound"); check(texts.get(1).contains("Тэнүүн"), "own words: " + texts); check(texts.get(0).contains("\r\nX-Zev-App: android/0.22\r\n"), "the live connection says which app"); }
+            if (how.equals("both")) check("Маргааш уулзъя.".equals(r.raw) && ordinary[0] == 0 && !speech.fell() && texts.subList(2, 4).equals(java.util.Arrays.asList("{\"end\":true,\"own\":true}", "{\"own\":\"утас \\\"128000\"}")), "the phone heard it too and the server got both: " + r.raw + texts);
+            else if (how.equals("good")) { check("Маргааш уулзъя.".equals(r.raw) && ordinary[0] == 0, "the live answer is the answer: " + r.raw + " " + ordinary[0]); check(shown.contains("маргааш"), "words while speaking " + shown); check(sound.size() == 4 * tone.length, "all of the sound"); check(texts.get(1).contains("Тэнүүн"), "own words: " + texts); check(texts.get(0).contains("\r\nX-Zev-App: android/0.22\r\n"), "the live connection says which app"); }
             else check("энгийн".equals(r.raw) && ordinary[0] == 1, how + ": the same sound goes the ordinary way: " + r.raw + " " + r.code + " " + ordinary[0]);
         }
     }

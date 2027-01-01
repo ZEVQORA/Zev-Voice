@@ -22,7 +22,7 @@ from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, ConfigDict, Field
 from starlette.background import BackgroundTask
 
-from . import __version__, devices, errors, guard as guard_of, mcp, openapi_spec, plans, telemetry
+from . import __version__, devices, ears, errors, guard as guard_of, mcp, openapi_spec, plans, telemetry
 from . import words as words_of
 from .audio import AudioClip, Gate, decode_audio, silent, tighten
 from .auth import FirebaseAuth, NoAuth, SupabaseAuth
@@ -197,6 +197,27 @@ class RequestContextMiddleware:
 def country_of(scope) -> str:
     """Two letters that Vercel puts there itself."""
     return next((v.decode("latin-1") for k, v in scope.get("headers", []) if k == b"x-vercel-ip-country"), "")
+
+
+#: How much longer than Google the device's own model may take to send what it heard.
+OWN_WAIT = 0.4
+
+
+def own_follows(last: str | None) -> bool:
+    """Whether the app says, with the end of the sound, that what its own model heard comes next."""
+    try:
+        return json.loads(last or "")["own"] is True
+    except (ValueError, TypeError, KeyError):
+        return False
+
+
+async def own_text(ws: WebSocket) -> str:
+    """What the model on the person's device heard. Nothing, when it does not come or is not a text."""
+    try:
+        said = (await asyncio.wait_for(ws.receive_json(), 6))["own"]
+        return said.strip() if isinstance(said, str) and len(said) <= 2_000 else ""
+    except Exception:  # gone, too late or not as described: Google's answer is enough
+        return ""
 
 
 def create_app(
@@ -693,7 +714,7 @@ def create_app(
             except Exception as exc:
                 log.info("warm_failed type=%s", type(exc).__name__)
 
-        ready = [w for w in (getattr(recognizer, "warm", None), getattr(service.editor, "warm", None)) if w]
+        ready = [w for w in (getattr(recognizer, "warm", None), getattr(service.editor, "warm", None), ears.warm) if w]
         counts, *_ = await asyncio.gather(left(request, authorization), *(run_in_threadpool(quietly, w) for w in ready))
         return {"request_id": errors.request_id_of(request), "stream": True, "words": True, "live": live is not None,
                 "usage": plans.usage(request.state.plan, *counts) if counts else None}
@@ -785,7 +806,7 @@ def create_app(
                 pass  # nobody waits for it any more
 
         sound, pcm, gate = asyncio.Queue(), bytearray(), Gate()
-        hearing = authorization = before = None
+        hearing = authorization = before = second = None
         calls: list[dict] = []
         counted = True  # nothing to count yet
 
@@ -844,7 +865,8 @@ def create_app(
                 if message["type"] == "websocket.disconnect":
                     raise WebSocketDisconnect()
                 if (piece := message.get("bytes")) is None:
-                    break  # any text: that was all
+                    listening = own_follows(message.get("text"))  # any text: that was all
+                    break
                 pcm += piece
                 if len(pcm) > most:
                     raise ApiError(413, errors.AUDIO_TOO_LONG, "Speech is too long for one piece")
@@ -856,6 +878,7 @@ def create_app(
                     hearing = None
             sound.put_nowait(None)
             ended = time.perf_counter()
+            second = asyncio.create_task(own_text(ws)) if listening else None
             clip = tighten(AudioClip(bytes(pcm[:len(pcm) // 2 * 2]), 16_000, 1, len(pcm) / 32_000))
             if clip.duration_seconds < 0.1:
                 raise ApiError(400, errors.AUDIO_EMPTY, "No audio")
@@ -877,13 +900,17 @@ def create_app(
                 except Exception as exc:  # whatever it was, the ordinary way still works with the same sound
                     log.warning("live_failed type=%s after_ms=%d", type(exc).__name__, int((time.perf_counter() - ended) * 1000))
                     heard = None
+            own = ""
+            if second:
+                await asyncio.wait({second}, timeout=OWN_WAIT)
+                own = second.result() if second.done() else ""
             try:
-                result = await service.transcribe(clip, output_language=language, style=style, words=words, heard=heard)
+                result = await service.transcribe(clip, output_language=language, style=style, words=words, heard=heard, own=own)
             except ApiError:
                 give_back(ws, calls)
                 raise
-            log.info("live request_id=%s spoken_ms=%d first_words_ms=%d wait_ms=%d ordinary=%s style=%s", rid, int((ended - begun) * 1000),
-                     int((first - begun) * 1000) if first else -1, int((time.perf_counter() - ended) * 1000), not heard, style)
+            log.info("live request_id=%s spoken_ms=%d first_words_ms=%d wait_ms=%d ordinary=%s own=%s style=%s", rid, int((ended - begun) * 1000),
+                     int((first - begun) * 1000) if first else -1, int((time.perf_counter() - ended) * 1000), not heard, bool(own) if second else "-", style)
             await answer(200, {"raw_text": result.raw_text, "final_text": result.final_text, "output_language": language,
                                "style": style, "mode": service.mode, "warnings": result.warnings, "usage": usage})
             if zevqora and calls:
@@ -900,8 +927,9 @@ def create_app(
             log.error("live_error type=%s", type(exc).__name__)
             await answer(500, {"error": {"code": errors.INTERNAL_ERROR, "message": "Unexpected error"}})
         finally:
-            if hearing:
-                hearing.cancel()
+            for task in (hearing, second):
+                if task:
+                    task.cancel()
             if not counted and gate.passed > 32_000:  # cancelled, but Google has heard it: it counts like any other
                 spoken = heard_seconds(tighten(AudioClip(bytes(pcm[:len(pcm) // 2 * 2]), 16_000, 1, len(pcm) / 32_000)))
                 try:

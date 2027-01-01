@@ -49,7 +49,7 @@ fn once(out: &mut String, c: char) {
 fn sound(word: &str) -> String {
     let mut out = String::new();
     for c in word.chars() {
-        if let Some(l) = "абвгдежзийклмнопрстуфхцчшщыэюяёөү".chars().position(|m| m == c).and_then(|i| "abvgdejziiklmnoprstufhscxxieuaooou".chars().nth(i)) {
+        if let Some(l) = "абвгдежзийклмнопрстуфхцчшщыэюяёөү".chars().position(|m| m == c).and_then(|i| "abvgdejziiklmnoprstufhscxxieuaoou".chars().nth(i)) {
             once(&mut out, l);
         }
     }

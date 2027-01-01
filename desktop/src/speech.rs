@@ -2,7 +2,7 @@
 //! every piece is recognized while the user goes on speaking: after the last word only the last piece is left.
 //! A piece that did not get through is kept in memory, so that nobody has to say it again.
 
-use crate::live::Show;
+use crate::live::{Own, Show};
 use crate::mic::{self, RATE};
 use crate::net::{Heard, Mode, Upload};
 use crate::offline::{self, Take};
@@ -16,6 +16,8 @@ pub type Answer = Result<Heard, String>;
 pub type Ask = Arc<dyn Fn(&[f32]) -> Answer + Send + Sync>;
 /// Told the sound this computer heard by itself.
 pub type Count = Arc<dyn Fn(&[f32]) + Send + Sync>;
+/// Starts hearing the next piece on this computer too.
+pub type Ear = Arc<dyn Fn() -> Option<Take> + Send + Sync>;
 pub type Token = Arc<dyn Fn() -> Result<String, &'static str> + Send + Sync>;
 
 const FRAME: usize = RATE as usize / 20;
@@ -64,6 +66,8 @@ struct Open {
     sound: Vec<f32>,
     pieces: Option<Sender<Vec<u8>>>,
     upload: Option<Upload>,
+    /// This computer hears the same sound: the server joins the two.
+    ear: Option<Take>,
 }
 
 pub struct Piece {
@@ -80,8 +84,8 @@ pub struct Speech {
     closed: Mutex<Vec<(Vec<f32>, JoinHandle<Answer>)>>,
     /// Heard on this computer: then nothing is sent, not even to get ready.
     here: Option<(Mutex<Option<Take>>, Count)>,
-    /// This computer could do it too, so the server is not waited for long.
-    spare: bool,
+    /// This computer can do it too, so the server is not waited for long.
+    ear: Option<Ear>,
     said: Arc<Said>,
 }
 
@@ -113,20 +117,20 @@ impl Said {
 impl Speech {
     /// One dictation on this computer alone.
     pub fn here(mode: Mode, take: Take, ask: Ask, count: Count) -> Arc<Self> {
-        let (open, said) = (Open { sound: Vec::new(), pieces: None, upload: None }, Arc::new(Said { pieces: Mutex::default(), show: Arc::new(|_: &str| {}) }));
-        Arc::new(Self { mode, words: String::new(), token: Arc::new(|| Err("offline")), ask, open: Mutex::new(open), closed: Mutex::default(), here: Some((Mutex::new(Some(take)), count)), spare: false, said })
+        let (open, said) = (Open { sound: Vec::new(), pieces: None, upload: None, ear: None }, Arc::new(Said { pieces: Mutex::default(), show: Arc::new(|_: &str| {}) }));
+        Arc::new(Self { mode, words: String::new(), token: Arc::new(|| Err("offline")), ask, open: Mutex::new(open), closed: Mutex::default(), here: Some((Mutex::new(Some(take)), count)), ear: None, said })
     }
 
-    pub fn start(mode: Mode, words: String, token: Token, ask: Ask, show: Show, spare: bool) -> Arc<Self> {
+    pub fn start(mode: Mode, words: String, token: Token, ask: Ask, show: Show, ear: Option<Ear>) -> Arc<Self> {
         let said = Arc::new(Said { pieces: Mutex::default(), show });
-        let open = Mutex::new(Self::next(mode, &words, &token, &said));
-        Arc::new(Self { mode, words, token, ask, open, closed: Mutex::default(), here: None, spare, said })
+        let open = Mutex::new(Self::next(mode, &words, &token, &said, &ear));
+        Arc::new(Self { mode, words, token, ask, open, closed: Mutex::default(), here: None, ear, said })
     }
 
-    fn next(mode: Mode, words: &str, token: &Token, said: &Arc<Said>) -> Open {
+    fn next(mode: Mode, words: &str, token: &Token, said: &Arc<Said>, ear: &Option<Ear>) -> Open {
         let token = token.clone();
         let (upload, pieces) = Upload::start(mode, words.into(), move || token(), said.next());
-        Open { sound: Vec::new(), pieces: Some(pieces), upload: Some(upload) }
+        Open { sound: Vec::new(), pieces: Some(pieces), upload: Some(upload), ear: ear.as_ref().and_then(|e| e()) }
     }
 
     pub fn mode(&self) -> Mode {
@@ -146,8 +150,11 @@ impl Speech {
         if let Some(p) = &open.pieces {
             let _ = p.send(mic::pcm(sound));
         }
+        if let Some(e) = &open.ear {
+            e.push(sound);
+        }
         if pause(&open.sound) {
-            let full = std::mem::replace(&mut *open, Self::next(self.mode, &self.words, &self.token, &self.said));
+            let full = std::mem::replace(&mut *open, Self::next(self.mode, &self.words, &self.token, &self.said, &self.ear));
             self.close(full);
         }
     }
@@ -158,7 +165,8 @@ impl Speech {
             return;
         }
         open.pieces = None;
-        let (upload, ask, sound, spare, mode) = (open.upload.take(), self.ask.clone(), open.sound.clone(), self.spare, self.mode);
+        let (upload, ask, sound, spare, mode) = (open.upload.take(), self.ask.clone(), open.sound.clone(), self.ear.is_some(), self.mode);
+        let own = open.ear.take().map(|e| Box::new(move || e.finish(Mode::Raw).map_or(String::new(), |h| h.text)) as Own);
         let take = self.here.as_ref().and_then(|(h, count)| Some((h.lock().unwrap().take()?, count.clone())));
         let work = std::thread::spawn(move || {
             if let Some((take, count)) = take {
@@ -168,7 +176,8 @@ impl Speech {
                 }
                 return answer;
             }
-            let live = if spare { offline::within(move || upload.and_then(Upload::finish)) } else { upload.and_then(Upload::finish) };
+            let send = move || upload.and_then(|u| u.finish(own));
+            let live = if spare { offline::within(send) } else { send() };
             live.unwrap_or_else(|| ask(&sound))
         });
         self.closed.lock().unwrap().push((open.sound, work));
@@ -176,7 +185,7 @@ impl Speech {
 
     /// The microphone is closed. The last piece goes off; `answers` waits for it.
     pub fn end(&self) {
-        let last = std::mem::replace(&mut *self.open.lock().unwrap(), Open { sound: Vec::new(), pieces: None, upload: None });
+        let last = std::mem::replace(&mut *self.open.lock().unwrap(), Open { sound: Vec::new(), pieces: None, upload: None, ear: None });
         self.close(last);
     }
 
@@ -319,7 +328,7 @@ mod tests {
         let lengths = Arc::new(Mutex::new(Vec::new()));
         let seen = lengths.clone();
         let ask: Ask = Arc::new(move |s| { seen.lock().unwrap().push(s.len()); heard("үг") });
-        let speech = Speech::start(Mode::Raw, String::new(), Arc::new(|| Err("unauthorized")), ask, Arc::new(|_: &str| {}), false);
+        let speech = Speech::start(Mode::Raw, String::new(), Arc::new(|| Err("unauthorized")), ask, Arc::new(|_: &str| {}), None);
         let mut sound = talk(23.0);
         sound.extend(vec![0.001; RATE as usize]);
         sound.extend(talk(40.0));

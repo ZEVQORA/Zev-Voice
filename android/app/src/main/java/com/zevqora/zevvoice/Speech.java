@@ -28,7 +28,7 @@ final class Speech {
     interface Near { void hear(byte[] pcm, int length); AsrClient.Result answer(); void cancel(); }
     /** How long the server has for the rest once the user has stopped, when the phone could do it too. */
     static final long PATIENCE = 8_000;
-    private final Supplier<Near> phone; private final boolean only, rescue; private Near near; private ByteArrayOutputStream whole = new ByteArrayOutputStream(); private boolean loudEnough, asked; private long stopped;
+    private final Supplier<Near> phone; private final boolean only, rescue; private Near near, ear; private ByteArrayOutputStream whole = new ByteArrayOutputStream(); private boolean loudEnough, asked; private long stopped;
     /** The phone hears it, not the server. */
     volatile boolean here;
     /** Seconds the phone heard that nobody has counted yet. When the server may have counted them, it is not said twice. */
@@ -40,19 +40,19 @@ final class Speech {
 
     Speech(Supplier<AsrClient> clients) { this(clients, t -> {}); }
     Speech(Supplier<AsrClient> clients, java.util.function.Consumer<String> show) { this(clients, show, null, Voices.CLOUD); }
-    /** `phone`: null when it cannot. PHONE: the server is not asked at all, not even to get ready. AUTO: the phone does it when the server did not. CLOUD: only after a tap (`near`). */
+    /** `phone`: null when it cannot. PHONE: the server is not asked at all, not even to get ready. AUTO: both hear it and the server joins the two; the phone does it alone when the server did not. CLOUD: only after a tap (`near`). */
     Speech(Supplier<AsrClient> clients, java.util.function.Consumer<String> show, Supplier<Near> phone, int mode) {
         this.clients = clients; this.show = show; this.phone = phone; only = here = mode == Voices.PHONE; rescue = phone != null && mode == Voices.AUTO; if (only) near = phone.get(); else next();
     }
     private void said(int n, String text) { String all; synchronized (said) { said.set(n, text); all = String.join(" ", said).trim().replaceAll(" +", " "); } show.accept(all); }
-    private void next() { pcm = new ByteArrayOutputStream(SECOND * 10); frames = 0; client = clients.get(); open.add(client); int n; synchronized (said) { n = said.size(); said.add(""); } client.show = t -> said(n, t); live = client.new Live(); }
+    private void next() { pcm = new ByteArrayOutputStream(SECOND * 10); frames = 0; client = clients.get(); open.add(client); int n; synchronized (said) { n = said.size(); said.add(""); } client.show = t -> said(n, t); live = client.new Live(); ear = rescue ? phone.get() : null; }
 
     /** The next sound from the microphone. */
     synchronized void hear(byte[] sound, int length) {
         if (canceled || ended || length <= 0) return;
         if (phone != null) { whole.write(sound, 0, length); loudEnough |= rms(sound, length) >= .002; }
         if (only) { near.hear(sound, length); return; }
-        pcm.write(sound, 0, length); live.add(sound, length);
+        pcm.write(sound, 0, length); live.add(sound, length); if (ear != null) ear.hear(sound, length);
         if (frames < loud.length) loud[frames++] = rms(sound, length);
         if (pause(loud, frames, pcm.size())) { close(); next(); }
     }
@@ -67,9 +67,9 @@ final class Speech {
         return last < sorted[n * 9 / 10] * .15;
     }
     private void close() {
-        byte[] all = pcm.toByteArray(), wav = Wav.trim(Wav.pcm16Mono(all, all.length - all.length % 2)); AsrClient c = client; AsrClient.Live l = live; client = null; live = null;
-        if (wav == null) { l.cancel(); return; } // nobody spoke: the server does not hear about it
-        Piece p = new Piece(); p.wav = wav; p.work = new FutureTask<>(() -> { AsrClient.Result early = l.finish(); AsrClient.Result r = early != null ? early : c.transcribe(wav, null); usage(c); return r; });
+        byte[] all = pcm.toByteArray(), wav = Wav.trim(Wav.pcm16Mono(all, all.length - all.length % 2)); AsrClient c = client; AsrClient.Live l = live; Near e = ear; client = null; live = null; ear = null;
+        if (wav == null) { l.cancel(); if (e != null) e.cancel(); return; } // nobody spoke: the server does not hear about it
+        Piece p = new Piece(); p.wav = wav; p.work = new FutureTask<>(() -> { AsrClient.Result early = l.finish(e == null ? null : () -> e.answer().raw); if (e != null) e.cancel(); AsrClient.Result r = early != null ? early : c.transcribe(wav, null); usage(c); return r; });
         pieces.add(p); new Thread(p.work, "zev-piece").start();
     }
     private void usage(AsrClient c) { if (c.usage != null) usage = c.usage; }
@@ -132,7 +132,7 @@ final class Speech {
         return raw.length() == 0 ? new AsrClient.Result(200, null, null, "no_speech_recognized") : new AsrClient.Result(200, raw.toString(), clean.toString(), code);
     }
     void cancel() {
-        List<AsrClient> all; AsrClient.Live l; synchronized (this) { canceled = true; all = new ArrayList<>(open); l = live; live = null; if (near != null) near.cancel(); whole = new ByteArrayOutputStream(); }
+        List<AsrClient> all; AsrClient.Live l; synchronized (this) { canceled = true; all = new ArrayList<>(open); l = live; live = null; if (near != null) near.cancel(); if (ear != null) ear.cancel(); ear = null; whole = new ByteArrayOutputStream(); }
         if (l != null) l.cancel();
         for (AsrClient c : all) c.markCanceled();
         new Thread(() -> { for (AsrClient c : all) c.disconnectActive(); }, "zev-cancel").start();
