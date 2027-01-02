@@ -190,6 +190,12 @@ def test_google_chooses_between_two_hearings_and_claude_only_when_google_is_full
     body = both.asked[0][1]
     assert body["model"] == "claude-sonnet-5-6" and "format" not in body["output_config"]
     assert body["messages"][0]["content"][0]["text"] == "1: Маргааш уулзая\n2: Маргаш уулзъя"
+    many, both.asked[:] = s._chosen, []
+    s._chosen = [time.monotonic()] * 40
+    with pytest.raises(ApiError):  # the rest of the credit is for Zev's answers
+        s.choose("Маргаш уулзъя", "Маргааш уулзая")
+    assert not both.asked
+    s._chosen = many
     both.claude = [(400, "")]  # no credit: the rule of ears.py joins them
     with pytest.raises(ApiError):
         s.choose("Маргаш уулзъя", "Маргааш уулзая")

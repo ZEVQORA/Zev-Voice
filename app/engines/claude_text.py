@@ -28,6 +28,9 @@ _FIXED_TALK = _TALK.partition(" It is now ")[0]  # the same for everybody, so it
 #: The instruction ends with an order to write something: "… гэж бич", "… бичээд өгөөч", "… gej bich".
 _WRITE = re.compile(r"\b(бич|зохио|орчуул|хариул|найруул|bich|zohio|orchuul|hariul)(\w*\s+(өг|ug|og)\w*|ээрэй|аарай|ээч|аач|eerei|aarai|eech|aach)?\W*$", re.I)
 
+#: Of one server. A choice costs $0.0025 (2027-01-02), and the credit is there for Zev's answers first.
+CHOICES_AN_HOUR = 40
+
 
 def _schema(shape: dict) -> dict:
     """The answer's shape, written for Gemini, as JSON Schema."""
@@ -48,6 +51,7 @@ class ClaudeTextStage(GeminiTextStage):
                  claude_fast: str | None = None, claude_url: str = "https://api.anthropic.com", **kw) -> None:
         super().__init__(task, gemini_key, model=model, **kw)
         self._claude_model, self._claude_fast, self._rest_until = claude_model, claude_fast or claude_model, 0.0
+        self._chosen: list[float] = []
         self._claude = httpx.Client(base_url=claude_url, limits=OPEN, headers={
             "Authorization": f"Bearer {claude_key}", "anthropic-version": "2026-10-21"})
 
@@ -75,8 +79,11 @@ class ClaudeTextStage(GeminiTextStage):
         try:
             return super().choose(own, other)
         except ApiError as exc:
-            if exc.code != errors.BUSY or time.monotonic() < self._rest_until:
+            now = time.monotonic()
+            self._chosen = [t for t in self._chosen if now - t < 3600]
+            if exc.code != errors.BUSY or now < self._rest_until or len(self._chosen) >= CHOICES_AN_HOUR:
                 raise
+            self._chosen.append(now)
             out = self._ask_claude(f"1: {other}\n2: {own}", None, "", "choose", None, "minimal")
             if out is None:
                 raise
