@@ -1,9 +1,10 @@
-"""Two hearings of the same sound made into one text. No model is asked, it takes a tenth of a millisecond.
+"""Two hearings of the same sound made into one text. `join` asks no model, it takes a tenth of a millisecond.
 
 Our own model (native/zev-asr, on the person's device) knows Mongolian well and few English words; Gemini knows English words
 and sometimes turns a Mongolian word into another. `join` goes through both word by word. Where they agree, that is it. Where
 they differ, English that sounds the same is taken from Gemini, and otherwise the reading that is a word, is common and goes
-with the word before it. Measured in docs/two-ears.md.
+with the word before it. Where they differ in more than a word, a light text model may say which was said (`unsure`, then
+`choose` in engines/gemini_text.py); `heard` lets through only what at least one of the two heard. Measured in docs/two-ears.md.
 """
 
 from __future__ import annotations
@@ -22,6 +23,8 @@ _NEAR = {frozenset(p) for p in "bp dt gk sz bv fp xs cj xj cx jz gh kh mn zx vu 
 PLAIN, MIXED = 25, 0
 #: Below this share of words in common one of them heard noise. With a microphone far away that was ours more often.
 ALIKE = 0.4
+#: Longer than this is not asked about: the answer would take too long to wait for.
+MOST = 120
 
 
 @lru_cache(1)
@@ -151,13 +154,41 @@ def _side_by_side(own: list[str], other: list[str]) -> list[tuple[list[str], lis
     return [(own, other)]
 
 
+def _ours(own: str) -> bool:
+    """Ours knows Mongolian only. Of 25 Russian clips it never wrote more than 42% Mongolian words, of 25 English ones none."""
+    known = [w in _mongolian()[0] for w in map(_bare, own.split()) if _CYRILLIC.search(w)]
+    return bool(known) and sum(known) * 2 >= len(known)
+
+
+def _words(text: str) -> list[str]:
+    return re.findall(r"[^\W_]+", text.lower())
+
+
+def unsure(own: str, other: str) -> bool:
+    """Do they differ in so many words that it is worth half a second to ask? A word alone is left to `join`."""
+    a, b = _words(own), _words(other)
+    if not a or not b or len(b) > MOST or not _ours(own):
+        return False
+    return sum(max(j - i, m - k) for op, i, j, k, m in difflib.SequenceMatcher(None, a, b, False).get_opcodes() if op != "equal") > 1
+
+
+def heard(text: str, own: str, other: str) -> bool:
+    """Is every word of `text` one that somebody heard, or nearly? Nothing made up, nothing left out, the same numbers."""
+    a, b, words = _words(own), _words(other), _words(text)
+    both, run = {*a, *b}, "".join(a) + " " + "".join(b)
+    if not min(len(a), len(b)) - 2 <= len(words) <= max(len(a), len(b)) + 2:
+        return False
+    numbers = [re.findall(r"\d+", t) for t in (text, own, other)]
+    if numbers[0] not in numbers[1:]:
+        return False
+    return all(len(w) < 3 or w in run or any(difflib.SequenceMatcher(None, w, x, False).ratio() >= 0.6 for x in both) for w in words)
+
+
 def join(own: str, other: str) -> str:
     """`own`: what our model heard, `other`: what Gemini heard. Punctuation and capitals are Gemini's."""
     a, b = own.split(), other.split()
     plain = [[_bare(w) for w in side] for side in (a, b)]
-    # Ours knows Mongolian only. Of 25 Russian clips it never wrote more than 42% Mongolian words, of 25 English ones none.
-    ours = [w in _mongolian()[0] for w in plain[0] if _CYRILLIC.search(w)]
-    if not b or sum(ours) * 2 < len(ours) or not ours:
+    if not b or not _ours(own):
         return other
     match = difflib.SequenceMatcher(None, *plain, False)
     # In plain Mongolian ours makes fewer mistakes than Gemini; among English words it is the other way round.

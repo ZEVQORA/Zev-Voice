@@ -16,7 +16,8 @@ import time
 
 import httpx
 
-from .. import telemetry
+from .. import errors, telemetry
+from ..errors import ApiError
 from ..net import OPEN
 from .base import ComponentStatus
 from .gemini_text import _TALK, PROMPTS, GeminiTextStage
@@ -68,12 +69,25 @@ class ClaudeTextStage(GeminiTextStage):
                 return out
         return super()._ask(text, shape, more, prompt=prompt, image=image, think=think)
 
+    def choose(self, own: str, other: str) -> str:
+        """Gemini's light model first: 0.5 s and a twentieth of the price. Claude is better at it but takes 1.3 s, so it is
+        asked only when Google's limit is reached (docs/two-ears.md)."""
+        try:
+            return super().choose(own, other)
+        except ApiError as exc:
+            if exc.code != errors.BUSY or time.monotonic() < self._rest_until:
+                raise
+            out = self._ask_claude(f"1: {other}\n2: {own}", None, "", "choose", None, "minimal")
+            if out is None:
+                raise
+            return " ".join(out.split())
+
     def _who(self, text: str, prompt: str, image: str | None) -> str:
         order, _, own = text.rpartition("\n\nTEXT:\n")
         asks = image or prompt == "edit" and not own.strip() and not _WRITE.search(order)
-        return self._claude_model if asks else self._claude_fast
+        return self._claude_model if asks or prompt == "choose" else self._claude_fast
 
-    def _ask_claude(self, text: str, shape: dict, more: str, prompt: str, image: str | None, think: str) -> str | None:
+    def _ask_claude(self, text: str, shape: dict | None, more: str, prompt: str, image: str | None, think: str) -> str | None:
         """The answer, or None: ask Gemini. A refusal is an answer too: it is not taken to another provider."""
         fixed = _FIXED_TALK if _FIXED_TALK in more else ""
         system = [{"type": "text", "text": PROMPTS[prompt] + fixed, "cache_control": {"type": "ephemeral"}}]
@@ -88,13 +102,13 @@ class ClaudeTextStage(GeminiTextStage):
         # A careful "no" to a harmless question is asked again of another Claude. Haiku has no such spare.
         spare = {} if fast else {"fallbacks": "default"}
         started, status, usage = time.perf_counter(), "error", None
+        form = {"format": {"type": "json_schema", "schema": _schema(shape["responseSchema"])}} if shape else {}
         try:
             response = self._claude.post("/v1/messages", json={
                 "model": model, "max_tokens": 4096, "system": system, "messages": [{"role": "user", "content": content}],
-                "output_config": {"effort": "low" if think == "minimal" or fast and not image else "medium",
-                                  "format": {"type": "json_schema", "schema": _schema(shape["responseSchema"])}}} | spare,
+                "output_config": {"effort": "low" if think == "minimal" or fast and not image else "medium"} | form} | spare,
                 headers={"anthropic-beta": "server-side-fallback-2026-07-01"} if spare else {},
-                timeout=11.0 if image else 5.0 if fast else 8.0)
+                timeout=2.5 if prompt == "choose" else 11.0 if image else 5.0 if fast else 8.0)
             if response.status_code != 200:
                 # Key, credit, access or limit: asking again at once would only make the next person wait too. Any other 400 is
                 # about this one question (a picture that cannot be read) and must not switch Claude off for everybody.

@@ -47,6 +47,8 @@ public final class Shared {
     public var hear: Voices.Mode { get { Voices.on ? Voices.Mode(rawValue: d?.integer(forKey: "hear") ?? 0) ?? .auto : .cloud } set { d?.set(newValue.rawValue, forKey: "hear") } }
     public var hearLang: String { get { d?.string(forKey: "hearLang") ?? "" } set { d?.set(newValue, forKey: "hearLang") } }
     public var hears: Bool { get { Voices.on && d?.bool(forKey: "hears") ?? false } set { d?.set(newValue, forKey: "hears") } }
+    /// Whether the app asked to fetch Mongolian.
+    public var hearAsked: Bool { get { d?.bool(forKey: "hearAsked") ?? false } set { d?.set(newValue, forKey: "hearAsked") } }
     /// Whether the user ever said yes or no to that.
     public var learnAsked: Bool { d?.object(forKey: "learn") != nil }
     public var learn: Bool { get { d?.bool(forKey: "learn") ?? false } set { d?.set(newValue, forKey: "learn") } }

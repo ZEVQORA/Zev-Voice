@@ -38,7 +38,7 @@ public final class SetupActivity extends Activity {
     static final String EXTRA_FOCUS_HEAR = "com.zevqora.zevvoice.FOCUS_HEAR";
     private static final int MIC_REQUEST = 7, PICTURE_REQUEST = 8, FACE_REQUEST = 9, SOUND_REQUEST = 10;
     private static final String GOOGLE_PAGE = "https://zev-voice.xyz/auth/google";
-    enum Step { WELCOME, AGE, LEARN, ENABLE, SELECT, MIC, ACCOUNT, TRY }
+    enum Step { WELCOME, AGE, LEARN, HEAR, ENABLE, SELECT, MIC, ACCOUNT, TRY }
     private static final String[] TABS = {"Нүүр", "Гар", "Хэв маяг", "Тохиргоо"};
 
     private Store store; private Account account; private ZevUi ui;
@@ -145,7 +145,7 @@ public final class SetupActivity extends Activity {
     private boolean microphone() { return (!systemVoice() || store.flag("systemVoiceConsent", false)) && checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED; }
     private boolean done(Step s) {
         switch (s) {
-            case AGE: return store.number("age", 0) > 0 || store.flag("ageAsked", false); case LEARN: return store.has("learn"); case ENABLE: return enabled(); case SELECT: return selected(); case MIC: return microphone() && may();
+            case AGE: return store.number("age", 0) > 0 || store.flag("ageAsked", false); case LEARN: return store.has("learn"); case HEAR: return !hears() || store.flag("hearAsked", false) || Offline.of(this).ready("mn"); case ENABLE: return enabled(); case SELECT: return selected(); case MIC: return microphone() && may();
             case ACCOUNT: return TeamAuth.enabled(this) ? account.configured() && account.signedIn() : !account.configured() || account.signedIn(); default: return false;
         }
     }
@@ -306,7 +306,7 @@ public final class SetupActivity extends Activity {
             stage.setBackground(new Glass.Land(ui)); stage.addView(new Glass.Melting(ui, .32f, .56f), new FrameLayout.LayoutParams(-1, -1));
         }
         LinearLayout page = stack(); page.setPadding(ui.dp(16), ui.dp(12), ui.dp(16), ui.dp(14)); stage.addView(scroll(page), new FrameLayout.LayoutParams(-1, -1));
-        LinearLayout top = brand(single || step == Step.WELCOME ? null : new Scene.Steps(ui, 7, step.ordinal())); top.setPadding(ui.dp(6), 0, ui.dp(6), 0); page.addView(top, new LinearLayout.LayoutParams(-1, ui.dp(44)));
+        LinearLayout top = brand(single || step == Step.WELCOME ? null : new Scene.Steps(ui, 8, step.ordinal())); top.setPadding(ui.dp(6), 0, ui.dp(6), 0); page.addView(top, new LinearLayout.LayoutParams(-1, ui.dp(44)));
         temuge = new Temuge(ui); LinearLayout.LayoutParams art = new LinearLayout.LayoutParams(-1, 0, 1);
         if (step == Step.WELCOME) {
             LinearLayout words = slogan(Math.min(43, getResources().getConfiguration().screenWidthDp / 9)); words.setPadding(ui.dp(6), ui.dp(18), 0, 0); page.addView(words);
@@ -332,6 +332,12 @@ public final class SetupActivity extends Activity {
                 LinearLayout box = stack(); add(sheet, box, 10); boolean[] on = {store.flag("learn", true)}; toggle(box, "Хэв маягийг минь сур", on[0], now -> on[0] = now); box.getChildAt(0).setPadding(0, 0, 0, 0);
                 add(sheet, body("Зөвхөн энэ утсанд шифрлэгдэж үлдэнэ. Чат хадгалахгүй, бусдын мессеж, нууц үг уншихгүй. Хүссэн үедээ «Хэв маяг» хэсгээс унтраана.", 14), 6);
                 add(sheet, button("Үргэлжлүүлэх", true, () -> { store.set("learn", on[0]); next(); }), 18); break;
+            case HEAR: { // the download goes on behind the next steps
+                Voices v = Offline.of(this); boolean wifi = !Offline.metered(this); explain(sheet, "Чамайг илүү зөв ойлгоё", HEARS);
+                LinearLayout get = stack(); add(sheet, get, 10); boolean[] yes = {wifi}; toggle(get, "Монгол хэлийг татах, " + Voices.megabytes(v.size("mn")), yes[0], now -> yes[0] = now); get.getChildAt(0).setPadding(0, 0, 0, 0);
+                add(sheet, body(wifi ? "Хүлээх хэрэггүй, ард нь татна. «Яриа таних горим» хэсгээс устгаж болно." : "Одоо мобайл дата ашиглаж байна. Дараа Wi-Fi дээр «Яриа таних горим» хэсгээс татаж болно.", 14), 6);
+                add(sheet, button("Үргэлжлүүлэх", true, () -> { store.set("hearAsked", true); if (yes[0]) Getting.start(getApplicationContext(), v, "mn"); next(); }), 18); break;
+            }
             case ENABLE:
                 sheet.addView(title("Zev гараа асаая", 27)); steps(sheet, "Доорх товчийг дар", "«" + app + "»-ын ард байгаа товчлуурыг асаа", "Анхааруулга гарвал «OK» дар. Бүх гарт ижил гардаг. Zev бичсэнийг чинь хадгалахгүй");
                 add(sheet, button("Тохиргоо нээх", true, this::openKeyboards), 18); break;
@@ -461,9 +467,11 @@ public final class SetupActivity extends Activity {
         LinearLayout note = card(); add(sheet, note, 12); note.addView(title("Гараа шалгах", 20));
         keyboardTrial = pad("Энд дараад бич, эсвэл ярь…", 2); keyboardTrial.setText(trial); add(note, keyboardTrial, 12);
         if (!done(Step.LEARN)) { LinearLayout ask = card(); add(sheet, ask, 12); ask.addView(title("Бичдэг маягийг чинь сурах уу?", 20)); add(ask, body(LEARNS, 16), 6); add(ask, body("Зөвхөн энэ утсанд үлдэнэ.", 14), 4); add(ask, button("Тийм, сур", true, () -> { store.set("learn", true); show(); }), 12); add(ask, quiet("Үгүй", () -> { store.set("learn", false); show(); }), 4); }
+        else if (!done(Step.HEAR)) { Voices v = Offline.of(this); LinearLayout ask = card(); add(sheet, ask, 12); ask.addView(title("Чамайг илүү зөв ойлгоё", 20)); add(ask, body(HEARS, 16), 6); add(ask, button("Монгол хэлийг татах, " + Voices.megabytes(v.size("mn")), true, () -> { store.set("hearAsked", true); Getting.start(getApplicationContext(), v, "mn"); show(); }), 12); add(ask, quiet("Үгүй", () -> { store.set("hearAsked", true); show(); }), 4); }
         if (!done(Step.AGE)) { ages(group(sheet, null)); foot(sheet, "Эможи, тэмдэг насанд чинь таарна. Зөвхөн энэ утсанд үлдэнэ."); }
         made(sheet); if (moves) Moves.enter(ui, sheet, 0, way);
     }
+    private static final String HEARS = "Монгол хэлийг татвал Zev хоёр загвараар зэрэг сонсож, хэлснийг чинь илүү зөв бичнэ. Интернэтгүй ч ажиллана.";
     private static final String LEARNS = "«байна» гэдгийг bna гэж бичдэг бол Zev ч бас тэгж бичдэг болно.";
     private static final int[] DAILY = {2, 3, 4, 1};
     /** How it is used, right on the first page: one film after another, by itself. A tap opens the whole guide there. */

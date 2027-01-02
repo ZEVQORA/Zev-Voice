@@ -306,7 +306,7 @@ button:disabled { opacity: .5; cursor: default; }
 .steps + .hint { margin-top: 14px; }
 @media (max-width: 779px) { .steps .keys { grid-column: 2; grid-row: 3; justify-content: flex-start; margin-top: 10px; } }
 .keys.small kbd { font-size: 13px; min-width: 0; padding: 9px 12px; border-radius: 10px; box-shadow: 0 3px 0 var(--lift); }
-#use .list { margin-top: 12px; } #use .list .line { padding: 0 12px; }
+#use .card + .card, #use .list { margin-top: 12px; } #use .list .line { padding: 0 12px; }
 .person { padding: 0; } .page > h1:has(+ .card) { margin-bottom: 20px; }
 .signed .temuge { height: clamp(130px, 27vh, 340px); } .signed .stage .keys { margin-top: 14px; } .signed .facts { margin-top: 12px; } .signed .enter { margin-top: 16px; }
 .offers { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 14px; margin-bottom: 14px; }
