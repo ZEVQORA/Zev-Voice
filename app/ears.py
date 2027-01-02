@@ -19,7 +19,9 @@ _SAME = dict(zip("абвгдежзийклмнопрстуфхцчшщыэюяё
 _VOWELS = set("aeiou")
 _NEAR = {frozenset(p) for p in "bp dt gk sz bv fp xs cj xj cx jz gh kh mn zx vu tc ts".split()}
 #: How much more (or less) ours is believed when both are words: measured, docs/two-ears.md.
-PLAIN, MIXED = 40, 0
+PLAIN, MIXED = 25, 0
+#: Below this share of words in common one of them heard noise. With a microphone far away that was ours more often.
+ALIKE = 0.4
 
 
 @lru_cache(1)
@@ -159,7 +161,10 @@ def join(own: str, other: str) -> str:
         return other
     match = difflib.SequenceMatcher(None, *plain, False)
     # In plain Mongolian ours makes fewer mistakes than Gemini; among English words it is the other way round.
-    trust = MIXED if any(map(_latin, b)) else PLAIN
+    mixed = any(map(_latin, b))
+    if not mixed and match.ratio() < ALIKE:
+        return other
+    trust = MIXED if mixed else PLAIN
     out: list[str] = []
     for op, i, j, k, m in match.get_opcodes():
         mine, theirs = a[i:j], b[k:m]

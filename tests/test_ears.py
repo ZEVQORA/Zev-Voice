@@ -50,3 +50,9 @@ def test_the_server_gets_both_lists():
     folders = left_out[1:left_out.index("}")].split(",")
     assert "shared" not in folders and "shared/fonts" in folders
     assert all((ears._SHARED / f).is_file() for f in ("lexicon.tsv", "sounds.tsv"))
+
+
+def test_two_that_heard_different_things_are_not_mixed():
+    """A bad recording: a mix of the two would be a sentence nobody said."""
+    gemini = "Оройн хоолондоо халаасан цуйван иднэ."
+    assert ears.join("Урьд нь хүмүүс бага цөөн байсан", gemini) == gemini
