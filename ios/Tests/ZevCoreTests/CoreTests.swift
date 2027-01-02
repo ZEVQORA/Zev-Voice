@@ -13,7 +13,7 @@ final class Field: Editor {
 }
 final class CoreTests: XCTestCase {
     static let shared = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../../shared").standardized
-    static let words = Lexicon(words: try! Data(contentsOf: shared.appendingPathComponent("lexicon.tsv")), chat: try! Data(contentsOf: shared.appendingPathComponent("chat.tsv")), english: try! Data(contentsOf: shared.appendingPathComponent("english.tsv")))
+    static let words = Lexicon(words: try! Data(contentsOf: shared.appendingPathComponent("lexicon.tsv")), chat: try! Data(contentsOf: shared.appendingPathComponent("chat.tsv")), english: try! Data(contentsOf: shared.appendingPathComponent("english.tsv")), sounds: try! Data(contentsOf: shared.appendingPathComponent("sounds.tsv")))
 
     func make(_ english: Bool, _ convert: Bool = false) -> (Typist, Field) {
         let t = Typist(), f = Field(); t.words = Self.words; t.english = english; t.convert = convert; t.editor = f; return (t, f)
@@ -24,6 +24,12 @@ final class CoreTests: XCTestCase {
         for line in try String(contentsOf: Self.shared.appendingPathComponent("translit.tsv"), encoding: .utf8).split(separator: "\n") where !line.hasPrefix("#") {
             let p = line.split(separator: "\t").map(String.init)
             XCTAssertEqual(p[0] == "read" ? Self.words.toCyrillic(p[1]) : Translit.toLatin(p[1], nil), p[2], p[1])
+        }
+    }
+    /// English words written in Mongolian letters are known by their sound; Mongolian ones stay as they are.
+    func testEnglishByItsSound() throws {
+        for line in try String(contentsOf: Self.shared.appendingPathComponent("heard.tsv"), encoding: .utf8).split(separator: "\n") where !line.hasPrefix("#") {
+            let p = line.split(separator: "\t").map(String.init); _ = Self.words; XCTAssertEqual(Translit.toLatin(p[0], nil), p[1])
         }
     }
     /// Latin stays Latin, also in what is offered: English, or Mongolian as they spell it.

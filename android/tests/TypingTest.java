@@ -42,11 +42,13 @@ public class TypingTest {
 
     public static void main(String[] a) throws Exception {
         long started = System.nanoTime();
-        words = Lexicon.load(new FileInputStream("../shared/lexicon.tsv"), new FileInputStream("../shared/chat.tsv"), new FileInputStream("../shared/english.tsv"));
+        words = Lexicon.load(new FileInputStream("../shared/lexicon.tsv"), new FileInputStream("../shared/chat.tsv"), new FileInputStream("../shared/english.tsv"), new FileInputStream("../shared/sounds.tsv"));
         for (String line : Files.readAllLines(Paths.get("../shared/translit.tsv"), StandardCharsets.UTF_8)) {
             String[] p = line.split("\t"); if (line.startsWith("#")) continue;
             same(p[2], p[0].equals("read") ? words.toCyrillic(p[1], null) : Translit.toLatin(p[1], null), p[0] + " " + p[1]);
         }
+
+        for (String line : Files.readAllLines(Paths.get("../shared/heard.tsv"), StandardCharsets.UTF_8)) if (!line.startsWith("#")) { String[] p = line.split("\t"); same(p[1], Translit.toLatin(p[0], null), "by its sound: " + p[0]); }
 
         Snippets s = new Snippets(); for (String[] p : new String[][]{{"миний хаяг", "СБД, 1-р хороо, 5-р байр"}, {"Миний хаяг  хот", "Дархан, 7-р баг"}, {"данс", "x"}, {"гарын үсэг", "Хүндэтгэсэн,\nНэро"}, {"данс", " 5001234567 "}}) check(s.add(p[0], p[1]), "a snippet is taken");
         check(!s.add("", "x") && !s.add("...", "x") && !s.add("a", " ") && s.all.size() == 4, "a useless one is not");

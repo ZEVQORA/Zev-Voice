@@ -17,7 +17,7 @@ from dataclasses import dataclass, field
 from functools import partial
 from typing import Iterator
 
-from . import errors
+from . import ears, errors
 from .audio import AudioClip
 from .config import Settings
 from .engines.base import FOREIGN_LETTER, Recognizer, TextStage, UnavailableStage
@@ -81,7 +81,7 @@ class TranscriptionService:
         return components["asr"]["ready"], components
 
     def _run_sync(self, clip: AudioClip, output_language: str, style: str,
-                  scenario: str, words: tuple[str, ...] = (), heard: str | None = None) -> TranscriptionResult:
+                  scenario: str, words: tuple[str, ...] = (), heard: str | None = None, own: str = "") -> TranscriptionResult:
         warnings: list[dict] = []
         if self.mode == "mock":
             warnings.append(warning(
@@ -98,6 +98,11 @@ class TranscriptionService:
         if not raw:
             warnings.append(warning("no_speech_recognized", "The recognizer returned no text."))
             return TranscriptionResult(raw_text="", final_text=None, warnings=warnings)
+        if own:
+            try:
+                raw = ears.join(own, raw)
+            except Exception as exc:  # what Google heard is an answer too
+                log.error("join_failed type=%s", type(exc).__name__)
 
         if FOREIGN_LETTER.search(raw):
             warnings.append(warning("unexpected_script", "Some letters are not Mongolian or Latin; check the text."))
@@ -134,8 +139,9 @@ class TranscriptionService:
         return out
 
     async def transcribe(self, clip: AudioClip, *, output_language: str, style: str,
-                         scenario: str = "ok", words: tuple[str, ...] = (), heard: str | None = None) -> TranscriptionResult:
-        """`heard`: what was already recognized while the person spoke. Without it the whole clip is recognized now."""
+                         scenario: str = "ok", words: tuple[str, ...] = (), heard: str | None = None, own: str = "") -> TranscriptionResult:
+        """`heard`: what was already recognized while the person spoke. Without it the whole clip is recognized now.
+        `own`: what our model on the person's device heard of the same sound, already with digits and signs (ears.py)."""
         if scenario != "ok" and self.mode != "mock":
             raise ApiError(400, errors.INVALID_REQUEST, "mock_scenario is only accepted in mock mode")
         if scenario == "not_ready":
@@ -148,7 +154,7 @@ class TranscriptionService:
         if not self.recognizer.status().ready:
             raise ApiError(503, errors.ENGINE_NOT_READY, "Recognizer is not ready")
 
-        return await self._run(self._run_sync, clip, output_language, style, scenario, words, heard)
+        return await self._run(self._run_sync, clip, output_language, style, scenario, words, heard, own)
 
     async def rewrite(self, text: str, task: str, image: str | None = None) -> TranscriptionResult:
         """One text step the user asked for. The original always comes back as raw_text."""

@@ -1,6 +1,7 @@
 //! Mongolian in Latin letters ("bi margaash ochno") to Cyrillic and back. Offline, with the phones' own word list.
 //! A port of Translit.java and Lexicon.java without the learned style: all three run shared/translit.tsv.
 
+use crate::sounds;
 use std::collections::HashMap;
 use std::sync::OnceLock;
 
@@ -295,19 +296,32 @@ fn english() -> &'static HashMap<&'static str, &'static str> {
     static WORDS: OnceLock<HashMap<&'static str, &'static str>> = OnceLock::new();
     WORDS.get_or_init(|| include_str!("../../shared/english.tsv").lines().filter(|l| !l.starts_with('#')).filter_map(|l| l.split_once('\t')).flat_map(|(e, all)| all.split(' ').map(move |c| (c, e))).collect())
 }
-const ENDINGS: &str = "ууд үүд нууд нүүд чууд чүүд ийн ын йн ийг ыг йг г н д т ас эс ос өс аас ээс оос өөс гаас гээс гоос гөөс \
+const ENDINGS: &str = "ууд үүд нууд нүүд чууд чүүд ийн ын йн ийг ыг йг г н д т ад эд од өд ат эт от өт ас эс ос өс аас ээс оос өөс гаас гээс гоос гөөс \
     аар ээр оор өөр гаар гээр гоор гөөр тай тэй той гүй руу рүү луу лүү аа ээ оо өө гаа гээ гоо гөө хан хэн хон ч ийнх ынх";
 /// Mongolian endings, at most three after each other ("ууд" + "аас" + "аа"), or a verb made of the word ("тест" + "лэх").
-fn ends(rest: &str, most: u8) -> bool {
+pub(crate) fn ends(rest: &str, most: u8) -> bool {
     let mut c = rest.chars();
     rest.is_empty()
         || most == 3 && rest.chars().count() > 2 && c.next() == Some('л') && c.next().is_some_and(|v| VOWELS.contains(v))
         || most > 0 && ENDINGS.split(' ').any(|e| rest.strip_prefix(e).is_some_and(|r| ends(r, most - 1)))
 }
-/// "site" + "iin" is hard to read, so people leave a space after a vowel: "site iin", but "serveriin", "sited".
+/// "site" + "iin" is hard to read, so people leave a space after a vowel: "site iin", but "serveriin", "sited". So is
+/// "waitlistd": a "d" or "t" after two consonants stands apart.
 fn join(word: &str, ending: &str) -> String {
-    let vowel = |c: Option<char>| c.is_some_and(|c| "aeiouy".contains(c.to_ascii_lowercase()));
-    format!("{word}{}{ending}", if vowel(word.chars().last()) && vowel(ending.chars().next()) { " " } else { "" })
+    let vowel = |c: char| "aeiouy".contains(c);
+    let mut back = word.chars().rev().map(|c| c.to_ascii_lowercase());
+    let (z, y) = (back.next().unwrap_or('a'), back.next().unwrap_or('a'));
+    let apart = ending.chars().next().is_some_and(|a| if vowel(z) { vowel(a) } else { matches!(a, 'd' | 't') && (matches!(z, 'd' | 't') || !vowel(y)) });
+    format!("{word}{}{ending}", if apart { " " } else { "" })
+}
+/// An ending behind an English word. The vowel before a "d" is only there to say it: "листэд" is "list d".
+fn behind(word: &str, ending: &str) -> String {
+    let said = matches!(ending, "ад" | "эд" | "од" | "өд" | "ат" | "эт" | "от" | "өт");
+    join(word, &spelled(if said { &ending[2..] } else { ending }))
+}
+/// Not at the beginning of a sentence.
+fn inside(before: &str) -> bool {
+    before.trim_end_matches([' ', '"', '\'', '«', '(']).chars().last().is_some_and(|c| !".!?\n".contains(c))
 }
 /// Letter by letter, as most people spell it: counted in public Mongolian text in Latin letters, docs/latin.md.
 fn spelled(word: &str) -> String {
@@ -319,14 +333,22 @@ fn spelled(word: &str) -> String {
         _ => unit(u).map_or(*u, |s| s[0].0),
     }).collect()
 }
-fn latin_of(lower: &str) -> String {
+fn latin_of(lower: &str, name: bool) -> String {
     let cuts = lower.char_indices().map(|(i, _)| i).skip(2).chain([lower.len()]).collect::<Vec<_>>();
-    cuts.into_iter().rev().find_map(|i| english().get(&lower[..i]).filter(|_| ends(&lower[i..], 3)).map(|e| join(e, &spelled(&lower[i..])))).unwrap_or_else(|| spelled(lower))
+    if let Some(known) = cuts.into_iter().rev().find_map(|i| english().get(&lower[..i]).filter(|_| ends(&lower[i..], 3)).map(|e| behind(e, &lower[i..]))) {
+        return known;
+    }
+    sounds::one(lower, name).map_or_else(|| spelled(lower), |(word, ending)| behind(word, ending))
 }
 
 pub fn to_latin(text: &str) -> String {
-    let mut out = String::new();
-    for (piece, word) in pieces(text, cyrillic) {
+    let (mut out, mut at) = (String::new(), 0);
+    let all: Vec<(&str, bool)> = pieces(text, cyrillic);
+    let mut i = 0;
+    while let Some(&(piece, word)) = all.get(i) {
+        let before = &text[..at];
+        at += piece.len();
+        i += 1;
         if !word {
             out.push_str(piece);
             continue;
@@ -335,10 +357,19 @@ pub fn to_latin(text: &str) -> String {
         // "sprint-ийн" is "sprintiin", "API-ийн" keeps its line.
         if out.strip_suffix('-').is_some_and(|o| o.ends_with(|c: char| c.is_ascii_lowercase())) && ends(&lower, 3) {
             out.pop();
-            out = join(&out, &spelled(&lower));
+            out = behind(&out, &lower);
             continue;
         }
-        let made = latin_of(&lower);
+        let mut made = None;
+        if let (Some((" ", _)), Some(&(next, true))) = (all.get(i), all.get(i + 1)) { // "вэйт лист" is "waitlist"
+            let next_low = next.to_lowercase();
+            if let Some((both, ending)) = sounds::two(&lower, &next_low) {
+                made = Some(behind(both, ending));
+                at += 1 + next.len();
+                i += 2;
+            }
+        }
+        let made = made.unwrap_or_else(|| latin_of(&lower, piece.starts_with(char::is_uppercase) && inside(before)));
         let own = made != made.to_lowercase() && piece != piece.to_uppercase(); // iPhone
         out.push_str(&if own { made } else { case_like(piece, &made) });
     }
@@ -381,6 +412,14 @@ mod tests {
         for line in include_str!("../../shared/translit.tsv").lines().filter(|l| !l.starts_with('#')) {
             let p: Vec<&str> = line.split('\t').collect();
             assert_eq!(if p[0] == "read" { to_cyrillic(p[1]) } else { to_latin(p[1]) }, p[2], "{line}");
+        }
+    }
+
+    #[test]
+    fn english_is_known_by_its_sound() {
+        for line in include_str!("../../shared/heard.tsv").lines().filter(|l| !l.starts_with('#')) {
+            let (heard, latin) = line.split_once('\t').unwrap();
+            assert_eq!(to_latin(heard), latin);
         }
     }
 

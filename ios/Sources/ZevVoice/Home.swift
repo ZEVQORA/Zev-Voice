@@ -234,6 +234,9 @@ private struct Welcome: View {
     let done: () -> Void
     @State private var step = UserDefaults.standard.integer(forKey: "openStep")
     @State private var trial = ""
+    /// After the age: whether the keyboard may learn how they write. On when they come here, learned is nothing before they go on.
+    @State private var aged = false
+    @State private var learn = true
     /// Two switches have to be turned on: first the one film, then the other.
     @State private var film = 0
     var body: some View {
@@ -265,10 +268,15 @@ private struct Welcome: View {
     }
     @ViewBuilder private var content: some View {
         switch step {
+        case 1 where aged:
+            title("Бичдэг маягийг чинь сурах уу?", 27); words(OwnPage.learns)
+            Toggle("Хэв маягийг минь сур", isOn: $learn).font(.zev(17)).frame(minHeight: 44)
+            words("Зөвхөн энэ утсанд шифрлэгдэж үлдэнэ. Чат хадгалахгүй, бусдын мессеж, нууц үг уншихгүй. Хүссэн үедээ «Хэв маяг» хэсгээс унтраана.", 14)
+            Button("Үргэлжлүүлэх") { m.shared.learn = learn; next() }.buttonStyle(Press())
         case 1:
             title("Чи хэдэн настай вэ?", 27); words("Эможи, тэмдэг, Зэвийн бичих өнгө насанд чинь таарна. Зөвхөн энэ утсанд үлдэнэ.")
-            Ages(large: true) { next() }
-            Button("Алгасах", action: next).font(.zev(16, "Medium")).foregroundStyle(Brand.link).frame(maxWidth: .infinity, minHeight: 44)
+            Ages(large: true) { withAnimation(.settle) { aged = true } }
+            Button("Алгасах") { withAnimation(.settle) { aged = true } }.font(.zev(16, "Medium")).foregroundStyle(Brand.link).frame(maxWidth: .infinity, minHeight: 44)
         case 2:
             title("Zev гараа асаая", 27)
             Steps(["Доорх товчийг дар", "«Keyboards» дээр дар", "«Zev Voice», «Allow Full Access» хоёрыг асаагаад «Allow» дар", "Энд буцаж ир"])
@@ -617,6 +625,7 @@ private struct Home: View {
     @State private var trial = ""
     @State private var login = false
     @State private var asksAge = false
+    @State private var asksLearn = false
     var body: some View {
         if m.lending { Lending() } else { Temuge(pose: m.email == nil ? "wink" : "happy").frame(height: 150).arrive(0) }
         if m.configured {
@@ -637,7 +646,14 @@ private struct Home: View {
             TextField("Энд дараад бич, эсвэл ярь…", text: $trial, axis: .vertical).font(.zev(18)).lineLimit(2...6).padding(15).background(Brand.field.opacity(0.85), in: RoundedRectangle(cornerRadius: Round.control, style: .continuous))
             Button("Гараа яаж солих вэ?") { tour(Boards.on == false ? 0 : 2) }.font(.zev(16, "Medium")).foregroundStyle(Brand.link).frame(minHeight: 44)
         }.arrive(3)
-        Color.clear.frame(height: 0).onAppear { asksAge = m.shared.age == 0 }
+        Color.clear.frame(height: 0).onAppear { asksAge = m.shared.age == 0; asksLearn = !m.shared.learnAsked }
+        if asksLearn {
+            Card {
+                title("Бичдэг маягийг чинь сурах уу?", 20); words(OwnPage.learns); words("Зөвхөн энэ утсанд үлдэнэ.", 14)
+                Button("Тийм, сур") { m.shared.learn = true; withAnimation(.settle) { asksLearn = false } }.buttonStyle(Press())
+                Button("Үгүй") { m.shared.learn = false; withAnimation(.settle) { asksLearn = false } }.font(.zev(16, "Medium")).foregroundStyle(Brand.link).frame(maxWidth: .infinity, minHeight: 44)
+            }
+        }
         if asksAge { Card { title("Чи хэдэн настай вэ?", 20); words("Эможи, тэмдэг насанд чинь таарна. Зөвхөн энэ утсанд үлдэнэ.", 14); Ages {} } }
     }
 }
@@ -835,6 +851,7 @@ struct AboutCard: View {
     }
 }
 private struct OwnPage: View {
+    static let learns = "«байна» гэдгийг bna гэж бичдэг бол Zev ч бас тэгж бичдэг болно."
     @EnvironmentObject private var m: Model
     @State private var learn = false
     @State private var forgotten = false

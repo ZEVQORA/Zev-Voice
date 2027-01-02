@@ -34,7 +34,7 @@ final class Lexicon {
     private String[] mnSorted = {}, enSorted = {};
     private int[] mnScore = {}, enScore = {}; // of the sorted words: looking up thousands of them held the first letter up
 
-    static Lexicon load(InputStream words, InputStream chatWords, InputStream english) throws IOException {
+    static Lexicon load(InputStream words, InputStream chatWords, InputStream english, InputStream sounds) throws IOException {
         Lexicon x = new Lexicon();
         Map<String, List<String>> keys = new HashMap<>(), next = new HashMap<>();
         try (BufferedReader r = new BufferedReader(new InputStreamReader(words, StandardCharsets.UTF_8), 1 << 16)) {
@@ -66,6 +66,7 @@ final class Lexicon {
         Translit.english = known; Map<String, String> proper = new HashMap<>();
         for (String w : known.values()) if (!w.equals(w.toLowerCase(Locale.ROOT))) proper.put(w.toLowerCase(Locale.ROOT), w);
         Translit.proper = proper;
+        Translit.sounds = new Sounds(sounds, w -> x.mn.getOrDefault(w, -1), w -> { int at = Arrays.binarySearch(x.mnSorted, w); if (at < 0) at = -at - 1; return at < x.mnSorted.length && x.mnSorted[at].startsWith(w); });
         return x;
     }
     private static int[] scores(String[] words, Map<String, Integer> of) { int[] s = new int[words.length]; for (int i = 0; i < s.length; i++) s[i] = of.get(words[i]); return s; }

@@ -12,7 +12,7 @@ public final class Lexicon: @unchecked Sendable {
     /// Of the sorted words: looking up thousands of them held the first letter up.
     private var mnScore: [Int] = [], enScore: [Int] = [], mnLong: [Int] = []
 
-    public init(words: Data, chat chatWords: Data, english: Data) {
+    public init(words: Data, chat chatWords: Data, english: Data, sounds: Data) {
         mn.reserveCapacity(52_000); en.reserveCapacity(13_000); pairs.reserveCapacity(42_000)
         for line in words.split(separator: 10) {
             guard let a = line.firstIndex(of: 9), let z = line.lastIndex(of: 9), a < z, let score = Int(String(decoding: line[(z + 1)...], as: UTF8.self)) else { continue }
@@ -36,6 +36,11 @@ public final class Lexicon: @unchecked Sendable {
         }
         Translit.english = known
         Translit.proper = Dictionary(known.values.filter { $0 != $0.lowercased() }.map { ($0.lowercased(), $0) }, uniquingKeysWith: { a, _ in a })
+        let sorted = mnSorted
+        Translit.sounds = Sounds(sounds, common: mn) { start in
+            var low = 0, high = sorted.count; while low < high { let mid = (low + high) / 2; if Lexicon.before(sorted[mid], start) { low = mid + 1 } else { high = mid } }
+            return low < sorted.count && sorted[low].hasPrefix(start)
+        }
     }
     private static func before(_ a: String, _ b: String) -> Bool { a.utf8.lexicographicallyPrecedes(b.utf8) }
 

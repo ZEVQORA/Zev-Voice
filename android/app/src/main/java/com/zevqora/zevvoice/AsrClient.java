@@ -95,13 +95,15 @@ final class AsrClient {
     final class Live {
         private final byte[] end = new byte[0];
         private final LinkedBlockingQueue<byte[]> pieces = new LinkedBlockingQueue<>();
-        private final FutureTask<Result> work = new FutureTask<>(this::run);
+        private final FutureTask<Result> work = new FutureTask<>(this::run); private volatile java.util.function.Supplier<String> own;
 
         Live() { new Thread(work, "zev-live").start(); }
         void add(byte[] pcm, int length) { if (length > 0) pieces.add(java.util.Arrays.copyOf(pcm, length)); }
         /** Ends the recording and waits for the answer. Null: this way did not work, send the whole recording as usual. */
-        Result finish() {
-            pieces.add(end);
+        Result finish() { return finish(null); }
+        /** `own`: waits for what the phone heard of the same sound. The server joins the two (app/ears.py). */
+        Result finish(java.util.function.Supplier<String> own) {
+            this.own = own; pieces.add(end);
             try { return work.get(readMs + connectMs, TimeUnit.MILLISECONDS); }
             catch (InterruptedException | ExecutionException | TimeoutException e) { return null; }
         }
@@ -123,10 +125,14 @@ final class AsrClient {
                     return null;
                 });
                 new Thread(answer, "zev-words").start();
-                while (true) { byte[] p = pieces.take(); taken.add(p); if (canceled) return null; if (p == end) { s.send("{\"end\":true}"); break; } s.send(p); }
+                while (true) { byte[] p = pieces.take(); taken.add(p); if (canceled) return null; if (p == end) { over(s); break; } s.send(p); }
                 return answer.get(12, TimeUnit.SECONDS);
             } catch (IOException | RuntimeException | ExecutionException | TimeoutException e) { return null; }
             finally { socket = null; }
+        }
+        private void over(WebSocket s) throws IOException {
+            java.util.function.Supplier<String> mine = own; s.send(mine == null ? "{\"end\":true}" : "{\"end\":true,\"own\":true}"); if (mine == null) return;
+            new Thread(() -> { String t = mine.get(); try { s.send("{\"own\":" + Account.quote(t == null ? "" : t) + "}"); } catch (IOException | RuntimeException answered) { } }, "zev-own").start();
         }
         private Result run() throws InterruptedException {
             HttpURLConnection c = null; boolean whole = false, asked = false;

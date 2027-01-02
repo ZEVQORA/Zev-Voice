@@ -84,6 +84,16 @@ final class VoicesTests: XCTestCase {
         let both = Speech(phone: { Pretend(.failure(BackendError("voice_file"))) }, mode: .auto) { _ in throw BackendError("busy") }
         both.hear(talk); both.end(); do { _ = try await both.answer(); XCTFail() } catch { XCTAssertEqual((error as? BackendError)?.code, "busy", "what the server said") }
     }
+    /// Both hear it: the line gets what the phone heard, and the phone hears each piece once.
+    func testBothHearIt() async throws {
+        final class Line: LivePiece, @unchecked Sendable { let got = Box<[String]>([]); func hear(_ s: [Int16]) {}; func finish() async -> String? { "ганцаараа" }; func cancel() {}
+            func finish(own: Own?) async -> String? { let t = await own?() ?? "-"; got.with { $0.append(t) }; return "хоёулаа" } }
+        let line = Line(), near = Pretend(.success("утас")), s = Speech(line: { _ in line }, phone: { near }, mode: .auto) { _ in "үүл" }
+        s.hear(talk); s.end(); let a = try await s.answer(); XCTAssertEqual(a.text, "хоёулаа"); XCTAssertEqual(line.got.now, ["утас"]); XCTAssertEqual(near.heard.now, talk.count); XCTAssertFalse(s.here)
+        let broken = Speech(line: { _ in line }, phone: { Pretend(.failure(BackendError("voice_file"))) }, mode: .auto) { _ in "үүл" }
+        broken.hear(talk); broken.end(); let b = try await broken.answer(); XCTAssertEqual(b.text, "хоёулаа", "the phone could not: the server alone"); XCTAssertEqual(line.got.now, ["утас", "-"])
+        let cloud = Speech(line: { _ in line }, phone: { near }, mode: .cloud) { _ in "үүл" }; cloud.hear(talk); cloud.end(); _ = try await cloud.answer(); XCTAssertEqual(line.got.now.count, 3); XCTAssertEqual(near.heard.now, talk.count, "the server only")
+    }
     func testSlowServer() async throws {
         let s = Speech(phone: { Pretend(.success("утас")) }, mode: .auto) { _ in try await Task.sleep(nanoseconds: 60_000_000_000); return "хожуу" }
         s.hear(talk); s.end(); let from = Date(), a = try await s.answer(); XCTAssertEqual(a.text, "утас")

@@ -32,6 +32,7 @@ extensions:
       - ../shared/lexicon.tsv
       - ../shared/chat.tsv
       - ../shared/english.tsv
+      - ../shared/sounds.tsv
       - ../shared/emoji.tsv
       - ../shared/emojifind.tsv
       - ../android/app/src/main/res/drawable-nodpi/temuge_wink.webp

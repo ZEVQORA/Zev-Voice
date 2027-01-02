@@ -102,7 +102,7 @@ public final class ZevKeyboard extends InputMethodService implements KeyboardVie
         typist.english = store.flag("english", false); typist.convert = store.flag("convert", false);
         if (lexicon == null) disk.execute(() -> {
             try {
-                Lexicon loaded = Lexicon.load(getAssets().open("lexicon.tsv"), getAssets().open("chat.tsv"), getAssets().open("english.tsv"));
+                Lexicon loaded = Lexicon.load(getAssets().open("lexicon.tsv"), getAssets().open("chat.tsv"), getAssets().open("english.tsv"), getAssets().open("sounds.tsv"));
                 new Handler(Looper.getMainLooper()).post(() -> { lexicon = typist.words = loaded; refresh(); });
                 loaded.slides();
             } catch (java.io.IOException e) { /* typing works without suggestions */ }

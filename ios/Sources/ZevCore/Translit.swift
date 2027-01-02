@@ -205,19 +205,30 @@ public enum Translit {
     nonisolated(unsafe) static var english: [String: String] = [:]
     /// English words with capitals of their own: "iphone" is written "iPhone".
     nonisolated(unsafe) static var proper: [String: String] = [:]
-    private static let endings = Set(("ууд үүд нууд нүүд чууд чүүд ийн ын йн ийг ыг йг г н д т ас эс ос өс аас ээс оос өөс гаас гээс гоос гөөс "
+    /// The English words known by their sound, shared/sounds.tsv. Nil until they are read.
+    nonisolated(unsafe) static var sounds: Sounds?
+    private static let endings = Set(("ууд үүд нууд нүүд чууд чүүд ийн ын йн ийг ыг йг г н д т ад эд од өд ат эт от өт ас эс ос өс аас ээс оос өөс гаас гээс гоос гөөс "
         + "аар ээр оор өөр гаар гээр гоор гөөр тай тэй той гүй руу рүү луу лүү аа ээ оо өө гаа гээ гоо гөө хан хэн хон ч ийнх ынх").split(separator: " "))
 
     /// Mongolian endings, at most three after each other ("ууд" + "аас" + "аа"), or a verb made of the word ("тест" + "лэх").
-    private static func ends(_ rest: Substring, _ most: Int = 3) -> Bool {
+    static func ends(_ rest: Substring, _ most: Int = 3) -> Bool {
         if rest.isEmpty || most == 3 && rest.count > 2 && rest.first == "л" && "аэиоуөүяёюеыйьъ".contains(rest.dropFirst().first!) { return true }
         guard most > 0 else { return false }
         return stride(from: min(4, rest.count), to: 0, by: -1).contains { endings.contains(rest.prefix($0)) && ends(rest.dropFirst($0), most - 1) }
     }
-    /// "site" + "iin" is hard to read, so people leave a space after a vowel: "site iin", but "serveriin", "sited".
+    /// "site" + "iin" is hard to read, so people leave a space after a vowel: "site iin", but "serveriin", "sited". So is
+    /// "waitlistd": a "d" or "t" after two consonants stands apart.
     private static func join(_ word: String, _ ending: String) -> String {
-        guard let z = word.last?.lowercased(), let a = ending.first, "aeiouy".contains(z), "aeiouy".contains(a) else { return word + ending }
-        return word + " " + ending
+        guard let a = ending.first, let z = word.last?.lowercased() else { return word + ending }
+        func vowel(_ c: String) -> Bool { "aeiouy".contains(c) }
+        let y = word.dropLast().last?.lowercased() ?? "a"
+        let apart = vowel(z) ? vowel(String(a)) : (a == "d" || a == "t") && (z == "d" || z == "t" || !vowel(y))
+        return apart ? word + " " + ending : word + ending
+    }
+    /// An ending behind an English word. The vowel before a "d" is only there to say it: "листэд" is "list d".
+    private static func behind(_ word: String, _ ending: String, _ style: Style?) -> String {
+        let said = ending.count == 2 && "аэоө".contains(ending.first!) && "дт".contains(ending.last!)
+        return join(word, letters(said ? String(ending.dropFirst()) : ending, style))
     }
     /// Letter by letter, as most people spell it: counted in public Mongolian text in Latin letters, docs/latin.md.
     private static func letters(_ word: String, _ style: Style?) -> String { letters(word, style, "") }
@@ -234,13 +245,14 @@ public enum Translit {
         }
         return w
     }
-    private static func word(_ lower: String, _ style: Style?) -> String {
+    private static func word(_ lower: String, name: Bool, _ style: Style?) -> String {
         if let own = style?.spelling(lower) { return own }
         if !english.isEmpty {
             for n in stride(from: lower.count, to: 1, by: -1) {
-                if let e = english[String(lower.prefix(n))], ends(lower.dropFirst(n)) { return join(e, letters(String(lower.dropFirst(n)), style)) }
+                if let e = english[String(lower.prefix(n))], ends(lower.dropFirst(n)) { return behind(e, String(lower.dropFirst(n)), style) }
             }
         }
+        if let heard = sounds?.one(lower, name: name) { return behind(heard.word, heard.ending, style) }
         return letters(lower, style)
     }
 
@@ -253,14 +265,24 @@ public enum Translit {
             if !inside { out += piece; continue }
             let lower = piece.lowercased()
             if start > 1, c[start - 1] == 45, (97...122).contains(c[start - 2]), ends(lower[...]) { // "sprint-ийн" is "sprintiin", "API-ийн" keeps its line
-                out.removeLast(); let before = String(out.removeLast()); out += join(before, letters(lower, style)); continue
+                out.removeLast(); let before = String(out.suffix(2)); out.removeLast(before.count); out += behind(before, lower, style); continue
             }
-            let w = word(lower, style)
+            var made: String?
+            if let sounds, j + 1 < c.count, c[j] == 32, cyrillic(c[j + 1]) { // "вэйт лист" is "waitlist"
+                var k = j + 1; while k < c.count && cyrillic(c[k]) { k += 1 }
+                if let both = sounds.two(lower, String(decoding: c[(j + 1)..<k], as: UTF16.self).lowercased()) { made = behind(both.word, both.ending, style); i = k }
+            }
+            let w = made ?? word(lower, name: piece.first!.isUppercase && within(c, start), style)
             if piece.count > 1 && piece == piece.uppercased() { out += w.uppercased() }
             else if piece.first!.isUppercase && w == w.lowercased() { out += w.prefix(1).uppercased() + w.dropFirst() }
             else { out += w }
         }
         return out
+    }
+    /// Not at the beginning of a sentence.
+    private static func within(_ c: [UInt16], _ at: Int) -> Bool {
+        var at = at; while at > 0, " \"'«(".utf16.contains(c[at - 1]) { at -= 1 }
+        return at > 0 && !".!?\n".utf16.contains(c[at - 1])
     }
     /// What a finger slides for a word on the Latin keys: its letters, ө as u, never an English word.
     static func slid(_ word: String) -> String { letters(word.replacingOccurrences(of: "ө", with: "ү"), nil) }

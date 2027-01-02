@@ -5,7 +5,7 @@ use crate::net::{self, Heard, Mode};
 use serde_json::{json, Value};
 use std::io::ErrorKind;
 use std::net::TcpStream;
-use std::sync::mpsc::{Receiver, RecvTimeoutError, TryRecvError};
+use std::sync::mpsc::{channel, Receiver, RecvTimeoutError, TryRecvError};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use tungstenite::client::IntoClientRequest;
@@ -14,6 +14,8 @@ use tungstenite::{Connector, Error, Message, WebSocket};
 
 /// Called with everything heard so far in this piece.
 pub type Show = Arc<dyn Fn(&str) + Send + Sync>;
+/// Waits for what this computer heard of the same sound. The server joins the two (app/ears.py).
+pub type Own = Box<dyn FnOnce() -> String + Send>;
 /// How long to wait for words before looking for new sound again.
 const TURN: Duration = Duration::from_millis(25);
 
@@ -48,7 +50,7 @@ fn tls() -> Option<Arc<rustls::ClientConfig>> {
 }
 
 /// `pieces` ends when the recording does; `go` says that the text is wanted. Without it the user cancelled.
-pub fn listen(base: &str, bearer: &str, mode: Mode, words: &str, pieces: &Receiver<Vec<u8>>, go: &Receiver<()>, show: &Show) -> Result<Option<Heard>, Vec<Vec<u8>>> {
+pub fn listen(base: &str, bearer: &str, mode: Mode, words: &str, pieces: &Receiver<Vec<u8>>, go: &Receiver<Option<Own>>, show: &Show) -> Result<Option<Heard>, Vec<Vec<u8>>> {
     // What was taken from the queue: the ordinary way needs it from the beginning.
     let mut taken: Vec<Vec<u8>> = Vec::new();
     let Some(mut socket) = open(base, bearer) else { return Err(taken) };
@@ -57,6 +59,7 @@ pub fn listen(base: &str, bearer: &str, mode: Mode, words: &str, pieces: &Receiv
         return Err(taken);
     }
     let mut ended: Option<Instant> = None;
+    let (mine, heard) = channel();
     loop {
         while ended.is_none() {
             match pieces.try_recv() {
@@ -69,9 +72,14 @@ pub fn listen(base: &str, bearer: &str, mode: Mode, words: &str, pieces: &Receiv
                 }
                 Err(TryRecvError::Empty) => break,
                 Err(TryRecvError::Disconnected) => match go.recv_timeout(Duration::from_secs(60)) {
-                    Ok(()) => {
-                        if socket.send(Message::text(r#"{"end":true}"#)).is_err() {
+                    Ok(own) => {
+                        let end = if own.is_some() { r#"{"end":true,"own":true}"# } else { r#"{"end":true}"# };
+                        if socket.send(Message::text(end)).is_err() {
                             return Err(taken);
+                        }
+                        if let Some(own) = own {
+                            let mine = mine.clone();
+                            std::thread::spawn(move || mine.send(own()));
                         }
                         ended = Some(Instant::now());
                     }
@@ -85,6 +93,9 @@ pub fn listen(base: &str, bearer: &str, mode: Mode, words: &str, pieces: &Receiv
         }
         if ended.is_some_and(|e| e.elapsed() > Duration::from_secs(12)) {
             return Err(taken);
+        }
+        if let Ok(own) = heard.try_recv() {
+            let _ = socket.send(Message::text(json!({"own": own}).to_string()));
         }
         let message = match socket.read() {
             Ok(Message::Text(t)) => serde_json::from_str::<Value>(&t).unwrap_or_default(),
@@ -105,7 +116,7 @@ pub fn listen(base: &str, bearer: &str, mode: Mode, words: &str, pieces: &Receiv
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::sync::{mpsc::channel, Mutex};
+    use std::sync::Mutex;
 
     /// A server on this computer. `how`: what it does at the end, or when it breaks off.
     fn server(how: &'static str) -> (String, std::thread::JoinHandle<(Vec<u8>, Vec<String>)>) {
@@ -131,7 +142,8 @@ mod tests {
                     }
                     Message::Text(t) => {
                         texts.push(t.to_string());
-                        if t.contains("end") {
+                        // With a second hearing on its way the server waits for it.
+                        if t.contains(if how == "good" { "ш ш" } else { "end" }) {
                             let _ = s.send(Message::text(if how == "good" { r#"{"status":200,"mode":"asr","raw_text":"Маргааш.","final_text":"Маргааш."}"# } else { r#"{"status":429,"error":{"code":"quota_exceeded"}}"# }));
                         }
                     }
@@ -158,7 +170,7 @@ mod tests {
                 }
                 drop(sound);
                 if how != "cancelled" {
-                    let _ = go.send(());
+                    let _ = go.send((how == "good").then(|| Box::new(|| "ш ш".to_owned()) as Own));
                 }
             });
             let answer = listen(&base, "Bearer t", Mode::Tidy, "Тэнүүн", &pieces, &told, &show);
@@ -169,7 +181,7 @@ mod tests {
                     assert_eq!(answer.unwrap().unwrap().text, "Маргааш.");
                     let (sound, texts) = work.join().unwrap();
                     assert_eq!(sound, all);
-                    assert!(texts[0].contains("Тэнүүн") && texts[0].contains("natural") && texts[2] == format!("Bearer t {}", net::APP));
+                    assert!(texts[0].contains("Тэнүүн") && texts[0].contains("natural") && texts[1] == r#"{"end":true,"own":true}"# && texts[2] == r#"{"own":"ш ш"}"# && texts[3] == format!("Bearer t {}", net::APP));
                     assert!(shown.lock().unwrap().contains(&"маргааш".to_owned()));
                 }
                 "cancelled" => assert!(answer.unwrap().is_none()),

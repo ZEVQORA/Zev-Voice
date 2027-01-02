@@ -1,6 +1,6 @@
 //! HTTPS calls. Nothing said or typed is ever logged.
 
-use crate::live::Show;
+use crate::live::{Own, Show};
 use crate::mic;
 use serde_json::Value;
 use std::io::{Cursor, Read};
@@ -339,7 +339,7 @@ fn edited(status: u16, body: &Value) -> Result<Edited, String> {
 /// Sound on its way to the server while the user still speaks, so that almost nothing is left to send after
 /// the last word. Dropping it breaks the request off: the server counts and keeps nothing of it.
 pub struct Upload {
-    go: Sender<()>,
+    go: Sender<Option<Own>>,
     answer: Receiver<Option<Result<Heard, String>>>,
 }
 
@@ -348,7 +348,7 @@ struct Live {
     pieces: Receiver<Vec<u8>>,
     /// The end of the form, sent only after `go`. Without `go` the user cancelled.
     end: Option<Vec<u8>>,
-    go: Receiver<()>,
+    go: Receiver<Option<Own>>,
 }
 
 impl Read for Live {
@@ -383,8 +383,8 @@ impl Upload {
         (Self { go, answer }, sound)
     }
     /// None: this way did not work, send the whole recording as usual.
-    pub fn finish(self) -> Option<Result<Heard, String>> {
-        let _ = self.go.send(());
+    pub fn finish(self, own: Option<Own>) -> Option<Result<Heard, String>> {
+        let _ = self.go.send(own);
         self.answer.recv_timeout(Duration::from_secs(30)).unwrap_or(None)
     }
 }
@@ -394,7 +394,7 @@ fn live(
     words: &str,
     token: impl FnOnce() -> Result<String, &'static str>,
     pieces: Receiver<Vec<u8>>,
-    go: Receiver<()>,
+    go: Receiver<Option<Own>>,
     show: &Show,
 ) -> Option<Result<Heard, String>> {
     let base = api();
@@ -561,7 +561,7 @@ mod tests {
                 drop(upload);
                 None
             } else {
-                upload.finish()
+                upload.finish(None)
             };
             (answer, work.join().unwrap())
         };

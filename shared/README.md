@@ -6,6 +6,9 @@ Used by both the Android and the iOS keyboard. Both read these files on the phon
 |---|---|
 | `lexicon.tsv` | Word and word-pair frequencies, Mongolian and English. Built by `tools/lexicon/build.py` |
 | `chat.tsv` | Hand-written chat spellings, such as `bn` and `bnu` |
+| `english.tsv` | Loanwords by hand: how they are written in Cyrillic and in English |
+| `sounds.tsv` | 12,000 English words, how common and how each is said. Built by `tools/english/sounds.py` |
+| `heard.tsv` | English words known by their sound: what Cyrillic becomes in Latin letters. Java, Swift and Rust must pass |
 | `translit.tsv` | Golden cases that the Java and the Swift code must both pass |
 | `mail.tsv` | Misspelled Gmail addresses that no letter reaches, refused when an account is made: the apps and the site |
 | `glide.tsv` | Words slid over the keys: keyboard, word before, what must be read, the way of the finger. The ways are made up, with a real finger's misses; nobody's swipes are in it |

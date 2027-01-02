@@ -316,3 +316,33 @@ def test_silence_is_not_given_to_the_model_that_is_paid_by_the_minute(app):
         assert seen["sound"] == 32_000 * 3.2
         _, last = speak(api, head, tone(3, 0))
         assert last["error"]["code"] == "audio_empty" and counter.spent == [3.2] and not ordinary.heard
+
+
+def joined(api, head, last, *then):
+    with api.websocket_connect("/v1/live", headers=head) as ws:
+        ws.send_json({})
+        ws.send_bytes(tone(1))
+        ws.send_json(last)
+        for t in then:
+            ws.send_text(t)
+        while "status" not in (m := ws.receive_json()):
+            pass
+        return m
+
+
+def test_what_the_device_heard_is_joined_with_what_google_heard(app):
+    own = '{"own":"Чи тэр видеог үзсэн үү? Ёстой инээтэй байсан шүү."}'
+    with google(("Читэр видеог үзсэн үү? ", "Ёстой инээтай байсан шүү.")) as (live, _):
+        api, head, ordinary, counter = app(live)
+        assert joined(api, head, {"end": True, "own": True}, own)["raw_text"] == "Чи тэр видеог үзсэн үү? Ёстой инээтэй байсан шүү."
+        assert joined(api, head, {"end": True})["raw_text"] == "Читэр видеог үзсэн үү? Ёстой инээтай байсан шүү."
+        assert ordinary.heard == [] and len(counter.spent) == 2
+
+
+@pytest.mark.parametrize("bad", ["", "[]", '{"own":7}', '{"own":"' + "а" * 2_001 + '"}'])
+def test_a_wrong_or_missing_second_hearing_changes_nothing(app, bad):
+    with google(("Сайн байна уу",)) as (live, _):
+        api, head, *_ = app(live)
+        begun = time.perf_counter()
+        assert joined(api, head, {"end": True, "own": True}, *([bad] if bad else []))["raw_text"] == "Сайн байна уу"
+        assert time.perf_counter() - begun < 3
