@@ -237,6 +237,9 @@ private struct Welcome: View {
     /// After the age: whether the keyboard may learn how they write. On when they come here, learned is nothing before they go on.
     @State private var aged = false
     @State private var learn = true
+    /// And then whether the phone fetches Mongolian, so that two models listen.
+    @State private var learned = false
+    @State private var fetch = true
     /// Two switches have to be turned on: first the one film, then the other.
     @State private var film = 0
     var body: some View {
@@ -268,11 +271,16 @@ private struct Welcome: View {
     }
     @ViewBuilder private var content: some View {
         switch step {
+        case 1 where learned:
+            title(Hearing.ask, 27); words(Hearing.why)
+            Toggle("Монгол хэлийг татах, \(Voices.megabytes(m.voices.size("mn")))", isOn: $fetch).font(.zev(17)).frame(minHeight: 44)
+            words(Net.shared.paid ? "Одоо мобайл дата ашиглаж байна. Дараа Wi-Fi дээр «Яриа таних горим» хэсгээс татаж болно." : "Хүлээх хэрэггүй, ард нь татна. «Яриа таних горим» хэсгээс устгаж болно.", 14)
+            Button("Үргэлжлүүлэх") { m.shared.hearAsked = true; if fetch { m.getVoice("mn") }; next() }.buttonStyle(Press())
         case 1 where aged:
             title("Бичдэг маягийг чинь сурах уу?", 27); words(OwnPage.learns)
             Toggle("Хэв маягийг минь сур", isOn: $learn).font(.zev(17)).frame(minHeight: 44)
             words("Зөвхөн энэ утсанд шифрлэгдэж үлдэнэ. Чат хадгалахгүй, бусдын мессеж, нууц үг уншихгүй. Хүссэн үедээ «Хэв маяг» хэсгээс унтраана.", 14)
-            Button("Үргэлжлүүлэх") { m.shared.learn = learn; next() }.buttonStyle(Press())
+            Button("Үргэлжлүүлэх") { m.shared.learn = learn; if m.asksHear { fetch = !Net.shared.paid; withAnimation(.settle) { learned = true } } else { next() } }.buttonStyle(Press())
         case 1:
             title("Чи хэдэн настай вэ?", 27); words("Эможи, тэмдэг, Зэвийн бичих өнгө насанд чинь таарна. Зөвхөн энэ утсанд үлдэнэ.")
             Ages(large: true) { withAnimation(.settle) { aged = true } }
@@ -626,6 +634,7 @@ private struct Home: View {
     @State private var login = false
     @State private var asksAge = false
     @State private var asksLearn = false
+    @State private var asksHear = false
     var body: some View {
         if m.lending { Lending() } else { Temuge(pose: m.email == nil ? "wink" : "happy").frame(height: 150).arrive(0) }
         if m.configured {
@@ -646,12 +655,19 @@ private struct Home: View {
             TextField("Энд дараад бич, эсвэл ярь…", text: $trial, axis: .vertical).font(.zev(18)).lineLimit(2...6).padding(15).background(Brand.field.opacity(0.85), in: RoundedRectangle(cornerRadius: Round.control, style: .continuous))
             Button("Гараа яаж солих вэ?") { tour(Boards.on == false ? 0 : 2) }.font(.zev(16, "Medium")).foregroundStyle(Brand.link).frame(minHeight: 44)
         }.arrive(3)
-        Color.clear.frame(height: 0).onAppear { asksAge = m.shared.age == 0; asksLearn = !m.shared.learnAsked }
+        Color.clear.frame(height: 0).onAppear { asksAge = m.shared.age == 0; asksLearn = !m.shared.learnAsked; asksHear = m.asksHear }
         if asksLearn {
             Card {
                 title("Бичдэг маягийг чинь сурах уу?", 20); words(OwnPage.learns); words("Зөвхөн энэ утсанд үлдэнэ.", 14)
                 Button("Тийм, сур") { m.shared.learn = true; withAnimation(.settle) { asksLearn = false } }.buttonStyle(Press())
                 Button("Үгүй") { m.shared.learn = false; withAnimation(.settle) { asksLearn = false } }.font(.zev(16, "Medium")).foregroundStyle(Brand.link).frame(maxWidth: .infinity, minHeight: 44)
+            }
+        }
+        if asksHear, !asksLearn {
+            Card {
+                title(Hearing.ask, 20); words(Hearing.why)
+                Button("Монгол хэлийг татах, \(Voices.megabytes(m.voices.size("mn")))") { m.shared.hearAsked = true; m.getVoice("mn"); withAnimation(.settle) { asksHear = false } }.buttonStyle(Press())
+                Button("Үгүй") { m.shared.hearAsked = true; withAnimation(.settle) { asksHear = false } }.font(.zev(16, "Medium")).foregroundStyle(Brand.link).frame(maxWidth: .infinity, minHeight: 44)
             }
         }
         if asksAge { Card { title("Чи хэдэн настай вэ?", 20); words("Эможи, тэмдэг насанд чинь таарна. Зөвхөн энэ утсанд үлдэнэ.", 14); Ages {} } }

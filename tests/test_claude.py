@@ -8,10 +8,11 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
 
-from app import telemetry
+from app import errors, telemetry
 from app.config import Settings
 from app.engines import ClaudeTextStage, GeminiTextStage, build_editor
 from app.engines.gemini_text import NeedsText
+from app.errors import ApiError
 
 CLAUDE_KEY = "sk-ant-api03-" + "x" * 40
 
@@ -168,3 +169,33 @@ def test_settings(caplog):
     assert type(editor(ZEV_CLAUDE_API_KEY="AIzaWrong")) is GeminiTextStage and "claude_key_unusable" in caplog.text and "AIzaWrong" not in caplog.text
     claude = editor(ZEV_CLAUDE_API_KEY=CLAUDE_KEY, ZEV_CLAUDE_MODEL="claude-haiku-5-5")
     assert type(claude) is ClaudeTextStage and claude._claude_model == claude._claude_fast == "claude-haiku-5-5"
+
+
+def test_google_chooses_between_two_hearings_and_claude_only_when_google_is_full(both, monkeypatch):
+    s = stage(both, "claude-sonnet-5-6", claude_fast="claude-haiku-5-5")
+    monkeypatch.setattr(GeminiTextStage, "_ask", lambda *_, **__: "Маргааш  уулзъя.\n")
+    assert s.choose("Маргаш уулзъя", "Маргааш уулзая") == "Маргааш уулзъя." and not both.asked
+
+    def no(code):
+        def ask(*_, **__):
+            raise ApiError(503 if code == errors.BUSY else 504, code, "no")
+        return ask
+    monkeypatch.setattr(GeminiTextStage, "_ask", no(errors.TIMEOUT))
+    with pytest.raises(ApiError):  # enough time has gone by
+        s.choose("Маргаш уулзъя", "Маргааш уулзая")
+    assert not both.asked
+    monkeypatch.setattr(GeminiTextStage, "_ask", no(errors.BUSY))
+    both.claude = [(200, ("end_turn", "Маргааш уулзъя."))]
+    assert s.choose("Маргаш уулзъя", "Маргааш уулзая") == "Маргааш уулзъя."
+    body = both.asked[0][1]
+    assert body["model"] == "claude-sonnet-5-6" and "format" not in body["output_config"]
+    assert body["messages"][0]["content"][0]["text"] == "1: Маргааш уулзая\n2: Маргаш уулзъя"
+    many, both.asked[:] = s._chosen, []
+    s._chosen = [time.monotonic()] * 40
+    with pytest.raises(ApiError):  # the rest of the credit is for Zev's answers
+        s.choose("Маргаш уулзъя", "Маргааш уулзая")
+    assert not both.asked
+    s._chosen = many
+    both.claude = [(400, "")]  # no credit: the rule of ears.py joins them
+    with pytest.raises(ApiError):
+        s.choose("Маргаш уулзъя", "Маргааш уулзая")

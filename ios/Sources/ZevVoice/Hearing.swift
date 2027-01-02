@@ -10,6 +10,8 @@ import ZevNear
 /// the computer. The words are heard in the app, which holds the microphone for the keyboard (VoiceLink).
 enum Hearing {
     static let name = "Яриа таних горим"
+    static let ask = "Чамайг илүү зөв ойлгоё"
+    static let why = "Монгол хэлийг татвал Zev хоёр загвараар зэрэг сонсож, хэлснийг чинь илүү зөв бичнэ. Интернэтгүй ч ажиллана."
     static let modes: [(name: String, about: String)] = [
         ("Автомат", "Хэл татвал илүү зөв танина, интернэтгүй ч ажиллана."), ("Зөвхөн офлайн", "Таны яриа төхөөрөмжөөс гарахгүй."), ("Үүлэн үйлчилгээ", "Интернэт ашиглан яриаг танина.")]
     #if canImport(ZevNear) && !STORE
@@ -47,6 +49,8 @@ extension Model {
     /// Nothing that is said leaves the phone: no account and no yes is needed.
     var alone: Bool { Hearing.can && shared.hear == .phone }
     var mayRead: Bool { alone || shared.maySend }
+    /// Asked once, in the set-up or on the first page.
+    var asksHear: Bool { Hearing.can && !shared.hearAsked && !voices.ready("mn") && getting.pack == nil }
     /// The phone listens, and the server is not asked.
     var phoneNow: Bool {
         guard Hearing.can else { return false }

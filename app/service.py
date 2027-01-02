@@ -99,10 +99,7 @@ class TranscriptionService:
             warnings.append(warning("no_speech_recognized", "The recognizer returned no text."))
             return TranscriptionResult(raw_text="", final_text=None, warnings=warnings)
         if own:
-            try:
-                raw = ears.join(own, raw)
-            except Exception as exc:  # what Google heard is an answer too
-                log.error("join_failed type=%s", type(exc).__name__)
+            raw = self._both(own, raw)
 
         if FOREIGN_LETTER.search(raw):
             warnings.append(warning("unexpected_script", "Some letters are not Mongolian or Latin; check the text."))
@@ -115,6 +112,22 @@ class TranscriptionService:
             text = self._apply(self.translator, text, "translation", warnings,
                                force_off=scenario == "stage_unavailable")
         return TranscriptionResult(raw_text=raw, final_text=text, warnings=warnings)
+
+    def _both(self, own: str, other: str) -> str:
+        """One text out of what our model and Gemini heard. Whatever goes wrong, what Gemini heard is an answer too."""
+        try:
+            if ears.unsure(own, other) and self.editor.status().ready:
+                try:
+                    text = self.editor.choose(own, other)
+                    if ears.heard(text, own, other):
+                        return signs(write_digits(text))
+                    log.warning("choice_refused")
+                except Exception as exc:
+                    log.warning("choice_failed type=%s", type(exc).__name__)
+            return ears.join(own, other)
+        except Exception as exc:
+            log.error("join_failed type=%s", type(exc).__name__)
+            return other
 
     @staticmethod
     def _apply(stage: TextStage, text: str, label: str, warnings: list[dict],

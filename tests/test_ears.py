@@ -56,3 +56,56 @@ def test_two_that_heard_different_things_are_not_mixed():
     """A bad recording: a mix of the two would be a sentence nobody said."""
     gemini = "Оройн хоолондоо халаасан цуйван иднэ."
     assert ears.join("Урьд нь хүмүүс бага цөөн байсан", gemini) == gemini
+
+
+OWN, GEMINI = "Өнөөдөр хоолон дээр халуун пирошки идэх", "Өнөөдрийн хоол дээр халуун пирожки идэх"
+
+
+def test_a_model_is_asked_only_where_they_really_differ():
+    assert ears.unsure(OWN, GEMINI)
+    assert not ears.unsure("Сайн байна уу найз", "Сайн байна уу, найз аа?".replace(" аа", ""))
+    assert not ears.unsure("Маргааш уулзах уу", "Маргааш уулзъя уу")  # one word
+    assert not ears.unsure("", "Сайн уу") and not ears.unsure("Сайн уу", "")
+    assert not ears.unsure("Привет как дила преходи севодня", "Привет, как дела? Приходи сегодня.")
+    assert not ears.unsure("өнөөдөр ажил хийнэ " * 50, "маргааш сургууль явна " * 50)
+
+
+@pytest.mark.parametrize("text, own, gemini, good", [
+    ("Өнөөдрийн хоолон дээр халуун пирожки идэх", OWN, GEMINI, True),
+    ("Өнөөдрийн хоолон дээр халуун пирожки идэх шдээ гэж найз хэлсэн", OWN, GEMINI, False),  # more than was said
+    ("Өнөөдрийн хоолон дээр халуун кофе идэх", OWN, GEMINI, False),  # a word nobody heard
+    ("Халуун пирожки", OWN, GEMINI, False),  # most of it gone
+    ("15 цагт уулзах уу", "15 цагт уулзахуу", "16 цагт уулзах уу", True),
+    ("17 цагт уулзах уу", "15 цагт уулзахуу", "16 цагт уулзах уу", False),  # a number nobody said
+    ("", OWN, GEMINI, False),
+])
+def test_only_what_somebody_heard_gets_through(text, own, gemini, good):
+    assert ears.heard(text, own, gemini) is good
+
+
+class Chooser:
+    def __init__(self, answer):
+        self.answer, self.asked = answer, 0
+
+    def status(self):
+        from app.engines import ComponentStatus
+        return ComponentStatus(True, "test")
+
+    def choose(self, own, other):
+        self.asked += 1
+        if isinstance(self.answer, Exception):
+            raise self.answer
+        return self.answer
+
+
+@pytest.mark.parametrize("answer, text", [
+    ("Өнөөдрийн хоолон дээр халуун пирожки идэх", "Өнөөдрийн хоолон дээр халуун пирожки идэх"),
+    ("Уучлаарай, би үүнийг мэдэхгүй байна.", ears.join(OWN, GEMINI)),
+    (RuntimeError("down"), ears.join(OWN, GEMINI)),
+])
+def test_without_a_good_choice_the_two_are_joined_by_rule(answer, text):
+    from app.service import TranscriptionService
+    service = TranscriptionService.__new__(TranscriptionService)
+    service.editor = Chooser(answer)
+    assert service._both(OWN, GEMINI) == text
+    assert service._both("Сайн уу", "Сайн уу") == "Сайн уу" and service.editor.asked == 1

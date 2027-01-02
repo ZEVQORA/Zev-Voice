@@ -505,6 +505,10 @@ async function hearing(all) {
   voices = all || await invoke("voice_list");
   document.querySelector('.open[value="hear"]').hidden = !voices;
   if (!voices) return;
+  const mn = voices.find((v) => v.pack === "mn"), answered = (get) => { localStorage.setItem("better", "1"); $("better").hidden = true; if (get) invoke("voice_file", { action: "get", pack: "mn" }); };
+  $("better").hidden = !mn || mn.ready || mn.coming !== null || !!localStorage.getItem("better"); // asked once
+  if (mn) $("betteryes").textContent = `Монгол хэлийг татах, ${Math.round(mn.bytes / 1e6)} MB`;
+  $("betteryes").onclick = () => answered(true); $("betterno").onclick = () => answered(false);
   const ways = $("hearways"), which = $("voicepick"), files = $("voicefiles"), here = voices.filter((v) => v.ready).flatMap((v) => v.langs), set = async (hear, voice) => { await invoke("set_hear", { hear, voice }); await draw(); hearing(); };
   ways.replaceChildren(); which.replaceChildren(); files.replaceChildren();
   for (const [way, name, about] of WAYS) pick(ways, name, about, way === now.hear, () => set(way, now.voice));
