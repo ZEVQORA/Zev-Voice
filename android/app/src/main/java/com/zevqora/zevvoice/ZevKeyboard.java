@@ -163,7 +163,13 @@ public final class ZevKeyboard extends InputMethodService implements KeyboardVie
         if (voices == null) { voices = Offline.of(this); nearby = new Here(this); } return !voices.langs().isEmpty();
     }
     private boolean phoneNow() { int mode = store.number("hear", Voices.AUTO); return Voices.phone(mode, near(), refusal() == null, mode != Voices.AUTO || Offline.online(this), SystemClock.elapsedRealtime() < trouble); }
-    @Override public void onFinishInputView(boolean finishingInput) { handler.postDelayed(leave, 60_000); hunt = null; handler.removeCallbacks(rest); rests = false; if (asking) { asking = false; aim(); } save(); if (fresh) { fresh = false; String now = String.join(" ", lately); disk.execute(() -> store.secret("recent", now)); } reset(null); super.onFinishInputView(finishingInput); }
+    @Override public void onFinishInputView(boolean finishingInput) { handler.postDelayed(leave, 60_000); hunt = null; handler.removeCallbacks(rest); rests = false; if (asking) { asking = false; aim(); } save(); if (fresh) { fresh = false; String now = String.join(" ", lately); disk.execute(() -> store.secret("recent", now)); } bring(); reset(null); super.onFinishInputView(finishingInput); }
+    private long brought;
+    /** Mongolian for hearing with two ears, when the app was set up away from Wi-Fi. Looked at once an hour, never while somebody types. */
+    private void bring() {
+        long t = android.os.SystemClock.elapsedRealtime(); if (brought > 0 && t - brought < 3_600_000) return; brought = t;
+        disk.execute(() -> { if (store.flag("welcomed", false)) SetupActivity.Getting.settle(getApplicationContext(), store); });
+    }
     @Override public void onFinishInput() { reset(null); super.onFinishInput(); }
     @Override public void onWindowHidden() { reset(null); super.onWindowHidden(); }
     @Override public void onUnbindInput() { reset(null); super.onUnbindInput(); }

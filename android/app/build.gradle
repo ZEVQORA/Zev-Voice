@@ -29,8 +29,8 @@ android {
         applicationId (preview ? 'com.zevqora.zevvoice.preview017' : 'com.zevqora.zevvoice')
         minSdk 26
         targetSdk 36
-        versionCode 38
-        versionName '0.38'
+        versionCode 39
+        versionName '0.39'
         testInstrumentationRunner 'com.zevqora.zevvoice.OfflineOnDevice' // android/tests/offline.sh
         manifestPlaceholders = [zevFirebaseKey: firebaseKey, zevApiBaseUrl: releaseApi, appLabel: (preview ? 'Zev Voice Preview' : 'Zev Voice')]
     }

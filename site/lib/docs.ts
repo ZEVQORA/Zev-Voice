@@ -15,7 +15,7 @@ export const DOCS: Record<Lang, Docs> = {
     title: "Заавар", lead: "Юу хийхээ сонгоорой.", back: "Заавар", next: "Дараагийнх", faq: "Асуулт, хариулт", on: { phone: "Утас", computer: "Компьютер" },
     topics: {
       start: { name: "Эхлэх", short: "Татаад яриад эхэлнэ", steps: {
-        phone: ["Аппаа татаж суулгана.", "Бүртгүүлээд имэйлээ баталгаажуулна.", "Апп гараа асаахыг алхам алхмаар харуулна.", "«Монгол хэлийг татах»-ыг асаалттай үлдээвэл илүү зөв танина."],
+        phone: ["Аппаа татаж суулгана.", "Бүртгүүлээд имэйлээ баталгаажуулна.", "Апп гараа асаахыг алхам алхмаар харуулна.", "Wi-Fi дээр монгол хэл өөрөө татагдана. Тэгвэл илүү зөв танина."],
         computer: ["Аппаа татаж суулгана.", "Бүртгүүлээд имэйлээ баталгаажуулна.", "«Зөвшөөрөх» дарна.", "Бичих газраа дараад ярина."] }, more: ["Татах", "/download"] },
       speak: { name: "Ярьж бичих", short: "Хэлснийг тань бичнэ", steps: {
         phone: ["Бичих газраа дарж Zev гараа нээнэ.", "Цэнхэр товчийг дараад ярина.", "Дахин дарахад бичвэр орно."],
@@ -69,7 +69,7 @@ export const DOCS: Record<Lang, Docs> = {
     title: "Guide", lead: "What would you like to do?", back: "Guide", next: "Next", faq: "Questions, answered", on: { phone: "Phone", computer: "Computer" },
     topics: {
       start: { name: "Get started", short: "Download it and speak", steps: {
-        phone: ["Download and install the app.", "Sign up and confirm your email.", "The app shows you how to turn the keyboard on.", "Leave the Mongolian download on: you are understood better."],
+        phone: ["Download and install the app.", "Sign up and confirm your email.", "The app shows you how to turn the keyboard on.", "On Wi-Fi Mongolian downloads by itself: you are understood better."],
         computer: ["Download and install the app.", "Sign up and confirm your email.", "Press “Зөвшөөрөх” to agree.", "Click where you want to write, and speak."] }, more: ["Download", "/download"] },
       speak: { name: "Speak to write", short: "It writes what you say", steps: {
         phone: ["Tap where you write and open the Zev keyboard.", "Press the blue button and speak.", "Press again and the text goes in."],

@@ -3,7 +3,7 @@
 Our own model (native/zev-asr, on the person's device) knows Mongolian well and few English words; Gemini knows English words
 and sometimes turns a Mongolian word into another. `join` goes through both word by word. Where they agree, that is it. Where
 they differ, English that sounds the same is taken from Gemini, and otherwise the reading that is a word, is common and goes
-with the word before it. Where they differ in more than a word, a light text model may say which was said (`unsure`, then
+with the word before it. Where they differ in more than two words, a light model that hears the sound may choose (`unsure`, then
 `choose` in engines/gemini_text.py); `heard` lets through only what at least one of the two heard. Measured in docs/two-ears.md.
 """
 
@@ -23,6 +23,8 @@ _NEAR = {frozenset(p) for p in "bp dt gk sz bv fp xs cj xj cx jz gh kh mn zx vu 
 PLAIN, MIXED = 25, 0
 #: Below this share of words in common one of them heard noise. With a microphone far away that was ours more often.
 ALIKE = 0.4
+#: So many differing words are worth a question: with 2, as before, 3 in 10 more were asked and nothing was better for it.
+ASK = 2.5
 #: Longer than this is not asked about: the answer would take too long to wait for.
 MOST = 120
 
@@ -165,11 +167,13 @@ def _words(text: str) -> list[str]:
 
 
 def unsure(own: str, other: str) -> bool:
-    """Do they differ in so many words that it is worth half a second to ask? A word alone is left to `join`."""
+    """Do they differ in so many words that it is worth waiting for an answer? A word or two are left to `join`, which is as
+    good there. A word that only one of them heard counts half: it is mostly a small one (docs/two-ears.md)."""
     a, b = _words(own), _words(other)
     if not a or not b or len(b) > MOST or not _ours(own):
         return False
-    return sum(max(j - i, m - k) for op, i, j, k, m in difflib.SequenceMatcher(None, a, b, False).get_opcodes() if op != "equal") > 1
+    return sum(max(j - i, m - k) / (1 if op == "replace" else 2)
+               for op, i, j, k, m in difflib.SequenceMatcher(None, a, b, False).get_opcodes() if op != "equal") >= ASK
 
 
 def heard(text: str, own: str, other: str) -> bool:

@@ -259,7 +259,7 @@ $("out").onclick = () => { const s = now.style; s.words.length || s.snippets.len
 $("outkeep").onclick = () => leave("parting", "sign_out");
 $("outclean").onclick = () => leave("parting", "sign_out_clean");
 $("outstay").onclick = () => asks(false);
-const agree = (yes) => invoke("agree", { yes }).then(draw);
+const agree = (yes) => invoke("agree", { yes }).then(draw).then(() => hearing());
 $("yes").onclick = () => agree(true);
 $("agreed").onchange = (e) => agree(e.target.checked);
 const parting = (on) => { $("goodbye").hidden = !on; $("leave").hidden = on; $("proof").value = ""; if (on && !now.google) $("proof").focus(); };
@@ -501,14 +501,22 @@ $("fileless").onclick = async () => {
 const LANGS = { mn: "Монгол", en: "English", ru: "Русский" };
 let voices;
 const pick = (group, text, about, on, click) => { const b = document.createElement("button"), s = document.createElement("span"); b.className = "line pick"; b.setAttribute("role", "radio"); b.setAttribute("aria-checked", on); s.textContent = text; if (about) s.append(Object.assign(document.createElement("small"), { textContent: about })); b.append(s); b.onclick = click; group.append(b); };
+/** Mongolian is there from the start: it comes by itself once the person said yes, and is left alone when they stopped it or took it off. */
+let began = false, here = false;
+const left = (pack) => pack === "mn" && localStorage.setItem("better", "1");
+function better(mn) {
+  const coming = !!mn && mn.coming !== null, wanted = !!mn && now.agreed && now.hear !== "cloud" && !mn.ready && !localStorage.getItem("better");
+  here = mn?.ready ? here : coming;
+  $("better").hidden = !coming && !(wanted && mn.failed) && !(here && mn?.ready); $("betterrow").hidden = !mn?.failed || coming;
+  $("betterhow").textContent = coming ? `Татаж байна… ${mn.coming}%` : mn?.failed ? say(mn.failed) : "Монгол хэл бэлэн боллоо.";
+  $("betteryes").onclick = () => invoke("voice_file", { action: "get", pack: "mn" }); $("betterno").onclick = () => { left("mn"); hearing(); };
+  if (wanted && !coming && !began) { began = true; invoke("voice_file", { action: "get", pack: "mn" }); }
+}
 async function hearing(all) {
   voices = all || await invoke("voice_list");
   document.querySelector('.open[value="hear"]').hidden = !voices;
   if (!voices) return;
-  const mn = voices.find((v) => v.pack === "mn"), answered = (get) => { localStorage.setItem("better", "1"); $("better").hidden = true; if (get) invoke("voice_file", { action: "get", pack: "mn" }); };
-  $("better").hidden = !mn || mn.ready || mn.coming !== null || !!localStorage.getItem("better"); // asked once
-  if (mn) $("betteryes").textContent = `Монгол хэлийг татах, ${Math.round(mn.bytes / 1e6)} MB`;
-  $("betteryes").onclick = () => answered(true); $("betterno").onclick = () => answered(false);
+  better(voices.find((v) => v.pack === "mn"));
   const ways = $("hearways"), which = $("voicepick"), files = $("voicefiles"), here = voices.filter((v) => v.ready).flatMap((v) => v.langs), set = async (hear, voice) => { await invoke("set_hear", { hear, voice }); await draw(); hearing(); };
   ways.replaceChildren(); which.replaceChildren(); files.replaceChildren();
   for (const [way, name, about] of WAYS) pick(ways, name, about, way === now.hear, () => set(way, now.voice));
@@ -521,6 +529,7 @@ async function hearing(all) {
     b.textContent = coming ? "Болих" : v.ready ? "Устгах" : v.failed ? "Дахин" : "Татах";
     b.onclick = async () => {
       if (v.ready && !b.sure) { b.sure = true; b.textContent = "Устгах уу?"; return setTimeout(() => { b.sure = false; if (b.isConnected) b.textContent = "Устгах"; }, 4000); }
+      if (coming || v.ready) left(v.pack);
       await invoke("voice_file", { action: coming ? "stop" : v.ready ? "remove" : "get", pack: v.pack }); if (coming || v.ready) hearing();
     };
     line.append(s, b); files.append(line);

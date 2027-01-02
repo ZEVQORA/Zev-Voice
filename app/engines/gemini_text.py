@@ -37,6 +37,7 @@ PROMPTS = {
               "Names and numbers stay as heard.\n"
               "- English words in Latin letters with the Mongolian ending after a hyphen (server-ийг).\n"
               "Answer with the sentence only.",
+    "listen": "\nYou also get the sound itself. Listen first, then use the two texts as help: the sound decides.",
     "natural": _COMMON + "Clean up this Mongolian speech transcript. Remove filler sounds (ааа, эээ, өө), stutters and "
                "accidental repeats. Fix punctuation, capitals and clear spelling slips. Keep every other word, the word "
                "order, the tone and any English words as they are. Write numbers the way they are written in the input.",
@@ -386,9 +387,10 @@ class GeminiTextStage:
             raise ValueError(f"changed_{reason}")
         return out
 
-    def choose(self, own: str, other: str) -> str:
-        """Which words were said, when our model and Gemini heard the same sound differently. The caller checks it (ears.heard)."""
-        return " ".join(self._ask(f"1: {other}\n2: {own}", prompt="choose").split())
+    def choose(self, own: str, other: str, sound: str | None = None) -> str:
+        """Which words were said, when our model and Gemini heard the same sound differently. The caller checks it (ears.heard).
+        `sound`: a WAV in base64. With it the answer takes 0.35 s longer and was right a little more often (docs/two-ears.md)."""
+        return " ".join(self._ask(f"1: {other}\n2: {own}", more=PROMPTS["listen"] if sound else "", prompt="choose", image=sound).split())
 
     def scam(self, text: str, image: str | None = None) -> str:
         """Is somebody trying to cheat the person who got this message? The signs, and what to do."""
@@ -466,8 +468,9 @@ class GeminiTextStage:
         return out, reason == "look", kind == "WRITE", False
 
     def _ask(self, text: str, shape: dict | None = None, more: str = "", *, prompt: str = "", image: str | None = None, think: str = "minimal") -> str:
-        """`image`: JPEG or PNG in base64. It is passed on and forgotten."""
-        picture = [{"inlineData": {"mimeType": "image/png" if image.startswith("iVBOR") else "image/jpeg", "data": image}}] if image else []
+        """`image`: JPEG or PNG, or for `choose` a WAV, in base64. It is passed on and forgotten."""
+        kind = "" if not image else "image/png" if image.startswith("iVBOR") else "audio/wav" if image.startswith("UklGR") else "image/jpeg"
+        picture = [{"inlineData": {"mimeType": kind, "data": image}}] if image else []
         payload = {
             "systemInstruction": {"parts": [{"text": PROMPTS[prompt or self.task] + more}]},
             "contents": [{"role": "user", "parts": picture + [{"text": text}]}],
@@ -477,7 +480,7 @@ class GeminiTextStage:
         started, status, usage, model = time.perf_counter(), "error", None, self.model
         # Somebody who asked Zev for something waits a little longer rather than ask again.
         # Two hearings are joined without a model too, so nobody waits long for a better choice.
-        patience = (0.6, 1.4) if prompt == "choose" else (2.5, 12.0) if image or think != "minimal" else (None, 8.0) if self.task == "edit" else ()
+        patience = ((1.1, 2.0) if image else (0.6, 1.4)) if prompt == "choose" else (2.5, 12.0) if image or think != "minimal" else (None, 8.0) if self.task == "edit" else ()
         try:
             response = self._post(payload, *patience)
             if response.status_code in (429, 500, 503) and model != SPARE:  # every model has a limit of its own

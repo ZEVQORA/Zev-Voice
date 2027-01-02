@@ -8,6 +8,7 @@ a timeout, so a stuck model cannot pile up unlimited threads.
 from __future__ import annotations
 
 import asyncio
+import base64
 import contextvars
 import logging
 import time
@@ -21,6 +22,7 @@ from . import ears, errors
 from .audio import AudioClip
 from .config import Settings
 from .engines.base import FOREIGN_LETTER, Recognizer, TextStage, UnavailableStage
+from .engines.gemini import wav
 from .engines.gemini_text import NeedsText
 from .errors import ApiError
 from .loanwords import restore
@@ -32,6 +34,8 @@ log = logging.getLogger("zev.service")
 OUTPUT_LANGUAGES = ("mn", "en")
 STYLES = ("raw", "natural")
 TEXT_TASKS = ("natural", "translate", "cyrillic", "mongolian", "proofread", "edit", "reply", "scam", "gist", "explain")
+#: Longer sound than this is not sent once more with the two texts: it would take too long.
+LISTENED = 30.0
 MOCK_SCENARIOS = ("ok", "empty_result", "stage_unavailable", "timeout", "busy", "not_ready")
 
 
@@ -99,7 +103,7 @@ class TranscriptionService:
             warnings.append(warning("no_speech_recognized", "The recognizer returned no text."))
             return TranscriptionResult(raw_text="", final_text=None, warnings=warnings)
         if own:
-            raw = self._both(own, raw)
+            raw = self._both(own, raw, clip)
 
         if FOREIGN_LETTER.search(raw):
             warnings.append(warning("unexpected_script", "Some letters are not Mongolian or Latin; check the text."))
@@ -113,12 +117,13 @@ class TranscriptionService:
                                force_off=scenario == "stage_unavailable")
         return TranscriptionResult(raw_text=raw, final_text=text, warnings=warnings)
 
-    def _both(self, own: str, other: str) -> str:
+    def _both(self, own: str, other: str, clip: AudioClip | None = None) -> str:
         """One text out of what our model and Gemini heard. Whatever goes wrong, what Gemini heard is an answer too."""
         try:
             if ears.unsure(own, other) and self.editor.status().ready:
                 try:
-                    text = self.editor.choose(own, other)
+                    sound = base64.b64encode(wav(clip)).decode("ascii") if clip and clip.duration_seconds <= LISTENED else None
+                    text = self.editor.choose(own, other, sound)
                     if ears.heard(text, own, other):
                         return signs(write_digits(text))
                     log.warning("choice_refused")

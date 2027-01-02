@@ -32,7 +32,7 @@ BASE_URL = "https://generativelanguage.googleapis.com"
 SPARE = "gemini-3.5-transcribe"
 
 
-def _wav(clip: AudioClip) -> bytes:
+def wav(clip: AudioClip) -> bytes:
     buf = io.BytesIO()
     with wave.open(buf, "wb") as out:
         out.setnchannels(clip.channels)
@@ -118,7 +118,7 @@ class GeminiRecognizer:
             raise RuntimeError("Gemini API key is not configured")
         payload = {
             "contents": [{"parts": [{"inlineData": {
-                "mimeType": "audio/wav", "data": base64.b64encode(_wav(clip)).decode("ascii")}}]}],
+                "mimeType": "audio/wav", "data": base64.b64encode(wav(clip)).decode("ascii")}}]}],
             "generationConfig": {"audioTranscriptionConfig": config},
         }
         started, status, usage = time.perf_counter(), "error", None

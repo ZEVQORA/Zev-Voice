@@ -38,7 +38,7 @@ public final class SetupActivity extends Activity {
     static final String EXTRA_FOCUS_HEAR = "com.zevqora.zevvoice.FOCUS_HEAR";
     private static final int MIC_REQUEST = 7, PICTURE_REQUEST = 8, FACE_REQUEST = 9, SOUND_REQUEST = 10;
     private static final String GOOGLE_PAGE = "https://zev-voice.xyz/auth/google";
-    enum Step { WELCOME, AGE, LEARN, HEAR, ENABLE, SELECT, MIC, ACCOUNT, TRY }
+    enum Step { WELCOME, AGE, LEARN, ENABLE, SELECT, MIC, ACCOUNT, TRY }
     private static final String[] TABS = {"Нүүр", "Гар", "Хэв маяг", "Тохиргоо"};
 
     private Store store; private Account account; private ZevUi ui;
@@ -145,19 +145,19 @@ public final class SetupActivity extends Activity {
     private boolean microphone() { return (!systemVoice() || store.flag("systemVoiceConsent", false)) && checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED; }
     private boolean done(Step s) {
         switch (s) {
-            case AGE: return store.number("age", 0) > 0 || store.flag("ageAsked", false); case LEARN: return store.has("learn"); case HEAR: return !hears() || store.flag("hearAsked", false) || Offline.of(this).ready("mn"); case ENABLE: return enabled(); case SELECT: return selected(); case MIC: return microphone() && may();
+            case AGE: return store.number("age", 0) > 0 || store.flag("ageAsked", false); case LEARN: return store.has("learn"); case ENABLE: return enabled(); case SELECT: return selected(); case MIC: return microphone() && may();
             case ACCOUNT: return TeamAuth.enabled(this) ? account.configured() && account.signedIn() : !account.configured() || account.signedIn(); default: return false;
         }
     }
     private void next() {
         if (single || step == Step.TRY) { finishSetup(); return; }
         do step = Step.values()[step.ordinal() + 1]; while (done(step));
-        show();
+        Getting.settle(getApplicationContext(), store); show(); // behind the next steps
     }
     private void finishSetup() { if (!single) store.set("welcomed", true); single = false; step = null; tab = sub == Sub.FILE ? KEYBOARD : 0; show(); }
 
     @Override protected void onResume() {
-        super.onResume(); check(); share(); settle(false); if (sub == Sub.ABOUT && seek != null) seek.run();
+        super.onResume(); check(); share(); settle(false); if (store.flag("welcomed", false) && Getting.settle(getApplicationContext(), store) && step == null && tab == 0 && sub == null && (keyboardTrial == null || keyboardTrial.length() == 0)) show(); if (sub == Sub.ABOUT && seek != null) seek.run();
         if (account.waiting()) network.execute(() -> { String e = account.confirm(); if (e == null) runOnUiThread(this::entered); }); // back from the email
     }
     @Override protected void onPause() { super.onPause(); share(); }
@@ -332,12 +332,6 @@ public final class SetupActivity extends Activity {
                 LinearLayout box = stack(); add(sheet, box, 10); boolean[] on = {store.flag("learn", true)}; toggle(box, "Хэв маягийг минь сур", on[0], now -> on[0] = now); box.getChildAt(0).setPadding(0, 0, 0, 0);
                 add(sheet, body("Зөвхөн энэ утсанд шифрлэгдэж үлдэнэ. Чат хадгалахгүй, бусдын мессеж, нууц үг уншихгүй. Хүссэн үедээ «Хэв маяг» хэсгээс унтраана.", 14), 6);
                 add(sheet, button("Үргэлжлүүлэх", true, () -> { store.set("learn", on[0]); next(); }), 18); break;
-            case HEAR: { // the download goes on behind the next steps
-                Voices v = Offline.of(this); boolean wifi = !Offline.metered(this); explain(sheet, "Чамайг илүү зөв ойлгоё", HEARS);
-                LinearLayout get = stack(); add(sheet, get, 10); boolean[] yes = {wifi}; toggle(get, "Монгол хэлийг татах, " + Voices.megabytes(v.size("mn")), yes[0], now -> yes[0] = now); get.getChildAt(0).setPadding(0, 0, 0, 0);
-                add(sheet, body(wifi ? "Хүлээх хэрэггүй, ард нь татна. «Яриа таних горим» хэсгээс устгаж болно." : "Одоо мобайл дата ашиглаж байна. Дараа Wi-Fi дээр «Яриа таних горим» хэсгээс татаж болно.", 14), 6);
-                add(sheet, button("Үргэлжлүүлэх", true, () -> { store.set("hearAsked", true); if (yes[0]) Getting.start(getApplicationContext(), v, "mn"); next(); }), 18); break;
-            }
             case ENABLE:
                 sheet.addView(title("Zev гараа асаая", 27)); steps(sheet, "Доорх товчийг дар", "«" + app + "»-ын ард байгаа товчлуурыг асаа", "Анхааруулга гарвал «OK» дар. Бүх гарт ижил гардаг. Zev бичсэнийг чинь хадгалахгүй");
                 add(sheet, button("Тохиргоо нээх", true, this::openKeyboards), 18); break;
@@ -467,11 +461,21 @@ public final class SetupActivity extends Activity {
         LinearLayout note = card(); add(sheet, note, 12); note.addView(title("Гараа шалгах", 20));
         keyboardTrial = pad("Энд дараад бич, эсвэл ярь…", 2); keyboardTrial.setText(trial); add(note, keyboardTrial, 12);
         if (!done(Step.LEARN)) { LinearLayout ask = card(); add(sheet, ask, 12); ask.addView(title("Бичдэг маягийг чинь сурах уу?", 20)); add(ask, body(LEARNS, 16), 6); add(ask, body("Зөвхөн энэ утсанд үлдэнэ.", 14), 4); add(ask, button("Тийм, сур", true, () -> { store.set("learn", true); show(); }), 12); add(ask, quiet("Үгүй", () -> { store.set("learn", false); show(); }), 4); }
-        else if (!done(Step.HEAR)) { Voices v = Offline.of(this); LinearLayout ask = card(); add(sheet, ask, 12); ask.addView(title("Чамайг илүү зөв ойлгоё", 20)); add(ask, body(HEARS, 16), 6); add(ask, button("Монгол хэлийг татах, " + Voices.megabytes(v.size("mn")), true, () -> { store.set("hearAsked", true); Getting.start(getApplicationContext(), v, "mn"); show(); }), 12); add(ask, quiet("Үгүй", () -> { store.set("hearAsked", true); show(); }), 4); }
+        if (done(Step.LEARN)) better(sheet);
         if (!done(Step.AGE)) { ages(group(sheet, null)); foot(sheet, "Эможи, тэмдэг насанд чинь таарна. Зөвхөн энэ утсанд үлдэнэ."); }
         made(sheet); if (moves) Moves.enter(ui, sheet, 0, way);
     }
-    private static final String HEARS = "Монгол хэлийг татвал Zev хоёр загвараар зэрэг сонсож, хэлснийг чинь илүү зөв бичнэ. Интернэтгүй ч ажиллана.";
+    private static final String HEARS = "Zev хоёр загвараар зэрэг сонсож, хэлснийг чинь илүү зөв бичнэ. Интернэтгүй ч ажиллана.";
+    /** Mongolian comes by itself on Wi-Fi: here is how far it is. Where every megabyte is paid for, it waits or comes after a tap. */
+    private void better(LinearLayout sheet) {
+        Getting.settle(getApplicationContext(), store); Voices v = Offline.of(this); boolean coming = "mn".equals(Getting.pack); if (!hears() || !coming && (!Getting.wanted(store) || v.ready("mn"))) return;
+        LinearLayout c = card(); add(sheet, c, 12); c.addView(title("Чамайг илүү зөв ойлгоё", 20)); add(c, body(HEARS, 16), 6);
+        if (!coming) {
+            add(c, body("Wi-Fi дээр монгол хэл өөрөө татагдана.", 14), 6); add(c, button("Одоо татах, " + Voices.megabytes(v.size("mn")), true, () -> getVoice(v, "mn")), 12); add(c, quiet("Үгүй", () -> { store.set("hearAsked", true); show(); }), 4); return;
+        }
+        TextView line = body(Getting.line(), 14); add(c, line, 6); // nothing is drawn anew when it is here: somebody may be writing in the field above
+        Getting.show = () -> runOnUiThread(() -> { if (!isDestroyed() && line.isAttachedToWindow()) line.setText(Getting.pack != null ? Getting.line() : "mn".equals(Getting.failed) ? Voices.why(Getting.why) : "Монгол хэл бэлэн боллоо."); });
+    }
     private static final String LEARNS = "«байна» гэдгийг bna гэж бичдэг бол Zev ч бас тэгж бичдэг болно.";
     private static final int[] DAILY = {2, 3, 4, 1};
     /** How it is used, right on the first page: one film after another, by itself. A tap opens the whole guide there. */
@@ -545,7 +549,7 @@ public final class SetupActivity extends Activity {
         for (String p : v.packs()) {
             boolean ready = v.ready(p), coming = p.equals(Getting.pack), wrong = p.equals(Getting.failed);
             TextView[] note = new TextView[1]; note[0] = option(here, v.title(p), coming ? Getting.line() : ready ? "Бэлэн" : wrong ? Voices.why(Getting.why) : Voices.megabytes(v.size(p)), coming ? "Болих" : ready ? "Устгах" : wrong ? "Дахин" : "Татах", () -> {
-                if (coming) Getting.stop(); else if (ready) new android.app.AlertDialog.Builder(this).setTitle(v.title(p) + " хэлийг устгах уу?").setMessage("Дараа дахин татаж болно.").setPositiveButton("Устгах", (d, w) -> { v.remove(p); show(); }).setNegativeButton("Болих", null).show();
+                if (coming) { left(p); Getting.stop(); } else if (ready) new android.app.AlertDialog.Builder(this).setTitle(v.title(p) + " хэлийг устгах уу?").setMessage("Дараа дахин татаж болно.").setPositiveButton("Устгах", (d, w) -> { left(p); v.remove(p); show(); }).setNegativeButton("Болих", null).show();
                 else if (Getting.pack != null) toast("Нэг хэл татаж байна"); else if (Offline.online(this) && Offline.metered(this)) new android.app.AlertDialog.Builder(this).setTitle("Мобайл дата ашиглах уу?").setMessage(Voices.megabytes(v.size(p)) + " татна. Wi-Fi-д холбогдоод татаж болно.").setPositiveButton("Татах", (d, w) -> getVoice(v, p)).setNegativeButton("Болих", null).show();
                 else getVoice(v, p);
             });
@@ -553,13 +557,22 @@ public final class SetupActivity extends Activity {
         }
         foot(page, "Офлайн яриа ч ярих хугацаанаас хасагдана. Монгол яриан дунд англи үг олон бол онлайн нь илүү зөв бичнэ.");
     }
+    /** Who took Mongolian off does not get it again by itself. */
+    private void left(String pack) { if (pack.equals("mn")) store.set("hearAsked", true); }
     private void getVoice(Voices v, String pack) { Getting.start(getApplicationContext(), v, pack); show(); }
     /** The one download at a time. It goes on when the page is left, and from where it was after a break. */
     static final class Getting {
         static volatile String pack, failed, why; static volatile long done, all; static volatile Runnable show = () -> {}; private static Voices from;
         static String line() { return "Татаж байна… " + (all > 0 ? 100 * done / all : 0) + "%"; }
         static void stop() { if (from != null) from.cancel(); }
-        static void start(android.content.Context app, Voices v, String p) {
+        /** The person neither said no nor took it off, and the phone listens at all. */
+        static boolean wanted(Store s) { return Offline.fits() && !s.flag("hearAsked", false) && s.number("hear", Voices.AUTO) != Voices.CLOUD; }
+        /** Mongolian is there from the start: on Wi-Fi it comes without a question, from where it was after a break. */
+        static boolean settle(android.content.Context app, Store s) {
+            if (pack != null || !wanted(s) || SystemDictation.enabled(app) || !Offline.online(app) || Offline.metered(app)) return false;
+            Voices v = Offline.of(app); if (v.ready("mn")) return false; start(app, v, "mn"); return true;
+        }
+        static synchronized void start(android.content.Context app, Voices v, String p) { // the page and the keyboard may both ask
             if (pack != null) return; pack = p; failed = null; done = 0; all = v.size(p); from = v; Here to = new Here(app);
             new Thread(() -> { String wrong = v.fetch(p, (dir, name, got) -> to.install(name, got), (n, of) -> { done = n; show.run(); }); to.close(); if (wrong != null && !wrong.equals("canceled")) { failed = p; why = wrong; } pack = null; show.run(); }, "zev-voices").start();
         }

@@ -73,11 +73,11 @@ class ClaudeTextStage(GeminiTextStage):
                 return out
         return super()._ask(text, shape, more, prompt=prompt, image=image, think=think)
 
-    def choose(self, own: str, other: str) -> str:
+    def choose(self, own: str, other: str, sound: str | None = None) -> str:
         """Gemini's light model first: 0.5 s and a twentieth of the price. Claude is better at it but takes 1.3 s, so it is
-        asked only when Google's limit is reached (docs/two-ears.md)."""
+        asked only when Google's limit is reached, and for the two texts alone (docs/two-ears.md)."""
         try:
-            return super().choose(own, other)
+            return super().choose(own, other, sound)
         except ApiError as exc:
             now = time.monotonic()
             self._chosen = [t for t in self._chosen if now - t < 3600]

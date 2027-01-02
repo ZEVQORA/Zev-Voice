@@ -65,6 +65,8 @@ def test_a_model_is_asked_only_where_they_really_differ():
     assert ears.unsure(OWN, GEMINI)
     assert not ears.unsure("Сайн байна уу найз", "Сайн байна уу, найз аа?".replace(" аа", ""))
     assert not ears.unsure("Маргааш уулзах уу", "Маргааш уулзъя уу")  # one word
+    assert not ears.unsure("Маргааш уулзах уу найз", "Маргааш уулзъя уу найзаа")  # two: the rule is as good
+    assert not ears.unsure("Тэр надад хэлсэн", "За тэр чинь надад л ингэж хэлсэн")  # small ones that only one heard
     assert not ears.unsure("", "Сайн уу") and not ears.unsure("Сайн уу", "")
     assert not ears.unsure("Привет как дила преходи севодня", "Привет, как дела? Приходи сегодня.")
     assert not ears.unsure("өнөөдөр ажил хийнэ " * 50, "маргааш сургууль явна " * 50)
@@ -85,14 +87,14 @@ def test_only_what_somebody_heard_gets_through(text, own, gemini, good):
 
 class Chooser:
     def __init__(self, answer):
-        self.answer, self.asked = answer, 0
+        self.answer, self.asked, self.sound = answer, 0, None
 
     def status(self):
         from app.engines import ComponentStatus
         return ComponentStatus(True, "test")
 
-    def choose(self, own, other):
-        self.asked += 1
+    def choose(self, own, other, sound=None):
+        self.asked, self.sound = self.asked + 1, sound
         if isinstance(self.answer, Exception):
             raise self.answer
         return self.answer
@@ -109,3 +111,16 @@ def test_without_a_good_choice_the_two_are_joined_by_rule(answer, text):
     service.editor = Chooser(answer)
     assert service._both(OWN, GEMINI) == text
     assert service._both("Сайн уу", "Сайн уу") == "Сайн уу" and service.editor.asked == 1
+
+
+def test_who_chooses_hears_the_sound_too_unless_it_is_long():
+    import base64
+
+    from app.audio import AudioClip
+    from app.service import TranscriptionService
+    service = TranscriptionService.__new__(TranscriptionService)
+    service.editor = Chooser("Өнөөдрийн хоолон дээр халуун пирожки идэх")
+    service._both(OWN, GEMINI, AudioClip(b"\1\0" * 16000, 16000, 1, 1.0))
+    assert base64.b64decode(service.editor.sound)[:4] == b"RIFF"
+    service._both(OWN, GEMINI, AudioClip(b"\1\0" * 16000 * 31, 16000, 1, 31.0))
+    assert service.editor.asked == 2 and service.editor.sound is None

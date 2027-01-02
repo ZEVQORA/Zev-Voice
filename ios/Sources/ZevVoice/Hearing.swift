@@ -11,7 +11,7 @@ import ZevNear
 enum Hearing {
     static let name = "Яриа таних горим"
     static let ask = "Чамайг илүү зөв ойлгоё"
-    static let why = "Монгол хэлийг татвал Zev хоёр загвараар зэрэг сонсож, хэлснийг чинь илүү зөв бичнэ. Интернэтгүй ч ажиллана."
+    static let why = "Zev хоёр загвараар зэрэг сонсож, хэлснийг чинь илүү зөв бичнэ. Интернэтгүй ч ажиллана."
     static let modes: [(name: String, about: String)] = [
         ("Автомат", "Хэл татвал илүү зөв танина, интернэтгүй ч ажиллана."), ("Зөвхөн офлайн", "Таны яриа төхөөрөмжөөс гарахгүй."), ("Үүлэн үйлчилгээ", "Интернэт ашиглан яриаг танина.")]
     #if canImport(ZevNear) && !STORE
@@ -49,8 +49,16 @@ extension Model {
     /// Nothing that is said leaves the phone: no account and no yes is needed.
     var alone: Bool { Hearing.can && shared.hear == .phone }
     var mayRead: Bool { alone || shared.maySend }
-    /// Asked once, in the set-up or on the first page.
-    var asksHear: Bool { Hearing.can && !shared.hearAsked && !voices.ready("mn") && getting.pack == nil }
+    /// Mongolian is not here, and the person neither said no nor took it off.
+    var wantsHear: Bool { Hearing.can && !shared.hearAsked && shared.hear != .cloud && !voices.ready("mn") }
+    /// Mongolian is there from the start: on Wi-Fi it comes without a question, from where it was after a break.
+    func settleHear() {
+        guard wantsHear, getting.pack == nil else { return }
+        _ = Net.shared // looks at the connection from now on
+        Task { try? await Task.sleep(for: .seconds(1)); if wantsHear, getting.pack == nil, Net.shared.free { getVoice("mn") } }
+    }
+    /// Who took Mongolian off does not get it again by itself.
+    func left(_ pack: String) { if pack == "mn" { shared.hearAsked = true } }
     /// The phone listens, and the server is not asked.
     var phoneNow: Bool {
         guard Hearing.can else { return false }
@@ -96,6 +104,31 @@ extension Model {
     }
 }
 
+/// On the first page: how far Mongolian is. Where every megabyte is paid for, it waits for Wi-Fi or comes after a tap.
+struct HearCard: View {
+    @EnvironmentObject private var m: Model
+    @ObservedObject var getting: Getting
+    @State private var came = false
+    /// By then it is known whether it comes by itself, so nothing is offered that starts a moment later.
+    @State private var waited = false
+    var body: some View {
+        let coming = getting.pack == "mn"
+        Color.clear.frame(height: 0).task { try? await Task.sleep(for: .seconds(2)); waited = true }
+        if coming || came || waited && m.wantsHear {
+            Card {
+                title(Hearing.ask, 20); words(Hearing.why)
+                if coming { words(getting.line, 14).monospacedDigit() }
+                else if m.voices.ready("mn") { words("Монгол хэл бэлэн боллоо.", 14) }
+                else {
+                    words(getting.failed.flatMap { $0.pack == "mn" ? $0.why : nil } ?? "Wi-Fi дээр монгол хэл өөрөө татагдана.", 14)
+                    Button("Одоо татах, \(Voices.megabytes(m.voices.size("mn")))") { m.getVoice("mn") }.buttonStyle(Press())
+                    Button("Үгүй") { m.left("mn"); came = false; m.objectWillChange.send() }.font(.zev(16, "Medium")).foregroundStyle(Brand.link).frame(maxWidth: .infinity, minHeight: 44)
+                }
+            }.onChange(of: getting.pack) { was, _ in if was == "mn" { came = m.voices.ready("mn") } }
+        }
+    }
+}
+
 struct HearingPage: View {
     @EnvironmentObject private var m: Model
     @ObservedObject var getting: Getting
@@ -124,7 +157,7 @@ struct HearingPage: View {
             Button("Татах") { m.getVoice(p) }; Button("Болих", role: .cancel) {}
         } message: { Text(Voices.megabytes(v.size($0)) + " татна.") }
         .alert("Энэ хэлийг устгах уу?", isPresented: .init(get: { drops != nil }, set: { if !$0 { drops = nil } }), presenting: drops) { p in
-            Button("Устгах", role: .destructive) { m.dropVoice(p) }; Button("Болих", role: .cancel) {}
+            Button("Устгах", role: .destructive) { m.left(p); m.dropVoice(p) }; Button("Болих", role: .cancel) {}
         } message: { _ in Text("Дараа дахин татаж болно.") }
     }
     private func choice(_ name: String, _ about: String?, on: Bool, _ go: @escaping () -> Void) -> some View {
@@ -145,7 +178,7 @@ struct HearingPage: View {
             }
             Spacer(minLength: 6)
             Button(coming ? "Болих" : ready ? "Устгах" : wrong == nil ? "Татах" : "Дахин оролдох") {
-                if coming { getting.stop() } else if ready { drops = p } else if Net.shared.online, Net.shared.paid { paid = p } else { m.getVoice(p) }
+                if coming { m.left(p); getting.stop() } else if ready { drops = p } else if Net.shared.online, Net.shared.paid { paid = p } else { m.getVoice(p) }
             }.buttonStyle(.borderless).foregroundStyle(Brand.link).disabled(!coming && getting.pack != nil)
         }.padding(.vertical, 4)
     }

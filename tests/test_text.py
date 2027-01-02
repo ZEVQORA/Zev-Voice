@@ -529,3 +529,17 @@ def test_a_selected_text_is_explained(stub):
         body = ask().json()
         assert body["final_text"] is None and body["warnings"][0]["code"] == "explain_failed", bad[:20]
     assert ask("a" * 16_001).status_code == 422
+
+
+def test_who_chooses_between_two_hearings_gets_the_sound(stub):
+    import base64
+
+    from app.audio import AudioClip
+    from app.engines.gemini import wav
+    stage, sound = GeminiTextStage("edit", KEY, model="m", base_url=f"http://127.0.0.1:{stub.server_port}"), base64.b64encode(wav(AudioClip(b"\1\0" * 800, 16000, 1, 0.05))).decode()
+    stub.reply = said("Маргааш уулзъя.")
+    for given in (sound, None):
+        assert stage.choose("Маргаш уулзъя", "Маргааш уулзая", given) == "Маргааш уулзъя."
+        sent = stub.seen[-1][2]
+        assert [p["inlineData"] for p in sent["contents"][0]["parts"] if "inlineData" in p] == ([{"mimeType": "audio/wav", "data": given}] if given else [])
+        assert ("sound decides" in sent["systemInstruction"]["parts"][0]["text"]) is bool(given)

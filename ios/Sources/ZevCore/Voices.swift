@@ -9,11 +9,13 @@ import Network
 public final class Net: @unchecked Sendable {
     public static let shared = Net()
     private let watch = NWPathMonitor(), lock = NSLock()
-    private var now = (online: true, paid: false)
+    private var now = (online: true, paid: false, seen: false)
     public var online: Bool { lock.withLock { now.online } }
     public var paid: Bool { lock.withLock { now.paid } }
+    /// Known to be there and not paid by the megabyte: something may come by itself.
+    public var free: Bool { lock.withLock { now.seen && now.online && !now.paid } }
     private init() {
-        watch.pathUpdateHandler = { [weak self] p in self?.lock.withLock { self?.now = (p.status == .satisfied, p.isExpensive || p.isConstrained) } }
+        watch.pathUpdateHandler = { [weak self] p in self?.lock.withLock { self?.now = (p.status == .satisfied, p.isExpensive || p.isConstrained, true) } }
         watch.start(queue: DispatchQueue(label: "zev.net"))
     }
 }
