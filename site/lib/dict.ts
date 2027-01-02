@@ -443,7 +443,7 @@ const en: Dict = {
         rows: [
           ["Microphone", "It starts only when you press it, and stops as soon as you finish."],
           ["Sound and text", "We don’t keep them. Google’s Gemini handles speech. “Zev ee” goes to Gemini or to Claude, by Anthropic."],
-          ["Your style", "Turn it on and it learns how you write. What it learned is kept on your device. When Zev writes a reply, habits such as emoji and short forms go along, and what you wrote on “About you”."],
+          ["Your style", "If you agree at set-up, it learns how you write. What it learned is kept on your device. When Zev writes a reply, habits such as emoji and short forms go along, and what you wrote on “About you”."],
           ["Passwords", "In password fields, speaking and learning are off."],
           ["Your account", "Delete it for good in the app, whenever you like."],
         ],
